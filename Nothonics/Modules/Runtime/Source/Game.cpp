@@ -4,6 +4,7 @@
 #include <Nothonics/Core/Profiler.h>
 #include <Nothonics/Core/Time.h>
 #include <Nothonics/Jobs/Jobs.h>
+#include <Nothonics/Platform/AsyncIo.h>
 #include <Nothonics/Platform/FileSystem.h>
 #include <Nothonics/Platform/Path.h>
 #include <Nothonics/Platform/Time.h>
@@ -31,15 +32,39 @@ public:
             return false;
         }
         m_device = created.value();
-        EngineDesc engine = m_desc.engine;
+        EngineDesc& engine = m_desc.engine;
         engine.renderer.outputFormat = rhi::swapchainFormat(m_device);
         engine.renderer.outputColorSpace = rhi::swapchainColorSpace(m_device);
         if (m_desc.assetFolder) engine.assets.hotReload = true;
+        m_game.onTypes(m_engine.components());
         if (Result<void> started = m_engine.initialize(m_device, engine); !started) {
             NT_LOG_FATAL(kLog, "Could not start the engine: %s", started.error().message);
             destroyDevice();
             return false;
         }
+        // In browsers, saved games and options are only there after a while.
+        platform::beginPersistentLoad(m_storage);
+        platform::pollAsyncIo();
+        return m_storage.pending() || start();
+    }
+
+    // The engine too: nothing of the game before is left.
+    bool restart() {
+        rhi::waitIdle(m_device);
+        m_game.onStop(m_engine);
+        m_shaders.stop();
+        m_engine.shutdown();
+        m_started = false;
+        m_game.onTypes(m_engine.components());
+        if (Result<void> started = m_engine.initialize(m_device, m_desc.engine); !started) {
+            NT_LOG_FATAL(kLog, "Could not start the engine again: %s", started.error().message);
+            destroyDevice();
+            return false;
+        }
+        return start();
+    }
+
+    bool start() {
         m_started = (!m_desc.assetPackage && !m_desc.assetFolder) || mountGameAssets(m_engine.assets(), m_desc.assetPackage, m_desc.assetFolder);
         m_started = m_started && m_game.onStart(m_engine);
         if (!m_started) {
@@ -51,12 +76,27 @@ public:
     }
 
     void onEvent(platform::AppContext&, const platform::Event& event) override {
-        if (!m_engine.handleEvent(event)) m_game.onEvent(m_engine, event);
+        if (m_started && !m_engine.handleEvent(event)) m_game.onEvent(m_engine, event);
     }
 
     void onFrame(platform::AppContext& context, f64 deltaSeconds) override {
         jobs::runMainThreadJobs();
+        if (!m_started) {
+            platform::pollAsyncIo();
+            if (m_storage.pending()) return;
+            if (!start()) {
+                context.exitCode = 1;
+                context.requestQuit();
+                return;
+            }
+        }
         m_game.onUpdate(m_engine, deltaSeconds);
+        if (m_game.takeRestart()) {
+            if (restart()) return;
+            context.exitCode = 1;
+            context.requestQuit();
+            return;
+        }
         if (m_engine.hasUi()) m_engine.ui().setScale(platform::windowDpiScale(context.window) * m_game.uiScale);
         m_engine.update(deltaSeconds);
         if (m_engine.hasUi()) m_game.onUi(m_engine, m_engine.ui());
@@ -99,6 +139,7 @@ private:
     rhi::Device* m_device = nullptr;
     rhi::ShaderReloader m_shaders;
     Engine m_engine;
+    platform::AsyncOperation m_storage;
     bool m_started = false;
     u64 m_frames = 0;
 };
@@ -138,14 +179,26 @@ int runHeadless(Game& game, const HeadlessDesc& desc) {
     int exitCode = 1;
     {
         Engine engine;
+        game.onTypes(engine.components());
         const Result<void> started = engine.initialize(nullptr, desc.engine);
         if (started && game.onStart(engine)) {
             const f64 step = desc.engine.fixedStep;
             const Instant start = Instant::now();
             f64 due = 0.0; // since the start
+            bool failed = false;
             for (u64 frame = 0; (desc.frames == 0 || frame < desc.frames) && !game.quitRequested(); ++frame) {
                 jobs::runMainThreadJobs();
                 game.onUpdate(engine, step);
+                if (game.takeRestart()) {
+                    game.onStop(engine);
+                    engine.shutdown();
+                    game.onTypes(engine.components());
+                    if (!engine.initialize(nullptr, desc.engine) || !game.onStart(engine)) {
+                        failed = true;
+                        break;
+                    }
+                    continue;
+                }
                 engine.update(step);
                 if (engine.hasUi()) game.onUi(engine, engine.ui());
                 if (!desc.realTime) continue;
@@ -154,8 +207,10 @@ int runHeadless(Game& game, const HeadlessDesc& desc) {
                 if (due > now) platform::sleepSeconds(due - now);
                 else if (now - due > 1.0) due = now; // too slow: do not try to catch up
             }
-            game.onStop(engine);
-            exitCode = game.exitCode();
+            if (!failed) {
+                game.onStop(engine);
+                exitCode = game.exitCode();
+            }
         }
     }
     if (ownJobs) jobs::shutdown();

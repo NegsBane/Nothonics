@@ -138,6 +138,22 @@ void PhysicsSync::restore() {
     for (CharacterRecord& record : m_characters.records()) restore(record, record.entity);
 }
 
+void PhysicsSync::teleport(Entity entity) {
+    const Transform at = currentWorldTransform(m_world, entity);
+    if (BodyRecord* record = m_bodies.find(entity); record && m_physics.alive(record->body) && m_world.has<LocalTransform>(entity)) {
+        m_physics.setPose(record->body, poseOf(at));
+        m_physics.wake(record->body);
+        place(*record, entity, at);
+        record->driven = false;
+    }
+    if (Body2DRecord* record = m_bodies2D.find(entity); record && m_physics2D.alive(record->body) && m_world.has<LocalTransform>(entity)) {
+        m_physics2D.setPose(record->body, at.translation.xy(), angleOf(at.rotation));
+        m_physics2D.wake(record->body);
+        place(*record, entity, at);
+        record->driven = false;
+    }
+}
+
 void PhysicsSync::shiftOrigin(Vec3 offset) {
     const auto shift = [&](Moving& record, Entity entity) {
         record.previous.translation -= offset;

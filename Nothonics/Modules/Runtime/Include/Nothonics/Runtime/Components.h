@@ -43,6 +43,16 @@ struct EntityName {
     Name name;
 };
 
+// What becomes of this entity is kept in saved games (Engine::saveState): its place, name and those of its components that
+// Engine::components() knows. What the game has made comes back with the entities below it; those that a level has made must
+// have a Saved of their own.
+struct Saved {
+    // Empty: the engine makes one. Entities of levels get their way in the scene, "Harbor/Crates/Crate[2]", so give them one if
+    // the scene may still change when players have saved. Entities that the game makes when it starts need one too.
+    Name id;
+    Name scene; // set by the engine
+};
+
 // --- Rendering ----------------------------------------------------------------------------------------------
 
 struct MeshRenderer {

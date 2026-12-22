@@ -236,6 +236,7 @@ public:
     Vec2 position(BodyId id) const { return m_bodies[id.index].pose.position; }
     f32 angle(BodyId id) const { return m_bodies[id.index].angle; }
     Vec2 velocity(BodyId id) const { return m_bodies[id.index].velocity; }
+    f32 angularVelocity(BodyId id) const { return m_bodies[id.index].angularVelocity; }
     void setPose(BodyId id, Vec2 position, f32 angle); // teleports
     void setType(BodyId id, BodyType type); // keeps joints; stops the body unless it becomes dynamic
     void setVelocity(BodyId id, Vec2 velocity, f32 angularVelocity);

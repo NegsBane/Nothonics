@@ -42,7 +42,7 @@ CookedKind kindByName(StringView path) {
         {".hdr", CookedKind::Texture},   {".wav", CookedKind::Sound},     {".ogg", CookedKind::Sound},        {".mp3", CookedKind::Sound},         {".glb", CookedKind::Model},
         {".gltf", CookedKind::Model},    {".obj", CookedKind::Model},     {".font", CookedKind::Font},        {".material", CookedKind::Material}, {".shader", CookedKind::Shader},
         {".scene", CookedKind::Scene},   {".prefab", CookedKind::Scene},  {".collider", CookedKind::Collider}, {".skeleton", CookedKind::Skeleton}, {".clip", CookedKind::Clip},
-        {".terrain", CookedKind::Terrain}, {".navmesh", CookedKind::NavMesh},     {".ui", CookedKind::Layout},
+        {".terrain", CookedKind::Terrain}, {".navmesh", CookedKind::NavMesh},     {".ui", CookedKind::Layout},  {".strings", CookedKind::Strings},
     };
     const String extension = lowercase(platform::pathExtension(path));
     for (const Kind& k : kKinds) {
@@ -222,6 +222,7 @@ void AssetGraph::connectText(u32 index, Array<String>& problems) {
     }
     const JsonValue& root = document.root();
     const CookedKind kind = m_files[index].kind;
+    if (kind == CookedKind::Strings) return; // sentences, not files
     const bool builtIn = kind != CookedKind::Scene && kind != CookedKind::Material && kind != CookedKind::Layout;
     Array<String> references;
     findAssetReferences(root, references);

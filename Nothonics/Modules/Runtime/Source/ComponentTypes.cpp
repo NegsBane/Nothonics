@@ -468,6 +468,8 @@ void sound(Fields& f, AudioSource& s) {
 
 void listener(Fields& f, AudioListener& l) { f("active", l.active); }
 
+void saved(Fields& f, Saved& s) { f("id", s.id); }
+
 } // namespace
 
 void addEngineComponents(ComponentTypes& types) {
@@ -502,6 +504,7 @@ void addEngineComponents(ComponentTypes& types) {
     types.add<AnimationAsset>("Animation", &animation);
     types.add<AudioSource>("Sound", &sound);
     types.add<AudioListener>("Listener", &listener);
+    types.add<Saved>("Saved", &saved);
 }
 
 } // namespace nt::runtime

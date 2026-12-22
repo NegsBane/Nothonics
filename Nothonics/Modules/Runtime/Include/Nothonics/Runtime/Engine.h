@@ -9,7 +9,8 @@
 //
 // A frame:
 //   1. input, then assets that have arrived
-//   2. fixed steps, as many as time has passed for: fixedSystems, navigation, physics, physicsSystems
+//      then realTimers and states
+//   2. fixed steps, as many as time has passed for: timers, fixedSystems, navigation, physics, physicsSystems
 //   3. frameSystems
 //   4. cutscenes, animation
 //   5. world transforms, with bodies between their last two steps
@@ -24,6 +25,9 @@
 #include <Nothonics/Audio/AudioSystem.h>
 #include <Nothonics/Core/UniquePtr.h>
 #include <Nothonics/Gameplay/FixedTimestep.h>
+#include <Nothonics/Gameplay/GameStates.h>
+#include <Nothonics/Gameplay/Localization.h>
+#include <Nothonics/Gameplay/Timers.h>
 #include <Nothonics/Input/InputSystem.h>
 #include <Nothonics/Navigation/NavDebug.h>
 #include <Nothonics/Render/ColorFilter.h>
@@ -33,6 +37,7 @@
 #include <Nothonics/Runtime/Breakable.h>
 #include <Nothonics/Runtime/Components.h>
 #include <Nothonics/Runtime/Cutscene.h>
+#include <Nothonics/Runtime/Levels.h>
 #include <Nothonics/Runtime/SceneFile.h>
 #include <Nothonics/UI/Context.h>
 #include <Nothonics/UI/Subtitles.h>
@@ -112,6 +117,27 @@ public:
     void setTimeScale(f64 scale) { m_timeScale = scale > 0.0 ? scale : 0.0; } // 0.5: slow motion
     f64 timeScale() const { return m_timeScale; }
     const GameTime& time() const { return m_time; }
+    gameplay::Timers timers;     // in the time of the game, at fixed steps
+    gameplay::Timers realTimers; // go on while it is paused
+    gameplay::GameStates states; // title, playing, pause; updated each frame, in real time
+
+    // --- Levels and saved games -------------------------------------------------------------------------------------
+    Levels& levels() { return *m_levels; }
+    // The levels that are there and what has become of the entities with Saved, as a text: for gameplay::SaveGames. Between
+    // two updates.
+    String saveState(Array<String>* warnings = nullptr);
+    // Changes to those levels and entities. Entities with Saved that the game has made since are gone then. False: it is no
+    // such text, and nothing happens.
+    bool loadState(StringView text, const LevelTransition& transition = {}, String* error = nullptr);
+
+    // --- Languages --------------------------------------------------------------------------------------------------
+    // Also what layouts show for "#menu.start", and subtitles.
+    const gameplay::Localization& texts() const { return m_texts; }
+    // A StringTable: one or more files for each language.
+    void addTexts(StringView path);
+    void textLanguages(Array<String>& out) const { m_texts.languages(out); } // of the files that are there
+    // Empty: the one that the player's system prefers.
+    void setLanguage(StringView language);
 
     // --- Large worlds -----------------------------------------------------------------------------------------------
     // Positions are 32-bit numbers, exact to 1 mm only up to 16 km from the origin, and movement stutters well before.
@@ -207,6 +233,13 @@ private:
         render::WorldPanels panels;
         render::ColorFilter filter;
     };
+    struct TextFile {
+        asset::AssetHandle<gameplay::StringTable> file;
+        const gameplay::StringTable* table = nullptr;
+        u32 version = 0;
+    };
+    void updateTexts();
+    String translated(StringView text) const; // "#key"
     void fixedStep();
     void applyOriginShift();
     void drawPhysicsLines();
@@ -233,6 +266,11 @@ private:
     UniquePtr<class AssetSync> m_assetSync;
     UniquePtr<class SceneSync> m_sceneSync;
     ComponentTypes m_components;
+    UniquePtr<class WorldState> m_worldState;
+    UniquePtr<Levels> m_levels;
+    gameplay::Localization m_texts;
+    Array<TextFile> m_textFiles;
+    bool m_languageChosen = false;
     UniquePtr<class PhysicsSync> m_physicsSync;
     UniquePtr<class NavigationSync> m_navigationSync;
     UniquePtr<class BreakableSync> m_breakableSync;

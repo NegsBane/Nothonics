@@ -2,6 +2,26 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-22: What games need around the game
+
+### Added
+- **Gameplay:** timers and callbacks at a later time; game states on top of each other; cameras (free, orbit, follow, first person, 2D) with shake and blends.
+- **Gameplay, saved games:** `SaveGames` keeps slots with a title, playing time and picture. A save that is interrupted or damaged falls back to the one before it.
+- **Gameplay, options:** `Options` are kept in a file, with the console variables that are marked for it. On the engine's side, `addEngineOptions` has those that most games need, and `drawOptions` is a menu for all of them.
+- **Gameplay, languages:** `.strings` files hold the texts of a language, with plurals by the rules of each language and numbers as they are written there. Interfaces show the text for `"#menu.start"`, change with the language, and are mirrored for languages that are written from right to left.
+- **Runtime, levels:** `Engine::levels()` changes from one level to another behind a fade or a loading screen, and adds and removes parts of large worlds while the game runs.
+- **Runtime, saved states:** entities with the component `Saved` are kept in saved games, and can be remembered while their level is gone: where they are, how they move, their components, and what refers to them.
+- **Runtime, new code in a running game:** in development builds the game's own code is a library. Built again, it takes over in the running game, with the world as it is, or the game starts again by itself. New games from the template do so.
+- **Runtime:** `Game::requestRestart` for a fresh start without closing the window; `Game::onTypes` for the game's components.
+- **RHI:** `vsync` tells whether it is on.
+
+### Changed
+- **Runtime, on the Web:** a game starts when the files that the browser keeps for it are there.
+- **Scenes:** a `Collider` that a `ColliderAsset` has made is no longer written.
+
+### Fixed
+- **Tests:** the job system's test of work stealing could fail on a busy computer.
+
 ## 2026-12-22: Characters that find their way, and decide
 
 ### Added

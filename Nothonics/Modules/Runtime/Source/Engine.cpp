@@ -12,11 +12,27 @@
 #include "RenderSync.h"
 #include "ScreenSync.h"
 #include "TerrainSync.h"
+#include "WorldState.h"
 
 #include <Nothonics/Core/Profiler.h>
 #include <Nothonics/ECS/TransformSystem.h>
+#include <Nothonics/Platform/Locale.h>
 
 namespace nt::runtime {
+
+namespace {
+
+void registerTextLoader(asset::AssetManager& assets) {
+    asset::AssetLoader<gameplay::StringTable> loader;
+    loader.load = [](gameplay::StringTable& table, asset::LoadContext& context) {
+        const Span<const u8> data = context.data();
+        String error;
+        return table.read(StringView(reinterpret_cast<const char*>(data.data()), data.size()), &error) || context.fail("%s", error.cStr());
+    };
+    assets.registerLoader<gameplay::StringTable>(loader);
+}
+
+} // namespace
 
 Engine::Engine() { addEngineComponents(m_components); }
 Engine::~Engine() { shutdown(); }
@@ -91,7 +107,11 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     registerLoaders(*m_assets, *m_assetSync);
     m_sceneSync = makeUnique<SceneSync>(*m_world, m_components);
     registerLoaders(*m_assets, *m_sceneSync);
+    registerTextLoader(*m_assets);
     m_physicsSync = makeUnique<PhysicsSync>(*m_world, *m_physics, *m_physics2D);
+    m_worldState = makeUnique<WorldState>(*m_world, m_components, *m_assets, *m_physicsSync, *m_physics, *m_physics2D, m_origin);
+    m_levels = makeUnique<Levels>(*this, *m_worldState);
+    m_sceneSync->made = [state = m_worldState.get()](Entity owner, Entity root) { state->sceneMade(owner, root); };
     m_navigationSync = makeUnique<NavigationSync>(*m_world, *m_ground, *m_crowd, *m_physicsSync);
     m_breakableSync = makeUnique<BreakableSync>(*m_world, *m_physics);
     m_terrainSync = makeUnique<TerrainSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
@@ -106,8 +126,8 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
         Graphics& g = *m_graphics;
         m_renderSync = makeUnique<RenderSync>(*m_world, RenderSync::Systems{g.renderer, g.scene, g.skinning, g.particles, g.effects, g.sprites, g.lighting2D}, *m_animationSync);
     }
-    if (m_ui) m_panelSync = makeUnique<PanelSync>(*m_world, *m_ui, *m_physics, device ? &m_graphics->panels : nullptr, device ? &m_graphics->ui : nullptr);
-    if (m_ui) m_screenSync = makeUnique<ScreenSync>(*m_world);
+    if (m_ui) m_panelSync = makeUnique<PanelSync>(*m_world, *m_ui, *m_physics, device ? &m_graphics->panels : nullptr, device ? &m_graphics->ui : nullptr, m_texts);
+    if (m_ui) m_screenSync = makeUnique<ScreenSync>(*m_world, m_texts);
     m_subtitles.clear();
     m_spoken = {};
     m_cutsceneEvents = {};
@@ -126,6 +146,10 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
 
 void Engine::shutdown() {
     if (m_device) rhi::waitIdle(m_device);
+    states.clear();
+    states.applyChanges(); // they may use everything
+    timers.clear();
+    realTimers.clear();
     fixedSystems.clear();
     physicsSystems.clear();
     frameSystems.clear();
@@ -139,6 +163,13 @@ void Engine::shutdown() {
     m_terrainSync.reset();
     m_breakableSync.reset();
     m_navigationSync.reset();
+    m_levels.reset();
+    if (m_worldState) m_worldState->stop();
+    m_worldState.reset();
+    if (m_sceneSync) m_sceneSync->made = {};
+    m_textFiles.clear();
+    m_texts = {};
+    m_languageChosen = false;
     m_physicsSync.reset();
     if (m_modelSync) m_modelSync->stop();
     if (m_assetSync) m_assetSync->stop();
@@ -190,6 +221,7 @@ bool Engine::handleEvent(const platform::Event& event) {
 void Engine::fixedStep() {
     NT_PROFILE_FUNCTION();
     const f64 step = m_time.fixedStep;
+    timers.update(step);
     fixedSystems.run(*m_world, step);
     m_navigationSync->step(static_cast<f32>(step));
     m_terrainSync->update();
@@ -261,14 +293,18 @@ void Engine::update(f64 deltaSeconds) {
     m_input.update(deltaSeconds);
     if (m_input.playingBack()) deltaSeconds = m_input.playbackDeltaTime();
     m_assets->update();
+    updateTexts();
     m_sceneSync->update(); // first: it makes entities for the others
+    m_levels->update(deltaSeconds);
     m_modelSync->update();
     m_assetSync->update(m_time.fixedSteps);
     applyOriginShift();
 
     u32 steps = 0;
     f64 delta = 0.0;
-    if (!m_paused) {
+    if (m_levels->standsStill()) {
+        m_stepOnce = false;
+    } else if (!m_paused) {
         delta = deltaSeconds * m_timeScale;
         steps = m_timestep.advance(delta);
     } else if (m_stepOnce) {
@@ -289,11 +325,13 @@ void Engine::update(f64 deltaSeconds) {
         m_uiOpen = true;
     }
 
+    realTimers.update(deltaSeconds);
+    states.update(deltaSeconds);
     for (u32 i = 0; i < steps; ++i) fixedStep();
     frameSystems.run(*m_world, delta);
     m_subtitles.update(static_cast<f32>(delta));
     m_cutsceneSync->update(static_cast<f32>(delta));
-    m_world->read(m_spoken, [&](const SubtitleEvent& e) { m_subtitles.show(e.speaker.view(), e.text.view(), e.seconds, e.player.bits()); });
+    m_world->read(m_spoken, [&](const SubtitleEvent& e) { m_subtitles.show(translated(e.speaker.view()).view(), translated(e.text.view()).view(), e.seconds, e.player.bits()); });
     m_world->read(m_cutsceneEvents, [&](const CutsceneEvent& e) {
         if (e.name == Name("end")) m_subtitles.clear(e.player.bits());
     });
@@ -309,7 +347,7 @@ void Engine::update(f64 deltaSeconds) {
     }
     m_physicsSync->restore();
     m_navigationSync->restore();
-    m_audioSync->update(static_cast<f32>(deltaSeconds), m_paused && steps == 0);
+    m_audioSync->update(static_cast<f32>(deltaSeconds), (m_paused || m_levels->standsStill()) && steps == 0);
     m_audio->update(deltaSeconds);
     if (m_renderSync) {
         m_terrainSync->update(); // sculpting shows even while paused
@@ -343,12 +381,65 @@ void Engine::render(rhi::CommandList* commands, rhi::Texture* target, rhi::Resou
 void Engine::finishUi() {
     if (m_uiOpen) {
         m_panelSync->endFrames();
-        m_screenSync->draw(m_ui->background());
+        m_screenSync->draw(m_ui->background(), -0x7FFFFFFF, kOverCover);
+        if (m_levels->cover() > 0.0f) m_ui->background().fill({{0, 0}, m_screen}, m_levels->coverColor().faded(m_levels->cover()));
+        m_screenSync->draw(m_ui->background(), kOverCover, 0x7FFFFFFF);
         m_subtitles.draw(m_ui->foreground(), *m_ui->fontFamily(), {{0, 0}, m_screen}, m_ui->scale());
         m_ui->endFrame();
     }
     m_uiOpen = false;
 }
+
+// --- Saved games and texts --------------------------------------------------------------------------------------------
+
+String Engine::saveState(Array<String>* warnings) {
+    String text;
+    JsonWriter json(text);
+    json.beginObject().key("format").integer(1).key("levels");
+    m_levels->write(json);
+    json.key("state");
+    m_worldState->write(json, warnings);
+    json.endObject();
+    return text;
+}
+
+bool Engine::loadState(StringView text, const LevelTransition& transition, String* error) {
+    UniquePtr<JsonDocument> document = makeUnique<JsonDocument>();
+    const auto fail = [&](String message) {
+        if (error) *error = move(message);
+        return false;
+    };
+    if (!document->parse(text)) return fail(String::format("line %u: %s", document->error().line, document->error().message));
+    if (!document->root()["state"].isObject()) return fail("this is no saved state");
+    if (document->root()["format"].asInt() > 1) return fail("it is from a newer version");
+    m_levels->restore(move(document), transition);
+    return true;
+}
+
+void Engine::addTexts(StringView path) { m_textFiles.push({m_assets->load<gameplay::StringTable>(path), nullptr, 0}); }
+
+void Engine::setLanguage(StringView language) {
+    m_languageChosen = !language.empty();
+    if (m_languageChosen) return m_texts.setLanguage(language);
+    Array<String> wanted;
+    platform::preferredLanguages(wanted);
+    m_texts.setLanguage(m_texts.bestFor(wanted.span()).view());
+}
+
+void Engine::updateTexts() {
+    bool changed = false;
+    for (TextFile& file : m_textFiles) {
+        if (!file.file.ready() || file.version == file.file.version()) continue;
+        if (file.table) m_texts.remove(*file.table);
+        file.table = file.file.get();
+        file.version = file.file.version();
+        m_texts.add(*file.table);
+        changed = true;
+    }
+    if (changed && !m_languageChosen) setLanguage({});
+}
+
+String Engine::translated(StringView text) const { return text.size() > 1 && text[0] == '#' && m_texts.has(text.substr(1)) ? String(m_texts.get(text.substr(1))) : String(text); }
 
 ui::Context* Engine::uiOf(Entity entity) { return m_uiOpen ? m_panelSync->contextOf(entity) : nullptr; }
 Entity Engine::pointedPanel() const { return m_panelSync ? m_panelSync->pointedAt() : Entity{}; }

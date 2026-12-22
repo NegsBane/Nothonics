@@ -1,4 +1,5 @@
 #include "PanelSync.h"
+#include "ScreenSync.h"
 
 #include <Nothonics/Core/Hash.h>
 #include <Nothonics/Core/Profiler.h>
@@ -19,8 +20,8 @@ platform::Event mouseMove(Vec2 at) {
 
 } // namespace
 
-PanelSync::PanelSync(ecs::World& world, ui::Context& screen, const physics::World& physics, render::WorldPanels* panels, ui::UiRenderer* renderer)
-    : m_world(world), m_screenUi(screen), m_physics(physics), m_panels(panels), m_renderer(renderer) {
+PanelSync::PanelSync(ecs::World& world, ui::Context& screen, const physics::World& physics, render::WorldPanels* panels, ui::UiRenderer* renderer, const gameplay::Localization& texts)
+    : m_world(world), m_texts(texts), m_screenUi(screen), m_physics(physics), m_panels(panels), m_renderer(renderer) {
     m_all = world.query(ecs::QueryDesc().read<UiPanel>().read<WorldTransform>());
     m_cameras = world.query(ecs::QueryDesc().read<CameraView>().read<WorldTransform>());
 }
@@ -67,7 +68,10 @@ void PanelSync::beginFrames(Vec2 screen, f64 dt, bool centerPointer) {
         const Vec2 pixels{static_cast<f32>(size.width), static_cast<f32>(size.height)};
         record.ui->setScale(panel.scale);
         record.ui->beginFrame(pixels, dt);
-        if (panel.view) panel.view->update(pixels, panel.scale, dt);
+        if (panel.view) {
+            translate(*panel.view, m_texts);
+            panel.view->update(pixels, panel.scale, dt);
+        }
         record.open = true;
     }
 }

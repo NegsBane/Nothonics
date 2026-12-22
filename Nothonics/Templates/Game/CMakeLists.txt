@@ -18,6 +18,7 @@ add_subdirectory(${NOTHONICS}/Nothonics Nothonics)
 
 file(GLOB_RECURSE sources CONFIGURE_DEPENDS Source/*.cpp Source/*.h)
 nt_add_game(@NAME@
+    HOST ${CMAKE_CURRENT_SOURCE_DIR}/Source/Main.cpp # the rest can change while the game runs
     SOURCES ${sources}
     TITLE "@TITLE@"
     VERSION ${PROJECT_VERSION}

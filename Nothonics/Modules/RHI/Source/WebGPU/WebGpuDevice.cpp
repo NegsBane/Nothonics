@@ -225,6 +225,7 @@ TextureView* swapchainView(Device* device) { return device->imageAcquired ? &dev
 Format swapchainFormat(const Device* device) { return device->swapFormat; }
 ColorSpace swapchainColorSpace(const Device*) { return ColorSpace::SrgbNonLinear; }
 platform::Extent2D swapchainExtent(const Device* device) { return device->extent; }
+bool vsync(const Device* device) { return device->vsync; }
 void setVsync(Device* device, bool vsync) { device->vsync = vsync; } // the browser paces frames
 
 // --- Uploads and transient memory ----------------------------------------------------------------

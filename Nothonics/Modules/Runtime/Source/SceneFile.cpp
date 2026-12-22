@@ -6,6 +6,7 @@
 #include <Nothonics/Runtime/Assets.h>
 #include <Nothonics/Runtime/SceneFile.h>
 
+#include "ComponentText.h"
 #include "LoadHelpers.h"
 
 namespace nt::runtime {
@@ -15,15 +16,124 @@ namespace {
 constexpr u32 kMaxEntities = 1u << 20;
 constexpr u32 kMaxDepth = 64;
 
-void* allocateComponent(const ecs::ComponentInfo& info) { return heapAllocator().allocate(max(info.size, 1u), info.alignment); }
-void freeComponent(const ecs::ComponentInfo& info, void* data) {
-    info.destruct(data);
-    heapAllocator().deallocate(data, max(info.size, 1u), info.alignment);
-}
-
 String idOf(const JsonValue& id) { return id.isNumber() ? String::format("%lld", static_cast<long long>(id.asInt())) : String(id.asString()); }
 
 } // namespace
+
+// --- Components as text -----------------------------------------------------------------------------------------------
+
+void* ComponentText::allocate(const ecs::ComponentInfo& info) { return heapAllocator().allocate(max(info.size, 1u), info.alignment); }
+void ComponentText::free(const ecs::ComponentInfo& info, void* component) {
+    info.destruct(component);
+    heapAllocator().deallocate(component, max(info.size, 1u), info.alignment);
+}
+
+void ComponentText::describe(const ComponentTypes::Type& type, Fields& f, void* component) {
+    if (type.describe) {
+        if (type.function) type.describe(type.function, f, component);
+        return;
+    }
+    for (const FieldInfo& field : type.info().reflection->fields) f.reflected(field.name.data(), field.pointer(component), *field.type);
+}
+
+void ComponentText::read(const JsonValue& json, const ComponentTypes::Type& type, u32 version, void* component, asset::LoadContext* context, asset::AssetManager* assets, EntityIds entities, Problem problem) {
+    Fields f;
+    f.m_version = version;
+    f.m_warn = &problem;
+    f.m_entities = &entities;
+    f.m_context = context;
+    f.m_assets = assets;
+    if (version > type.version) problem("the file is from a newer program");
+    f.enterItem(json);
+    describe(type, f, component);
+    f.leave();
+}
+
+void ComponentText::write(JsonWriter& json, const ComponentTypes::Type& type, void* component, EntityIds ids, Problem problem, bool all) {
+    json.beginObject();
+    const ecs::ComponentInfo& info = type.info();
+    if (component && info.size > 0) {
+        void* const fresh = allocate(info);
+        info.construct(fresh);
+        Fields f;
+        f.m_mode = Fields::Mode::Write;
+        f.m_version = type.version;
+        f.m_writer = &json;
+        f.m_warn = &problem;
+        f.m_entities = &ids;
+        Fields::Level& level = f.m_levels.emplace();
+        if (!all) {
+            level.object = static_cast<const u8*>(component);
+            level.fresh = static_cast<const u8*>(fresh);
+            level.size = info.size;
+        }
+        level.begun = true;
+        describe(type, f, component);
+        free(info, fresh);
+    }
+    json.endObject();
+}
+
+void ComponentText::read(const JsonValue& json, Description describe, asset::AssetManager* assets, EntityIds entities, Problem problem) {
+    Fields f;
+    f.m_warn = &problem;
+    f.m_entities = &entities;
+    f.m_assets = assets;
+    f.enterItem(json);
+    describe(f);
+    f.leave();
+}
+
+void ComponentText::write(JsonWriter& json, Description describe, EntityIds ids, Problem problem) {
+    json.beginObject();
+    Fields f;
+    f.m_mode = Fields::Mode::Write;
+    f.m_writer = &json;
+    f.m_warn = &problem;
+    f.m_entities = &ids;
+    f.m_levels.emplace().begun = true;
+    describe(f);
+    json.endObject();
+}
+
+void ComponentText::eachEntity(const ComponentTypes::Type& type, void* component, EntityIds entities) {
+    Fields f;
+    f.m_mode = Fields::Mode::Entities;
+    f.m_entities = &entities;
+    f.enterItem(component, component, type.info().size);
+    describe(type, f, component);
+    f.leave();
+}
+
+void ComponentText::writePlace(JsonWriter& json, const Transform& t) {
+    const Transform none;
+    const auto list = [&](const char* key, const f32* values, u32 count) {
+        json.key(key).beginArray(true);
+        for (u32 i = 0; i < count; ++i) json.number(values[i]);
+        json.endArray();
+    };
+    if (__builtin_memcmp(&t.translation, &none.translation, sizeof(Vec3)) != 0) list("position", &t.translation.x, 3);
+    if (__builtin_memcmp(&t.rotation, &none.rotation, sizeof(Quat)) != 0) list("rotation", &t.rotation.x, 4);
+    if (t.scale.x == t.scale.y && t.scale.y == t.scale.z) {
+        if (t.scale.x != 1.0f) json.key("scale").number(t.scale.x);
+    } else {
+        list("scale", &t.scale.x, 3);
+    }
+}
+
+void ComponentText::readPlace(const JsonValue& json, Transform& place, Problem problem) {
+    Fields f;
+    f.m_warn = &problem;
+    f.enterItem(json);
+    f("position", place.translation);
+    f("rotation", place.rotation);
+    if (json["scale"].isNumber()) place.scale = Vec3{static_cast<f32>(json["scale"].asNumber())};
+    else f("scale", place.scale);
+}
+
+bool ComponentText::isMade(const ecs::World& world, Entity entity, const ComponentTypes::Type& type) {
+    return type.id == ecs::componentId<Collider>() && world.has<ColliderAsset>(entity);
+}
 
 // --- Reading ----------------------------------------------------------------------------------------------------------
 
@@ -152,15 +262,8 @@ struct SceneReader {
     bool change(u32 index, const JsonValue& json, const Scope& scope) {
         SceneData::Item& item = out.m_items[index];
         if (const JsonValue& name = json["name"]; name.isString()) item.name = Name(name.asString());
-        Fields f;
-        const auto problemFunction = [&](const String& message) { warn(scope, String::format("'%s': %s", item.name.cStr(), message.cStr())); };
-        FunctionRef<void(String)> problem = problemFunction;
-        f.m_warn = &problem;
-        f.enterItem(json);
-        f("position", item.local.translation);
-        f("rotation", item.local.rotation);
-        if (json["scale"].isNumber()) item.local.scale = Vec3{static_cast<f32>(json["scale"].asNumber())};
-        else f("scale", item.local.scale);
+        const auto problem = [&](const String& message) { warn(scope, String::format("'%s': %s", item.name.cStr(), message.cStr())); };
+        ComponentText::readPlace(json, item.local, problem);
         for (const JsonMember& member : json.members()) {
             const char* const known[] = {"name", "position", "rotation", "scale", "components", "remove", "id", "prefab", "changes", "children"};
             bool found = member.key.startsWith("_");
@@ -221,40 +324,22 @@ struct SceneReader {
             if (!component) {
                 component = &item.components.emplace();
                 component->type = type;
-                component->data = allocateComponent(type->info());
+                component->data = ComponentText::allocate(type->info());
                 type->info().construct(component->data);
             }
-            Fields f;
-            const auto problemFunction = [&](const String& message) { warn(*p.scope, String::format("'%s': %s: %s", item.name.cStr(), type->name.cStr(), message.cStr())); };
-            FunctionRef<void(String)> problem = problemFunction;
-            const auto entitiesFunction = [&](Entity& entity, String& id) {
+            const auto problem = [&](const String& message) { warn(*p.scope, String::format("'%s': %s: %s", item.name.cStr(), type->name.cStr(), message.cStr())); };
+            const auto resolved = [&](Entity& entity, String& id) {
                 const i32 found = resolve(*p.scope, id.view());
                 entity = found < 0 ? Entity{} : Entity{static_cast<u32>(found), 0};
             };
-            FunctionRef<void(Entity&, String&)> entities = entitiesFunction;
-            f.m_version = static_cast<u32>(clamp<i64>((*p.scope->root)["versions"][member.key].asInt(type->version), 1, 0x7FFFFFFF));
-            f.m_warn = &problem;
-            f.m_entities = &entities;
-            f.m_context = context;
-            f.m_assets = assets;
-            if (f.m_version > type->version) problem("the file is from a newer program");
-            f.enterItem(member.value);
-            describe(*type, f, component->data);
-            f.leave();
+            const u32 version = static_cast<u32>(clamp<i64>((*p.scope->root)["versions"][member.key].asInt(type->version), 1, 0x7FFFFFFF));
+            ComponentText::read(member.value, *type, version, component->data, context, assets, resolved, problem);
         }
-    }
-
-    static void describe(const ComponentTypes::Type& type, Fields& f, void* component) {
-        if (type.describe) {
-            if (type.function) type.describe(type.function, f, component);
-            return;
-        }
-        for (const FieldInfo& field : type.info().reflection->fields) f.reflected(field.name.data(), field.pointer(component), *field.type);
     }
 };
 
 void SceneData::destroy(Component& component) {
-    if (component.data) freeComponent(component.type->info(), component.data);
+    if (component.data) ComponentText::free(component.type->info(), component.data);
     component.data = nullptr;
 }
 
@@ -310,21 +395,15 @@ Entity SceneData::spawn(ecs::World& world, const Transform& at, Array<Entity>* m
         else if (roots != 1) ecs::setParent(world, entity, top);
         else top = entity;
     }
-    const auto remapFunction = [&](Entity& entity, String&) { entity = entity.index < entities.size() ? entities[entity.index] : Entity{}; };
-    FunctionRef<void(Entity&, String&)> remap = remapFunction;
+    const auto remap = [&](Entity& entity, String&) { entity = entity.index < entities.size() ? entities[entity.index] : Entity{}; };
     for (u32 i = 0; i < m_items.size(); ++i) {
         for (const Component& component : m_items[i].components) {
             const ecs::ComponentInfo& info = component.type->info();
-            void* const copy = allocateComponent(info);
+            void* const copy = ComponentText::allocate(info);
             info.copy(copy, component.data);
-            Fields f;
-            f.m_mode = Fields::Mode::Entities;
-            f.m_entities = &remap;
-            f.enterItem(copy, copy, info.size);
-            SceneReader::describe(*component.type, f, copy);
-            f.leave();
+            ComponentText::eachEntity(*component.type, copy, remap);
             world.addComponent(entities[i], info.id, copy);
-            freeComponent(info, copy);
+            ComponentText::free(info, copy);
         }
     }
     return top;
@@ -341,12 +420,10 @@ struct SceneWriter {
     HashMap<u64, u32> ids; // of entities that others refer to
     Array<const ComponentTypes::Type*> used;
 
-    static bool isMade(const ecs::World& world, Entity entity) { return world.has<ModelInstance>(entity) || world.has<SceneInstance>(entity); }
-
     template <typename F>
     void eachComponent(Entity entity, const F& f) {
         for (const UniquePtr<ComponentTypes::Type>& type : types.all()) {
-            if (world.hasComponent(entity, type->id)) f(*type, const_cast<void*>(world.getComponent(entity, type->id)));
+            if (world.hasComponent(entity, type->id) && !ComponentText::isMade(world, entity, *type)) f(*type, const_cast<void*>(world.getComponent(entity, type->id)));
         }
     }
 
@@ -356,25 +433,18 @@ struct SceneWriter {
             for (const ComponentTypes::Type* u : used) known = known || u == &type;
             if (!known) used.push(&type);
             if (!component) return;
-            const auto noteFunction = [&](Entity& other, String&) {
+            ComponentText::eachEntity(type, component, [&](Entity& other, String&) {
                 if (!ids.find(other.bits())) ids.insert(other.bits(), ids.size() + 1);
-            };
-            FunctionRef<void(Entity&, String&)> note = noteFunction;
-            Fields f;
-            f.m_mode = Fields::Mode::Entities;
-            f.m_entities = &note;
-            f.enterItem(component, component, type.info().size);
-            SceneReader::describe(type, f, component);
-            f.leave();
+            });
         });
         for (const Entity child : ecs::childrenOf(world, entity)) {
-            if (!isMade(world, child)) look(child);
+            if (!ComponentText::isMade(world, child)) look(child);
         }
     }
     void collect(Entity entity, HashMap<u64, u32>& present) {
         present.insert(entity.bits(), 1);
         for (const Entity child : ecs::childrenOf(world, entity)) {
-            if (!isMade(world, child)) collect(child, present);
+            if (!ComponentText::isMade(world, child)) collect(child, present);
         }
     }
 
@@ -383,58 +453,22 @@ struct SceneWriter {
         if (const u32* id = ids.find(entity.bits())) json.key("id").integer(*id);
         const EntityName* name = world.get<EntityName>(entity);
         if (name) json.key("name").string(name->name.view());
-        if (const LocalTransform* local = world.get<LocalTransform>(entity)) {
-            const Transform &t = local->value, none;
-            const auto list = [&](const char* key, const f32* values, u32 count) {
-                json.key(key).beginArray(true);
-                for (u32 i = 0; i < count; ++i) json.number(values[i]);
-                json.endArray();
-            };
-            if (__builtin_memcmp(&t.translation, &none.translation, sizeof(Vec3)) != 0) list("position", &t.translation.x, 3);
-            if (__builtin_memcmp(&t.rotation, &none.rotation, sizeof(Quat)) != 0) list("rotation", &t.rotation.x, 4);
-            if (t.scale.x == t.scale.y && t.scale.y == t.scale.z) {
-                if (t.scale.x != 1.0f) json.key("scale").number(t.scale.x);
-            } else {
-                list("scale", &t.scale.x, 3);
-            }
-        }
+        if (const LocalTransform* local = world.get<LocalTransform>(entity)) ComponentText::writePlace(json, local->value);
         bool any = false;
         eachComponent(entity, [&](const ComponentTypes::Type& type, void* component) {
             if (!any) json.key("components").beginObject();
             any = true;
-            json.key(type.name.view()).beginObject();
-            const ecs::ComponentInfo& info = type.info();
-            if (component && info.size > 0) {
-                void* const fresh = allocateComponent(info);
-                info.construct(fresh);
-                Fields f;
-                const auto problemFunction = [&](const String& message) {
-                    if (warnings) warnings->push(String::format("'%s': %s: %s", name ? name->name.cStr() : "", type.name.cStr(), message.cStr()));
-                };
-                FunctionRef<void(String)> problem = problemFunction;
-                const auto idOfEntityFunction = [&](Entity& other, String& id) {
-                    if (present.find(other.bits())) id = String::format("%u", *ids.find(other.bits()));
-                };
-                FunctionRef<void(Entity&, String&)> idOfEntity = idOfEntityFunction;
-                f.m_mode = Fields::Mode::Write;
-                f.m_version = type.version;
-                f.m_writer = &json;
-                f.m_warn = &problem;
-                f.m_entities = &idOfEntity;
-                Fields::Level& level = f.m_levels.emplace();
-                level.object = static_cast<const u8*>(component);
-                level.fresh = static_cast<const u8*>(fresh);
-                level.size = info.size;
-                level.begun = true;
-                SceneReader::describe(type, f, component);
-                freeComponent(info, fresh);
-            }
-            json.endObject();
+            json.key(type.name.view());
+            ComponentText::write(json, type, component, [&](Entity& other, String& id) {
+                if (present.find(other.bits())) id = String::format("%u", *ids.find(other.bits()));
+            }, [&](const String& message) {
+                if (warnings) warnings->push(String::format("'%s': %s: %s", name ? name->name.cStr() : "", type.name.cStr(), message.cStr()));
+            });
         });
         if (any) json.endObject();
         bool children = false;
         for (const Entity child : ecs::childrenOf(world, entity)) {
-            if (isMade(world, child)) continue;
+            if (ComponentText::isMade(world, child)) continue;
             if (!children) json.key("children").beginArray();
             children = true;
             write(child, present);
@@ -502,6 +536,7 @@ void SceneSync::update() {
             m_world->add(root, SceneInstance{});
             ecs::setParent(*m_world, root, entity);
             m_records.at(entity).root = root;
+            if (made) made(entity, root);
             changed = true;
         }
         m_records.sweep<SceneAsset>(*m_world, m_assets, [&](Record& record) {

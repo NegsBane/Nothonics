@@ -1,1 +1,1 @@
-nt_add_module(Gameplay DEPENDS Core Math)
+nt_add_module(Gameplay DEPENDS Core Math Platform)

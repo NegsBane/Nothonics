@@ -30,6 +30,7 @@ bool openLibrary(DynamicLibrary& library, const char*) {
 }
 void closeLibrary(DynamicLibrary& library) { library.handle = nullptr; }
 void* librarySymbol(const DynamicLibrary&, const char*) { return nullptr; }
+const void* moduleOf(const void*) { return nullptr; } // there is only one
 
 // --- Debugging -------------------------------------------------------------------------------
 

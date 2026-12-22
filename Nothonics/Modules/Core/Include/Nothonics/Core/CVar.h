@@ -68,8 +68,12 @@ private:
     StringView m_description;
     CVarType m_type;
     CVarFlags m_flags;
+    friend void endCVarReplacement();
+    void unlink();
+
     ChangeCallback m_onChange = nullptr;
     CVarBase* m_next = nullptr;
+    CVarBase* m_before = nullptr; // whose place it takes
 };
 
 // T is bool, i32, i64, f32, f64 or String.
@@ -119,6 +123,11 @@ private:
 };
 
 CVarBase* findCVar(StringView name);
+
+// For code that is loaded again while the program runs: variables that are made between the two take the place of those with
+// the same names, and their values.
+void beginCVarReplacement();
+void endCVarReplacement();
 void forEachCVar(FunctionRef<void(CVarBase&)> visit);
 
 // Sets a variable by name from text; logs and returns false on unknown names or bad values.

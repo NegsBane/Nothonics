@@ -37,6 +37,8 @@ class Game {
 public:
     virtual ~Game() = default;
 
+    // The game's own components, for scenes and saved games: before onStart.
+    virtual void onTypes(ComponentTypes& types) { NT_UNUSED(types); }
     // False ends the application.
     virtual bool onStart(Engine& engine) = 0;
     // Not those for the user interface, such as clicks on its windows
@@ -49,9 +51,21 @@ public:
     virtual void onRender(Engine& engine, rhi::CommandList* commands, rhi::Texture* target) { NT_UNUSED(engine), NT_UNUSED(commands), NT_UNUSED(target); }
     virtual void onStop(Engine& engine) { NT_UNUSED(engine); }
 
+    // When the code of the game has changed while it runs: see GameModule.h.
+    virtual bool canReload() const { return false; }
+    virtual void onReload(Engine& engine) { NT_UNUSED(engine); }
+    virtual void describe(Fields& fields) { NT_UNUSED(fields); }
+
     void requestQuit(int exitCode = 0) {
         m_quit = true;
         m_exitCode = exitCode;
+    }
+    // At the end of the frame: onStop, then a fresh engine and onStart. For options that need it.
+    void requestRestart() { m_restart = true; }
+    bool takeRestart() { // for those who run games
+        const bool restart = m_restart;
+        m_restart = false;
+        return restart;
     }
     f32 uiScale = 1.0f; // the player's choice, on top of the display's
     bool quitRequested() const { return m_quit; }
@@ -59,6 +73,7 @@ public:
 
 private:
     bool m_quit = false;
+    bool m_restart = false;
     int m_exitCode = 0;
 };
 

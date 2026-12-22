@@ -2,6 +2,7 @@
 
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Runtime/GameModule.h>
 
 using namespace nt;
 using namespace nt::runtime;
@@ -169,3 +170,5 @@ void BallGame::onUi(Engine&, ui::Context& ui) {
     }
     ui.endWindow();
 }
+
+NT_GAME(BallGame)

@@ -2,6 +2,7 @@
 
 #include "EntityTable.h"
 
+#include <Nothonics/Core/Function.h>
 #include <Nothonics/Runtime/SceneFile.h>
 
 namespace nt::runtime {
@@ -14,6 +15,7 @@ public:
     void update();
     void stop(); // the world is about to go
     Entity rootOf(Entity entity) const;
+    Delegate<void(Entity owner, Entity root)> made;
 
 private:
     struct Record {

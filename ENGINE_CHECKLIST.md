@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[88% Complete] [676 of 768 Items Complete]
+[89% Complete] [685 of 768 Items Complete]
 
 ## Build & Infrastructure
 
@@ -29,7 +29,7 @@
 - [x] VS Code `tasks.json`
 - [x] VS Code `launch.json` (cppvsdbg)
 - [x] CI: Windows x64 build and tests
-- [ ] CI: Web build and headless browser tests
+- [x] CI: Web build and headless browser tests
 - [x] Sanitizer build (address, undefined behavior)
 - [x] Static analysis run (clang-tidy)
 - [x] CI: install the shader compiler for Web builds
@@ -754,14 +754,14 @@
 ## Gameplay Framework
 
 - [x] Game loop and fixed timestep
-- [ ] Game states
-- [ ] Scene loading and transitions
-- [ ] Camera controllers (free, orbit, follow, first-person)
-- [ ] Save / load system
-- [ ] Settings and options
-- [ ] Localization (string tables, plurals)
-- [ ] Gameplay module hot reload
-- [ ] Timers and scheduled callbacks
+- [x] Game states
+- [x] Scene loading and transitions
+- [x] Camera controllers (free, orbit, follow, first-person)
+- [x] Save / load system
+- [x] Settings and options
+- [x] Localization (string tables, plurals)
+- [x] Gameplay module hot reload
+- [x] Timers and scheduled callbacks
 - [ ] Scripting
 
 ## Editor

@@ -1040,6 +1040,7 @@ Format swapchainFormat(const Device* device) { return device->swapFormat; }
 ColorSpace swapchainColorSpace(const Device* device) { return device->colorSpace; }
 platform::Extent2D swapchainExtent(const Device* device) { return {device->extent.width, device->extent.height}; }
 
+bool vsync(const Device* device) { return device->vsync; }
 void setVsync(Device* device, bool vsync) {
     if (device->vsync == vsync || !device->surface) return;
     device->vsync = vsync;

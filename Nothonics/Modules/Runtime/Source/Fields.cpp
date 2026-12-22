@@ -263,10 +263,10 @@ void Fields::operator()(const char* name, ecs::Entity& value) {
     (*m_entities)(value, id);
     if (id.empty()) return warn(String::format("\"%s\" is an entity that is not in the scene", name));
     key(name);
-    bool digits = true;
+    bool digits = id.size() < 16 && (id[0] != '0' || id.size() == 1); // ("007" has to stay a text)
     i64 number = 0;
-    for (const char c : id.view()) digits = digits && c >= '0' && c <= '9', number = number * 10 + (c - '0');
-    if (digits && id.size() < 16) m_writer->integer(number);
+    for (usize i = 0; digits && i < id.size(); ++i) digits = id[i] >= '0' && id[i] <= '9', number = number * 10 + (id[i] - '0');
+    if (digits) m_writer->integer(number);
     else m_writer->string(id.view());
 }
 

@@ -177,6 +177,11 @@ public:
     // --- Changing -------------------------------------------------------------------------------------------------
     // Setting the same again costs nothing.
     void setText(ElementId id, StringView text);
+    // Texts of elements that begin with '#' are keys, "#menu.start", and "##" stands for a '#'. The source gives the text for a
+    // key, or one without data if it knows none. Call it each frame: only another `revision` makes it ask again.
+    using TextSource = StringView (*)(void* user, StringView key);
+    // With `rightToLeft`, the view is mirrored.
+    void setTexts(TextSource source, void* user, u32 revision, bool rightToLeft = false);
     void setTextFormat(ElementId id, const char* format, ...) NT_PRINTF_FORMAT(3, 4);
     void setVisible(ElementId id, bool visible);
     void setValue(ElementId id, f32 value);
@@ -230,6 +235,7 @@ private:
         Array<u32> children;
         ElementDesc desc; // its strings are empty
         String name, text;
+        String key; // that the text is for
         LookChange changes[5];
         u8 changed = 0; // which states have one
         Look shown, from;
@@ -308,6 +314,8 @@ private:
     void scrollIntoView(u32 index);
     void event(ViewEvent::Kind kind, ElementId id) { m_pending.push({kind, id}); }
 
+    void takeText(Element& e, StringView text);
+
     // Files
     ElementId build(const JsonValue& json, ElementId parent, u32 depth);
     void apply(const JsonValue& json, ElementDesc& desc, LookChange (&changes)[5], u8& changed, u32 depth) const;
@@ -320,6 +328,9 @@ private:
     Array<Animation> m_animations;
     Array<Image> m_images;
     UniquePtr<JsonDocument> m_file;
+    TextSource m_texts = nullptr;
+    void* m_textsUser = nullptr;
+    u32 m_textsRevision = 0;
     Array<ViewEvent> m_events, m_pending;
 
     Vec2 m_screen;

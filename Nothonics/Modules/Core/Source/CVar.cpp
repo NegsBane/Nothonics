@@ -6,6 +6,7 @@ namespace nt {
 namespace {
 
 constinit CVarBase* g_firstCVar = nullptr;
+constinit bool g_replacing = false;
 
 bool parseBool(StringView text, bool& value) {
     if (text.equalsIgnoreCase("true") || text == "1" || text.equalsIgnoreCase("yes") || text.equalsIgnoreCase("on")) {
@@ -23,12 +24,29 @@ bool parseBool(StringView text, bool& value) {
 
 CVarBase::CVarBase(const char* name, const char* description, CVarType type, CVarFlags flags)
     : m_name(name), m_description(description), m_type(type), m_flags(flags) {
-    NT_ASSERT(findCVar(m_name) == nullptr, "Duplicate console variable name");
+    CVarBase* const known = findCVar(m_name);
+    NT_ASSERT(known == nullptr || g_replacing, "Duplicate console variable name");
+    m_before = known;
     m_next = g_firstCVar;
     g_firstCVar = this;
 }
 
-CVarBase::~CVarBase() {
+CVarBase::~CVarBase() { unlink(); }
+
+void beginCVarReplacement() { g_replacing = true; }
+
+void endCVarReplacement() {
+    g_replacing = false;
+    for (CVarBase* v = g_firstCVar; v; v = v->m_next) {
+        CVarBase* const before = v->m_before;
+        if (!before) continue;
+        v->m_before = nullptr;
+        if (!before->isDefault()) v->setFromString(before->toString());
+        before->unlink();
+    }
+}
+
+void CVarBase::unlink() {
     for (CVarBase** link = &g_firstCVar; *link; link = &(*link)->m_next) {
         if (*link == this) {
             *link = m_next;

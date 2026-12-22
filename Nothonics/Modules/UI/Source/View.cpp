@@ -90,7 +90,7 @@ ElementId View::add(ElementId parent, const ElementDesc& desc) {
     e.parent = static_cast<u32>(parent);
     e.desc = desc;
     e.name = desc.id;
-    e.text = desc.text;
+    takeText(e, desc.text);
     e.desc.id = e.desc.text = {};
     e.desc.button = desc.button || desc.toggle || desc.slider;
     e.wanted = desc.visible;
@@ -188,11 +188,38 @@ void View::nameImage(StringView name, ImageId image, Vec2 size) {
 // --- Changing ----------------------------------------------------------------------------------------------------
 
 void View::setText(ElementId id, StringView text) {
-    Element* e = get(id);
-    if (!e || e->text == text) return;
-    e->text = text;
-    e->textWidth = -1.0f;
+    if (Element* e = get(id)) takeText(*e, text);
+}
+
+void View::takeText(Element& e, StringView text) {
+    if (text.size() > 1 && text[0] == '#') {
+        if (text[1] == '#') {
+            text = text.substr(1);
+            e.key.clear();
+        } else {
+            if (e.key != text.substr(1)) e.key = text.substr(1);
+            const StringView found = m_texts ? m_texts(m_textsUser, e.key.view()) : StringView();
+            if (found.data()) text = found;
+        }
+    } else if (!e.key.empty()) {
+        e.key.clear();
+    }
+    if (e.text == text) return;
+    e.text = text;
+    e.textWidth = -1.0f;
     m_dirty = true;
+}
+
+void View::setTexts(TextSource source, void* user, u32 revision, bool rightToLeft) {
+    if (source == m_texts && user == m_textsUser && revision == m_textsRevision) return;
+    m_texts = source;
+    m_textsUser = user;
+    m_textsRevision = revision;
+    if (mirrored != rightToLeft) m_dirty = true;
+    mirrored = rightToLeft;
+    for (Element& e : m_elements) {
+        if (e.used && !e.key.empty()) takeText(e, (String("#") + e.key.view()).view());
+    }
 }
 
 void View::setTextFormat(ElementId id, const char* format, ...) {

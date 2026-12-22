@@ -148,9 +148,7 @@ public:
     void warn(String message);
 
 private:
-    friend struct SceneReader;
-    friend struct SceneWriter;
-    friend class SceneData;
+    friend struct ComponentText;
     enum class Mode : u8 { Read, Write, Entities };
     struct AnyHandle {
         void (*load)(void* handle, StringView path, asset::LoadContext* context, asset::AssetManager* assets);

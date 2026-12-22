@@ -4,7 +4,7 @@
 
 namespace nt::runtime {
 
-ScreenSync::ScreenSync(ecs::World& world) : m_world(world) { m_all = world.query(ecs::QueryDesc().read<UiScreen>()); }
+ScreenSync::ScreenSync(ecs::World& world, const gameplay::Localization& texts) : m_world(world), m_texts(texts) { m_all = world.query(ecs::QueryDesc().read<UiScreen>()); }
 
 ui::View* ScreenSync::viewOf(Entity entity) const {
     const UiScreen* screen = m_world.get<UiScreen>(entity);
@@ -45,6 +45,14 @@ void ScreenSync::pointerGone() {
     }
 }
 
+void translate(ui::View& view, const gameplay::Localization& texts) {
+    if (texts.revision() == 0) return;
+    view.setTexts([](void* user, StringView key) {
+        const auto& from = *static_cast<const gameplay::Localization*>(user);
+        return from.has(key) ? from.get(key) : StringView();
+    }, const_cast<gameplay::Localization*>(&texts), texts.revision(), gameplay::isRightToLeft(texts.language()));
+}
+
 void ScreenSync::update(Vec2 screen, f32 scale, f64 dt) {
     m_shown.clear();
     m_all.each<const UiScreen>([&](Entity entity, const UiScreen& s) {
@@ -53,12 +61,14 @@ void ScreenSync::update(Vec2 screen, f32 scale, f64 dt) {
     sort(m_shown.span(), [](const Shown& a, const Shown& b) { return a.order != b.order ? a.order < b.order : a.entity.bits() < b.entity.bits(); });
     for (const Shown& shown : m_shown) {
         const UiScreen& s = *m_world.get<UiScreen>(shown.entity);
+        translate(*s.view, m_texts);
         s.view->update(screen, s.scale > 0.0f ? s.scale : scale, dt);
     }
 }
 
-void ScreenSync::draw(ui::DrawList& list) {
+void ScreenSync::draw(ui::DrawList& list, i32 lowest, i32 end) {
     for (const Shown& shown : m_shown) {
+        if (shown.order < lowest || shown.order >= end) continue;
         if (ui::View* view = viewOf(shown.entity)) view->draw(list);
     }
 }

@@ -82,6 +82,10 @@ struct ComponentInfo {
 
 namespace detail {
 ComponentId registerComponentType(const ComponentInfo& info);
+// For code that is loaded again while the program runs. The hook is asked for the id when a known type is registered.
+void setKnownTypeHook(ComponentId (*hook)(ComponentId known, const ComponentInfo& info));
+// From now on the type is that of `info`: under the same id if its values have the same size and alignment, or a new one.
+ComponentId replaceComponentType(ComponentId known, const ComponentInfo& info);
 
 template <typename T>
 ComponentInfo makeComponentInfo() {

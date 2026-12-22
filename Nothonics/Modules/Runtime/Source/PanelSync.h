@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Nothonics/Gameplay/Localization.h>
 #include "EntityTable.h"
 
 #include <Nothonics/Physics/World.h>
@@ -15,7 +16,7 @@ namespace nt::runtime {
 class PanelSync {
 public:
     // Without a GPU (null): unseen, but working.
-    PanelSync(ecs::World& world, ui::Context& screen, const physics::World& physics, render::WorldPanels* panels, ui::UiRenderer* renderer);
+    PanelSync(ecs::World& world, ui::Context& screen, const physics::World& physics, render::WorldPanels* panels, ui::UiRenderer* renderer, const gameplay::Localization& texts);
     ~PanelSync();
 
     // After the screen's Context::beginFrame, before its endFrame.
@@ -52,6 +53,7 @@ private:
     void unfocus();
 
     ecs::World& m_world;
+    const gameplay::Localization& m_texts;
     ui::Context& m_screenUi;
     const physics::World& m_physics;
     render::WorldPanels* m_panels;

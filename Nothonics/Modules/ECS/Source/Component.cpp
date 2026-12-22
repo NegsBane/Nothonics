@@ -8,22 +8,44 @@ namespace {
 constinit ComponentInfo g_components[kMaxComponentTypes] = {};
 constinit u32 g_count = 0;
 constinit SpinLock g_lock;
-} // namespace
+constinit ComponentId (*g_hook)(ComponentId, const ComponentInfo&) = nullptr;
 
-namespace detail {
-
-ComponentId registerComponentType(const ComponentInfo& info) {
-    SpinLockGuard guard(g_lock);
-    for (u32 i = 0; i < g_count; ++i) {
-        if (g_components[i].typeId == info.typeId) {
-            return i; // registered already (for example by another thread)
-        }
-    }
+ComponentId addType(const ComponentInfo& info) { // with the lock
     NT_ASSERT(g_count < kMaxComponentTypes, "too many component types");
     const ComponentId id = g_count++;
     g_components[id] = info;
     g_components[id].id = id;
     return id;
+}
+} // namespace
+
+namespace detail {
+
+ComponentId registerComponentType(const ComponentInfo& info) {
+    ComponentId known = kInvalidComponent;
+    {
+        SpinLockGuard guard(g_lock);
+        for (u32 i = 0; i < g_count && known == kInvalidComponent; ++i) {
+            if (g_components[i].typeId == info.typeId) known = i; // for example by another thread
+        }
+        if (known == kInvalidComponent) return addType(info);
+    }
+    return g_hook ? g_hook(known, info) : known;
+}
+
+void setKnownTypeHook(ComponentId (*hook)(ComponentId, const ComponentInfo&)) { g_hook = hook; }
+
+ComponentId replaceComponentType(ComponentId known, const ComponentInfo& info) {
+    SpinLockGuard guard(g_lock);
+    ComponentInfo& before = g_components[known];
+    if (before.size == info.size && before.alignment == info.alignment) {
+        before = info;
+        before.id = known;
+        return known;
+    }
+    before.typeId = {}; // is not found any more
+    before.name = {};
+    return addType(info);
 }
 
 void setComponentSerialization(ComponentId id, void (*save)(BinaryWriter&, const void*), bool (*load)(BinaryReader&, void*),

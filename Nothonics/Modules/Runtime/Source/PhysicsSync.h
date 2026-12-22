@@ -19,6 +19,8 @@ public:
     void showInterpolated(f32 alpha);
     // ...and back.
     void restore();
+    // To where its transform is now, at once: kinematic bodies would travel there.
+    void teleport(Entity entity);
     void shiftOrigin(Vec3 offset); // of the transforms that it remembers, the fields and characters
     physics::ForceFields& fields() { return m_fields; }
 

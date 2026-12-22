@@ -120,6 +120,7 @@ ColorSpace swapchainColorSpace(const Device* device);
 // Size of the presentation surface in pixels (zero while minimized).
 platform::Extent2D swapchainExtent(const Device* device);
 void setVsync(Device* device, bool vsync);
+bool vsync(const Device* device);
 
 // --- Command lists and submission ---------------------------------------------------------------
 

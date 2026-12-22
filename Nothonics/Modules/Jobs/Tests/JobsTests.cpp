@@ -174,10 +174,11 @@ void spawnFromOneThread(void* data) {
 
 NT_TEST(Jobs, WorkStealing) {
     forEachConfiguration(ntTestContext, [&](const Config& config) {
-        // One round is shorter than a time slice: on a busy machine the others may not get to run at all.
+        // One round is shorter than a time slice: on a busy machine the others may not get to run at all, for many rounds.
         const bool canSteal = config.desc.workerThreads > 0 && workerCount() > 1;
         u32 distinct = 0;
-        for (u32 attempt = 0; attempt < (canSteal ? 20u : 1u) && distinct < 2; ++attempt) {
+        const Instant start = Instant::now();
+        while (distinct == 0 || (canSteal && distinct < 2 && start.elapsed().seconds() < 10.0)) {
             StealTest test;
             Counter counter;
             submit({&spawnFromOneThread, &test, "spawner"}, &counter);

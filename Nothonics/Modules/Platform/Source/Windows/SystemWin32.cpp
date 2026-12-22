@@ -50,6 +50,12 @@ void* librarySymbol(const DynamicLibrary& library, const char* name) {
     return reinterpret_cast<void*>(reinterpret_cast<uptr>(procedure));
 }
 
+const void* moduleOf(const void* code) {
+    HMODULE module = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCWSTR>(code), &module);
+    return module;
+}
+
 // --- Debugging ----------------------------------------------------------------
 
 bool isDebuggerAttached() { return IsDebuggerPresent() != FALSE; }

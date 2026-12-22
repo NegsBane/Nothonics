@@ -1,0 +1,722 @@
+# Changelog
+
+All notable changes to Nothonics are recorded here, newest first.
+
+## 2026-12-22: Levels made of files, and more of every module
+
+### Added
+- **Scenes and prefabs:** `.scene` and `.prefab` files describe entities with their components. Prefabs can contain others, and each use can change, add or remove components. All components of the engine can be in them, and games add their own with a few lines. `writeScene` saves entities as such a text.
+- **Material files:** `.material`, with textures and a shader. Models can use them in place of their own materials.
+- **Shader files:** `.shader`, compiled by the cooker for the target, or by the running game while it is made. They carry what they bind.
+- **Collision shapes, skeletons, clips, terrain and navigation meshes as files,** made from models and pictures: `.collider`, `.skeleton`, `.clip`, `.terrain`, `.navmesh`.
+- **Font files:** `.font` takes only the characters that a game needs from a font; Arial with European letters is a fifth of its size.
+- **Navigation module:** navigation meshes with areas, costs and links. Paths through them are still to come.
+- **Components with assets:** `Primitive`, `SpriteAsset`, `ColliderAsset`, `AnimationAsset` and `TerrainAsset`. They follow when files change.
+- **Cooking:** models become files of the engine's own, ordered for the GPU, with levels of detail and compressed pictures. All the files above are converted too.
+- **Cooking, checks:** the cooker knows what every asset needs. It reports missing files and files that contain each other, and converts again whatever was made from a changed file. `NtCook --graph` and `--unused` show what it knows.
+- **Versions:** files of the engine say which version they are, and readers can convert older ones. Components in scenes have versions of their own.
+- **Asset, for phones and the Web:** ETC2 and ASTC textures, packages in parts that load when they are needed, and textures whose large levels stream in.
+- **Render:** material shaders and post-processing passes of the game, with hot reload; skyboxes, outlines, baked light, particle effects, tilemaps, 2D lights with shadows, global illumination without ray-tracing hardware, and uploads in the background.
+- **Physics:** wind, water, explosions and other force fields; joints that break; characters on moving platforms; things that shatter; and an origin that follows the player through large worlds.
+- **Animation:** actions over other animation, faces with lip sync, and cutscenes.
+- **UI:** OpenType fonts with PostScript outlines, ligatures, right-to-left scripts, line breaks by the Unicode rules, docking, a retained interface (`View`), panels in the world, subtitles, and modes for color-blind players.
+- **Sandbox:** the Island demo, a level made only of files. Change one, and the island changes.
+
+### Changed
+- **Cooking:** files whose name or folder begins with `_` are no longer packed. They are for making others.
+- **Core:** `JsonWriter::beginArray` can keep short arrays on one line.
+- **Core:** the compiler warns about a `FunctionRef` that is made from a temporary function and kept.
+
+### Fixed
+- **Web builds:** they kept cooking with an old `NtCook` after the engine had changed.
+- **Audio:** damaged Ogg Vorbis files could give numbers that are none.
+- **Geometry:** damaged files with positions that are no numbers confused the bounding volume tree.
+
+## 2026-12-22: Building, shipping and more audio
+
+### Added
+- **New games:** `NewGame.cmake` makes a project from a template: a small game with levels, a texture and a sound, builds for Windows and the Web, and VS Code settings. `nt_add_game` builds a game, cooks its assets, and sets its icon and version.
+- **Windows packaging:** the target `<game>_package` makes one setup program. It installs for one player without administrator rights, updates older versions, and adds shortcuts and an entry in Windows' list of apps. Removing the game leaves files that the player added. Tools: `NtPackage`, `NtSetup`, and `NtCook --icon`.
+- **Web packaging:** the same target makes the folder for a server: a page that shows the game in the whole window, and a module without debug information, a fifth of the size.
+- **Runtime:** `GameDesc` can mount the game's assets: the folder while the game is made, the package once it ships.
+- **Programs:** paths and arguments with any characters, sharp windows on every display.
+- **Performance tracking:** `nt_perf_baseline` remembers how fast every benchmark is on this computer, and `nt_perf` fails when something has become slower.
+- **API documentation:** the target `nt_docs` makes pages for all public headers, with search.
+- **Static analysis:** the preset `windows-x64-tidy` runs clang-tidy over everything.
+- **Core:** GUIDs, and dates and times of day.
+- **Platform:** other programs, file dialogs, dropped files, displays, languages, window icons, the choice of audio devices, recording, and gamepads that Windows knows only as HID devices.
+- **Audio, files:** Ogg Vorbis (with loop comments) and MP3, also streamed. Cooking turns both into QOA.
+- **Audio, headphones:** `HeadData` places sounds with responses measured at a head. `NtCook --head` makes it from measurements.
+- **Audio, voices:** `VoiceCapture` records a microphone with a noise gate and automatic gain, in small packets for a network. `LiveSound` plays sound that is still being made.
+- **Audio, devices:** the output can be chosen and changed while playing.
+- **Sandbox:** the Audio demo has the measured head (KEMAR), the choice of the output, and hearing yourself. `Sandbox_package` packs it.
+
+### Fixed
+- **Audio:** sound files with five channels were mixed down wrongly.
+
+## 2026-12-22: Audio
+
+### Added
+- **Audio module:** a mixer on the audio device's own thread. Games play sounds with a volume, pitch and place, and get a handle to change or stop them. It is fast: 64 resampled 3D voices take about 2% of one core.
+- **Audio, voices:** hundreds can play at once; those that would not be heard only keep their place, so they are back at the right moment. Resampling is band-limited.
+- **Audio, 3D:** distance, direction and Doppler effect, sounds with a direction, muffling by air and by walls. Stereo, quad, 5.1 and 7.1 output, and a headphone mode that places sounds around the head.
+- **Audio, mixing:** buses with volume and mute, effects (filters, reverb, delay, compressor), sends, and ducking of one bus by another, for example music by speech. A limiter keeps the output from clipping.
+- **Audio, files:** WAV, and QOA at a fifth of the size. Long files can stream from storage. Loop points in files are kept.
+- **Audio, music:** `MusicPlayer` with crossfades, layers that fade in and out, and changes on the beat or bar.
+- **Audio, events:** `SoundEvent` picks among several sounds and varies volume and pitch, so that repeated sounds don't sound the same.
+- **Runtime:** `Engine::audio()`, and the components `AudioSource` and `AudioListener`. Sources follow their entity, pause with the engine and can be muffled by static bodies in between. `AudioPanel` is a window with the levels of all buses and voices.
+- **Cook:** `.wav` files become QOA files, for Windows and the Web. They keep their names.
+- **Sandbox:** an Audio demo: sounds around a listener, a wall, echo, headphones, and music in layers. The crates in the Rendering demo knock when they hit something. All sounds are computed, so no files are needed.
+
+## 2026-12-22: User interface
+
+### Added
+- **UI module:** an immediate-mode user interface. Programs call a function for each window and widget every frame, and learn what the user did with it.
+- **UI, widgets:** buttons, checkboxes, toggles, radio buttons, sliders, drag fields, text fields and areas (with IME and clipboard), combo boxes, lists, trees, tables, tabs, menus, context menus, tooltips, popups, modal windows, color pickers, plots, progress bars, images and rich text with links. Long lists only cost what is in view.
+- **UI, input:** mouse, touch (with flick scrolling), keyboard and gamepad. Events on the interface do not reach the game.
+- **UI, text:** a font of its own for the European languages with Latin script, so that no font file is needed. TrueType fonts load from files, with kerning, and can stand in for characters that another lacks. Large text is drawn from distance fields.
+- **UI, looks:** dark, light and high-contrast themes, any scale, nine-slice images, and HDR displays.
+- **UI, for developers:** a console that shows the log, sets console variables and runs commands, with completion and history; frame statistics; and a profiler window.
+- **Runtime:** `Engine::ui()` and `Game::onUi` for menus and displays. `Engine::handleEvent` tells whether the interface took the event.
+- **Sandbox:** an Interface demo with every widget. The Rendering demo has a settings window in place of its text. The key below Escape opens the console, F1 the statistics.
+
+### Changed
+- **Sandbox:** P shows the profile in a window instead of the log.
+- **WebGPU:** transient buffers can be copied from, as on Vulkan.
+
+## 2026-12-22: Assets
+
+### Added
+- **Asset, image decoders:** JPEG (baseline and progressive), TGA, BMP and Radiance HDR besides PNG. `decodeImage` recognizes the format by its content. glTF models can use JPEG textures.
+- **Asset manager** (`AssetManager`): loads files in the background, decodes them in jobs and shares each through reference-counted handles. Assets can need other files and other assets. A memory budget decides how long unused ones stay loaded. With hot reload on, changed files load again while the game runs; a file with a mistake leaves the old version in place.
+- **Asset packages** (`PackageWriter`, `Package`): many files in one, compressed one by one, with checksums. Folders and packages can be mounted over each other, for patches and mods. On the Web both can come from the server.
+- **Core:** `lzCompress` and `lzDecompress` (the LZ4 block format), which decompress about five times as fast as `inflate`.
+- **Texture compression:** encoders for BC1, BC3, BC4, BC5, BC6H and BC7 at three quality levels, running on all cores, and a decoder for GPUs without these formats. BC7 decoding matches the GPU bit for bit in every mode.
+- **Textures** (`asset::Texture`): mip levels built by use (color as light, normals at full length), arrays and cubes, normal maps from height maps, cubemaps from panoramas. Reads DDS and KTX2, writes DDS.
+- **Cook module and `NtCook` tool:** turn a folder of source assets into a package. For Windows, textures become BC-compressed with mip levels, chosen by how the models use them; for the Web, files are packed as they are. Unchanged textures come from a cache. A missing or damaged file is reported and leaves the previous package alone.
+- **Render:** `TexturePool` and `Scene::addTexture` take these textures, and unpack them where the GPU cannot read their format, as on the Web.
+- **Runtime:** `Engine::assets()` loads models (glTF, OBJ) and textures. An entity with a `ModelAsset` shows its model once it has arrived, and the new version after a reload.
+- **Runtime:** `prepareModel` does the slow part of creating a model, decoding textures and making levels of detail, away from the main thread.
+
+### Changed
+- **Asset:** the module now depends on Platform and Jobs.
+- **Render:** materials work out the z of a normal map from its x and y, so that two-channel maps (BC5) work.
+
+### Fixed
+- **Render:** `TexturePool::supports` accepted compressed formats that the GPU does not have.
+- **Sandbox:** the smoke run could give up in the browser when other programs kept the GPU busy.
+- **Tests:** CTest runs one GPU test at a time. Several at once could hang the graphics driver, and with it the computer.
+- **Tests:** browser tests use the high-performance GPU on laptops with two.
+- **Tests:** each build has its own temp folder, so the tests of two configurations no longer overwrite each other's files.
+- **Jobs:** the profiler test failed when the main thread finished before a worker had started.
+
+## 2026-12-22: Runtime layer, first 3D demo, fewer platforms
+
+### Removed
+- **Linux, Android and ARM64 are no longer targets.** The engine supports Windows x64 and the Web (wasm32 and wasm64). Gone are their toolchain files, presets and CI jobs, the Linux part of Core, the NEON math backend, and the ARM64 and System V fiber switches. The Web CI job runs on Windows now. Building for another platform stops with an error.
+
+### Added
+- **Runtime module:** `Engine` runs input, physics, animation, terrain and rendering in a fixed order from entities and components, with pause, time scale and single step. `runGame` runs a game in a window, `runHeadless` without one. glTF models become entities, and collisions and animation events arrive as ECS events.
+- **Sandbox, Rendering demo:** the first 3D demo: materials, lights, shadows, glass, particles and physics at four quality levels and three times of day.
+- **Sandbox, smoke run:** `--smoke` runs every demo and fails on validation messages. CTest runs it on Windows and in the browser.
+- **Platform:** `AppContext::exitCode`, which reaches the page on the Web too. A Web test can pass arguments to its program.
+- **Physics:** `World::setType` and `World2D::setType` change a body between static, kinematic and dynamic and keep its joints.
+- **Render:** `Scene::removeMaterial`; skinned instances can opt out of casting shadows.
+- **ECS:** `Schedule::clear`.
+
+### Fixed
+- **Render:** normals of rotated objects were turned the wrong way, so lighting and reflections on them were wrong. Mirrored objects had inverted normals.
+- **Render:** ray-traced reflections and global illumination left out lamps and showed metals as black, and their shadow rays ignored `castShadows = false`.
+- **Render:** curved surfaces reflected themselves in screen-space reflections, which gave them bright rims.
+- **Render:** global illumination took hundreds of frames to follow a sudden change of light, such as day to night.
+- **Vulkan:** scratch buffers for ray tracing were not always aligned as the GPU requires.
+- **Geometry:** `Mesh::transform` with a mirroring matrix left normal maps inside out.
+- **Web:** 2D shapes did not draw, because the browser rejected their shader.
+
+### Changed
+- **ECS:** the transform system marks only the transforms that really move as changed.
+
+## 2026-12-22: Renderer limits
+
+### Added
+- **Material textures** (`TexturePool`): textures can be added and removed at any time. On desktop each keeps its own size and format, block-compressed and floating point ones included. On the Web and mobile they go into texture arrays from 256 to 2048 pixels, which grow as needed; larger textures are scaled down. Before, all textures shared 32 slots per kind and were scaled to 512 x 512.
+- **Several materials per mesh:** each submesh is drawn with its own material, in all render paths, shadows and ray tracing.
+- **Levels of detail:** `geometry::generateLods` makes coarser versions that share a mesh's vertices. The GPU picks the coarsest one whose error on screen stays below `RenderSettings::lodPixelError`.
+- **Skinning:** more than 256 joints per mesh.
+- **Asset:** `halveImage` and `resizeImage`, which average colors as linear light.
+- **Several views per frame:** `Renderer::render` takes a list of views, each with its own scene, camera, target, rectangle, layers and settings: split screens, picture in picture, several scenes. Each view keeps its own temporal history, exposure and visibility (`Renderer::createView`).
+- **Render to texture:** `TexturePool::addTarget` makes a texture that materials show and views render to, a mirror that sees itself included.
+- **Layers:** `Scene::setInstanceLayers` and `RenderView::layers` choose which instances a view draws.
+- **Vulkan:** synchronization validation is part of the validation mode, so every GPU test checks for missing barriers.
+
+### Fixed
+- **Web:** freed memory blocks of 1 MB or more were never used again, so a game that keeps loading data ran out of memory.
+- **Web:** programs using more than 2 GB of memory crashed when they passed data to the browser.
+- **Vulkan:** uploads could overwrite buffers and textures that the GPU was still reading for the frame before. Overlapping uploads could arrive in any order.
+- **Vulkan:** reused render targets did not wait for the work that used them last.
+- **Vulkan:** resources could be destroyed while a recorded, not yet submitted command list used them.
+- **Render:** orthographic cameras had wrong shadow cascades and light clusters.
+
+### Changed
+- Render takes `geometry::Mesh` and `geometry::MorphShape` directly. Its own `MeshData`, `SkinWeights` and `MorphTarget` types, shape builders and meshlet builder are gone.
+- `Scene::Desc::textureSize`, `maxTextures` and `maxLights` are gone, and `kNoTexture` is now 0xFFFFFFFF.
+- Shadow maps take only the memory that the lights in view need, instead of always 576 MB at 2048 pixels.
+- Resizing no longer waits for the GPU.
+- `RendererFrame.cpp` is split by kind of pass.
+
+## 2026-12-22: Review fixes
+
+### Added
+- **Sanitizer build:** the `windows-x64-sanitize` preset builds with the address and undefined behavior sanitizers, and its tests run with CTest. The engine heap hands out separate blocks in this build, so overflows inside it are caught.
+- **Fuzz tests:** the glTF, OBJ, PNG, PGM, terrain tile, zlib, JSON and world parsers are fed damaged files: 1,000 per format in normal builds, 20,000 with sanitizers (`Nothonics/Test/Fuzz.h`).
+- **Compression:** deflate and inflate in Core (`Nothonics/Core/Compression.h`), as fast as zlib and with slightly smaller output, checked against zlib in both directions.
+- **Asset module:** images and a complete PNG codec: every color type and bit depth, palettes, transparency and interlacing.
+- **glTF:** sparse accessors.
+
+### Fixed
+- **Jobs:** a job could write to a `Counter` after the wait on it had returned, damaging memory already in use for something else. `Counter` may now be destroyed as soon as a wait returns.
+- **Core:** `Array::pushAll` and `Deque` read freed memory when given their own elements while growing. This damaged the texture coordinates of terrain skirts.
+- **Core:** `%.*s` read one character past the given length. `JsonValue::asInt` returned nonsense for numbers too large for an `i64`; it now returns the fallback.
+- **Geometry:** damaged glTF files could crash the importer or produce models with invalid references. Every offset, count and index is now checked, and node loops are rejected.
+- **Asset:** a PNG file with a short header chunk was read past its end.
+- **Render:** ray tracing kept using the old shape of removed, replaced and animated meshes. Animated meshes are now updated every frame.
+- **Render:** memory of a removed mesh was reused while the GPU could still be drawing it.
+- **ECS:** adding a tag component returned a null reference.
+
+### Changed
+- `Array::pushAll` grows in steps like `push`, so appending in a loop no longer copies the array every time.
+- Terrain and Render share the PNG and compression code of Asset and Core. `terrain::inflateZlib` and `render::encodePng` are now `nt::inflateZlib` and `asset::encodePng`.
+- CI installs the shader compiler for the Web builds and runs the sanitizer build. It has not run yet: the project has no remote.
+
+## 2026-12-21: Animation module
+
+### Added
+- **Skeletons and poses:** joints with parents, a rest pose and inverse bind matrices; conversions between local and model space, and partial updates.
+- **Clips:** keyframe tracks with step, linear and cubic interpolation, looping, and events that fire exactly once per pass, forwards or backwards.
+- **Compression:** `CompressedClip` keeps every joint within a chosen distance of the source. A 113 KB test clip packs into 6.9 KB with an error of 0.25 mm.
+- **Blending:** crossfades, per-joint masks for layers, additive poses and clips, blends of any number of poses, and inertialized transitions.
+- **Blend spaces:** 1D, and 2D with Delaunay triangulation. Clips of different lengths stay in step.
+- **State machine:** float, bool and trigger parameters, transitions with conditions and exit times, "any state" transitions, fades that can be interrupted, events and root motion.
+- **Inverse kinematics:** two-bone with a pole, FABRIK with joint limits, look-at shared along the spine, and foot placement on uneven ground.
+- **Root motion:** exact across loops and turns, extracted from the pose.
+- **Skinning:** linear blend and dual quaternion skinning and morph targets on the CPU.
+- **Retargeting:** pairs joints by name across naming conventions, and adapts to different rest poses and sizes.
+- **Ragdoll binding:** poses to physics bodies and back.
+- **Sprites:** sheets from grids or atlases; looping, ping-pong and one-shot animations with events and queues.
+- **Tweens:** easing curves, CSS-style Bezier curves, springs, delays, repeats, sequences and callbacks. `PropertyClip` animates any reflected field by its path.
+- **Import:** glTF skeletons, clips and morph weights.
+- **Render:** GPU dual quaternion skinning (`SkinningSystem::setJointDualQuats`).
+- **Geometry:** glTF import and export of animations and morph targets.
+- **Tests:** 19 Animation tests, passing on Windows and the Web, and Render tests of dual quaternion skinning on Vulkan and WebGPU. Benchmarks for sampling, blending and skinning.
+
+### Fixed
+- **Web test runner:** GPU tests could fail or stop early while the browser was still compiling shaders for the first time. Time limits counted in steps on virtual time ran out in 1 to 2 real seconds; they are now about ten times as long.
+  - Threaded test pages could also fall back to running without threads. They now wait until the workers have really started.
+
+## 2026-12-21: Physics module
+
+### Added
+- **Shapes:** capsules, convex hulls, triangle meshes, heightfields and compounds.
+- **Collision detection:** a dynamic AABB tree, GJK, EPA, SAT, persistent contact manifolds, and continuous collision detection.
+- **Solver:** warm starting, islands and sleeping, friction and restitution per material.
+- **Joints:** fixed, hinge, ball-and-socket, slider, distance, cone-twist and six-DOF.
+- **Filtering, queries and events:** layers and masks, ray casts, shape casts, overlaps, triggers and contact events.
+- **Characters, vehicles and ragdolls:** a character controller, wheeled vehicles, and ragdolls whose joints can be driven towards a pose.
+- **Cloth and soft bodies:** XPBD with two-way coupling to rigid bodies.
+- **2D physics:** `World2D` with circles, capsules, boxes, polygons, segments and chains. It has eight joint types, one-way platforms, sleeping, continuous collision, queries and events.
+- **Multithreading and determinism:** simulation on Jobs, with the same result for any number of threads. Clang x64, MSVC x64 and wasm32 give bit-identical results, checked by fixed hashes in the tests.
+- **Debug drawing** for 3D and 2D worlds.
+- **Benchmarks:** 1000 stacked boxes take 6.3 ms per step on one thread and 2.2 ms on all cores (profile build).
+
+### Fixed
+- **Geometry:** `Bvh::raycast` with an unlimited distance reported misses as hits.
+
+## 2026-12-21: Terrain module
+
+### Added
+- **Heightfield data and chunking:** heights on a regular grid with chunk rectangles and bounds, dirty-region tracking for incremental uploads, and bilinear resampling.
+  - Height, normal and slope queries and ray casts all use the same triangle split as the meshes and the physics collider, so they agree exactly.
+- **Holes:** per-cell holes, respected by ray casts, chunk meshes, scattering, the physics collider and the renderer.
+- **Procedural generation:** stacked noise layers (fractal simplex or Perlin, ridged, billowed, cellular). Each layer has its own frequency, octaves, domain warp, redistribution exponent, blend mode and height mask. There is also an island-style radial falloff. Results are deterministic per seed.
+- **Erosion:**
+  - Hydraulic: droplets carve and deposit sediment, deterministic per seed.
+  - Thermal: talus-angle weathering that conserves material.
+- **Sculpting brushes:** raise/lower, smooth, flatten, noise and stamp (a rotated height image with add, max, min or replace blending), with smooth, linear, sphere or constant falloff. Each brush returns the rectangle it changed.
+- **Material layers and splat maps:** up to 8 layers with byte weights that always sum to 255, painted with brushes. `packRgba` gives four layers as an RGBA8 image for the renderer.
+- **Auto-material:** layers assigned by height and slope rules with soft transitions; later layers cover earlier ones.
+- **Level of detail:** chunk meshes at any level with outward-facing skirts, the error each level introduces, and level selection by screen-space error. A whole-terrain mesh is available for export.
+- **Tile streaming:**
+  - A compact tile format: 16-bit quantized heights plus hole bits.
+  - A streamer loads the tiles around the viewer nearest first, a few per update, within a budget. Far and least recently needed tiles are unloaded, and tiles the source doesn't have are remembered and not requested again.
+- **Voxel terrain:** density volumes seeded from a heightfield, edited with spheres and boxes, and carved with 3D noise caves under a roof. They are meshed by chunk with surface nets, which gives closed, smooth surfaces.
+- **Foliage and object scattering:** rules with density, minimum spacing, height, slope and splat-layer filters, random rotation and scale, and optional alignment to the ground. Results are deterministic per seed.
+- **Roads and splines:** centripetal Catmull-Rom splines sampled by arc length.
+  - Road beds are flattened with smoothed grades and blended shoulders.
+  - Road ribbons are built as meshes, and roads can be painted into a splat layer.
+- **Rivers and lakes:**
+  - Rivers carve channels whose water surface never rises downstream, with a water-ribbon mesh.
+  - Lakes come from priority-flood depression filling, each with a water level, the samples it covers, its depth and its area.
+- **Heightmap import and export:**
+  - Formats: RAW 16-bit, RAW 32-bit float, PGM (P5), and PNG (16-bit export; 8- and 16-bit gray, gray+alpha, RGB and RGBA import, all filters).
+  - Includes a zlib inflate.
+- **Physics heightfield collider:** a heightfield shape for static bodies, with sphere and box contacts, holes and surface queries.
+- **Render:** the CDLOD terrain renderer draws painted splat layers (four layers with their own colors and roughness) and discards holes in every pass.
+- **Tests:**
+  - 11 Terrain tests, passing on Windows and the Web. A test PNG compressed with dynamic Huffman blocks and every filter type checks the inflate path.
+  - 2 Physics tests: bodies resting on terrain and falling through holes.
+  - A GPU test of splat layers and holes.
+
+## 2026-12-21: Geometry module
+
+### Added
+- **Render mesh format:** separate vertex streams (positions, normals, tangents, two UV sets, colors, joints, weights), 32-bit triangle indices and submeshes per material.
+  - Validation, bounds and bounding spheres, area and volume, transforms (mirroring keeps the winding), appending.
+  - `interleave` packs the streams into any GPU vertex layout (float, half, normalized 8- and 16-bit formats).
+- **Normals and tangents:** angle-weighted smooth normals with a crease angle (sharp edges split vertices), flat normals, and tangents with handedness. Also vertex deduplication, unwelding and removal of unused vertices.
+- **Editable mesh (half-edge):** polygons of any size with a UV per corner, a material and a smoothing flag per face.
+  - Face corners are the half-edges, so connectivity is compact and rebuilt after topology edits.
+  - Queries: twins, vertex fans, boundaries, valence, closed and manifold checks, Euler characteristic, face normals, areas and volume.
+  - `toMesh` triangulates by ear clipping (concave polygons included), with smoothing groups and tangents.
+- **Primitives:** plane, cube, UV sphere, ico sphere, cylinder, cone, torus and capsule, as closed, outward-facing polygon meshes whose UV seams need no duplicate vertices.
+- **Modeling operations:** region extrude, inset (with depth), edge bevel (corner caps where three or more beveled edges meet), loop cut, bridge (boundary loops or two faces), weld and merge, and mirror (welding the seam).
+- **Booleans:** union, subtract and intersect through BSP trees. The pieces are then welded and T-junctions repaired, so results are closed: a cylinder drilled through a cube comes out as a closed solid with one hole.
+- **Catmull-Clark subdivision**, with boundary curves and face-varying UVs.
+- **UVs:** unwrapping into charts of similar normal direction, each flattened with least-squares conformal maps (solved by conjugate gradients), then packing. Packing aligns charts to their principal axis and places them with skyline packing and texel padding.
+- **Simplification and LODs:**
+  - Quadric error metrics with half-edge collapses, so remaining vertices keep their attributes.
+  - Checks for flipped triangles and the link condition; UV seams are locked and borders collapse only along themselves.
+  - An error bound; LOD chains with `generateLods`.
+- **Meshlets:** greedy clustering that prefers triangles adding no vertices, with bounding spheres and normal cones.
+- **Vertex cache and fetch optimization:** Forsyth's triangle ordering (average cache miss ratio 0.69 on a shuffled 64x64 grid, from 2.99), vertex reordering by first use, and an ACMR measure.
+- **Convex hull** (quickhull) and **convex decomposition**: voxelize the solid, split recursively along the plane that most reduces concavity, and wrap each part in a hull (reduced to a vertex budget).
+- **BVH:** binned-SAH build, refit, box queries, and nearest-hit ray casts (with a triangle-mesh helper).
+- **glTF 2.0 import and export:**
+  - Import from .gltf (external or data-URI buffers) and .glb: every standard attribute, quantized and normalized accessors, triangle strips and fans, materials, embedded or referenced textures, the node hierarchy and skins.
+  - Export to .glb, or to .gltf with the buffer embedded.
+  - Files a model refers to are loaded through a callback, so the module does not depend on Platform.
+- **OBJ import:** positions (with vertex colors), UVs, normals, polygons, negative indices, line continuations, and MTL materials.
+- **Render:** `fromGeometry` converts a Geometry mesh into the renderer's vertex layout.
+- **Tests:** 17 tests covering every item, passing on Windows and the Web. A shape test checks each primitive for closure and analytic volume, and boolean results are checked against exact volumes.
+
+## 2026-12-21: Render module
+
+### Added
+- **Frame graph:** passes declare the textures and buffers they create, read and write. The graph culls unused passes, pools and aliases transient resources, inserts every barrier, and runs async-compute passes on the compute queue; cross-queue work is submitted when a pass first needs it.
+- **GPU scene:** mesh pool (shared vertex, index and meshlet buffers, vertex pulling), instances, materials, lights, decals and texture arrays in GPU buffers, uploaded incrementally.
+- **Cameras:** perspective and orthographic, reversed Z, an infinite far plane, Halton jitter for temporal anti-aliasing, previous-frame matrices for motion vectors.
+- **GPU-driven rendering:**
+  - Culling on the GPU: frustum, plus two-phase Hi-Z occlusion (last frame's visible set first, then the rest against this frame's depth pyramid).
+  - Indirect draws: compacted behind a GPU count on the desktop, one slot per instance on the Web.
+  - Meshlet rendering with task and mesh shaders: meshlets are culled per cluster by frustum and normal cone.
+- **Lighting and materials:**
+  - Metal/roughness PBR (GGX with correlated Smith visibility), with specular anti-aliasing.
+  - Directional, point, spot, sphere-area and rect-area lights.
+  - Clustered forward (16x9x24 froxels, assigned on async compute), a deferred path (G-buffer plus compute lighting), and a tile-based deferred path for mobile GPUs: G-buffer and lighting in one render pass through local read, so the G-buffer never leaves tile memory.
+- **Shadows:** cascaded sun shadows (stable, texel-snapped), spot and point light shadows in one shadow array, PCF and contact-hardening PCSS filtering, and ray-traced sun shadows (ray queries).
+- **Sky, IBL and probes:** physically based atmosphere (transmittance, multiple scattering and sky-view LUTs), image-based lighting (GGX-prefiltered environment, irradiance SH, BRDF LUT), and box-projected reflection probes captured by rendering the scene.
+- **Effects:**
+  - Ambient occlusion: screen-space, or ray-traced. Reflections: screen-space, or ray-traced.
+  - Dynamic diffuse global illumination: ray-traced irradiance probes in a grid around the camera.
+  - Transparency (sorted), decals, height fog and froxel volumetric fog with light shafts.
+- **Post-processing:** auto exposure (luminance histogram), AgX, ACES and PBR Neutral tonemapping, bloom, temporal anti-aliasing and temporal upscaling, depth of field, motion blur, and color grading (lift, gamma, gain, saturation, contrast, vignette, film grain, chromatic aberration). HDR10 and scRGB output.
+- **Render features** (`RenderFeature` hooks for the depth prepass, shadows, opaque and transparent passes):
+  - Terrain with CDLOD (morphing levels of detail, per-pixel normals, a slope and height material blend).
+  - Foliage: GPU-culled grass blades with wind.
+  - Water: Gerstner waves, refraction with depth absorption, Fresnel reflection, sun highlight and foam.
+  - GPU particles: simulated in compute, soft billboards, additive or lit.
+  - Skinned meshes and morph targets, deformed in compute.
+  - Debug drawing: lines, wire shapes, triangles and text, for one frame or a duration.
+- **2D:** `SpriteBatch` draws textured, rotated sprites, sorted by layer, one draw per texture run.
+- **Scalability:** `RenderSettings` and Low/Medium/High/Ultra presets, limited to what the device supports. Each tier gets its own path: desktop (clustered forward, ray tracing, mesh shaders), mobile (tile-based deferred), Web (WebGPU).
+- **Tools:** GPU profiling zones (timestamp queries), debug markers, PNG output and texture readback (blocking, or asynchronous on the Web).
+- **Tests:**
+  - Windows (Vulkan): 14 tests with 0 validation messages. They cover every path, ray-traced effects, meshlets, the mobile tier, presets, probes, the profiler and every feature. Each saves a PNG for inspection.
+  - Web (WebGPU in headless Edge): 2 tests, forward with features and deferred, with 0 GPU errors.
+
+### Fixed
+- **WebGPU command replay:** pipelines and bind groups are applied when a draw or dispatch needs them, and only the groups the pipeline uses. WebGPU validates every bind group set in a render pass, so state left over from an earlier pass caused false conflicts.
+- **Web runtime:** provides `strlen`, which link-time optimization can call (the Sandbox's Web shipping build failed to link).
+
+## 2026-12-21: RHI module
+
+### Added
+- **Devices:** Vulkan 1.3 and WebGPU backends behind opaque handles. Desktop, Mobile and Web tiers (`maxTier` caps the tier for testing), headless devices, HDR swapchain selection, device loss with fault information and breadcrumbs.
+- **Queues:** graphics, compute and transfer queues with timeline semaphores. Uploads go through a staging ring on the transfer queue; transient allocations serve per-frame data.
+- **Memory:** a TLSF GPU allocator, dedicated allocations for large resources, and deferred destruction that waits for the GPU and for command lists not yet submitted.
+- **Resources:** buffers, textures (2D, 3D, cube, arrays, mips, multisampling), views and samplers.
+- **Binding:** bind groups, plus a bindless heap of textures, storage images, samplers and buffers on the desktop.
+- **Pipelines:** graphics, compute, mesh-shader and ray-tracing pipelines, with specialization constants, layouts checked against SPIR-V reflection, and a pipeline cache.
+- **Commands:** command lists recorded on any thread, barriers from resource states, and dynamic rendering. Dynamic rendering covers load and store operations, resolves, local read (tile memory) and transient attachments. Draws can be direct, indirect or indirect with a GPU count. Copies and mip generation are included.
+- **Queries and debugging:** timestamps, occlusion and pipeline statistics; debug markers and NVIDIA checkpoints.
+- **Ray tracing:** acceleration structures (BLAS and TLAS) and ray queries.
+- **WebGPU:** command lists are recorded as word streams and replayed in JavaScript on submit. The device is acquired before `main`; WGSL is generated offline from the same Slang sources.
+- **Tests:** 20 Vulkan tests (with validation) and the WebGPU tests in headless Edge.
+
+## 2026-12-20: Input module
+
+### Added
+- **Controls (device abstraction):**
+  - A `Control` names one input on any device: a key, a mouse button or axis (position, motion, wheel), a gamepad button or axis (on any pad or a specific one), a touch gesture, or a part of an on-screen control.
+  - Every control has a readable name (`Keyboard/W`, `Gamepad2/LeftX`, `Touch/SwipeUp`, `Virtual/0/X`); `controlName` and `parseControl` convert both ways.
+  - `InputSystem` keeps per-frame device state from platform events and gamepad polling: `value`, `down`, `pressed`, `released` for any control. A key tapped and released between two updates still counts for that frame. Losing focus releases everything held.
+  - `simulateGamepad` supplies a gamepad slot instead of the hardware, for tests, remote play and bots.
+- **Actions and bindings:**
+  - Action types: Button, Axis, Vector2. State each frame: `down`, `pressed`, `released`, `value`, `vector`, `heldSeconds`.
+  - Bindings: single control, 1D composite (negative/positive), 2D composite (up/down/left/right, diagonals normalized), and stick (x/y). A binding can require key modifiers (for example Ctrl+S).
+  - When several bindings are active, the strongest one drives the action.
+- **Processors:** dead zone (per axis, with an outer edge), radial dead zone, scale (sensitivity), invert, response curve, clamp and normalize. Up to four per binding, applied in order.
+- **Layered contexts:** each context has a priority and can be enabled or disabled. A context that consumes input hides the controls it used from lower contexts; a blocking context silences everything below it. Actions in disabled or blocked contexts release cleanly.
+- **Touch gestures:** tap, double tap, long press, swipe (four directions, with vector and speed), plus two-finger pinch, rotate and pan. Thresholds are in `GestureSettings`, and every gesture is also bindable as a control.
+- **Virtual on-screen controls:** joysticks (fixed or floating, with knob travel) and buttons. A finger that starts on a control belongs to it and is kept out of gesture recognition. Optional mouse emulation for testing on the desktop.
+- **Rebinding and saved bindings:**
+  - `startRebind` listens for the next key, mouse button, gamepad button or axis on the allowed devices. It waits for the confirm key to be released first; Escape cancels.
+  - `findConflicts` lists actions already using a control.
+  - `saveBindings` / `loadBindings` store every binding as readable text (`gameplay/move/0 = composite2d Keyboard/W Keyboard/S Keyboard/A Keyboard/D`). Processors stay as the game defines them.
+- **Rumble / haptics:** effects with low- and high-frequency strength, duration (or until stopped), and attack and release envelopes, for one gamepad or all. The strongest effect per motor wins, scaled by a global intensity setting. The hardware is updated only on changes.
+- **Recording and playback:** records raw events, gamepad states and time steps per frame. Playback reproduces identical action states and supplies the recorded time step, ignoring live input. Recordings save to and load from bytes.
+- **Tests and benchmarks:**
+  - 17 tests, from control names to a 120-frame record-and-replay that must match exactly. They pass on Windows (debug, development, profile, clang-cl) and the Web (wasm32, wasm64, threads).
+  - 2 benchmarks. Profile build: 2.5 µs per update for 64 actions in four layered contexts, with no allocations once warm; about 4 ns per event.
+
+### Changed
+- **Sandbox:** the Gravity demo reads input through actions. Drop, reset, drop height and bounce now also work from a gamepad (A, Y, D-pad, X) and touch (tap, double tap, swipe up or down). Holding a height control repeats.
+
+## 2026-12-20: ECS module
+
+### Added
+- **Entities:** 32-bit index plus generation, so stale handles never refer to a newer entity. The entity table is paged and never moves, so ids can be reserved from any thread.
+- **Components:**
+  - A process-wide registry shared by all worlds, filled on first use, up to 1024 types.
+  - Per type: size, alignment, relocation and copy functions, and reflection. Tags (empty types) have no storage.
+- **Archetype storage (SoA):**
+  - 16 KiB chunks hold one contiguous array per component, plus per-row added and changed ticks.
+  - Rows stay packed: a removal moves the archetype's last row into the hole.
+  - Add and remove move entities along cached archetype-graph edges.
+- **Queries:**
+  - Terms: `read`, `write`, `with`, `without`, `optional`, `changed`, `added`, `includePrefabs`.
+  - Matching archetypes are cached and refreshed when new archetypes appear.
+  - Iteration: typed `each<...>`, chunk-level `eachChunk`, and parallel versions on the job system.
+- **Change detection:** world ticks are stamped on add and on write access. Each query, and each system, sees the changes made since it last ran.
+- **Systems:**
+  - `SystemDesc` declares component and resource access; `Schedule` builds a task graph on the job system.
+  - Conflicting systems keep their registration order; the rest run in parallel.
+  - Exclusive and main-thread systems are supported.
+- **Command buffers:** create (reserving the id immediately), destroy, add, remove, setParent and instantiate. They are thread-safe to record into, applied in order, and each system has its own, applied in registration order.
+- **Resources and events:**
+  - Resources are one value per world.
+  - Events last two updates, so each reader sees each event once.
+- **Hierarchy and transforms:**
+  - `Parent` and `Children` with `setParent`, `removeParent`, cycle refusal, `destroy` (children become roots) and `destroyRecursive`.
+  - `propagateTransforms` computes `WorldTransform` (`Mat3x4`) from `LocalTransform` down the hierarchy, subtrees in parallel.
+- **Prefabs and worlds:**
+  - The `Prefab` tag hides an entity from queries; `instantiate` copies it with its children, from this world or another one.
+  - Any number of worlds can exist side by side.
+- **World serialization:**
+  - Binary, with a schema per component type: fields are matched by name and widened where compatible; new fields keep their defaults; removed fields and unknown types are skipped.
+  - Entity references are remapped; hierarchy sibling order is kept; resources are saved.
+  - Custom save/load hooks for types reflection cannot describe; `excludeFromSerialization` for runtime-only types.
+- **Math:** reflection for `Vec2`, `Vec3`, `Vec4`, `Quat`, `Transform` and `LinearColor` (`MathReflection.h`).
+- **Tests and benchmarks:**
+  - 17 ECS tests, including schema evolution, prefabs across worlds, parallel scheduling, and 20,000 random operations checked against a model. 30 repeated optimized runs had no failures.
+  - 6 benchmarks. Profile build: about 2.7 ns per entity to update a million entities, memory-bandwidth bound; 58 ns per create+destroy pair; 35 ns per component add or remove; 5 ns per random `get`.
+
+### Changed
+- Core containers (`Array`, `String`, `HashMap`, `HashSet`, `SmallArray`, `Deque`, `SlotMap`, `SparseSet`, `SparseMap`, `DynamicBitSet`, `BinaryWriter`, `JsonDocument`) now have a non-explicit default constructor. Structs holding them can be initialized with `{}`. Passing an allocator is still explicit.
+
+## 2026-12-20: Jobs module
+
+### Added
+- **Job system:**
+  - Worker threads: one per extra logical processor, with the main thread as worker 0.
+  - Each worker has Chase-Lev work-stealing deques per priority (High, Normal, Low). Jobs from outside the workers go to shared injection queues.
+- **Execution modes** (jobs never depend on which one runs them):
+  - **Fibers:** the desktop default, with a fiber pool (256 by default). A waiting job is parked and resumed by any worker once its counter is reached. On worker threads a fiber that finishes runs the next queued job itself.
+  - **Threads:** the non-fiber mode, used on the Web. A waiting thread runs other jobs meanwhile.
+  - **Single-threaded fallback:** with no worker threads, the main thread runs jobs while it waits and in `runMainThreadJobs()`.
+- **Synchronization and waiting:**
+  - `Counter` with `waitForCounter`, `JobEvent`, and `yield`.
+  - `JobMutex`, a fiber-safe lock: a job that cannot take it yields instead of blocking its thread.
+- **Building blocks:**
+  - `parallelFor`; `TaskGraph` with dependencies, reusable, with cycle detection.
+  - Main-thread-only jobs, which also resume on the main thread after waits.
+  - An IO thread (`submitIo`, `loadFile`); on the Web, IO jobs run on the main thread.
+  - `FramePipeline` overlaps stages of consecutive frames, with a set number of frames in flight.
+- **Profiler integration:** each job slice is a profiler zone named after the job; worker threads are named.
+- **Wake-ups:**
+  - New work wakes one sleeping worker, and a worker that finds more waiting wakes the next.
+  - Idle threads spin briefly before sleeping.
+  - Threads waiting on a counter sleep on that counter.
+- **Sandbox:** starts the job system. The Gravity demo steps its four physics worlds in parallel.
+- **Tests and benchmarks:**
+  - 13 Jobs tests, run in each mode: fibers and threads, multi-threaded and single-threaded. They include work stealing, nested waits, priorities, frame overlap, profiler zones and a randomized stress test. 100 repeated optimized runs had no failures.
+  - 5 benchmarks.
+  - Profile build, 16 logical processors: about 200 ns per empty job in fiber mode and 270 ns in thread mode, with `parallelFor` at 4.6× a serial loop.
+- Core: `Atomic::fetchOr` and `fetchAnd`.
+
+## 2026-12-20: Platform layer for Windows and the Web
+
+Linux and Android backends are deferred. Until they exist, the Platform module is built only for Windows and the Web.
+
+### Added
+- **Threads:**
+  - `Thread` (name, priority, affinity) and thread-local storage slots.
+  - A futex: WaitOnAddress on Windows, `memory.atomic.wait32` on the Web.
+  - `Mutex`, `ConditionVariable` and `Semaphore`, all built on the futex. They take a few bytes, need no setup, and never allocate.
+- **Fibers:** hand-written context switches for x64 and ARM64. On Windows they also swap the TEB stack bounds. Stacks have a guard page. A switch round trip takes 24 ns.
+- **System information:**
+  - CPU: vendor, brand, cores (including efficiency cores), caches and SIMD features.
+  - Memory, power and battery, OS version, and `crossOriginIsolated()`.
+- **File system:**
+  - Paths: UTF-8 with `/` separators; normalize, join, relative, extension.
+  - `File`, whole-file helpers and atomic writes; file info, directories, copy, move.
+  - `DirectoryIterator` and `walkDirectory`, `MappedFile`, known folders (user data, cache, temp, documents, executable).
+  - `FileWatcher`: ReadDirectoryChangesW on Windows, exact change tracking on the Web.
+- **Async IO:**
+  - `AsyncFile` on an IO completion port, published by `pollAsyncIo`.
+  - `AsyncLoad` loads a whole file: from disk on desktop, from memory or `fetch` on the Web.
+- **The Web file system:**
+  - The same synchronous API runs on an in-memory file system.
+  - `/persistent` is saved to and loaded from OPFS, with IndexedDB as the fallback.
+- **Windows and input:**
+  - Multiple windows, with events tagged by window.
+  - Windowed, borderless and fullscreen modes; minimize, maximize, focus.
+  - Cursor shapes, plus hidden and locked cursor modes; the clipboard.
+  - Text input with IME composition events.
+  - Raw mouse motion, touch and pen (WM_POINTER), more keys, modifier state, X1/X2 buttons, horizontal wheel, mouse enter and leave.
+  - Gamepads: XInput on Windows, the Gamepad API on the Web; rumble.
+- **Audio output device:**
+  - Windows: WASAPI shared mode, event-driven, on a Pro Audio thread. It reopens on the new default device when the old one disappears.
+  - Web: an AudioWorklet fed from the main thread.
+- **Crash handler:**
+  - Windows: a stack trace with function, file and line through DbgHelp and the .pdb, plus a minidump in `<Cache>/Crashes`.
+  - Web: the browser's stack trace, and an `onCrash` hook.
+  - `captureStackTrace`, `symbolizeAddress`, `currentStackTrace`.
+- **Applications and embedding:**
+  - `beginApplication`, `tickApplication` and `endApplication` let a host drive frames. `runApplication` is built on them and publishes async IO every frame.
+  - A C embedding interface: `ntEmbedStart`, `ntEmbedFrame`, `ntEmbedResize`, `ntEmbedStop`, `ntEmbedSetCVar`. Register the application with `NT_EMBEDDABLE_APPLICATION`.
+  - Windows can be created inside a parent window.
+- **The Web as an application platform:**
+  - Canvases are bound by id, from the loader's `canvas` option, or created. They are sized with `devicePixelRatio` through ResizeObserver.
+  - Input: keyboard (by physical key), pointer, wheel and touch events, Pointer Lock, the Fullscreen API.
+  - Page visibility, the clipboard, IME text input through a hidden textarea.
+  - A `requestAnimationFrame` frame loop: `runApplication` does not return on the Web.
+  - Exports `nt_initialize`, `nt_frame`, `nt_alloc`, `nt_free` and `nt_embed_*`; `module.embed` wrappers in the loader.
+- **Web threads:**
+  - New presets `web-wasm32-threads-debug` and `-shipping`, with shared memory, atomics and TLS.
+  - The loader starts a pool of Web Workers before `main()`; each instantiates the module on the shared memory.
+  - The loader exports `requiresCrossOriginIsolation`; the threaded build needs COOP/COEP headers.
+- **Web runtime:**
+  - The loader is now split into feature files under `CMake/Web/Features`.
+  - Crashes (traps) are reported with the browser's stack trace and end the program with exit code 134.
+  - `run()` returns `undefined` while a frame loop runs; `exited` resolves with the exit code.
+- **Test framework:** `NT_ASYNC_TEST` for work that completes across frames, with `NT_REQUIRE_ASYNC`. On the Web these tests run from the frame loop.
+- **Sandbox:**
+  - A Platform demo shows live input, window, audio and system state. Keys F1–F9 exercise text input, the clipboard, cursor lock, fullscreen, borderless, a test tone and rumble.
+  - The Sandbox installs the crash handler.
+- **Tests and benchmarks:**
+  - 27 Platform tests on Windows and 25 on the Web.
+  - Some tests are real end to end: a child process crashes on purpose and its report and minidump are checked; WASAPI and the AudioWorklet play; real Web Worker threads run.
+  - 4 Platform benchmarks.
+
+### Changed
+- Core `String` gains `String == String` and `String == const char*` comparisons. Without them, C++20 reports those comparisons as ambiguous.
+- Web test runs use a longer virtual-time budget and three browser switches: autoplay without a gesture, `SharedArrayBuffer` on `file://` pages, and timer-driven frames.
+
+## 2026-12-20: Math module complete
+
+### Added
+- **Trigonometry** in double precision with no C math library: `sin`, `cos`, `tan`, `sinCos`, `asin`, `acos`, `atan`, `atan2`, with f32 wrappers.
+  - Cody-Waite reduction against a four-part π/2 (about 150 bits), so results near multiples of π/2 stay accurate (for example, `sin(π)` is exact).
+  - Scalar helpers: `trunc`, `roundEven`, `fract`, `modulo`, `saturate`, `smoothstep`, `remap`, `wrapAngle`, `isNan`, `isInfinite`, `isFinite`.
+- **SIMD:** `nt::simd` provides `f32x4`, `i32x4`, `mask4`, `f32x8` and `mask8`.
+  - Backends: SSE4.2/AVX2 (FMA where available), NEON and WebAssembly SIMD128, plus the scalar reference `nt::simdscalar`.
+  - Without native 8-wide registers, `f32x8` is a pair of 4-wide registers.
+  - `NT_SIMD_FORCE_SCALAR` selects the scalar backend.
+- **Wide SoA math** (`Vec3x4`, `Vec3x8`):
+  - dot, cross, normalize, lerp, min, max, select
+  - affine transforms
+  - one ray against a batch of spheres, points-in-box tests
+- **Vectors and matrices:**
+  - integer vectors (`Vec2i/3i/4i`, `Vec2u/3u/4u`)
+  - `Mat3`, `Mat4` and the 48-byte affine `Mat3x4`, with inverses, determinants and rotations
+  - `orthonormalBasis`
+- **Rotations and transforms:**
+  - `Quat`: axis-angle, from-to, look rotation, from-matrix (Shepperd), slerp and nlerp
+  - Euler angles in all six orders, with gimbal-lock handling
+  - `Transform` (translation, rotation, scale)
+  - `DualQuat`, with dual-quaternion blending for skinning
+- **Projections:** reversed-Z perspective (finite and infinite far plane), reversed-Z orthographic, and `lookAt`. Depth range is [0, 1] with near at 1; clip space is y-up.
+- **Primitives:** `Ray`, `Segment`, `Plane`, `Sphere`, `Aabb`, `Obb`, `Capsule`, `Triangle`, `Frustum`. `Frustum::fromMatrix` extracts the planes, including with an infinite far plane.
+- **Queries:**
+  - `raycast` against planes, spheres, boxes, OBBs, capsules and triangles (Möller–Trumbore); `raycastInverse` for one ray against many boxes
+  - `overlaps` for sphere, box, OBB (separating axes), capsule, triangle (Akenine-Möller) and plane pairs
+  - plane and frustum classification
+  - closest points and distances (point–triangle, segment–segment and others)
+- **Half floats:** IEEE binary16 conversion with round-to-nearest-even. It is exhaustively tested; bulk conversion uses F16C where available.
+- **Packing:**
+  - unorm/snorm 4×8 and 2×16, half 2×16, 10:10:10:2
+  - octahedral normals in 16 and 32 bits
+- **Color:** HSV conversion, `colorFromHex`, `colorFromHsv`, `luminance`, `lerp`, `premultiplied`.
+- **Noise:** seeded Perlin and simplex noise (2D and 3D), Worley F1/F2, and fBm, ridged and turbulence fractals over any noise function.
+- **Curves:**
+  - quadratic and cubic Bézier, with derivatives and splitting
+  - Hermite
+  - uniform and centripetal Catmull-Rom
+- **Random distributions:**
+  - circle, disk, sphere, ball, hemisphere, cosine-weighted hemisphere
+  - cone, triangle
+  - normal (Box-Muller), exponential
+- **Benchmark harness** (Test module):
+  - `NT_BENCHMARK` with `state.keepRunning()`, automatic iteration calibration, best and median timings, and throughput.
+  - Options: `--filter`, `--list`, `--quick`.
+  - A module's `Benchmarks/` folder builds `<Module>Benchmarks`. CTest runs it with `--quick`.
+- **Math tests and benchmarks:**
+  - 44 new tests (50 in total), including native SIMD against the scalar reference on every backend that runs here, and brute-force cross-checks for the OBB and closest-point queries.
+  - 17 benchmarks.
+
+### Changed
+- All builds use `-ffp-contract=off`. Without it, the compiler fuses `a*b+c` into FMA on x64 and ARM64 but not on WebAssembly, and float results differ between platforms. Explicit fused operations (`simd::madd`) still fuse.
+
+## 2026-12-20: Sandbox demo selector
+
+### Added
+- **Sandbox demo selector:**
+  - The start screen lists every demo.
+  - Keyboard: ↑/↓ or W/S to select, Enter or Space to launch, 1–9 to launch directly, Esc to quit.
+  - Mouse: hover to select, click to launch, wheel to move the selection.
+  - Esc in a demo returns to the selector; P starts and stops a profiler capture anywhere.
+- **Sandbox structure:**
+  - `SandboxApp` owns the window, GPU device and renderer.
+  - Demos implement `Demo` (`onStart`, `onStop`, `onEvent`, `onUpdate`, `onRender`, optional `setAutorun`) and are listed in `DemoRegistry.cpp` in selector order.
+  - New options: `--demo=<name>` starts a demo directly, `--list-demos` prints them, and `--autorun` now applies to the chosen demo. PGO training uses `--demo=gravity --autorun=20`.
+- **Gravity demo** on-screen display: planet names, g values, measured and theoretical fall times, the live simulation clock, and a key-help line (these replace the window-title readout).
+- **Render:**
+  - built-in 5×7 bitmap font (`drawText`, `measureText`): printable ASCII plus ² · — … ° ↑ ↓ ← →, drawn as merged pixel runs with the shape renderer, no textures
+  - `ShapeRenderer2D` supports several batches per frame (`beginFrame`) and a screen-space mode in pixels (`beginScreen`)
+- **Platform:** mouse move, button and wheel events.
+
+### Changed
+- Windows are sized to fit the primary monitor's work area (keeping the aspect ratio) and centered.
+- `runApplication` creates the window hidden and shows it after `onInit`, so no blank window appears while the GPU device starts.
+
+## 2026-12-20: Core module complete
+
+### Added
+- **Utilities:**
+  - `Optional`
+  - `FunctionRef` (non-owning) and `Delegate` (owning, inline storage, never allocates)
+  - `UniquePtr` (allocator-aware)
+  - `ScopeGuard` and `NT_DEFER`
+  - `NT_ENUM_FLAGS`
+  - type names and IDs without RTTI (`typeName<T>()`, `typeIdOf<T>()`)
+- **Hashing:** `hash64` (the xxHash64 algorithm, matching reference vectors), compile-time FNV-1a (`NT_HASH`), `crc32`, and a `Hasher<T>` customization point.
+- **Containers:**
+  - `FixedArray`, `SmallArray`
+  - `HashMap` and `HashSet` (Robin Hood open addressing with backward-shift deletion; heterogeneous lookup)
+  - `Deque` and `Queue`, `RingBuffer`
+  - `BitSet` and `DynamicBitSet`
+  - `SparseSet` and `SparseMap`
+  - `SlotMap` with generational `Handle`s
+  - `IntrusiveList`
+- **Algorithms:** introsort `sort`, `insertionSort`, `isSorted`, `lowerBound`, `upperBound`, `binarySearch`, `find`, `findIf`, `reverse`.
+- **Strings:** `StringView`, `String` (small-string optimization, allocator-aware, formatting), `Name` (thread-safe interning), and UTF-8/16/32 transcoding with strict validation.
+- **Numbers:**
+  - integer parsing with overflow detection
+  - **correctly rounded** float parsing (`parseF64`, `parseF32`)
+  - **shortest round-trip** float printing (`printShortest`), all built on an exact decimal implementation
+  - Verified against the C runtime for 20,000 random doubles on both llvm-mingw (UCRT) and the MSVC runtime.
+- **Memory:**
+  - `LinearAllocator` (fixed or growing, with mark and rewind)
+  - `StackAllocator`, `PoolAllocator` and `ObjectPool`, `FrameAllocator`
+  - `TaggedHeap` and `TaggedAllocator`
+  - `TrackingAllocator` (usage statistics, leak reports, double-free and size-mismatch checks)
+  - `heapStats()` for the global heap
+- **Time and random:**
+  - `Duration`, `Instant`, `Stopwatch` and `currentThreadId()` on Windows, Linux and Web (the loader gains a `now` import)
+  - `SplitMix64`, `Pcg32` (matches the reference sequence) and `Xoshiro256` (the default `Random`), with unbiased ranges
+- **Reflection:** `TypeInfo`, `FieldInfo`, `EnumValue` and `Attribute` (`range`, `tooltip`, `displayName`, `units`, `hidden`), via the `NT_REFLECT_STRUCT_*`, `NT_REFLECT_FIELD` and `NT_REFLECT_ENUM_*` macros.
+- **Serialization:**
+  - `BinaryWriter` and `BinaryReader` (little-endian, LEB128 and zigzag varints, length-prefixed strings, safe end-of-data handling)
+  - JSON: `JsonDocument` parser (full RFC 8259, `\u` surrogate pairs, error line and column), `JsonWriter` (compact or pretty), and reflection-driven `writeJson` / `readJson`
+- **Console variables:** `CVar<bool | integer | float | String>` with flags, change callbacks, `findCVar`, `setCVar` and `forEachCVar`.
+- **Command line:** `CommandLine` (`--flag`, `--name=value`, `-x`, `--`, positional arguments, `+cvar=value` assignments, typed getters).
+- **Profiler:** CPU zones (`NT_PROFILE_ZONE`, `NT_PROFILE_FUNCTION`), per-thread event buffers, frame markers, plots and counters, capture start and stop, per-zone statistics, and binary capture save and load. Compiled out of Shipping builds.
+- **Sandbox:** uses `CommandLine` (`--autorun=<seconds>`, `+sandbox.dropHeight=<m>`, `+sandbox.bounce=<bool>`), console variables for drop height and bouncing, profiler zones, and a **P** key that captures a profile and logs the slowest zones.
+- **Tests:** 65 Core tests (64 on the Web; one compares against the C runtime and runs natively only). All pass with llvm-mingw, clang-cl + MSVC, wasm32 and wasm64.
+
+### Changed
+- `String.h` keeps the C-string helpers and adds the owning `String`. `parseU32(const char*)` moved to `Number.h` as `parseU32(StringView, u32&, base)`.
+- `formatString` now formats `%f`, `%e` and `%g` exactly from the decimal expansion of the value, matching a correctly rounding `printf` at any precision (up to 340 digits).
+- The Platform timer (`ticks`, `secondsNow`) now reads the Core monotonic clock.
+
+## 2026-12-20: Build & Infrastructure toolchains, and engine code free of the C/C++ libraries
+
+### Added
+- **Toolchains and presets:**
+  - Windows ARM64 (llvm-mingw cross-build).
+  - Web wasm32 and wasm64 (official LLVM, freestanding).
+  - Windows x64 clang-cl + MSVC check build (Visual Studio 2022 generator, ClangCL toolset).
+  - Linux x64 and ARM64 toolchain files and presets. Not yet tested; for CI.
+  - Linux-hosted Web presets, also for CI.
+- **Web packaging** (`nt_web_package`): every WebAssembly executable gets an ES-module loader (`loadNothonics`), TypeScript definitions, an HTML page and, for tests, a self-contained `.test.html`.
+- **Headless browser tests:** CTest runs Web test pages in Edge or Chrome (`nt_add_web_test`). All suites pass in wasm32 and wasm64.
+- **Profile-guided optimization:**
+  - `NT_PGO` (Generate/Use), the `windows-x64-shipping-pgo-generate` and `windows-x64-shipping-pgo` presets, and the `nt_pgo_train` target, which runs `Sandbox --autorun=20` and merges `Profiles/Windows-x64.profdata`.
+  - The Sandbox gains `--autorun=<seconds>`.
+- **CI:** `.github/workflows/ci.yml` covers Windows x64 (Debug, Development, Shipping, plus the ARM64 cross-build), the clang-cl check build, Linux x64 and ARM64, and Web wasm32 and wasm64 with headless Chrome. It has not run yet; the repository isn't on GitHub.
+- **Core runtime**, replacing all C runtime and C++ standard library use in engine code:
+  - fundamental types from compiler macros, `TypeTraits.h` (traits, `move`, `forward`, `bitCast`), `New.h` (tagged placement new), `Memory.h`, `Span`, `Atomic` and `SpinLock`, and `String.h`
+  - `formatString` (printf-compatible: flags, width, precision, length modifiers, `d i u x X o c s p f F e E g G`)
+  - `Console` output
+  - `VirtualMemory` (reserve, commit, decommit, release on Windows, Linux and Web)
+  - a TLSF general-purpose heap over OS pages, with direct page mapping for large allocations
+  - the WebAssembly runtime (memory functions, `nt_main` entry, `__cxa` stubs)
+- **Math:** `exp`, `ln`, `log2` and `pow` implemented in the engine, so results are identical on every platform.
+- **Tests:** formatter, Span, String, Atomic, virtual memory, TLSF (including a randomized stress test), heap, and transcendental functions. 37 tests in total.
+
+### Changed
+- `Array` no longer has an `std::initializer_list` constructor. Use `pushAll(...)` instead.
+- The Windows x64 toolchain uses llvm-mingw's target-prefixed driver names, so another Clang on PATH is never picked up.
+- Platform, RHI, Render and the Sandbox build only where an application backend exists (Windows for now). Every platform builds the remaining modules and their tests.
+- The VS Code debug launch disables third-party implicit Vulkan layers (`VK_LOADER_LAYERS_DISABLE=~implicit~`). With them disabled, validation reports nothing; the framebuffer errors and the leaked semaphores seen at shutdown came from overlay layers installed on the development PC.
+
+### Environment
+- Installed LLVM 23.1.7 (official release) and Visual Studio Build Tools 2022 17.14.47 with clang-cl.
+
+## 2026-12-20: First milestone, gravity demo
+
+### Added
+- **Sandbox gravity demo.** Balls drop simultaneously onto platforms on the Moon, Mars, Earth and Jupiter. Each lane's gravity comes from the body's mass and radius (g = GM/r²). The simulation runs in SI units in real time, and each lane reports its measured fall time against the vacuum prediction t = √(2h/g). Measured times match theory within 0.01 ms in Debug and Shipping builds. Keys: Space drop, R reset, Up/Down height, B bounce, Esc quit.
+- **Build system:** root `CMakeLists.txt` and `CMakePresets.json` (Windows x64: Debug, Development, Profile, Shipping with ThinLTO); llvm-mingw toolchain file; build trees in `%LOCALAPPDATA%\Nothonics\build` (outside OneDrive); shared compiler flags (`-Werror`, no exceptions or RTTI, `x86-64-v3`, CodeView/PDB); `nt_add_module` (static or header-only modules, per-platform and per-GPU-backend source folders, automatic test executables registered with CTest); `nt_add_shaders` (Slang to validated SPIR-V embedded as C++ headers, plus WGSL).
+- **Core:** config and platform detection, fixed-width types, assertions with a pluggable handler, logging with sinks, `Result<T>`, allocator interface with the default heap, `Array<T>`.
+- **Math:** scalar helpers, `Vec2` / `Vec3` / `Vec4`, sRGB / linear color.
+- **Platform (Windows):** Win32 window with DPI awareness and an event queue, Raw Input keyboard, high-resolution timer, dynamic libraries, debugger output, Vulkan surface creation, and an application runner that calls the app once per frame.
+- **RHI (Vulkan):** runtime-loaded Vulkan, instance with validation and debug messenger, GPU selection (Vulkan 1.3, dynamic rendering, synchronization2, shader draw parameters), swapchain with resize handling, two frames in flight, buffers, graphics pipelines with push constants, command recording.
+- **Render:** `Camera2D` and `ShapeRenderer2D` (instanced, anti-aliased circles and rectangles in one draw call).
+- **Physics:** `World` with static, kinematic and dynamic bodies; exact constant-acceleration integration; sphere and axis-aligned box shapes; contact detection, restitution and penetration correction; celestial body data with surface gravity, free-fall time and speed, and impact-time recovery between steps.
+- **Gameplay:** `FixedTimestep`.
+- **Test:** in-house test framework (registration, expectations, filtering runner, console output); 23 tests across Core, Math, Physics and Gameplay.
+- **Tooling:** `.clang-format`, `.clang-tidy`, `.clangd`, VS Code `tasks.json` and `launch.json`.
+
+### Changed
+- `.vscode/settings.json`: CMake Tools copies `compile_commands.json` to the repository root for clangd.
+- `.gitkeep` placeholders removed from folders that now contain files.
+
+## 2026-12-20: Planning and setup
+
+### Changed
+- Added **Web** (WebAssembly + WebGPU) as a target platform. The RHI now has two backends (Vulkan, WebGPU); Slang also outputs WGSL; Math gains a SIMD128 backend; the job system gains non-fiber and single-threaded modes; the engine uses a per-frame callback model and can be embedded in a host web app. `TECH_STACK.md`, `ENGINE_CHECKLIST.md` and `README.md` updated to match.
+
+### Added
+- `ENGINE_CHECKLIST.md`: checklist of every engine part to build.
+- Engine modules Navigation, Network and Gameplay.
+- Repository layout: `Nothonics/` (engine) with 19 module folders, CMake, Shaders, Editor and Tools; `Sandbox/` (sample app) with Host, Game, Shaders and Assets.
+- `README.md`: repository layout and module guide.
+- `TECH_STACK.md`: technology decision record (stack locked).
+- VS Code workspace settings and recommended extensions.
+- `.gitignore` and `.gitattributes`.
+
+### Environment
+- Installed llvm-mingw 23.1.8, CMake 4.4.4, Ninja 1.13.2, Vulkan SDK 1.4.370.0 and RenderDoc 1.47.0.
+- Installed the VS Code extensions clangd, CMake Tools, C/C++, CodeLLDB and Slang.
+- Verified the toolchain with a C++23 + Vulkan + Slang smoke test.

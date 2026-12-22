@@ -1,0 +1,165 @@
+#include <Nothonics/Runtime/Game.h>
+
+#include <Nothonics/Core/Log.h>
+#include <Nothonics/Core/Profiler.h>
+#include <Nothonics/Core/Time.h>
+#include <Nothonics/Jobs/Jobs.h>
+#include <Nothonics/Platform/FileSystem.h>
+#include <Nothonics/Platform/Path.h>
+#include <Nothonics/Platform/Time.h>
+
+namespace nt::runtime {
+
+namespace {
+
+constexpr const char* kLog = "Runtime";
+
+class GameApplication final : public platform::Application {
+public:
+    GameApplication(Game& game, const GameDesc& desc) : m_game(game), m_desc(desc) {}
+
+    bool onInit(platform::AppContext& context) override {
+        rhi::DeviceDesc device;
+        device.window = context.window;
+        device.applicationName = m_desc.title;
+        device.enableValidation = m_desc.validation;
+        device.hdr = m_desc.hdr;
+        device.vsync = m_desc.vsync;
+        Result<rhi::Device*> created = rhi::createDevice(device);
+        if (!created) {
+            NT_LOG_FATAL(kLog, "Could not create the GPU device: %s", created.error().message);
+            return false;
+        }
+        m_device = created.value();
+        EngineDesc engine = m_desc.engine;
+        engine.renderer.outputFormat = rhi::swapchainFormat(m_device);
+        engine.renderer.outputColorSpace = rhi::swapchainColorSpace(m_device);
+        if (m_desc.assetFolder) engine.assets.hotReload = true;
+        if (Result<void> started = m_engine.initialize(m_device, engine); !started) {
+            NT_LOG_FATAL(kLog, "Could not start the engine: %s", started.error().message);
+            destroyDevice();
+            return false;
+        }
+        m_started = (!m_desc.assetPackage && !m_desc.assetFolder) || mountGameAssets(m_engine.assets(), m_desc.assetPackage, m_desc.assetFolder);
+        m_started = m_started && m_game.onStart(m_engine);
+        if (!m_started) {
+            m_engine.shutdown();
+            destroyDevice();
+        }
+        if (m_started && m_desc.shaderReload) m_shaders.start(m_device);
+        return m_started;
+    }
+
+    void onEvent(platform::AppContext&, const platform::Event& event) override {
+        if (!m_engine.handleEvent(event)) m_game.onEvent(m_engine, event);
+    }
+
+    void onFrame(platform::AppContext& context, f64 deltaSeconds) override {
+        jobs::runMainThreadJobs();
+        m_game.onUpdate(m_engine, deltaSeconds);
+        if (m_engine.hasUi()) m_engine.ui().setScale(platform::windowDpiScale(context.window) * m_game.uiScale);
+        m_engine.update(deltaSeconds);
+        if (m_engine.hasUi()) m_game.onUi(m_engine, m_engine.ui());
+        if (m_desc.frames > 0 && ++m_frames > m_desc.frames) m_game.requestQuit(m_game.exitCode());
+        if (m_game.quitRequested()) {
+            context.exitCode = m_game.exitCode();
+            context.requestQuit();
+            return;
+        }
+        m_shaders.update();
+        if (rhi::CommandList* commands = rhi::beginFrame(m_device)) {
+            rhi::Texture* target = rhi::swapchainTexture(m_device);
+            m_engine.render(commands, target);
+            m_game.onRender(m_engine, commands, target);
+            rhi::endFrame(m_device);
+            m_engine.updateWindow(context.window);
+        }
+        profiler::frameMark();
+    }
+
+    void onShutdown(platform::AppContext&) override {
+        if (!m_device) return;
+        if (m_started) {
+            rhi::waitIdle(m_device);
+            m_game.onStop(m_engine);
+        }
+        m_engine.shutdown();
+        destroyDevice();
+    }
+
+private:
+    void destroyDevice() {
+        m_shaders.stop();
+        rhi::destroyDevice(m_device);
+        m_device = nullptr;
+    }
+
+    Game& m_game;
+    GameDesc m_desc;
+    rhi::Device* m_device = nullptr;
+    rhi::ShaderReloader m_shaders;
+    Engine m_engine;
+    bool m_started = false;
+    u64 m_frames = 0;
+};
+
+} // namespace
+
+bool mountGameAssets(asset::AssetManager& assets, const char* package, const char* folder) {
+    if (folder && platform::directoryExists(folder)) return assets.mountDirectory(folder);
+    if (!package) {
+        NT_LOG_ERROR(kLog, "There is no asset folder '%s'", folder ? folder : "");
+        return false;
+    }
+#if NT_PLATFORM_WEB
+    return assets.mountPackage(package);
+#else
+    String program; // not the current directory, which can be any
+    platform::knownFolderPath(platform::KnownFolder::Executable, program);
+    return assets.mountPackage(platform::pathJoin(program, package));
+#endif
+}
+
+int runGame(Game& game, const GameDesc& desc) {
+    GameApplication application(game, desc);
+    platform::AppDesc app;
+    app.window.title = desc.title;
+    app.window.width = desc.width;
+    app.window.height = desc.height;
+    app.window.visible = !desc.hidden;
+    const bool ownJobs = jobs::initialize();
+    const int exitCode = platform::runApplication(application, app);
+    if (ownJobs) jobs::shutdown();
+    return exitCode;
+}
+
+int runHeadless(Game& game, const HeadlessDesc& desc) {
+    const bool ownJobs = jobs::initialize();
+    int exitCode = 1;
+    {
+        Engine engine;
+        const Result<void> started = engine.initialize(nullptr, desc.engine);
+        if (started && game.onStart(engine)) {
+            const f64 step = desc.engine.fixedStep;
+            const Instant start = Instant::now();
+            f64 due = 0.0; // since the start
+            for (u64 frame = 0; (desc.frames == 0 || frame < desc.frames) && !game.quitRequested(); ++frame) {
+                jobs::runMainThreadJobs();
+                game.onUpdate(engine, step);
+                engine.update(step);
+                if (engine.hasUi()) game.onUi(engine, engine.ui());
+                if (!desc.realTime) continue;
+                due += step;
+                const f64 now = start.elapsed().seconds();
+                if (due > now) platform::sleepSeconds(due - now);
+                else if (now - due > 1.0) due = now; // too slow: do not try to catch up
+            }
+            game.onStop(engine);
+            exitCode = game.exitCode();
+        }
+    }
+    if (ownJobs) jobs::shutdown();
+    return exitCode;
+}
+
+} // namespace nt::runtime

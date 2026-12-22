@@ -1,0 +1,77 @@
+#pragma once
+
+// A whole application around an Engine: window, GPU device, jobs, main loop.
+//
+//   struct MyGame : runtime::Game {
+//       bool onStart(runtime::Engine& engine) override { ...create entities, add systems... return true; }
+//   };
+//   int main() { MyGame game; return runtime::runGame(game, {.title = "My Game"}); }
+
+#include <Nothonics/Platform/Application.h>
+#include <Nothonics/Runtime/Engine.h>
+
+namespace nt::runtime {
+
+struct GameDesc {
+    const char* title = "Nothonics";
+    u32 width = 1600;
+    u32 height = 900;
+    bool vsync = true;
+    bool hdr = false;        // when the display supports it
+    bool validation = NT_BUILD_DEBUG != 0; // of the GPU API
+    // Mounted before onStart, see mountGameAssets. Changes in the folder show at once.
+    const char* assetPackage = nullptr;
+    const char* assetFolder = nullptr;
+    bool shaderReload = true; // shaders that are saved while the game runs change at once (development builds)
+    // For tests
+    u64 frames = 0;      // quits after this many
+    bool hidden = false; // without a visible window
+    EngineDesc engine;
+};
+
+// Where a game finds its files: in `folder` while it is made (null, or missing on a player's computer: not used),
+// otherwise in the package next to the program, or next to the page.
+bool mountGameAssets(asset::AssetManager& assets, const char* package, const char* folder = nullptr);
+
+class Game {
+public:
+    virtual ~Game() = default;
+
+    // False ends the application.
+    virtual bool onStart(Engine& engine) = 0;
+    // Not those for the user interface, such as clicks on its windows
+    virtual void onEvent(Engine& engine, const platform::Event& event) { NT_UNUSED(engine), NT_UNUSED(event); }
+    // Before Engine::update.
+    virtual void onUpdate(Engine& engine, f64 deltaSeconds) { NT_UNUSED(engine), NT_UNUSED(deltaSeconds); }
+    // After Engine::update: the place for menus and displays, with engine.ui().
+    virtual void onUi(Engine& engine, ui::Context& ui) { NT_UNUSED(engine), NT_UNUSED(ui); }
+    // After the engine's picture, outside a pass: the target is in ColorAttachment.
+    virtual void onRender(Engine& engine, rhi::CommandList* commands, rhi::Texture* target) { NT_UNUSED(engine), NT_UNUSED(commands), NT_UNUSED(target); }
+    virtual void onStop(Engine& engine) { NT_UNUSED(engine); }
+
+    void requestQuit(int exitCode = 0) {
+        m_quit = true;
+        m_exitCode = exitCode;
+    }
+    f32 uiScale = 1.0f; // the player's choice, on top of the display's
+    bool quitRequested() const { return m_quit; }
+    int exitCode() const { return m_exitCode; } // what runGame and runHeadless return
+
+private:
+    bool m_quit = false;
+    int m_exitCode = 0;
+};
+
+// Runs the game in a window until it quits. Returns the exit code of the process. (On the Web it does not
+// return: see platform::runApplication.)
+int runGame(Game& game, const GameDesc& desc = {});
+
+struct HeadlessDesc {
+    u64 frames = 0;       // 0: until the game quits
+    bool realTime = true; // waits between the frames, as servers do; false: as fast as possible, for tests
+    EngineDesc engine;
+};
+// Runs the game without window, GPU and input, one fixed step a frame. Not on the Web in real time.
+int runHeadless(Game& game, const HeadlessDesc& desc = {});
+
+} // namespace nt::runtime

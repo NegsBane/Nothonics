@@ -1,0 +1,11 @@
+{
+    "heights": "@Terrain/_IslandHeights.png",
+    "lowest": -4,
+    "highest": 16,
+    "spacing": 1,
+    "layers": [
+        {"name": "Grass", "color": [0.12, 0.2, 0.05, 1], "roughness": 0.95, "minHeight": 0.7, "heightTransition": 0.5},
+        {"name": "Sand", "color": [0.55, 0.44, 0.27, 1], "roughness": 0.9, "maxHeight": 0.7, "heightTransition": 0.5},
+        {"name": "Rock", "color": [0.27, 0.25, 0.23, 1], "roughness": 0.85, "minSlope": 0.62, "slopeTransition": 0.12, "strength": 4}
+    ]
+}

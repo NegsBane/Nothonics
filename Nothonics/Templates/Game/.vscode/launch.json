@@ -1,0 +1,15 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "@TITLE@ (Debug)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${env:LOCALAPPDATA}/Nothonics/games/@NAME@/windows-debug/@NAME@.exe",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "environment": [{ "name": "VK_LOADER_LAYERS_DISABLE", "value": "~implicit~" }],
+      "preLaunchTask": "Build (Debug)"
+    }
+  ]
+}

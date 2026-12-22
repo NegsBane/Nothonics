@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>@NT_NAME@ - Nothonics</title>
+<style>
+  body { background: #0e1018; color: #d8dae2; font: 14px/1.4 ui-monospace, Consolas, monospace; margin: 1.5rem; }
+  .error { color: #ff7a7a; }
+</style>
+</head>
+<body>
+<h1>@NT_NAME@</h1>
+<pre id="output"></pre>
+<script type="module">
+import { loadNothonics } from './@NT_NAME@.js';
+
+const output = document.getElementById('output');
+const append = (stream, line) => {
+    const span = document.createElement('span');
+    if (stream === 2) span.className = 'error';
+    span.textContent = line + '\n';
+    output.appendChild(span);
+};
+try {
+    // Command-line arguments from the URL query: page.html?--demo=gravity&+r.vsync=false
+    const args = location.search.length > 1 ? location.search.slice(1).split("&").map(decodeURIComponent) : [];
+    // page.html#timers drives frames from timers instead of animation frames (headless browsers).
+    const frameTimer = location.hash === "#timers" ? "timeout" : undefined;
+    const module = await loadNothonics({ onOutput: append, args, frameTimer });
+    let code = module.run();
+    if (code === undefined) {
+        code = await module.exited; // running in a frame loop until the program exits
+    }
+    append(1, `[nothonics] exit code ${code}`);
+} catch (error) {
+    append(2, `[nothonics] ${error}`);
+}
+</script>
+</body>
+</html>

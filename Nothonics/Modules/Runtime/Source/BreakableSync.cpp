@@ -1,0 +1,179 @@
+#include "BreakableSync.h"
+
+namespace nt::runtime {
+
+using ecs::QueryDesc;
+using physics::BodyId;
+using physics::Pose;
+
+bool BreakableModel::build(render::Scene* scene, const geometry::Mesh& mesh, const geometry::FractureSettings& settings, Span<const render::MaterialId> materials) {
+    geometry::Fracture broken;
+    if (!geometry::fractureMesh(mesh, settings, broken) || !m_data.build(broken)) return false;
+    if (!scene) return true;
+    m_materials.clear();
+    for (const render::MaterialId material : materials) m_materials.push(material);
+    m_whole = scene->addMesh(mesh, "Breakable");
+    m_pieces.clear();
+    for (const geometry::FracturePiece& piece : broken.pieces) m_pieces.push(scene->addMesh(piece.mesh, "Piece"));
+    return true;
+}
+
+void BreakableModel::release(render::Scene& scene) {
+    if (m_whole != render::kInvalidMesh) scene.meshes().remove(m_whole);
+    for (const render::MeshId mesh : m_pieces) {
+        if (mesh != render::kInvalidMesh) scene.meshes().remove(mesh);
+    }
+    m_whole = render::kInvalidMesh;
+    m_pieces.clear();
+}
+
+BreakableSync::BreakableSync(ecs::World& world, physics::World& physics) : m_world(world), m_physics(physics) {
+    m_all = world.query(QueryDesc().read<Breakable>().read<LocalTransform>());
+    m_changed = world.query(QueryDesc().changed<Breakable>().read<LocalTransform>());
+}
+
+physics::Destructible* BreakableSync::find(Entity entity) {
+    Record* record = m_records.find(entity);
+    return record ? record->thing.get() : nullptr;
+}
+
+Entity BreakableSync::entityOf(BodyId body) const {
+    for (const Record& record : m_records.records()) {
+        if (!record.thing) continue;
+        for (u32 g = 0; g < record.thing->groupCount(); ++g) {
+            if (record.thing->group(g).body == body) return record.entity;
+        }
+    }
+    return Entity::null();
+}
+
+void BreakableSync::place(Entity entity, const Transform& world) {
+    LocalTransform* transform = m_world.getMut<LocalTransform>(entity);
+    if (!transform) return;
+    const Entity parent = ecs::parentOf(m_world, entity);
+    const Transform local = parent.isNull() ? world : inverse(currentWorldTransform(m_world, parent)) * world;
+    transform->value.translation = local.translation;
+    transform->value.rotation = local.rotation;
+}
+
+void BreakableSync::beforeStep() {
+    const auto release = [&](Record& record) {
+        for (const Piece& piece : record.pieces) {
+            if (m_world.alive(piece.entity)) m_world.destroy(piece.entity);
+        }
+        record.pieces.clear();
+        record.thing.reset();
+    };
+    Array<Entity> changed;
+    m_changed.each<>([&](Entity entity) { changed.push(entity); });
+    for (const Entity entity : changed) {
+        const Breakable breakable = *m_world.get<Breakable>(entity);
+        Record& record = m_records.at(entity);
+        if (record.thing && record.model == breakable.model) continue; // settings are read when it is made
+        release(record);
+        record.model = breakable.model;
+        if (!breakable.model) continue;
+        const Transform at = currentWorldTransform(m_world, entity);
+        physics::DestructibleDesc desc = breakable.desc;
+        desc.pose = Pose{at.translation, at.rotation};
+        desc.userData = entity.bits();
+        record.thing = makeUnique<physics::Destructible>(m_physics, breakable.model->data(), desc);
+        record.previous = record.current = at;
+        record.written = m_world.get<LocalTransform>(entity)->value;
+        if (breakable.model->whole() != render::kInvalidMesh) {
+            MeshRenderer mesh;
+            mesh.mesh = breakable.model->whole();
+            for (const render::MaterialId material : breakable.model->materials()) mesh.materials.push(material);
+            m_world.add<MeshRenderer>(entity, move(mesh));
+        }
+    }
+    m_records.sweep<Breakable, LocalTransform>(m_world, m_all, release);
+    // Moved by the game, as long as it is whole
+    for (Record& record : m_records.records()) {
+        const Transform& local = m_world.get<LocalTransform>(record.entity)->value;
+        if (!record.thing || record.thing->groupCount() != 1 || !record.pieces.empty()) continue;
+        if (local.translation == record.written.translation && local.rotation == record.written.rotation) continue;
+        const Transform at = currentWorldTransform(m_world, record.entity);
+        m_physics.setPose(record.thing->group(0).body, Pose{at.translation, at.rotation});
+        record.previous = record.current = at;
+        record.written = local;
+    }
+}
+
+void BreakableSync::breakUp(Record& record) {
+    if (MeshRenderer* mesh = m_world.getMut<MeshRenderer>(record.entity)) mesh->visible = false;
+    for (u32 i = 0; i < record.model->data().pieces().size(); ++i) {
+        Piece piece;
+        const Pose pose = record.thing->piecePose(i);
+        piece.previous = piece.current = Transform{pose.position, pose.rotation, Vec3{1, 1, 1}};
+        piece.entity = m_world.create(LocalTransform{piece.current}, BreakablePiece{record.entity, i});
+        if (record.model->piece(i) != render::kInvalidMesh) {
+            MeshRenderer mesh;
+            mesh.mesh = record.model->piece(i);
+            for (const render::MaterialId material : record.model->materials()) mesh.materials.push(material);
+            m_world.add<MeshRenderer>(piece.entity, move(mesh));
+        }
+        record.pieces.push(piece);
+    }
+}
+
+void BreakableSync::afterStep(f32 dt) {
+    for (Record& record : m_records.records()) {
+        if (!record.thing) continue;
+        physics::Destructible& thing = *record.thing;
+        const bool first = record.pieces.empty();
+        const bool broke = thing.update(dt);
+        if (first && thing.groupCount() != 1) breakUp(record);
+        if (broke) m_world.send(BreakEvent{record.entity, thing.groupCount(), first && !record.pieces.empty()});
+        for (u32 i = 0; i < record.pieces.size(); ++i) {
+            Piece& piece = record.pieces[i];
+            if (piece.entity.isNull()) continue;
+            if (thing.groupOf(i) == physics::Destructible::kGone) {
+                if (m_world.alive(piece.entity)) m_world.destroy(piece.entity);
+                piece.entity = {};
+                continue;
+            }
+            const Pose pose = thing.piecePose(i);
+            piece.previous = piece.current;
+            piece.current = Transform{pose.position, pose.rotation, Vec3{1, 1, 1}};
+        }
+        if (thing.groupCount() == 0) continue;
+        const Pose pose = m_physics.pose(thing.group(0).body);
+        record.previous = record.current;
+        record.current.translation = pose.position;
+        record.current.rotation = pose.rotation;
+        if (record.previous.translation == pose.position && record.previous.rotation == pose.rotation) continue;
+        place(record.entity, record.current);
+        record.written = m_world.get<LocalTransform>(record.entity)->value;
+    }
+}
+
+void BreakableSync::show(f32 alpha) {
+    for (Record& record : m_records.records()) {
+        for (const Piece& piece : record.pieces) {
+            if (piece.entity.isNull() || !m_world.alive(piece.entity)) continue;
+            const LocalTransform* now = m_world.get<LocalTransform>(piece.entity);
+            const bool rests = piece.previous.translation == piece.current.translation && piece.previous.rotation == piece.current.rotation;
+            const Vec3 at = rests ? piece.current.translation : lerp(piece.previous.translation, piece.current.translation, alpha);
+            const Quat turn = rests ? piece.current.rotation : slerp(piece.previous.rotation, piece.current.rotation, alpha);
+            if (!now || (now->value.translation == at && now->value.rotation == turn)) continue;
+            Transform& value = m_world.getMut<LocalTransform>(piece.entity)->value;
+            value.translation = at;
+            value.rotation = turn;
+        }
+    }
+}
+
+void BreakableSync::shiftOrigin(Vec3 offset) {
+    for (Record& record : m_records.records()) {
+        record.previous.translation -= offset;
+        record.current.translation -= offset;
+        if (ecs::parentOf(m_world, record.entity).isNull()) record.written.translation -= offset;
+        for (Piece& piece : record.pieces) {
+            piece.previous.translation -= offset;
+            piece.current.translation -= offset;
+        }
+    }
+}
+
+} // namespace nt::runtime

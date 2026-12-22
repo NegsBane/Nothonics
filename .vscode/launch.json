@@ -1,0 +1,25 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Sandbox (Windows, Debug)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${env:LOCALAPPDATA}/Nothonics/build/windows-x64-debug/Sandbox/Sandbox.exe",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      // Third-party implicit Vulkan layers (overlays, capture hooks) add validation noise; disable them while debugging.
+      "environment": [{ "name": "VK_LOADER_LAYERS_DISABLE", "value": "~implicit~" }],
+      "preLaunchTask": "Nothonics: Build (Debug)"
+    },
+    {
+      "name": "Physics tests (Windows, Debug)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${env:LOCALAPPDATA}/Nothonics/build/windows-x64-debug/Nothonics/Modules/Physics/PhysicsTests.exe",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "preLaunchTask": "Nothonics: Build (Debug)"
+    }
+  ]
+}

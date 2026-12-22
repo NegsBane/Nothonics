@@ -1,0 +1,12 @@
+{
+    "entities": [
+        {
+            "name": "Rock",
+            "components": {
+                "Model": {"model": "@Models/Rock.obj"},
+                "ColliderAsset": {"collider": "@Models/Rock.collider"},
+                "RigidBody": {"mass": 300}
+            }
+        }
+    ]
+}

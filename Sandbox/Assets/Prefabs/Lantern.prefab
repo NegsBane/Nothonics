@@ -1,0 +1,22 @@
+{
+    "entities": [
+        {
+            "name": "Lantern",
+            "components": {
+                "Primitive": {"shape": "Cylinder", "size": [0.16, 3, 0.16], "material": "@Materials/Iron.material"},
+                "Collider": {"shape": "Box", "halfExtents": [0.1, 1.5, 0.1]}
+            },
+            "children": [
+                {
+                    "name": "Bulb",
+                    "position": [0, 1.7, 0],
+                    "components": {
+                        "Primitive": {"shape": "Sphere", "size": [0.4, 0.4, 0.4], "material": "@Materials/Glow.material", "castShadows": false},
+                        "Light": {"color": [1, 0.6, 0.3], "intensity": 2500, "range": 14}
+                    }
+                },
+                {"name": "Foot", "position": [0, -1.45, 0], "components": {"Primitive": {"shape": "Cone", "size": [0.7, 0.5, 0.7], "material": "@Materials/Iron.material"}}}
+            ]
+        }
+    ]
+}

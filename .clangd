@@ -1,0 +1,6 @@
+# compile_commands.json is copied to the repository root by CMake Tools (see .vscode/settings.json).
+CompileFlags:
+  CompilationDatabase: .
+Diagnostics:
+  UnusedIncludes: Strict
+  MissingIncludes: None

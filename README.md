@@ -1,0 +1,186 @@
+# Nothonics
+
+A high-performance, cross-platform game engine written almost entirely in-house, plus **Sandbox**, a sample application that uses and exercises the engine.
+
+**Targets:** Windows (x64) and the Web. **Stack:** C++23, Clang, Vulkan + WebGPU, Slang, CMake + Ninja. See [TECH_STACK.md](TECH_STACK.md).
+
+## Building and running (Windows x64)
+
+Requires the toolchain in [TECH_STACK.md](TECH_STACK.md): llvm-mingw, CMake, Ninja and the Vulkan SDK, all on PATH.
+
+```
+cmake --preset windows-x64-debug
+cmake --build --preset windows-x64-debug
+ctest --preset windows-x64-debug
+"%LOCALAPPDATA%\Nothonics\build\windows-x64-debug\Sandbox\Sandbox.exe"
+```
+
+**A new game:** `cmake -DNAME=MyGame -DTO=C:/Code/MyGame -DTITLE="My Game" -P Nothonics/Templates/NewGame.cmake` makes a project with a small game to start from. Its own README says how to build it and how to pack it for players.
+
+Build trees go to `%LOCALAPPDATA%\Nothonics\build\<preset>` (outside OneDrive). In VS Code, CMake Tools picks up the presets, and `F5` runs **Sandbox (Windows, Debug)**.
+
+| Presets | Target | Notes |
+|---|---|---|
+| `windows-x64-debug`, `-development`, `-profile`, `-shipping` | Windows x64 (llvm-mingw) | Development = optimized with asserts. Shipping = ThinLTO, no tests. |
+| `windows-x64-shipping-pgo-generate`, `windows-x64-shipping-pgo` | Windows x64, profile-guided | See *Profile-guided optimization* below |
+| `windows-x64-msvc-check` | Windows x64 (clang-cl + MSVC) | Check build using the Visual Studio 2022 generator. Build and test with `--preset`; configuration is Debug. |
+| `windows-x64-sanitize` | Windows x64, Debug | Address and undefined behavior sanitizers. Run its tests with `ctest --preset windows-x64-sanitize`. |
+| `windows-x64-tidy` | Windows x64, static analysis | Runs clang-tidy on every file; warnings are errors. For all files: `cmake --build --preset windows-x64-tidy --clean-first -- -k 0` |
+| `web-wasm32-debug`, `web-wasm32-shipping`, `web-wasm64-debug` | Web (official LLVM) | Tests run in headless Edge or Chrome |
+| `web-wasm32-threads-debug`, `-shipping` | Web with threads (Web Workers on shared memory) | Pages must be cross-origin isolated: see *Web threads* below |
+
+**Benchmarks:** modules with a `Benchmarks/` folder build `<Module>Benchmarks`. CTest runs each with `--quick` as a smoke test; for real numbers, run it from an optimized build, for example `"%LOCALAPPDATA%\Nothonics\build\windows-x64-profile\Nothonics\Modules\Math\MathBenchmarks.exe"` (options: `--filter=Suite.Name*`, `--list`). On the Web, open `<Module>Benchmarks.html`.
+
+**Performance tracking:** in the `windows-x64-profile` preset, the target `nt_perf_baseline` measures all benchmarks and remembers the times on this computer. After changes, `nt_perf` measures again and fails if something became clearly slower.
+
+**API documentation:** the target `nt_docs` writes pages for all public headers to `<build folder>\Docs`; open `index.html`.
+
+**Web tests:** run `ctest` from PowerShell or cmd. Launched from Git Bash, headless Edge exits without loading the page.
+
+**GPU tests:** CTest runs RHI, Render, UI, Runtime and SandboxSmoke one at a time, even with `-j`, because several at once can hang the graphics driver. The lock covers a single `ctest` run, so don't start the GPU tests of two presets at the same time.
+
+**Cooking assets:** `NtCook <asset folder> <package>` converts a folder of assets and packs it into one file, which `AssetManager::mountPackage` opens. It is built with every Windows preset, in `Nothonics\Tools\Cook`; use an optimized build for speed.
+- `--target=windows|web`: on Windows, textures become BC-compressed with mip levels; for the Web, they are packed as they are. `--textures=images|bc|astc|etc2` chooses by hand: `astc` or `etc2` for phones.
+- `--quality=fast|normal|high` and `--max-texture=<pixels>` set the texture compression. `--stream=<pixels>`: larger levels of textures get files of their own, which load when they are needed (256 without it; 0: never).
+- `--parts=<megabytes>` splits the package into parts that a Web page loads when it needs them. Games made with `nt_add_game` do it by themselves (`NT_WEB_PART_SIZE`, 4 MB).
+- `--cache=<folder>` keeps converted files. The next run converts only what changed, and what was made from it.
+- `--graph=<file.json>` writes what every asset is, how large, and what it needs. `--unused` lists the assets that no other one refers to.
+- `--slangc=<compiler>` and `--shaders=<folder>` are for `.shader` files, if the Vulkan SDK or the engine are not where they were when the tool was built.
+- The exit code is 1 if a file is missing or damaged, or if files contain each other; no package is written then.
+- `NtCook --icon <picture> <file.ico>` makes a Windows icon, and `NtCook --head <folder> <file>` makes head data for headphones from measured responses.
+
+**Asset files:** a game loads every asset by its path, and it does not notice whether that comes from the folder or from a package. Pictures, sounds, models and fonts are used as they are. The others are short JSON texts, in which `"@Models/Rock.glb"` is the path of another asset. In development builds, changes appear in the running game at once.
+
+| File | What it is | Described in |
+|---|---|---|
+| `.scene`, `.prefab` | Entities with their components, for levels and for things that are used many times. Prefabs can contain others, and each use can change what it needs | [SceneFile.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/SceneFile.h) |
+| `.material` | Colors, textures and settings of a surface, and its shader | [Assets.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/Assets.h) |
+| `.shader` | A Slang file to compile, for a material or for passes of the game's own | [ShaderFile.h](Nothonics/Modules/RHI/Include/Nothonics/RHI/ShaderFile.h) |
+| `.collider` | A collision shape: simple ones, or made from a model | [ShapeFile.h](Nothonics/Modules/Physics/Include/Nothonics/Physics/ShapeFile.h) |
+| `.skeleton`, `.clip` | Skeletons and animations from models, to share between characters | [AnimationFile.h](Nothonics/Modules/Animation/Include/Nothonics/Animation/AnimationFile.h) |
+| `.terrain` | Terrain from a picture of its heights, with layers of ground | [TerrainFile.h](Nothonics/Modules/Terrain/Include/Nothonics/Terrain/TerrainFile.h) |
+| `.navmesh` | Where characters can walk, from a model | [NavMeshFile.h](Nothonics/Modules/Navigation/Include/Nothonics/Navigation/NavMeshFile.h) |
+| `.font` | A font with only the characters that a game needs | [FontFile.h](Nothonics/Modules/UI/Include/Nothonics/UI/FontFile.h) |
+
+- **Sources:** files whose name or folder begins with `_` are only there to make others from them. They are not packed; the same goes for `.slang` files and the `.bin` and `.mtl` files of models.
+- **Components of a game** in scenes: `engine.components().add<Door>("Door", &describe, 2)`. The number is their version; `describe` can read older ones ([Fields.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/Fields.h)).
+- **Older files:** binary formats carry a version. Files that are too new are refused with a message, and older ones are converted while they load, or cooked again.
+
+**Packing for players:** `nt_add_game` ([NothonicsGame.cmake](Nothonics/CMake/NothonicsGame.cmake)) gives a game its icon, version and assets, and the target `<game>_package`; the Sandbox has `Sandbox_package`.
+- Windows: `<game>Setup.exe` installs for the current player, without administrator rights. `--silent`, `--folder=<path>`, `--desktop` and `--no-registration` run it from scripts. It is not signed, so Windows warns about it until you sign it with a certificate of your own.
+- The Web: a folder to put on a server.
+
+**Web threads:** the threaded build shares memory between Web Workers, which browsers allow only on cross-origin isolated pages. Serve those pages with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Each loader exports `requiresCrossOriginIsolation`, so a page can check `globalThis.crossOriginIsolated` and load the threaded or the single-threaded build. Test pages run from `file://` with a browser switch that enables `SharedArrayBuffer` instead.
+
+**Embedding:** register the application with `NT_EMBEDDABLE_APPLICATION(MyApp)`, then drive it from a host through the C functions in [Embedding.h](Nothonics/Modules/Platform/Include/Nothonics/Platform/Embedding.h): `ntEmbedStart` (with a parent HWND, or a canvas id on the Web), `ntEmbedFrame`, `ntEmbedResize`, `ntEmbedStop`. On the Web the loader wraps them as `module.embed`.
+
+**Web output:** each WebAssembly executable `X` gets `X.wasm`, an ES-module loader `X.js` (`loadNothonics()`), TypeScript definitions `X.d.ts` and a page `X.html`. Serve the folder over HTTP to open the page. Tests also get `X.test.html`, which embeds the module and works from `file://`.
+
+**Profile-guided optimization:**
+
+```
+cmake --preset windows-x64-shipping-pgo-generate
+cmake --build --preset windows-x64-shipping-pgo-generate --target nt_pgo_train   # runs the Sandbox for 20 s
+cmake --preset windows-x64-shipping-pgo
+cmake --build --preset windows-x64-shipping-pgo
+```
+
+Training writes `Profiles/Windows-x64.profdata`. Regenerate it after significant code changes; stale profiles still build, but optimize less.
+
+**Sandbox options:**
+- `--demo=<name>` starts a demo directly; `--list-demos` prints the available demos.
+- `--autorun=<seconds>` runs a demo unattended, then exits (the `--demo` one, or the first).
+- `--smoke=<frames>` runs every demo (or the `--demo` one) for that many frames, then exits. The exit code is 1 if a demo doesn't start or GPU validation reports anything. CTest runs it as `SandboxSmoke`, on Windows and in the browser.
+- `--pictures=<folder>` saves each demo's last frame during a smoke run; `--hidden` doesn't show the window.
+- `+<cvar>=<value>` sets a console variable, for example `+sandbox.dropHeight=25 +sandbox.bounce=false`.
+- On the Web, options go in the page address: `Sandbox.html?--demo=rendering&+sandbox.quality=2`.
+- While it runs, **P** starts and stops a profiler capture and shows the slowest zones (Debug, Development and Profile builds).
+
+**CI:** [.github/workflows/ci.yml](.github/workflows/ci.yml) builds and tests Windows x64, the clang-cl check build, and Web wasm32 (with and without threads) and wasm64 in a headless browser.
+
+**Sandbox:** starts on a demo selector.
+- **Selector:** ↑/↓ and **Enter**, number keys, or the mouse to launch a demo; **Esc** quits.
+- **In a demo:** **Esc** returns to the selector.
+- **Anywhere:** the key below **Esc** opens the console (try `help`), **F1** shows frame statistics, and **P** starts and stops a profiler capture. `ui.scale` changes the size of the interface.
+- **Adding a demo:** implement `sandbox::Demo` (see [Sandbox/Source/Game/Demo.h](Sandbox/Source/Game/Demo.h)) and add it to [DemoRegistry.cpp](Sandbox/Source/Game/DemoRegistry.cpp).
+
+**Gravity demo:** balls drop onto platforms on the Moon, Mars, Earth and Jupiter, with gravity computed from each body's mass and radius. The screen shows each measured fall time against √(2h/g). Keys: **Space** drop · **R** reset · **↑/↓** drop height · **B** bounce on/off.
+
+**Rendering demo:** a courtyard with metal and painted spheres, a mirror ball, glass, bricks, lamps, sparks and a pile of crates, drawn through the Runtime module. Keys: **1–4** quality (Low to Ultra) · **T** noon, evening or night · **L** lamps · **F** forward or deferred · **G** drop the crates again · **Space** pause · **N** single step · **WASD** and mouse to move · **H** hide the settings window, which offers the same and more. Console variables: `sandbox.quality` (0–3) and `sandbox.time` (0–2).
+
+**Island demo:** a level made only of the files in [Sandbox/Assets](Sandbox/Assets): a scene with prefabs, a windmill, crates, a swing, lanterns, terrain, and a sea with a shader of its own. In development builds, changing a file changes the island at once. Keys: **Space** throw a crate · **R** start over · **WASD** and mouse to move. A button copies the level, as it is at that moment, as the text of a scene.
+
+**Audio demo:** sounds around a listener, seen from above: an engine that drives in circles, a voice behind a wall, a bell, and music in four layers that gives way to the voice. Drag or **WASD** to walk · **Q**/**E** to turn · **Space** or a right click to knock. The windows switch sources, headphones, echo, an underwater filter, the mixer's buses and the output device, and let you hear yourself through the microphone. "Measured head" uses responses of the KEMAR dummy head: B. Gardner and K. Martin, *HRTF Measurements of a KEMAR Dummy-Head Microphone*, MIT Media Lab, 1994. They are free to use with this citation, which a game that ships them needs too.
+
+**Interface demo:** every widget of the user interface, text at several sizes, a table with 100 000 rows, three themes, and a health bar and radar as games show them. Mouse, touch, keyboard (**Tab**, arrows, **Enter**) and gamepad work.
+
+**Platform demo:** shows what the platform layer sees, live: window state, keys, the mouse (including raw motion), touch, gamepads, typed and IME text, audio, and processor, memory and power information. **F1** text input · **F2** copy · **F3** paste · **F4** lock cursor · **F5** hide cursor · **F6** fullscreen · **F7** borderless · **F8** test tone · **F9** gamepad rumble.
+
+**Crash reports:** the Sandbox installs the crash handler. A crash writes a report with a symbolized stack trace and a minidump to `%LOCALAPPDATA%\Nothonics Sandbox\Cache\Crashes`.
+
+**Data of others in the engine:** the UI module has tables from the Unicode Character Database, © Unicode, Inc., under the [Unicode License](https://www.unicode.org/license.txt), which asks that its notice stays with copies. The Sandbox has the KEMAR responses described above.
+
+## Repository layout
+
+```
+Nothonics/                  repository root: high-level documents
+├── README.md
+├── TECH_STACK.md           technology decision record
+├── ENGINE_CHECKLIST.md     checklist of every engine part to build
+├── CHANGELOG.md            history of changes
+├── CMakeLists.txt, CMakePresets.json
+├── Profiles/               PGO training profiles (*.profdata)
+├── .github/workflows/      CI
+├── Nothonics/              the engine
+│   ├── CMake/              build helpers: toolchains, compiler flags, module/shader/web/PGO helpers, web loader templates
+│   ├── Modules/            one folder per engine subsystem (see below)
+│   ├── Shaders/            engine Slang shaders
+│   ├── Editor/             desktop editor: model builder, terrain maker
+│   ├── Resources/          the default icon
+│   ├── Templates/          the project that new games start from
+│   └── Tools/              NtCook (assets), NtPackage and NtSetup (installers), NtPerf (performance), NtDocs (API pages)
+└── Sandbox/                sample application
+    ├── Source/
+    │   ├── Host/           executable: creates the engine, loads the game module
+    │   └── Game/           gameplay module: hot-reloadable DLL on desktop, linked statically on the Web and in shipping builds
+    ├── Shaders/            Sandbox-specific Slang shaders
+    └── Assets/             the files of the Island demo; `_Embedded` holds what is built into the program
+```
+
+## Engine modules
+
+Each module builds as its own static library and has the same internal layout:
+
+```
+Modules/<Module>/
+├── Include/Nothonics/<Module>/   public API:  #include <Nothonics/<Module>/...>
+├── Source/                       private implementation, not visible to other modules
+├── Tests/                        unit tests, built on the Test module
+└── Benchmarks/                   optional micro-benchmarks, built into <Module>Benchmarks
+```
+
+| Module | Responsibility |
+|---|---|
+| **Core** | Foundation with no C runtime or C++ standard library:<br>• types, traits, assertions, logging, formatting<br>• allocators (TLSF heap, linear, stack, pool, frame, tagged, tracking)<br>• containers and sorting, strings, UTF, names, exact number conversion, hashing<br>• time, random numbers, reflection, binary and JSON serialization<br>• console variables, command line, profiler<br>• the WebAssembly runtime |
+| **Math** | Math library with its own transcendental functions (bit-identical on every platform):<br>• SIMD layer (SSE/AVX2, WebAssembly SIMD128, scalar) and 4- and 8-wide SoA math<br>• vectors (float and integer), matrices, quaternions, Euler angles, transforms, dual quaternions, reversed-Z projections<br>• primitives, intersection and distance tests, frustum culling<br>• half floats, packing, color (sRGB, HSV)<br>• noise (Perlin, simplex, Worley, fractals), curves, random distributions |
+| **Platform** | OS and browser layer (Windows and the Web):<br>• windows or canvases, input (keyboard, mouse, touch, gamepads, IME text), clipboard, cursor<br>• files, directories, memory mapping, file watching, async IO; the Web: in-memory files, fetch, persistent storage<br>• threads, futex, locks, fibers; the Web: Web Workers on shared memory<br>• audio output, CPU and system information, crash reports, timers, dynamic libraries<br>• application stepping and the embedding API |
+| **Jobs** | Job system: one worker thread per core with work-stealing queues and priorities; jobs on fibers (desktop) or on threads (the Web), single-threaded when there are no threads<br>• counters, parallel-for, task graphs, main-thread-only jobs, an IO thread, a fiber-safe mutex<br>• frame pipelining (frame n+1 simulates while frame n renders), profiler zones per job |
+| **ECS** | Archetype entity-component system: SoA chunk storage, cached queries (with, without, optional, changed, added), command buffers, resources, events<br>• systems scheduled in parallel from their declared reads and writes<br>• hierarchy and transform propagation, prefabs (also from another world), multiple worlds, world serialization that survives type changes |
+| **Input** | Device-independent actions and bindings for keyboard, mouse, gamepad, touch and on-screen controls<br>• layered contexts that consume or block input; buttons, axes, 1D and 2D composites, sticks; dead zones, scaling, curves<br>• touch gestures (tap, double tap, long press, swipe, pinch, rotate, pan), virtual joysticks and buttons<br>• runtime rebinding with conflict detection and saved bindings, rumble effects with envelopes, input recording and replay |
+| **RHI** | GPU layer with Vulkan 1.3 and WebGPU backends, in Desktop, Mobile and Web tiers:<br>• devices (headless too), graphics/compute/transfer queues with timeline semaphores, a TLSF GPU allocator, staging uploads, deferred destruction<br>• buffers, textures, views, samplers, bind groups and a bindless heap; graphics, compute, mesh-shader and ray-tracing pipelines with specialization constants and a pipeline cache; shaders in the program or in files<br>• multithreaded command lists, state-based barriers, dynamic rendering with local read, indirect draws with GPU counts, queries, markers, device-loss reports<br>• acceleration structures and ray queries |
+| **Render** | GPU-driven renderer on a frame graph (barriers, transient aliasing, async compute):<br>• GPU culling (frustum, two-phase Hi-Z), indirect and meshlet draws; clustered forward, deferred, and tile-based deferred paths<br>• PBR materials, area lights, cascaded/local/ray-traced shadows, physical sky, IBL and reflection probes, GI probes (ray-traced, or traced by compute shaders without the hardware), baked light, SSAO/RTAO, SSR/RT reflections, decals, volumetric fog, skyboxes<br>• material shaders written in Slang, post-processing passes of the game, both reloaded while it runs<br>• post-processing: auto exposure, tonemapping (AgX, ACES), bloom, TAA and temporal upscaling, depth of field, motion blur, color grading, HDR output<br>• features: terrain (CDLOD), foliage, water, GPU particles and particle effects, skinning (linear blend, dual quaternion) and morph targets, outlines, debug drawing; 2D shapes, sprites, tilemaps, 2D lights with shadows and bitmap text<br>• textures whose large levels stream in when they are needed; uploads in the background<br>• several views and scenes per frame, render to texture, layers<br>• quality presets, GPU profiling zones |
+| **Geometry** | Mesh processing and modeling, without GPU dependencies:<br>• render mesh format (vertex streams, submeshes, interleaving), normals and tangents<br>• half-edge editable polygon mesh; primitives (plane, cube, UV and ico spheres, cylinder, cone, torus, capsule)<br>• modeling: extrude, inset, bevel, loop cut, bridge, weld and merge, mirror, booleans (BSP CSG), Catmull-Clark subdivision<br>• UV unwrapping (LSCM charts) and packing, QEM simplification and LODs, meshlets, vertex cache and fetch optimization<br>• convex hulls and convex decomposition, SAH BVH with ray casts; glTF (with skins, morph targets and animations) and OBJ import, glTF export |
+| **Terrain** | Heightfield terrain on the CPU (rendered by Render's CDLOD terrain, collided by Physics):<br>• heightfields with chunks, holes and dirty regions; noise-layer generation; hydraulic and thermal erosion<br>• sculpting brushes (raise/lower, smooth, flatten, noise, stamp); material layers, splat maps and auto-material by slope and height<br>• chunk LOD meshes with skirts and screen-space-error selection; tile streaming<br>• voxel terrain (caves, overhangs) meshed with surface nets; foliage and object scattering<br>• roads and rivers along splines, lakes by depression filling; heightmap import/export (RAW, PGM, PNG) |
+| **Physics** | Deterministic 3D and 2D physics (the same results, bit for bit, on x64 and on the Web):<br>• shapes: sphere, box, capsule, convex hull, triangle mesh, heightfield, compound; dynamic AABB tree, GJK, EPA, SAT and contact manifolds<br>• solver with warm starting, islands and sleeping, continuous collision; fixed, hinge, ball, slider, distance, cone-twist and six-DOF joints<br>• materials, layers and masks, triggers, contact events; ray casts, shape casts and overlaps<br>• character controller with moving platforms, vehicles, ragdolls, cloth and soft bodies<br>• wind, water with buoyancy, explosions and other force fields; joints that break, things that shatter; a shifting origin for large worlds<br>• shapes as files, with everything computed<br>• separate 2D world with its own shapes, joints, one-way platforms and queries; debug drawing; multithreaded through Jobs |
+| **Animation** | Skeletal, sprite and property animation on the CPU (Render skins on the GPU):<br>• skeletons, poses, keyframe clips (step, linear, cubic), compressed clips with an error bound, events, root motion<br>• blending: crossfades, joint masks, additive layers, inertialization, 1D and 2D blend spaces; state machines with interruptible transitions<br>• IK: two-bone, FABRIK, look-at, foot placement<br>• linear blend and dual quaternion skinning, morph targets, retargeting between skeletons, ragdoll binding<br>• sprite sheets and animations; tweens, easing curves, springs, clips that drive reflected properties<br>• actions over other animation (attacks, gestures), faces and lip sync<br>• import of glTF skeletons, clips and morph weights; skeletons and clips as files |
+| **Audio** | Sound for games, mixed on the audio device's thread (output goes through Platform):<br>• voices with band-limited resampling, scheduled starts and priorities; those that are not heard cost almost nothing<br>• 3D: distance, Doppler, cones, occlusion, panning for up to 7.1 and a headphone mode, also with measured heads<br>• buses, sends, ducking; filters, reverb, delay, compressor, limiter<br>• WAV, QOA, Ogg Vorbis and MP3, from memory or streamed; live sound and voice capture; music with layers and changes on the beat; sound events with variation |
+| **UI** | Immediate-mode user interface for games and tools:<br>• windows, tabs, menus, popups, tables, trees, text fields with IME, color pickers, plots and other widgets<br>• mouse, touch, keyboard and gamepad; themes and scaling<br>• a built-in font, TrueType and OpenType fonts (also only the characters needed), fallback fonts, rich text; ligatures, right-to-left scripts and line breaks by the Unicode rules; glyph atlas with coverage and distance fields<br>• docking; `View`, a retained interface with layout and animation; subtitles<br>• `UiRenderer` draws it with one instanced pipeline; console, statistics and profiler windows |
+| **Asset** | Images (8 bit, 16 bit and floating point) with scaling and mips, PNG, JPEG, TGA, BMP and HDR decoders, and a PNG encoder; an asset manager with background loading, shared handles, hot reload and a memory budget; compressed packages; packages in parts for the Web; BC1 to BC7, ETC2 and ASTC texture compression, mips, DDS and KTX2 |
+| **Navigation** | Navigation meshes: areas with costs, links for jumps and ladders, the nearest place, files made from models. Pathfinding, crowds, behavior trees and perception are still to come |
+| **Cook** | Turns a folder of source assets into a package for one platform: a graph of what needs what, checks for missing files and circles, conversion of every kind of asset, and a cache that follows changes. Desktop only; used by the `NtCook` tool |
+| **Network** | Sockets, reliable UDP, replication, prediction, lag compensation |
+| **Gameplay** | Game loop, game states, scene loading, camera controllers, save/load, settings, localization |
+| **Runtime** | Ties the modules together, so a game describes its world as entities and components:<br>• `Engine` owns the world, input, physics (3D and 2D) and renderer, and runs them in order: input, fixed steps, frame systems, animation, transforms, sound, rendering; pause, time scale, single step<br>• components for meshes, lights, cameras, decals, probes, particles, sprites, bodies, colliders, joints, characters, animation, terrain, sounds and listeners; drawn positions are interpolated between physics steps<br>• collision, trigger and animation events as ECS events; models as entities<br>• scenes and prefabs, and components for materials, colliders, terrain and more from files<br>• cutscenes, panels of the user interface in the world, breakable things, color-blind modes<br>• `runGame` for a game in a window, `runHeadless` for servers and tests |
+| **Test** | In-house unit test framework and micro-benchmark harness |
+
+**Dependency rule:** a module depends only on modules listed above it in this table, and never on Editor, Tools or Sandbox. Core depends on nothing.

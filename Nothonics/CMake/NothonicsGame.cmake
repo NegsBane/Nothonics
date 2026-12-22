@@ -1,0 +1,201 @@
+# Games: a program with its assets, icon and version, and what players download.
+#
+# nt_add_game(<name>
+#     SOURCES <file>...
+#     [TITLE <text>] [VERSION <1.2.3>] [COMPANY <text>] [COPYRIGHT <text>]
+#     [ICON <picture.png>]     the engine's if missing
+#     [ASSETS <folder>]        cooked into <name>.ntpak next to the program
+#     [MODULES <module>...])   besides Runtime
+#   Targets: <name>, and <name>_package for players: on Windows <name>Setup.exe, on the Web a folder for the server.
+#
+# nt_windows_resources(<target> ICON ... TITLE ... VERSION ... COMPANY ... COPYRIGHT ...)
+#   Icon and version of an existing program. Projects must enable the language RC on Windows.
+#
+# Cooking needs NtCook, a Windows program. Web builds compile it once for themselves.
+
+set(_NT_GAME_DIR ${CMAKE_CURRENT_LIST_DIR} CACHE INTERNAL "")
+
+# Sets NT_COOK_COMMAND and NT_COOK_DEPENDS.
+function(_nt_find_cook)
+    if(NOT NT_PLATFORM STREQUAL "Web")
+        set(NT_COOK_COMMAND $<TARGET_FILE:NtCook> PARENT_SCOPE)
+        set(NT_COOK_DEPENDS NtCook PARENT_SCOPE)
+        return()
+    endif()
+    set(tools ${CMAKE_BINARY_DIR}/HostTools)
+    set(cook ${tools}/Nothonics/Tools/Cook/NtCook.exe)
+    if(NOT TARGET NtHostCook)
+        cmake_path(GET NT_ENGINE_DIR PARENT_PATH root)
+        add_custom_command(OUTPUT ${tools}/build.ninja
+            COMMAND ${CMAKE_COMMAND} -S ${root} -B ${tools} -G Ninja -DCMAKE_TOOLCHAIN_FILE=${NT_ENGINE_DIR}/CMake/Toolchains/Windows-x64-llvm-mingw.cmake
+                -DCMAKE_BUILD_TYPE=Development -DNT_BUILD_TESTS=OFF
+            COMMENT "Preparing the asset tools for this computer" VERBATIM USES_TERMINAL)
+        # In every build, because the engine may have changed; if not, this takes a moment and changes nothing.
+        add_custom_target(NtHostCook
+            COMMAND ${CMAKE_COMMAND} --build ${tools} --target NtCook
+            DEPENDS ${tools}/build.ninja BYPRODUCTS ${cook}
+            COMMENT "Building the asset tools for this computer" VERBATIM USES_TERMINAL)
+    endif()
+    set(NT_COOK_COMMAND ${cook} PARENT_SCOPE)
+    set(NT_COOK_DEPENDS NtHostCook ${cook} PARENT_SCOPE)
+endfunction()
+
+# nt_cook_assets(<target> <folder>): <target>.ntpak next to the program, whenever a file in the folder changes. For the Web
+# it is in parts of NT_WEB_PART_SIZE megabytes, in the folder <target>.parts (see Asset/Package.h).
+set(NT_WEB_PART_SIZE 4 CACHE STRING "Megabytes of each part of the asset packages for the Web; 0: one file")
+function(nt_cook_assets TARGET FOLDER)
+    get_filename_component(folder ${FOLDER} ABSOLUTE)
+    file(GLOB_RECURSE files CONFIGURE_DEPENDS ${folder}/*)
+    _nt_find_cook()
+    if(NT_PLATFORM STREQUAL "Web")
+        set(kind --target=web --parts=${NT_WEB_PART_SIZE})
+    else()
+        set(kind --target=windows)
+    endif()
+    set(package ${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.ntpak)
+    add_custom_command(OUTPUT ${package}
+        COMMAND ${NT_COOK_COMMAND} ${folder} ${package} ${kind} --cache=${CMAKE_CURRENT_BINARY_DIR}/Cooked
+        DEPENDS ${files} ${NT_COOK_DEPENDS}
+        COMMENT "Cooking the assets of ${TARGET}" VERBATIM)
+    add_custom_target(${TARGET}_assets ALL DEPENDS ${package})
+    add_dependencies(${TARGET} ${TARGET}_assets)
+    set_target_properties(${TARGET} PROPERTIES NT_PACKAGE_FILES ${package})
+    if(NT_PLATFORM STREQUAL "Web" AND NT_WEB_PART_SIZE GREATER 0)
+        set_target_properties(${TARGET} PROPERTIES NT_PACKAGE_PARTS ${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.parts)
+    endif()
+endfunction()
+
+# nt_windows_manifest(<target>): sharp on every display, paths of any length, and arguments in UTF-8.
+function(nt_windows_manifest TARGET)
+    if(NT_PLATFORM STREQUAL "Windows")
+        file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.manifest.rc CONTENT "1 24 \"@_NT_GAME_DIR@/Windows/App.manifest\"\n" @ONLY)
+        target_sources(${TARGET} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.manifest.rc)
+        if(MSVC)
+            target_link_options(${TARGET} PRIVATE /MANIFEST:NO)
+        endif()
+    endif()
+endfunction()
+
+function(nt_windows_resources TARGET)
+    cmake_parse_arguments(ARG "" "ICON;TITLE;VERSION;COMPANY;COPYRIGHT" "" ${ARGN})
+    if(NOT NT_PLATFORM STREQUAL "Windows")
+        return()
+    endif()
+    nt_windows_manifest(${TARGET})
+    if(NOT ARG_ICON)
+        set(ARG_ICON ${NT_ENGINE_DIR}/Resources/Icon.png)
+    endif()
+    if(NOT ARG_TITLE)
+        set(ARG_TITLE ${TARGET})
+    endif()
+    if(NOT ARG_VERSION)
+        set(ARG_VERSION 1.0.0)
+    endif()
+    get_filename_component(picture ${ARG_ICON} ABSOLUTE)
+    set(NT_RC_ICON ${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.ico)
+    add_custom_command(OUTPUT ${NT_RC_ICON} COMMAND NtCook --icon ${picture} ${NT_RC_ICON} DEPENDS ${picture} NtCook COMMENT "Making the icon of ${TARGET}" VERBATIM)
+    set(NT_RC_NAME ${TARGET})
+    set(NT_RC_TITLE "${ARG_TITLE}")
+    set(NT_RC_VERSION ${ARG_VERSION})
+    set(NT_RC_COMPANY "${ARG_COMPANY}")
+    set(NT_RC_COPYRIGHT "${ARG_COPYRIGHT}")
+    string(REGEX MATCHALL "[0-9]+" numbers "${ARG_VERSION}.0.0.0.0")
+    list(SUBLIST numbers 0 4 numbers)
+    list(JOIN numbers "," NT_RC_NUMBERS)
+    configure_file(${_NT_GAME_DIR}/Windows/Resources.rc.in ${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.rc @ONLY)
+    target_sources(${TARGET} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.rc)
+    set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.rc PROPERTIES OBJECT_DEPENDS ${NT_RC_ICON} COMPILE_OPTIONS "$<IF:$<BOOL:${MSVC}>,/c65001,-c65001>")
+    set_target_properties(${TARGET} PROPERTIES NT_ICON ${NT_RC_ICON})
+endfunction()
+
+# nt_package_game(<target> TITLE ... VERSION ... COMPANY ...): the target <target>_package.
+function(nt_package_game TARGET)
+    cmake_parse_arguments(ARG "" "TITLE;VERSION;COMPANY" "" ${ARGN})
+    get_target_property(files ${TARGET} NT_PACKAGE_FILES)
+    if(NOT files)
+        set(files)
+    endif()
+    set(stage ${CMAKE_CURRENT_BINARY_DIR}/${TARGET}Package)
+    if(NT_PLATFORM STREQUAL "Web")
+        find_program(NT_LLVM_STRIP llvm-strip REQUIRED)
+        get_target_property(parts ${TARGET} NT_PACKAGE_PARTS)
+        set(copy_parts)
+        if(parts)
+            set(copy_parts COMMAND ${CMAKE_COMMAND} -E copy_directory ${parts} ${stage}/${TARGET}.parts)
+        endif()
+        add_custom_target(${TARGET}_package
+            COMMAND ${CMAKE_COMMAND} -E rm -rf ${stage}
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${stage}
+            COMMAND ${NT_LLVM_STRIP} --strip-all $<TARGET_FILE:${TARGET}> -o ${stage}/$<TARGET_FILE_NAME:${TARGET}> # debug information is most of it
+            COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE_DIR:${TARGET}>/${TARGET}.js ${files} ${stage}
+            COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE_DIR:${TARGET}>/${TARGET}.html ${stage}/index.html
+            ${copy_parts}
+            COMMENT "The files for the server are in ${stage}" VERBATIM)
+        add_dependencies(${TARGET}_package ${TARGET} ${TARGET}_web)
+        return()
+    endif()
+    add_custom_target(${TARGET}_package
+        COMMAND ${CMAKE_COMMAND} -E rm -rf ${stage}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${stage}
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${TARGET}> ${files} ${stage}
+        COMMAND NtPackage ${stage} ${CMAKE_CURRENT_BINARY_DIR}/${TARGET}Setup.exe --id=${TARGET} "--name=${ARG_TITLE}" "--version=${ARG_VERSION}" "--company=${ARG_COMPANY}"
+            --program=$<TARGET_FILE_NAME:${TARGET}> "--icon=$<TARGET_PROPERTY:${TARGET},NT_ICON>"
+        COMMENT "Packing ${TARGET} for players" VERBATIM)
+    add_dependencies(${TARGET}_package ${TARGET} NtPackage NtSetup)
+endfunction()
+
+function(nt_add_game NAME)
+    cmake_parse_arguments(ARG "" "TITLE;VERSION;COMPANY;COPYRIGHT;ICON;ASSETS" "SOURCES;MODULES" ${ARGN})
+    if(NOT ARG_TITLE)
+        set(ARG_TITLE ${NAME})
+    endif()
+    if(NOT ARG_VERSION)
+        set(ARG_VERSION 1.0.0)
+    endif()
+    add_executable(${NAME} ${ARG_SOURCES})
+    list(TRANSFORM ARG_MODULES PREPEND Nothonics::)
+    target_link_libraries(${NAME} PRIVATE Nothonics::Runtime ${ARG_MODULES} Nothonics::CompilerOptions)
+    target_compile_definitions(${NAME} PRIVATE "NT_GAME_TITLE=\"${ARG_TITLE}\"" "NT_GAME_VERSION=\"${ARG_VERSION}\"" "NT_GAME_PACKAGE=\"${NAME}.ntpak\"")
+    if(ARG_ASSETS)
+        get_filename_component(assets ${ARG_ASSETS} ABSOLUTE)
+        nt_cook_assets(${NAME} ${assets})
+        # While a game is made, it reads the files as they are and sees changes at once.
+        if(NT_PLATFORM STREQUAL "Windows")
+            target_compile_definitions(${NAME} PRIVATE "$<$<NOT:$<CONFIG:Shipping>>:NT_GAME_ASSETS=\"${assets}\">")
+        endif()
+    endif()
+    nt_windows_resources(${NAME} ICON ${ARG_ICON} TITLE ${ARG_TITLE} VERSION ${ARG_VERSION} COMPANY ${ARG_COMPANY} COPYRIGHT ${ARG_COPYRIGHT})
+    if(NT_PLATFORM STREQUAL "Web")
+        nt_web_package(${NAME} TEST TITLE ${ARG_TITLE})
+        if(NOT ARG_ICON)
+            set(ARG_ICON ${NT_ENGINE_DIR}/Resources/Icon.png)
+        endif()
+        configure_file(${ARG_ICON} ${CMAKE_CURRENT_BINARY_DIR}/icon.png COPYONLY)
+        set_property(TARGET ${NAME} APPEND PROPERTY NT_PACKAGE_FILES ${CMAKE_CURRENT_BINARY_DIR}/icon.png)
+    elseif(NT_PLATFORM STREQUAL "Windows")
+        # Players get no console window
+        set_target_properties(${NAME} PROPERTIES WIN32_EXECUTABLE $<CONFIG:Shipping>)
+        if(MSVC)
+            target_link_options(${NAME} PRIVATE $<$<CONFIG:Shipping>:/ENTRY:mainCRTStartup>)
+        endif()
+    endif()
+    nt_package_game(${NAME} TITLE ${ARG_TITLE} VERSION ${ARG_VERSION} COMPANY ${ARG_COMPANY})
+endfunction()
+
+# nt_add_game_test(<target> <arguments>...): runs the game as a test. Uses the GPU, so one at a time.
+function(nt_add_game_test TARGET)
+    if(CMAKE_BUILD_TYPE STREQUAL "Shipping")
+        return()
+    endif()
+    if(NT_PLATFORM STREQUAL "Web")
+        nt_add_web_test(${TARGET} ${TARGET} ARGS ${ARGN})
+        if(NOT TEST ${TARGET})
+            return()
+        endif()
+    else()
+        add_test(NAME ${TARGET} COMMAND ${TARGET} ${ARGN})
+        nt_test_environment(${TARGET})
+        set_property(TEST ${TARGET} APPEND PROPERTY ENVIRONMENT "VK_LOADER_LAYERS_DISABLE=~implicit~")
+    endif()
+    nt_gpu_test(${TARGET})
+endfunction()

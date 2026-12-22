@@ -1,0 +1,143 @@
+#pragma once
+
+// What Engine::assets() can load besides the types in Asset/Loaders.h, and components that show what was loaded:
+//
+//   engine.assets().mountDirectory("Assets");
+//   world.create(LocalTransform{}, ModelAsset{engine.assets().load<Model>("Robot.glb"), Name("Walk")});
+//
+//   Model               .glb .gltf .obj           ModelAsset
+//   RenderMaterial      .material                 Primitive, ModelAsset
+//   ColorTexture, DataTexture  images .dds .ktx2  (materials)
+//   SpriteImage, PixelImage    images             SpriteAsset
+//   physics::ShapeData  .collider                 ColliderAsset      (Physics/ShapeFile.h)
+//   animation::Skeleton, CompressedClip  .skeleton .clip  AnimationAsset  (Animation/AnimationFile.h)
+//   terrain::TerrainData       .terrain           TerrainAsset       (Terrain/TerrainFile.h)
+//   navigation::NavMesh        .navmesh                              (Navigation/NavMeshFile.h)
+//   ui::Font                   .ttf .otf .font                       (UI/FontFile.h)
+//   ShaderAsset                .shader            (materials)        (RHI/ShaderFile.h)
+//   SceneData                  .scene .prefab     SceneAsset         (Runtime/SceneFile.h)
+//
+// The components do nothing until their assets have arrived, and follow when files are loaded again.
+
+#include <Nothonics/Asset/AssetManager.h>
+#include <Nothonics/Animation/Clip.h>
+#include <Nothonics/Asset/Texture.h>
+#include <Nothonics/Navigation/NavMesh.h>
+#include <Nothonics/Physics/ShapeFile.h>
+#include <Nothonics/RHI/ShaderFile.h>
+#include <Nothonics/Runtime/Model.h>
+#include <Nothonics/Terrain/TerrainFile.h>
+#include <Nothonics/UI/Font.h>
+
+namespace nt::runtime {
+
+struct RenderMaterial;
+
+
+// Shows a model: .glb, .gltf or .obj. Its entities appear below this one when it is ready, and are made anew when it
+// is loaded again.
+struct ModelAsset {
+    asset::AssetHandle<Model> model;
+    Name animation; // empty: the rest pose
+    bool loops = true;
+    f32 speed = 1.0f;
+    // Instead of the materials in the file, by their numbers there. Empty handles leave them.
+    Array<asset::AssetHandle<RenderMaterial>> materials;
+
+    ModelAsset() = default;
+    explicit ModelAsset(asset::AssetHandle<Model> handle, Name plays = {}) : model(move(handle)), animation(plays) {}
+};
+
+// Textures for materials, by what their numbers mean: from images, or from .dds and .ktx2 files, which are smaller and
+// load faster. Loading one again gives it a new id.
+struct TextureAsset {
+    render::TextureId id = render::kNoTexture; // none when headless
+    u32 width = 0;
+    u32 height = 0;
+    asset::Image image; // while loading, one of these
+    asset::Texture texture;
+};
+struct ColorTexture : TextureAsset {}; // sRGB: base color, emissive
+struct DataTexture : TextureAsset {};  // linear: normals, roughness and metal
+
+// --- Materials --------------------------------------------------------------------------------------------------------
+
+// Compiled shaders. With "material": true they are a material shader.
+struct ShaderAsset {
+    rhi::ShaderLibrary shaders;
+    render::MaterialShaderId material = render::kStandardShader;
+    bool isMaterial = false;
+};
+
+// A text with the members of render::MaterialDesc that differ from its defaults:
+//   {"baseColor": [1, 0.5, 0.2, 1], "roughness": 0.8, "baseColorTexture": "@Textures/Wall.png",
+//    "shader": "@Shaders/Lava.shader", "custom": [[1, 0, 0, 0]], "customTextures": ["@Textures/Noise.png"]}
+// Custom textures hold colors; for others: {"texture": "@Textures/Noise.png", "data": true}.
+struct RenderMaterial {
+    render::MaterialDesc desc;
+    render::MaterialId id = render::kInvalidId; // none when headless
+    asset::AssetHandle<ColorTexture> baseColor, emissive;
+    asset::AssetHandle<DataTexture> normal, metalRough;
+    asset::AssetHandle<ColorTexture> customColors[2];
+    asset::AssetHandle<DataTexture> customData[2];
+    asset::AssetHandle<ShaderAsset> shader;
+};
+
+// A simple body to see: for prototypes, floors, walls. Makes a MeshRenderer. Without a material it is gray.
+enum class PrimitiveShape : u8 { Box, Sphere, Cylinder, Cone, Capsule, Torus, Plane };
+struct Primitive {
+    PrimitiveShape shape = PrimitiveShape::Box;
+    Vec3 size{1, 1, 1}; // of the box around it. Torus: y is the thickness of its tube
+    asset::AssetHandle<RenderMaterial> material;
+    u32 layers = 1;
+    bool castShadows = true;
+    bool visible = true;
+};
+
+// --- 2D ---------------------------------------------------------------------------------------------------------------
+
+struct SpriteImage {
+    render::SpriteTexture id = render::kInvalidSpriteTexture; // none when headless
+    u32 width = 0, height = 0;
+    asset::Image image; // while loading
+};
+struct PixelImage : SpriteImage {}; // keeps its hard pixels when it is enlarged
+
+// Makes a SpriteRenderer, which is what to change while the game runs.
+struct SpriteAsset {
+    asset::AssetHandle<SpriteImage> image; // or:
+    asset::AssetHandle<PixelImage> pixels;
+    render::Sprite sprite;
+    bool visible = true;
+    bool unlit = false;
+};
+
+// --- Others -----------------------------------------------------------------------------------------------------------
+
+// Makes a Collider.
+struct ColliderAsset {
+    asset::AssetHandle<physics::ShapeData> collider;
+    physics::Material material;
+    physics::CollisionFilter filter;
+    bool trigger = false;
+};
+
+// Makes an AnimationPlayer. Models bring their own animations: this is for clips in files of their own.
+struct AnimationAsset {
+    asset::AssetHandle<animation::Skeleton> skeleton;
+    asset::AssetHandle<animation::CompressedClip> clip;
+    f32 speed = 1.0f;
+    bool playing = true;
+};
+
+// Makes a TerrainSurface, with a copy of the terrain that can be changed.
+struct TerrainAsset {
+    asset::AssetHandle<terrain::TerrainData> terrain;
+    f32 lodDistance = 24.0f; // see render::TerrainDesc
+    bool castShadows = true;
+    bool collides = true;
+    physics::Material material;
+    physics::CollisionFilter filter;
+};
+
+} // namespace nt::runtime

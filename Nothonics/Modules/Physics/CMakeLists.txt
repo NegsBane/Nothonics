@@ -1,0 +1,10 @@
+# With the Jobs module (it needs the platform layer) large worlds are simulated on all cores.
+if(TARGET Nothonics::Jobs)
+    nt_add_module(Physics DEPENDS Core Math Geometry Jobs)
+    target_compile_definitions(NothonicsPhysics PRIVATE NT_PHYSICS_JOBS=1)
+    if(TARGET PhysicsBenchmarks)
+        target_compile_definitions(PhysicsBenchmarks PRIVATE NT_PHYSICS_JOBS=1)
+    endif()
+else()
+    nt_add_module(Physics DEPENDS Core Math Geometry)
+endif()

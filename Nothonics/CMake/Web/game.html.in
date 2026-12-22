@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>@NT_TITLE@</title>
+<link rel="icon" href="icon.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100dvh; }
+  #message { position: fixed; inset: 0; display: grid; place-content: center; color: #d8dae2; font: 18px/1.5 system-ui, sans-serif; text-align: center; padding: 2rem; }
+</style>
+</head>
+<body>
+<canvas></canvas>
+<div id="message">Loading...</div>
+<script type="module">
+import { loadNothonics } from './@NT_NAME@.js';
+
+const message = document.getElementById('message');
+try {
+    const args = location.search.length > 1 ? location.search.slice(1).split('&').map(decodeURIComponent) : [];
+    const module = await loadNothonics({ args });
+    message.hidden = true;
+    message.style.display = 'none';
+    const code = module.run() ?? await module.exited;
+    message.textContent = code === 0 ? 'Thank you for playing.' : 'The game has stopped. It needs a browser with WebGPU: please update yours, or reload the page.';
+} catch (error) {
+    console.error(error);
+    message.textContent = 'The game cannot start. It needs a browser with WebGPU: please update yours, or reload the page.';
+}
+message.style.display = 'grid';
+</script>
+</body>
+</html>

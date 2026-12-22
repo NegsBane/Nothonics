@@ -1,0 +1,108 @@
+#include <Nothonics/Core/Log.h>
+#include <Nothonics/Core/VersionedFile.h>
+#include <Nothonics/Geometry/ModelFile.h>
+#include <Nothonics/Geometry/Primitives.h>
+#include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Navigation/NavMeshFile.h>
+#include <Nothonics/Test/Fuzz.h>
+#include <Nothonics/Test/Test.h>
+
+using namespace nt;
+using namespace nt::navigation;
+
+namespace {
+
+Span<const u8> bytesOf(StringView text) { return {reinterpret_cast<const u8*>(text.data()), text.size()}; }
+
+// Two crates side by side, the second one with a material of its own, and one a little away.
+geometry::ModelData crates() {
+    geometry::ModelData model;
+    model.meshes.push(geometry::makeCube(Vec3{2.0f}).toMesh());
+    model.meshes.push(geometry::makeCube(Vec3{2.0f}).toMesh());
+    const char* const names[] = {"Wood", "Water"};
+    for (const char* name : names) model.materials.emplace().name = name;
+    for (u32 m = 0; m < 2; ++m) {
+        model.meshes[m].submeshes.clear();
+        geometry::Submesh& part = model.meshes[m].submeshes.emplace();
+        part.indexCount = model.meshes[m].indices.size();
+        part.material = m;
+    }
+    const f32 places[] = {0.0f, 2.0f, 6.0f};
+    for (u32 i = 0; i < 3; ++i) {
+        geometry::NodeInfo& node = model.nodes.emplace();
+        node.name = String::format("Crate%u", i);
+        node.mesh = i == 1 ? 1 : 0;
+        node.local = Mat4::translation({places[i], 0, 0});
+        model.roots.push(static_cast<i32>(i));
+    }
+    return model;
+}
+
+} // namespace
+
+NT_TEST(NavMesh, NeighborsAndNearestPoints) {
+    // A square, a triangle at its right side, and one that touches nothing.
+    Array<Vec3> positions;
+    positions.pushAll(Vec3{0, 0, 0}, Vec3{0, 0, 2}, Vec3{2, 0, 2}, Vec3{2, 0, 0}, Vec3{4, 0, 1}, Vec3{9, 3, 0}, Vec3{9, 3, 1}, Vec3{10, 3, 0});
+    Array<u32> corners;
+    corners.pushAll(0u, 1u, 2u, 3u, 3u, 2u, 4u, 5u, 6u, 7u);
+    const u16 counts[] = {4, 3, 3};
+    NavMesh mesh;
+    NT_REQUIRE(mesh.build(move(positions), move(corners), counts));
+    NT_EXPECT(mesh.neighbors()[2] == 1 && mesh.neighbors()[4] == 0 && mesh.neighbors()[0] == NavMesh::kNone && mesh.neighbors()[7] == NavMesh::kNone);
+    const NavPoint on = mesh.nearest({1, 0.1f, 1}), beside = mesh.nearest({-1, 0, 1}), far = mesh.nearest({-5, 0, 1}), right = mesh.nearest({3, 0.5f, 1});
+    NT_EXPECT(on.polygon == 0 && length(on.position - Vec3{1, 0, 1}) < 1e-5f && beside.polygon == 0 && length(beside.position - Vec3{0, 0, 1}) < 1e-5f);
+    NT_EXPECT(!far.valid() && mesh.nearest({-5, 0, 1}, 10.0f).polygon == 0 && right.polygon == 1 && length(right.position - Vec3{3, 0, 1}) < 1e-5f);
+    NT_EXPECT(length(mesh.center(0) - Vec3{1, 0, 1}) < 1e-6f && mesh.cost(0) == 1.0f && !NavMesh().nearest({}).valid());
+
+    Array<Vec3> few;
+    few.pushAll(Vec3{0, 0, 0}, Vec3{0, 0, 2}, Vec3{2, 0, 2});
+    Array<u32> wrong;
+    wrong.pushAll(0u, 1u, 3u);
+    const u16 one[] = {3};
+    NT_EXPECT(!mesh.build(move(few), move(wrong), one));
+}
+
+NT_TEST(NavMesh, Files) {
+    Array<u8> model;
+    geometry::encodeModel(crates(), model);
+    const auto load = [&](StringView path, Array<u8>& out) {
+        out = model;
+        return path == "@Crates.glb";
+    };
+    NavMesh mesh, same;
+    String error;
+    const char* const text = R"({"model": "@Crates.glb", "areas": [{"name": "Ground"}, {"name": "Water", "cost": 4}],
+        "links": [{"from": [2.5, 1, 0], "to": [5.5, 1, 0], "twoWay": false, "area": "Water"}]})";
+    if (!NT_EXPECT(loadNavMesh(bytesOf(text), load, mesh, &error))) NT_LOG_ERROR("NavigationTests", "%s", error.cStr());
+    Array<u8> file;
+    encodeNavMesh(mesh, file);
+    NT_REQUIRE(loadNavMesh(file.span(), load, same, &error));
+    const NavMesh* const both[] = {&mesh, &same};
+    for (const NavMesh* m : both) {
+        // Only the tops, two triangles each; the first two crates are connected.
+        NT_EXPECT(m->polygons().size() == 6 && m->positions().size() >= 10 && m->links().size() == 1 && !m->links()[0].twoWay && m->links()[0].area == 1);
+        const NavPoint wood = m->nearest({0.2f, 1, 0.5f}), water = m->nearest({2.2f, 1, 0.5f}), away = m->nearest({6.2f, 1, 0.5f});
+        NT_REQUIRE(wood.valid() && water.valid() && away.valid());
+        NT_EXPECT(m->cost(wood.polygon) == 1.0f && m->cost(water.polygon) == 4.0f && m->areas()[1].name == "Water");
+        u32 open = 0;
+        for (const u32 n : m->neighbors()) open += n == NavMesh::kNone;
+        NT_EXPECT(open == 18 - 2 * 4); // each top's diagonal, and the edge between the first two
+        NT_EXPECT(m->links()[0].fromPolygon != NavMesh::kNone && m->links()[0].toPolygon == m->nearest({5.5f, 1, 0}).polygon);
+    }
+    NT_REQUIRE(loadNavMesh(bytesOf(R"({"model": "@Crates.glb", "node": "Crate2"})"), load, same, &error));
+    NT_EXPECT(same.polygons().size() == 2 && !same.nearest({0, 1, 0}).valid());
+
+    const char* const wrong[] = {R"({})", R"({"model": "@Boxes.glb"})", R"({"model": "@Crates.glb", "node": "Crate9"})", R"({"model": "@Crates.glb", "areas": [{"cost": 2}]})",
+                                 R"({"model": "@Crates.glb", "links": [{"from": [0, 1, 0], "to": [20, 1, 0]}]})"};
+    for (const char* bad : wrong) {
+        error.clear();
+        NT_EXPECT(!loadNavMesh(bytesOf(bad), load, same, &error) && !error.empty());
+    }
+    test::fuzz(file.span().subspan(24), [&](Span<const u8> damaged) {
+        Array<u8> whole;
+        writeVersionedFile({fileType("NAVM"), 1, 1, {}}, damaged, whole);
+        NavMesh m;
+        if (loadNavMesh(whole.span(), load, m)) m.nearest({1, 1, 1});
+    });
+}

@@ -1,0 +1,24 @@
+{
+  // clangd provides code intelligence; cpptools is installed only for the Windows debugger (cppvsdbg).
+  "C_Cpp.intelliSenseEngine": "disabled",
+  "C_Cpp.autocomplete": "disabled",
+  "C_Cpp.errorSquiggles": "disabled",
+
+  "cmake.useCMakePresets": "always",
+  "cmake.configureOnOpen": true,
+  // Build trees live outside OneDrive; copy the compile database to the root for clangd.
+  "cmake.copyCompileCommands": "${workspaceFolder}/compile_commands.json",
+
+  "clangd.arguments": [
+    "--background-index",
+    "--clang-tidy",
+    "--header-insertion=never"
+  ],
+
+  "files.associations": {
+    "*.slang": "slang"
+  },
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true
+}

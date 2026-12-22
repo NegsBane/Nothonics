@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build (Debug)",
+      "type": "shell",
+      "command": "cmake --preset windows-debug && cmake --build --preset windows-debug",
+      "problemMatcher": [
+        "$gcc"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "Setup program for players (Windows)",
+      "type": "shell",
+      "command": "cmake --preset windows-shipping && cmake --build --preset windows-shipping --target @NAME@_package",
+      "problemMatcher": [
+        "$gcc"
+      ],
+      "group": "build"
+    },
+    {
+      "label": "Files for the server (Web)",
+      "type": "shell",
+      "command": "cmake --preset web-shipping && cmake --build --preset web-shipping --target @NAME@_package",
+      "problemMatcher": [
+        "$gcc"
+      ],
+      "group": "build"
+    }
+  ]
+}

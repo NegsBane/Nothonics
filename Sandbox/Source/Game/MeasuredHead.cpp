@@ -1,0 +1,26 @@
+#include <Game/Sounds.h>
+
+namespace sandbox {
+
+using namespace nt;
+
+namespace {
+// Measured by Bill Gardner and Keith Martin of the MIT Media Lab in 1994 with a KEMAR head (sound.media.mit.edu), free to
+// use if the authors are cited. Made from the "compact" set with NtCook --head.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wpragmas"
+#pragma clang diagnostic ignored "-Wunknown-warning-option"
+#pragma clang diagnostic ignored "-Wc23-extensions"
+constexpr u8 kKemar[] = {
+#embed "../../Assets/_Embedded/Kemar.nthead"
+};
+#pragma clang diagnostic pop
+} // namespace
+
+audio::HeadData measuredHead() {
+    audio::HeadData head;
+    audio::HeadData::load(Span<const u8>(kKemar, sizeof(kKemar)), head);
+    return head;
+}
+
+} // namespace sandbox

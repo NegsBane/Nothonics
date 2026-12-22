@@ -1,0 +1,116 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 30, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+    },
+    {
+      "name": "host-windows",
+      "hidden": true,
+      "binaryDir": "$env{LOCALAPPDATA}/Nothonics/build/${presetName}",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    { "name": "config-debug", "hidden": true, "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
+    { "name": "config-development", "hidden": true, "cacheVariables": { "CMAKE_BUILD_TYPE": "Development" } },
+    { "name": "config-profile", "hidden": true, "cacheVariables": { "CMAKE_BUILD_TYPE": "Profile" } },
+    {
+      "name": "config-shipping",
+      "hidden": true,
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Shipping", "NT_BUILD_TESTS": "OFF" }
+    },
+
+    {
+      "name": "windows-x64",
+      "hidden": true,
+      "inherits": ["base", "host-windows"],
+      "toolchainFile": "${sourceDir}/Nothonics/CMake/Toolchains/Windows-x64-llvm-mingw.cmake"
+    },
+    { "name": "windows-x64-debug", "displayName": "Windows x64 Debug", "inherits": ["windows-x64", "config-debug"] },
+    {
+      "name": "windows-x64-sanitize",
+      "displayName": "Windows x64 Debug (address + undefined behavior sanitizers)",
+      "inherits": ["windows-x64", "config-debug"],
+      "cacheVariables": { "NT_SANITIZE": "ON" }
+    },
+    {
+      "name": "windows-x64-tidy",
+      "displayName": "Windows x64 static analysis (clang-tidy)",
+      "inherits": ["windows-x64", "config-debug"],
+      "cacheVariables": { "CMAKE_CXX_CLANG_TIDY": "clang-tidy" }
+    },
+    { "name": "windows-x64-development", "displayName": "Windows x64 Development", "inherits": ["windows-x64", "config-development"] },
+    { "name": "windows-x64-profile", "displayName": "Windows x64 Profile", "inherits": ["windows-x64", "config-profile"] },
+    { "name": "windows-x64-shipping", "displayName": "Windows x64 Shipping", "inherits": ["windows-x64", "config-shipping"] },
+    {
+      "name": "windows-x64-shipping-pgo-generate",
+      "displayName": "Windows x64 Shipping (PGO: instrumented)",
+      "inherits": ["windows-x64", "config-shipping"],
+      "cacheVariables": { "NT_PGO": "Generate" }
+    },
+    {
+      "name": "windows-x64-shipping-pgo",
+      "displayName": "Windows x64 Shipping (PGO: optimized)",
+      "inherits": ["windows-x64", "config-shipping"],
+      "cacheVariables": { "NT_PGO": "Use" }
+    },
+
+    {
+      "name": "windows-x64-msvc-check",
+      "displayName": "Windows x64 clang-cl + MSVC (check build)",
+      "inherits": ["host-windows"],
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "toolset": "ClangCL",
+      "cacheVariables": { "CMAKE_CONFIGURATION_TYPES": "Debug;Development;Profile;Shipping" }
+    },
+
+    {
+      "name": "web-wasm32",
+      "hidden": true,
+      "inherits": ["base"],
+      "toolchainFile": "${sourceDir}/Nothonics/CMake/Toolchains/Web-wasm32.cmake"
+    },
+    {
+      "name": "web-wasm64",
+      "hidden": true,
+      "inherits": ["base"],
+      "toolchainFile": "${sourceDir}/Nothonics/CMake/Toolchains/Web-wasm64.cmake"
+    },
+    { "name": "web-wasm32-debug", "displayName": "Web wasm32 Debug", "inherits": ["web-wasm32", "host-windows", "config-debug"] },
+    { "name": "web-wasm32-shipping", "displayName": "Web wasm32 Shipping", "inherits": ["web-wasm32", "host-windows", "config-shipping"] },
+    { "name": "web-wasm32-threads-debug", "displayName": "Web wasm32 Threads Debug", "inherits": ["web-wasm32", "host-windows", "config-debug"], "cacheVariables": { "NT_WEB_THREADS": "ON" } },
+    { "name": "web-wasm32-threads-shipping", "displayName": "Web wasm32 Threads Shipping", "inherits": ["web-wasm32", "host-windows", "config-shipping"], "cacheVariables": { "NT_WEB_THREADS": "ON" } },
+    { "name": "web-wasm64-debug", "displayName": "Web wasm64 Debug", "inherits": ["web-wasm64", "host-windows", "config-debug"] }
+
+  ],
+  "buildPresets": [
+    { "name": "windows-x64-debug", "configurePreset": "windows-x64-debug" },
+    { "name": "windows-x64-sanitize", "configurePreset": "windows-x64-sanitize" },
+    { "name": "windows-x64-tidy", "configurePreset": "windows-x64-tidy" },
+    { "name": "windows-x64-development", "configurePreset": "windows-x64-development" },
+    { "name": "windows-x64-profile", "configurePreset": "windows-x64-profile" },
+    { "name": "windows-x64-shipping", "configurePreset": "windows-x64-shipping" },
+    { "name": "windows-x64-shipping-pgo-generate", "configurePreset": "windows-x64-shipping-pgo-generate" },
+    { "name": "windows-x64-shipping-pgo", "configurePreset": "windows-x64-shipping-pgo" },
+    { "name": "windows-x64-msvc-check", "configurePreset": "windows-x64-msvc-check", "configuration": "Debug" },
+    { "name": "web-wasm32-debug", "configurePreset": "web-wasm32-debug" },
+    { "name": "web-wasm32-shipping", "configurePreset": "web-wasm32-shipping" },
+    { "name": "web-wasm32-threads-debug", "configurePreset": "web-wasm32-threads-debug" },
+    { "name": "web-wasm32-threads-shipping", "configurePreset": "web-wasm32-threads-shipping" },
+    { "name": "web-wasm64-debug", "configurePreset": "web-wasm64-debug" }
+  ],
+  "testPresets": [
+    { "name": "test-defaults", "hidden": true, "output": { "outputOnFailure": true } },
+    { "name": "windows-x64-debug", "inherits": "test-defaults", "configurePreset": "windows-x64-debug" },
+    { "name": "windows-x64-sanitize", "inherits": "test-defaults", "configurePreset": "windows-x64-sanitize" },
+    { "name": "windows-x64-development", "inherits": "test-defaults", "configurePreset": "windows-x64-development" },
+    { "name": "windows-x64-msvc-check", "inherits": "test-defaults", "configurePreset": "windows-x64-msvc-check", "configuration": "Debug" },
+    { "name": "web-wasm32-debug", "inherits": "test-defaults", "configurePreset": "web-wasm32-debug" },
+    { "name": "web-wasm32-threads-debug", "inherits": "test-defaults", "configurePreset": "web-wasm32-threads-debug" },
+    { "name": "web-wasm64-debug", "inherits": "test-defaults", "configurePreset": "web-wasm64-debug" }
+  ]
+}

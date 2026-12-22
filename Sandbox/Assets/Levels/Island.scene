@@ -1,0 +1,46 @@
+{
+    "entities": [
+        {"name": "Sun", "rotation": [-14, 128, 0], "components": {"Sun": {"color": [1, 0.8, 0.6], "illuminance": 40000}}},
+        {"name": "Land", "components": {"Terrain": {"terrain": "@Terrain/Island.terrain", "material": {"friction": 0.8}}}},
+        {"name": "Sea", "position": [0, -0.2, 0], "components": {"Primitive": {"shape": "Plane", "size": [4000, 0, 4000], "material": "@Materials/Sea.material", "castShadows": false}}},
+        {
+            "name": "Mill",
+            "position": [-3, 1.1, -7],
+            "rotation": [0, 25, 0],
+            "components": {
+                "Model": {"model": "@Models/Windmill.gltf", "animation": "Turn"},
+                "Collider": {"shape": "Capsule", "radius": 1.7, "halfHeight": 4}
+            }
+        },
+        {"name": "Lantern by the mill", "prefab": "@Prefabs/Lantern.prefab", "position": [1, 2.65, -1]},
+        {
+            "name": "Red lantern",
+            "prefab": "@Prefabs/Lantern.prefab",
+            "position": [10, 2.65, 5],
+            "changes": {"Bulb": {"components": {"Light": {"color": [1, 0.15, 0.08], "intensity": 3500}}}}
+        },
+        {
+            "name": "Stack",
+            "position": [6, 1.75, 1],
+            "children": [
+                {"name": "A", "prefab": "@Prefabs/Crate.prefab", "position": [0, 0, 0], "rotation": [0, 8, 0]},
+                {"name": "B", "prefab": "@Prefabs/Crate.prefab", "position": [1.15, 0, 0.1], "rotation": [0, -5, 0]},
+                {"name": "C", "prefab": "@Prefabs/Crate.prefab", "position": [0.55, 1.05, 0], "rotation": [0, 20, 0]},
+                {"name": "Heavy", "prefab": "@Prefabs/Crate.prefab", "position": [2.6, 0.2, 0.6], "scale": 1.4, "components": {"RigidBody": {"mass": 200}, "Collider": {"halfExtents": [0.7, 0.7, 0.7]}}}
+            ]
+        },
+        {"name": "Rock 1", "prefab": "@Prefabs/Rock.prefab", "position": [2.5, 2.2, 5], "rotation": [0, 40, 0]},
+        {"name": "Rock 2", "prefab": "@Prefabs/Rock.prefab", "position": [4.4, 2.2, 6.6], "rotation": [20, 170, 0]},
+        {
+            "name": "Swing",
+            "position": [11, 5.2, -4],
+            "children": [
+                {"name": "Left post", "position": [-1.6, -2.1, 0], "components": {"Primitive": {"size": [0.2, 4.2, 0.2], "material": "@Materials/Planks.material"}, "Collider": {"shape": "Box", "halfExtents": [0.1, 2.1, 0.1]}}},
+                {"name": "Right post", "position": [1.6, -2.1, 0], "components": {"Primitive": {"size": [0.2, 4.2, 0.2], "material": "@Materials/Planks.material"}, "Collider": {"shape": "Box", "halfExtents": [0.1, 2.1, 0.1]}}},
+                {"id": "beam", "name": "Beam", "components": {"Primitive": {"size": [3.6, 0.22, 0.22], "material": "@Materials/Planks.material"}, "Collider": {"shape": "Box", "halfExtents": [1.8, 0.11, 0.11]}}},
+                {"id": "seat", "name": "Seat", "position": [0, -2.6, 0], "components": {"Primitive": {"size": [1.4, 0.12, 0.5], "material": "@Materials/Planks.material"}, "Collider": {"shape": "Box", "halfExtents": [0.7, 0.06, 0.25]}, "RigidBody": {"mass": 15, "velocity": [0, 0, 5], "allowSleeping": false}}},
+                {"name": "Hinge", "components": {"Joint": {"type": "Hinge", "a": "beam", "b": "seat"}}}
+            ]
+        }
+    ]
+}

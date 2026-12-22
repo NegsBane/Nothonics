@@ -1,0 +1,17 @@
+# @TITLE@
+
+A game made with Nothonics. It starts as a small one: roll the ball with WASD, the arrow keys or a gamepad and collect the coins.
+
+- `Source/`: the game's code
+- `Assets/`: its pictures, sounds and levels. While the game runs, changes show at once: try `Levels/First.txt`.
+- `Icon.png`: the icon of the program and its setup
+
+| What | Command |
+| --- | --- |
+| Configure, once | `cmake --preset windows-debug` |
+| Build | `cmake --build --preset windows-debug` |
+| Run | `%LOCALAPPDATA%\Nothonics\games\@NAME@\windows-debug\@NAME@.exe` |
+| Setup program for players | `cmake --preset windows-shipping`, then `cmake --build --preset windows-shipping --target @NAME@_package` |
+| Files for a Web server | `cmake --preset web-shipping`, then `cmake --build --preset web-shipping --target @NAME@_package` |
+
+In VS Code, F5 builds and runs the game.

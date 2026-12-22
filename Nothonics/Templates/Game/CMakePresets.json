@@ -1,0 +1,131 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 30,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "$env{LOCALAPPDATA}/Nothonics/games/@NAME@/${presetName}",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "NOTHONICS": "@NOTHONICS@"
+      }
+    },
+    {
+      "name": "windows",
+      "hidden": true,
+      "inherits": "base",
+      "toolchainFile": "@NOTHONICS@/Nothonics/CMake/Toolchains/Windows-x64-llvm-mingw.cmake"
+    },
+    {
+      "name": "web",
+      "hidden": true,
+      "inherits": "base",
+      "toolchainFile": "@NOTHONICS@/Nothonics/CMake/Toolchains/Web-wasm32.cmake"
+    },
+    {
+      "name": "windows-debug",
+      "displayName": "Windows Debug",
+      "inherits": "windows",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "windows-development",
+      "displayName": "Windows Development (fast, with checks)",
+      "inherits": "windows",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Development"
+      }
+    },
+    {
+      "name": "windows-shipping",
+      "displayName": "Windows Shipping (for players)",
+      "inherits": "windows",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Shipping"
+      }
+    },
+    {
+      "name": "web-debug",
+      "displayName": "Web Debug",
+      "inherits": "web",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "web-shipping",
+      "displayName": "Web Shipping (for players)",
+      "inherits": "web",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Shipping"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "windows-debug",
+      "configurePreset": "windows-debug"
+    },
+    {
+      "name": "windows-development",
+      "configurePreset": "windows-development"
+    },
+    {
+      "name": "windows-shipping",
+      "configurePreset": "windows-shipping"
+    },
+    {
+      "name": "web-debug",
+      "configurePreset": "web-debug"
+    },
+    {
+      "name": "web-shipping",
+      "configurePreset": "web-shipping"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "windows-debug",
+      "configurePreset": "windows-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-development",
+      "configurePreset": "windows-development",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-shipping",
+      "configurePreset": "windows-shipping",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "web-debug",
+      "configurePreset": "web-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "web-shipping",
+      "configurePreset": "web-shipping",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

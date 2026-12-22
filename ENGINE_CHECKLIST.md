@@ -1,0 +1,843 @@
+# Nothonics Engine Checklist
+
+[85% Complete] [654 of 768 Items Complete]
+
+## Build & Infrastructure
+
+- [x] Root `CMakeLists.txt`
+- [x] `CMakePresets.json`
+- [x] Build output directory outside OneDrive
+- [x] Toolchain files
+  - [x] Windows x64 (llvm-mingw)
+  - [x] Web wasm32 (LLVM Clang, wasm-ld)
+  - [x] Web wasm64
+  - [x] Windows x64 clang-cl + MSVC check build
+- [x] Build configurations
+  - [x] Debug
+  - [x] Development (optimized, asserts on)
+  - [x] Profile
+  - [x] Shipping (LTO)
+- [x] Profile-guided optimization for Shipping
+- [x] Compiler flags (warnings as errors, no exceptions, no RTTI, AVX2, PDB/DWARF)
+- [x] CMake module helper (declare module, dependencies, public/private includes)
+- [x] CMake unit-test registration helper
+- [x] CMake Slang shader compilation step (SPIR-V, WGSL)
+- [x] CMake Web packaging step (`.wasm`, JS loader, TypeScript definitions, HTML page)
+- [x] `.clang-format`
+- [x] `.clang-tidy`
+- [x] `.clangd`
+- [x] VS Code `tasks.json`
+- [x] VS Code `launch.json` (cppvsdbg)
+- [ ] CI: Windows x64 build and tests
+- [ ] CI: Web build and headless browser tests
+- [x] Sanitizer build (address, undefined behavior)
+- [x] Static analysis run (clang-tidy)
+- [ ] CI: install the shader compiler for Web builds
+- [ ] CI: sanitizer build and tests
+- [x] Performance regression tracking
+- [x] API documentation
+- [x] Game project template
+- [x] Windows packaging (icon, version info, installer)
+
+## Core
+
+- [x] Platform and compiler detection macros
+- [x] Fixed-width types and limits
+- [x] Assertions, verify, debug break, static checks
+- [x] Result / error-code type
+- [x] Optional
+- [x] Logging (levels, channels, sinks)
+- [x] Memory
+  - [x] Allocator interface
+  - [x] Page allocator (virtual memory reserve/commit)
+  - [x] Linear / arena allocator
+  - [x] Stack allocator
+  - [x] Pool allocator
+  - [x] Per-frame allocator
+  - [x] General-purpose heap (TLSF)
+  - [x] Tagged heaps
+  - [x] Memory tracking and leak detection
+- [x] Containers
+  - [x] Dynamic array
+  - [x] Fixed-capacity array
+  - [x] Small array (inline storage)
+  - [x] Span
+  - [x] Hash map (open addressing)
+  - [x] Hash set
+  - [x] Deque / queue
+  - [x] Ring buffer
+  - [x] Bit set
+  - [x] Sparse set
+  - [x] Slot map / handle pool
+  - [x] Intrusive linked list
+  - [x] Sorting and searching algorithms
+- [x] Strings
+  - [x] String and string view
+  - [x] String interning (name IDs)
+  - [x] UTF-8 / UTF-16 / UTF-32 conversion
+  - [x] Formatting
+  - [x] Integer and float parsing
+  - [x] Integer and float printing (shortest round-trip)
+- [x] Hashing
+  - [x] Fast non-cryptographic hash
+  - [x] Compile-time string hash
+  - [x] CRC32
+- [x] Utilities
+  - [x] Delegate / function reference
+  - [x] Unique owner pointer
+  - [x] Scope guard / defer
+  - [x] Enum flags
+  - [x] Type IDs without RTTI
+- [x] Random number generators (PCG, xoshiro)
+- [x] Time and duration types
+- [x] Reflection (types, fields, attributes)
+- [x] Serialization
+  - [x] Binary reader / writer
+  - [x] JSON parser / writer
+- [x] Console variables (CVars)
+- [x] Command-line parsing
+- [x] Profiler
+  - [x] CPU scoped zones
+  - [x] Per-thread event buffers
+  - [x] Frame markers
+  - [x] Counters and plots
+  - [x] Capture save / load
+- [x] Checksums and deflate / inflate shared by all modules
+- [x] GUIDs
+- [x] Calendar date and time
+
+## Math
+
+- [x] Scalar utilities and constants
+- [x] Exponential and logarithm functions (exp, ln, log2, pow)
+- [x] SIMD abstraction layer
+  - [x] SSE4.2 / AVX2 backend
+  - [x] WebAssembly SIMD128 backend
+  - [x] Scalar fallback backend
+- [x] Vec2 / Vec3 / Vec4 (float)
+- [x] Integer vectors
+- [x] Mat3 / Mat4 / affine Mat3x4
+- [x] Quaternion
+- [x] Transform (translation, rotation, scale)
+- [x] Dual quaternion
+- [x] Projection matrices (reversed-Z, infinite far)
+- [x] Euler angle conversion
+- [x] Wide SoA math (4- and 8-wide)
+- [x] Primitives
+  - [x] Ray
+  - [x] Plane
+  - [x] AABB
+  - [x] OBB
+  - [x] Sphere
+  - [x] Capsule
+  - [x] Triangle
+  - [x] Frustum
+- [x] Intersection and distance tests
+- [x] Half-float conversion
+- [x] Packing (unorm/snorm, octahedral normals)
+- [x] Color (sRGB / linear, HSV)
+- [x] Noise
+  - [x] Perlin
+  - [x] Simplex
+  - [x] Worley / cellular
+  - [x] Fractal (fBm, ridged)
+- [x] Curves (Bezier, Catmull-Rom, Hermite)
+- [x] Random distributions
+- [x] Math benchmarks
+
+## Platform
+
+- [x] Platform interfaces
+- [x] Application entry point and lifecycle
+- [x] Per-frame callback model (no engine-owned blocking loop)
+- [x] Embedding API (engine hosted by another application)
+- [x] Windowing
+  - [x] Create / destroy
+  - [x] Resize, minimize, maximize
+  - [x] Fullscreen and borderless
+  - [x] DPI awareness
+  - [x] Multiple windows
+  - [x] Cursor control and capture
+  - [x] Clipboard
+  - [x] Event pump
+- [x] File system
+  - [x] File read / write
+  - [x] Async IO
+  - [x] Memory-mapped files
+  - [x] Directory enumeration
+  - [x] File watching
+  - [x] Path utilities
+  - [x] Known folders (user data, cache)
+- [x] Threads
+  - [x] Thread create, name, affinity, priority
+  - [x] Thread-local storage
+  - [x] Mutex
+  - [x] Condition variable
+  - [x] Semaphore
+  - [x] Futex / wait-on-address
+  - [x] Fiber context switch (x64)
+- [x] High-resolution timer and sleep
+- [x] Dynamic library load / unload / symbol lookup
+- [x] Virtual memory
+- [x] CPU info (cores, caches, SIMD features)
+- [x] System info (memory, power, thermal state)
+- [x] Audio output device
+- [x] Raw keyboard input
+- [x] Raw mouse input
+- [x] Gamepad input
+- [x] Touch input
+- [x] Text input / IME
+- [x] Vulkan surface creation
+- [x] Crash handler (stack trace, minidump)
+- [x] Debugger output and message box
+- [x] Windows backend
+  - [x] Win32 window and message loop
+  - [x] WASAPI audio
+  - [x] Raw Input
+  - [x] XInput
+  - [x] IOCP async IO
+- [x] Web backend
+  - [x] Minimal WebAssembly runtime (memory, math, string intrinsics)
+  - [x] JavaScript loader and import / export bridge
+  - [x] Exported C API
+  - [x] TypeScript definitions for the exported API
+  - [x] Canvas binding (engine-owned or host-provided)
+  - [x] Canvas resize and device pixel ratio
+  - [x] `requestAnimationFrame` frame driver
+  - [x] Page visibility and lifecycle
+  - [x] Keyboard, pointer and wheel events
+  - [x] Pointer Lock
+  - [x] Touch events
+  - [x] Gamepad API
+  - [x] Fullscreen API
+  - [x] Clipboard
+  - [x] Web Audio AudioWorklet output
+  - [x] `fetch` file loading
+  - [x] OPFS / IndexedDB storage
+  - [x] Web Worker threads with shared memory
+  - [x] Cross-origin isolation detection
+- [x] File open / save dialogs
+- [x] Drag and drop of files
+- [x] Monitor and display mode enumeration
+- [x] System language and region
+- [x] Child process launch
+- [x] Audio input device (microphone)
+- [x] Gamepads without XInput (HID)
+- [x] Window icon
+
+## Jobs
+
+- [x] Worker thread pool (one per core)
+- [x] Fiber pool
+- [x] Non-fiber execution mode
+- [x] Single-threaded fallback
+- [x] Work-stealing job queues
+- [x] Job priorities
+- [x] Counters / wait handles
+- [x] Parallel-for
+- [x] Task graph with dependencies
+- [x] Main-thread-only jobs
+- [x] IO thread integration
+- [x] Fiber-safe synchronization primitives
+- [x] Frame pipelining (simulation / render overlap)
+- [x] Profiler integration
+- [x] Counters safe to destroy as soon as a wait returns
+
+## ECS
+
+- [x] Entity IDs with generations
+- [x] Component registration
+- [x] Archetype chunk storage (SoA)
+- [x] Add / remove components (archetype graph)
+- [x] Queries (with, without, optional)
+- [x] Systems
+- [x] Parallel system scheduling (read/write dependencies)
+- [x] Command buffers (deferred structural changes)
+- [x] Change detection
+- [x] Singleton / resource components
+- [x] Hierarchy (parent / child)
+- [x] Transform propagation
+- [x] Prefabs and instancing
+- [x] Events
+- [x] Multiple worlds
+- [x] World serialization
+
+## Input
+
+- [x] Device abstraction
+- [x] Actions and bindings
+- [x] Input contexts (layered)
+- [x] Buttons, axes, composite axes
+- [x] Dead zones, sensitivity, response curves
+- [x] Touch gestures (tap, swipe, pinch, rotate)
+- [x] Virtual on-screen controls
+- [x] Runtime rebinding and saved bindings
+- [x] Rumble / haptics
+- [x] Input recording and playback
+
+## RHI
+
+- [x] Backend interface (Vulkan, WebGPU)
+- [x] Vulkan function loader
+- [x] Instance and debug messenger
+- [x] Physical device selection
+- [x] Capability tiers (desktop, mobile, web)
+- [x] Logical device and queues (graphics, async compute, transfer)
+- [x] GPU memory allocator
+- [x] Buffers
+- [x] Textures and views
+- [x] Samplers
+- [x] Bindless descriptor heap
+- [x] Pipeline layouts and push constants
+- [x] Shader modules and SPIR-V reflection
+- [x] Graphics pipelines
+- [x] Compute pipelines
+- [x] Mesh shader pipelines
+- [x] Pipeline cache
+- [x] Ray tracing
+  - [x] Acceleration structures (BLAS / TLAS)
+  - [x] Ray tracing pipelines and shader binding table
+  - [x] Ray queries
+- [x] Command pools and buffers (per thread)
+- [x] Synchronization (timeline semaphores, barriers)
+- [x] Swapchain (present modes, resize)
+- [x] HDR output
+- [x] Dynamic rendering
+- [x] Tile-GPU render pass support (load/store, local read, on-tile resolve)
+- [x] Staging / upload ring
+- [x] Queries (timestamps, occlusion, pipeline statistics)
+- [x] Debug names and markers
+- [x] Deferred resource destruction
+- [x] Device-lost handling and fault reporting
+- [x] WebGPU backend
+  - [x] Adapter and device
+  - [x] Optional feature and limit negotiation
+  - [x] Buffers
+  - [x] Textures, views and samplers
+  - [x] Bind groups and layouts
+  - [x] Render and compute pipelines
+  - [x] Command encoding and submission
+  - [x] Canvas presentation
+  - [x] Timestamp queries
+  - [x] Device-lost handling
+
+## Render
+
+- [x] Frame graph
+  - [x] Pass and resource declaration
+  - [x] Barrier generation
+  - [x] Transient resource aliasing
+  - [x] Async compute scheduling
+- [x] GPU scene buffers
+- [x] Cameras
+- [x] Materials and shader permutations
+- [x] PBR shading (metal / roughness)
+- [x] GPU-driven rendering
+  - [x] Frustum culling
+  - [x] Hi-Z occlusion culling
+  - [x] Indirect draws
+  - [x] Meshlet rendering
+- [x] Instancing
+- [x] Back-face culling (one-sided materials)
+- [x] Clustered forward lighting
+- [x] Deferred lighting path
+- [x] Lights (directional, point, spot, area)
+- [x] Shadows
+  - [x] Cascaded shadow maps
+  - [x] Point and spot shadows
+  - [x] Shadow filtering
+  - [x] Ray-traced shadows
+- [x] Image-based lighting and reflection probes
+- [x] Sky and atmosphere
+- [x] Global illumination
+- [x] Ambient occlusion (screen-space, ray-traced)
+- [x] Reflections (screen-space, ray-traced)
+- [x] Denoising of ray-traced effects
+- [x] Transparency
+- [x] Particles (GPU)
+- [x] Decals
+- [x] Fog and volumetrics
+- [x] Water
+- [x] Skinned mesh rendering
+- [x] Morph target rendering
+- [x] Terrain rendering
+- [x] Foliage rendering
+- [x] 2D sprite batching
+- [x] 2D shape rendering (circles, rectangles)
+- [x] Debug text (built-in bitmap font)
+- [x] Post-processing
+  - [x] Auto exposure
+  - [x] Tonemapping
+  - [x] Bloom
+  - [x] Temporal anti-aliasing
+  - [x] Temporal upscaling
+  - [x] Depth of field
+  - [x] Motion blur
+  - [x] Color grading
+- [x] Tile-based deferred render path
+- [x] Web render path (WebGPU tier)
+- [x] Quality / scalability settings
+- [x] GPU profiling zones
+- [x] Debug drawing (lines, shapes, text)
+- [x] Material textures of any size, format and count
+- [x] Texture streaming with a memory budget
+- [x] Custom material shaders
+- [x] Multiple views
+  - [x] Viewports and split-screen
+  - [x] Render to texture
+  - [x] Several scenes with one renderer
+  - [x] Layer masks
+- [x] Mesh level of detail
+  - [x] Selection by error on screen
+  - [x] Cross-fade
+- [x] Several materials per mesh
+- [x] Skybox and HDR environment maps
+- [x] Global illumination without ray tracing
+- [x] Baked lighting (lightmaps, light probes)
+- [x] Ray tracing of animated, replaced and removed meshes
+- [x] Anti-aliasing without history (FXAA / SMAA, MSAA)
+- [x] CPU-controlled, mesh and trail particles
+- [x] Particle effect composition (curves, sub-emitters, collisions)
+- [x] 2D tilemaps
+- [x] 2D lighting
+- [x] Outlines and selection highlights
+- [x] Custom post-processing passes
+- [x] Shader hot reload
+- [x] Frame passes split into separate units
+
+## Geometry
+
+- [x] Render mesh format (vertex streams, indices, submeshes)
+- [x] Editable mesh (half-edge)
+- [x] Primitive generators
+  - [x] Plane
+  - [x] Cube
+  - [x] Sphere (UV, ico)
+  - [x] Cylinder
+  - [x] Cone
+  - [x] Torus
+  - [x] Capsule
+- [x] Normal generation
+- [x] Tangent generation
+- [x] Modeling operations
+  - [x] Extrude
+  - [x] Inset
+  - [x] Bevel
+  - [x] Loop cut
+  - [x] Bridge
+  - [x] Merge / weld
+  - [x] Mirror
+  - [x] Boolean (union, subtract, intersect)
+- [x] Catmull-Clark subdivision
+- [x] UV unwrapping
+- [x] UV packing
+- [x] Mesh simplification and LOD generation
+- [x] Meshlet generation
+- [x] Vertex cache / fetch optimization
+- [x] Convex hull
+- [x] Convex decomposition
+- [x] BVH construction
+- [x] Mesh import: glTF
+- [x] Mesh import: OBJ
+- [x] Mesh export: glTF
+- [x] One mesh, skin and morph format shared with Render
+- [x] Import robust against damaged files
+
+## Terrain
+
+- [x] Heightfield data and chunking
+- [x] Procedural generation (noise layers)
+- [x] Erosion (hydraulic, thermal)
+- [x] Sculpting brushes
+  - [x] Raise / lower
+  - [x] Smooth
+  - [x] Flatten
+  - [x] Noise
+  - [x] Stamp
+- [x] Material layers and splat maps
+- [x] Auto-material by slope and height
+- [x] Level of detail
+- [x] Tile streaming
+- [x] Holes
+- [x] Voxel terrain (caves, overhangs)
+- [x] Foliage and object scattering
+- [x] Roads and splines
+- [x] Rivers and lakes
+- [x] Physics heightfield collider
+- [x] Heightmap import / export
+
+## Physics
+
+- [x] Rigid bodies (dynamic, kinematic, static)
+- [x] Integration
+- [x] Gravity (world gravity, per-body scale, celestial surface gravity)
+- [x] Shapes
+  - [x] Sphere
+  - [x] Box
+  - [x] Capsule
+  - [x] Convex hull
+  - [x] Triangle mesh
+  - [x] Heightfield
+  - [x] Compound
+- [x] Broadphase (dynamic AABB tree)
+- [x] Narrowphase
+  - [x] GJK
+  - [x] EPA
+  - [x] SAT
+  - [x] Contact manifolds
+- [x] Continuous collision detection
+- [x] Constraint solver with warm starting
+- [x] Joints
+  - [x] Fixed
+  - [x] Hinge
+  - [x] Ball-and-socket
+  - [x] Slider
+  - [x] Distance
+  - [x] Cone-twist
+  - [x] Six-DOF
+- [x] Islands and sleeping
+- [x] Physics materials (friction, restitution)
+- [x] Collision filtering (layers, masks)
+- [x] Queries (raycast, shape cast, overlap)
+- [x] Triggers
+- [x] Contact events
+- [x] Character controller
+- [x] Vehicles
+- [x] Ragdolls
+- [x] Cloth
+- [x] Soft bodies
+- [x] Multithreaded simulation
+- [x] Deterministic mode
+- [x] 2D physics
+- [x] Physics debug drawing
+- [x] Breakable joints
+- [x] Buoyancy
+- [x] Force fields and wind
+- [x] Moving platforms for the character controller
+- [x] Large worlds (origin shifting)
+- [x] Destruction / fracture
+
+## Animation
+
+- [x] Skeletons and poses
+- [x] Clip sampling
+- [x] Clip compression
+- [x] Blending (crossfade, layered, additive)
+- [x] Blend spaces (1D, 2D)
+- [x] Animation state machine
+- [x] Inverse kinematics
+  - [x] Two-bone
+  - [x] FABRIK
+  - [x] Look-at
+  - [x] Foot placement
+- [x] Root motion
+- [x] Skinning (linear blend, dual quaternion)
+- [x] GPU skinning
+- [x] Morph targets
+- [x] Animation events
+- [x] Retargeting
+- [x] Sprite animation
+- [x] Tweening / property animation
+- [x] Animation import (glTF)
+- [x] One-shot action layers (montages)
+- [x] Cutscene timeline / sequencer
+- [x] Facial animation and lip sync
+
+## Audio
+
+- [x] Low-latency mixer thread
+- [x] Mixer graph and buses
+- [x] Voice management and virtualization
+- [x] Resampling
+- [x] WAV decoding
+- [x] Compressed audio codec (QOA)
+- [x] Ogg Vorbis and MP3 decoding
+- [x] Streaming playback
+- [x] 3D spatialization (panning, attenuation, Doppler)
+- [x] HRTF
+  - [x] Spherical-head model
+  - [x] Measured head data
+- [x] Effects
+  - [x] Filters / EQ
+  - [x] Reverb
+  - [x] Delay
+  - [x] Compressor / limiter
+- [x] Music system (crossfades, layers)
+- [x] Audio debug view
+- [x] Sound events (variation, randomization)
+- [x] Ducking / side-chaining
+- [x] Occlusion and obstruction
+- [x] Audio input and voice capture
+- [x] Output device selection
+
+## UI
+
+- [x] Immediate-mode core (IDs, layout, input routing)
+- [x] Fonts
+  - [x] Built-in font
+  - [x] TrueType parser
+  - [x] OpenType outlines (CFF)
+  - [x] Glyph rasterizer
+  - [x] SDF glyph atlas
+  - [x] Kerning and basic text layout
+  - [x] UTF-8 text rendering
+- [x] Widgets
+  - [x] Label
+  - [x] Button
+  - [x] Checkbox / toggle
+  - [x] Slider and drag fields
+  - [x] Text input
+  - [x] Combo box
+  - [x] List
+  - [x] Tree view
+  - [x] Table
+  - [x] Color picker
+  - [x] Menus and context menus
+  - [x] Tooltips
+  - [x] Popups and modals
+  - [x] Images
+- [x] Windows and tabs
+- [x] Docking
+- [x] Styling and themes
+- [x] DPI scaling
+- [x] Touch support
+- [x] UI renderer
+- [x] In-game retained UI (layout, animation)
+- [x] Developer console overlay
+- [x] Stats / profiler overlay
+- [x] Keyboard and gamepad navigation (focus)
+- [x] Rich text
+- [x] Fallback fonts and icon fonts
+- [x] Complex text layout (right-to-left, ligatures, line breaking)
+- [x] World-space UI
+- [x] Nine-slice images
+- [x] Accessibility
+  - [x] Text scaling
+  - [x] High-contrast theme
+  - [x] Color-blind modes
+  - [x] Subtitles
+- [x] Graphs and plots
+- [x] Virtualized lists
+
+## Asset
+
+- [x] Asset IDs and registry
+- [x] Asset handles and reference counting
+- [x] Asynchronous loading
+- [x] Hot reload
+- [x] Compression
+  - [x] Inflate / deflate
+  - [x] Fast LZ-style codec
+- [x] Package / archive format
+- [x] Web asset streaming (chunked packages, HTTP caching)
+- [x] Runtime texture format selection
+- [x] Image decoders
+  - [x] PNG
+  - [x] JPEG
+  - [x] TGA
+  - [x] BMP
+  - [x] HDR (Radiance)
+- [x] Texture containers (DDS, KTX2)
+- [x] Texture processing
+  - [x] Mipmaps (by use: color, data, normals, light)
+  - [x] Normal maps from height maps
+  - [x] Cubemaps from panoramas
+  - [x] Seamless cubemap filtering
+- [x] Texture encoders
+  - [x] BC1 / BC3 / BC4 / BC5
+  - [x] BC6H
+  - [x] BC7
+  - [x] ASTC
+  - [x] ETC2
+- [x] Mesh cooking
+- [x] Audio import
+  - [x] WAV
+  - [x] Ogg Vorbis and MP3
+- [x] Font import
+- [x] Shader assets (SPIR-V and reflection data)
+- [x] Scene and prefab format
+- [x] Cooking pipeline
+  - [x] Textures
+  - [x] Command-line tool
+  - [x] Per-platform targets
+  - [x] Incremental builds
+  - [x] Derived-data cache
+  - [x] Check for missing and damaged files
+  - [x] Sounds
+  - [x] Models, fonts and scenes
+- [x] Asset versioning and migration
+- [x] Material assets
+- [x] Skeleton and animation assets
+- [x] Physics shape cooking
+- [x] Navigation mesh assets
+- [x] Terrain assets
+- [x] Asynchronous GPU upload
+- [x] Texture streaming data
+- [x] Memory budgets
+- [x] Dependency graph and validation
+- [x] Image encoders (PNG)
+
+## Test
+
+- [x] Test registration
+- [x] Assertions and expectations
+- [ ] Fixtures
+- [x] Test runner with filtering
+- [x] Browser test runner (headless)
+- [x] Console reporting
+- [ ] JUnit XML reporting
+- [x] Benchmark harness
+- [ ] Golden-image GPU tests
+- [x] Fuzz tests of file and data parsers
+- [ ] Render tests against a swapchain window
+
+## Navigation & AI
+
+- [ ] Navigation mesh generation
+- [ ] A* pathfinding
+- [ ] Path smoothing
+- [ ] Dynamic obstacles
+- [ ] Crowd steering and avoidance
+- [ ] Behavior trees
+- [ ] State machines
+- [ ] Perception (sight, hearing)
+- [ ] 2D grid pathfinding
+- [ ] Off-mesh links (jumps, ladders, doors)
+- [ ] Tiled navigation meshes for large worlds
+- [ ] Flow fields
+- [ ] Utility / goal-based decisions
+- [ ] Navigation debug drawing
+
+## Networking
+
+- [ ] Sockets (UDP, TCP)
+- [ ] Transport abstraction
+- [ ] WebSocket transport
+- [ ] WebRTC data channel transport
+- [ ] WebTransport transport
+- [ ] Reliable UDP layer
+- [ ] Packet serialization and bit packing
+- [ ] Connection management
+- [ ] Entity replication
+- [ ] Client-side prediction and reconciliation
+- [ ] Interpolation
+- [ ] Lag compensation
+- [ ] Network simulation (latency, loss)
+- [ ] Network debug stats
+- [ ] HTTP client
+- [ ] Encryption and authentication
+- [ ] NAT traversal
+- [ ] Lobbies and matchmaking interface
+- [ ] Dedicated (headless) server build
+- [ ] Rollback
+- [ ] Interest management and bandwidth priorities
+- [ ] Voice chat
+- [ ] Replays
+
+## Runtime
+
+- [x] Engine object (startup and shutdown order of all systems)
+- [x] Frame order (input, fixed update, update, animation, transforms, rendering)
+- [x] Pause, time scale and single step
+- [x] Render components (mesh, light, camera, decal, probe, particles)
+- [x] Physics components (body, collider, joint, character) with interpolation
+- [x] 2D components (sprite, camera, 2D body)
+- [x] Tilemap component
+- [x] Animation components (skeleton, state machine, skinning)
+- [x] Terrain components
+- [x] Audio components (listener, source)
+- [ ] UI and navigation components
+- [x] Collision and trigger events as ECS events
+- [x] glTF scene to entities
+- [x] Headless mode
+
+## Gameplay Framework
+
+- [x] Game loop and fixed timestep
+- [ ] Game states
+- [ ] Scene loading and transitions
+- [ ] Camera controllers (free, orbit, follow, first-person)
+- [ ] Save / load system
+- [ ] Settings and options
+- [ ] Localization (string tables, plurals)
+- [ ] Gameplay module hot reload
+- [ ] Timers and scheduled callbacks
+- [ ] Scripting
+
+## Editor
+
+- [ ] Editor application shell
+- [ ] Docking layout
+- [ ] Viewports and camera navigation
+- [ ] Scene hierarchy panel
+- [ ] Inspector (reflection-driven)
+- [ ] Asset browser
+- [ ] Selection and picking
+- [ ] Transform gizmos (translate, rotate, scale)
+- [ ] Undo / redo
+- [ ] Play-in-editor
+- [ ] Model builder
+  - [ ] Primitive creation
+  - [ ] Vertex / edge / face selection
+  - [ ] Modeling tools
+  - [ ] Booleans
+  - [ ] Subdivision preview
+  - [ ] UV editor
+  - [ ] Material assignment
+  - [ ] Export to engine format
+- [ ] Terrain maker
+  - [ ] New terrain setup
+  - [ ] Procedural generation controls
+  - [ ] Erosion controls
+  - [ ] Sculpting tools
+  - [ ] Material painting
+  - [ ] Foliage painting
+  - [ ] Road and river tools
+  - [ ] Heightmap import / export
+- [ ] Material editor
+- [ ] Animation preview
+- [ ] Particle editor
+- [ ] Profiler viewer
+- [ ] Log and console panel
+- [ ] Project settings
+- [ ] Cook and launch
+- [ ] Multiple viewports
+- [ ] Timeline editor
+- [ ] UI editor
+- [ ] Navigation mesh tools
+
+## Tools
+
+- [x] Asset cooker CLI
+- [ ] Shader compiler driver (Slang, permutations, SPIR-V and WGSL)
+- [ ] Local web dev server (cross-origin isolation headers)
+- [ ] Texture tool CLI
+- [ ] Package builder
+- [ ] Reflection code generator
+
+## Sandbox
+
+- [x] Demo selector and registry
+- [x] Demo command line (`--demo`, `--autorun`, `--list-demos`)
+- [x] 3D demo support (demos that own their render passes)
+- [x] Automated smoke run of every demo
+- [ ] Demos
+  - [x] Gravity
+  - [x] Platform
+  - [x] Rendering (materials, lights, shadows, quality settings)
+  - [ ] Physics playground (shapes, joints, stacks, queries)
+  - [ ] Character controller and camera
+  - [ ] Vehicle
+  - [ ] Ragdoll, cloth and soft bodies
+  - [ ] 2D physics and sprites
+  - [ ] Animation (blending, state machine, inverse kinematics)
+  - [ ] Terrain, foliage and water
+  - [ ] Particles
+  - [ ] ECS stress test
+  - [ ] Input rebinding
+  - [x] Audio
+  - [x] UI gallery
+  - [ ] Navigation and AI
+  - [ ] Networking
+- [ ] Complete small 3D game
+- [ ] Complete small 2D game

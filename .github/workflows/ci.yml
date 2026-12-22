@@ -1,0 +1,105 @@
+# Nothonics continuous integration: builds every supported toolchain and runs the unit tests
+# (natively, or in headless Chrome for the WebAssembly builds).
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  LLVM_MINGW_VERSION: "20261215"
+  VULKAN_SDK_VERSION: "1.4.370.0"
+
+jobs:
+  windows:
+    name: Windows x64 (build + tests)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install llvm-mingw
+        shell: pwsh
+        run: |
+          $name = "llvm-mingw-$env:LLVM_MINGW_VERSION-ucrt-x86_64"
+          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_VERSION/$name.zip" -OutFile llvm-mingw.zip
+          Expand-Archive llvm-mingw.zip -DestinationPath C:\
+          "C:\$name\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Install Vulkan SDK (headers, slangc, spirv-val)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$env:VULKAN_SDK_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_SDK_VERSION.exe" -OutFile vulkansdk.exe
+          Start-Process .\vulkansdk.exe -ArgumentList '--root', 'C:\VulkanSDK', '--accept-licenses', '--default-answer', '--confirm-command', 'install' -Wait
+          "VULKAN_SDK=C:\VulkanSDK" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Install Ninja
+        run: choco install ninja --no-progress -y
+
+      - name: Windows x64 Debug
+        run: |
+          cmake --preset windows-x64-debug
+          cmake --build --preset windows-x64-debug
+          ctest --preset windows-x64-debug
+
+      - name: Windows x64 sanitizers
+        run: |
+          cmake --preset windows-x64-sanitize
+          cmake --build --preset windows-x64-sanitize
+          ctest --preset windows-x64-sanitize
+
+      - name: Windows x64 Development
+        run: |
+          cmake --preset windows-x64-development
+          cmake --build --preset windows-x64-development
+          ctest --preset windows-x64-development
+
+      - name: Windows x64 Shipping
+        run: |
+          cmake --preset windows-x64-shipping
+          cmake --build --preset windows-x64-shipping
+
+  windows-msvc-check:
+    name: Windows x64 clang-cl + MSVC (check build)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Vulkan SDK (headers, slangc, spirv-val)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$env:VULKAN_SDK_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_SDK_VERSION.exe" -OutFile vulkansdk.exe
+          Start-Process .\vulkansdk.exe -ArgumentList '--root', 'C:\VulkanSDK', '--accept-licenses', '--default-answer', '--confirm-command', 'install' -Wait
+          "VULKAN_SDK=C:\VulkanSDK" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Build and test
+        run: |
+          cmake --preset windows-x64-msvc-check
+          cmake --build --preset windows-x64-msvc-check
+          ctest --preset windows-x64-msvc-check
+
+  web:
+    name: Web ${{ matrix.wasm }} (build + headless browser tests)
+    strategy:
+      fail-fast: false
+      matrix:
+        wasm: [wasm32, wasm64, wasm32-threads]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install LLVM (WebAssembly target, wasm-ld) and Ninja
+        run: choco install llvm ninja --no-progress -y
+
+      - name: Install Vulkan SDK (slangc)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$env:VULKAN_SDK_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_SDK_VERSION.exe" -OutFile vulkansdk.exe
+          Start-Process .\vulkansdk.exe -ArgumentList '--root', 'C:\VulkanSDK', '--accept-licenses', '--default-answer', '--confirm-command', 'install' -Wait
+          "VULKAN_SDK=C:\VulkanSDK" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Debug
+        run: |
+          cmake --preset web-${{ matrix.wasm }}-debug
+          cmake --build --preset web-${{ matrix.wasm }}-debug
+          ctest --preset web-${{ matrix.wasm }}-debug

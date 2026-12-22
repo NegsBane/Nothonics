@@ -1,0 +1,59 @@
+# cmake -DBROWSER=<msedge|chrome> -DPAGE=<file.test.html> -DPROFILE=<dir> [-DQUERY=<arg&arg...>] -P RunWebTest.cmake
+# Opens a self-contained test page in a headless browser, prints the module's output and fails
+# unless it reports exit code 0.
+
+file(TO_CMAKE_PATH "${PAGE}" page)
+if(page MATCHES "^/")
+    set(url "file://${page}")
+else()
+    set(url "file:///${page}")
+endif()
+if(QUERY)
+    string(APPEND url "?${QUERY}") # command-line arguments, as on the normal page
+endif()
+
+execute_process(
+    COMMAND "${BROWSER}"
+        --headless
+        --no-sandbox
+        --no-first-run
+        --disable-extensions
+        --autoplay-policy=no-user-gesture-required
+        # SharedArrayBuffer for the threaded build: test pages are file:// URLs, which cannot be
+        # cross-origin isolated. Real deployments send the COOP/COEP headers instead.
+        --enable-features=SharedArrayBuffer
+        # WebGPU for the RHI tests (real GPU when the machine has one).
+        --enable-unsafe-webgpu
+        # Laptops: the GPU that the engine asks for. Browsers ignore the request and take the integrated one.
+        --force-high-performance-gpu
+        "--user-data-dir=${PROFILE}"
+        # Virtual time runs ahead of the GPU: enough for several tests that wait for frames. TIMEOUT is
+        # the real limit.
+        --virtual-time-budget=120000000
+        --dump-dom
+        "${url}"
+    OUTPUT_VARIABLE dom
+    ERROR_VARIABLE browser_errors
+    RESULT_VARIABLE browser_result
+    TIMEOUT 300)
+
+string(FIND "${dom}" "<pre id=\"output\">" start)
+string(FIND "${dom}" "</pre>" end)
+if(start EQUAL -1 OR end EQUAL -1)
+    message(FATAL_ERROR "No test output in the page (browser exit ${browser_result}).\n${browser_errors}")
+endif()
+math(EXPR start "${start} + 17")
+math(EXPR length "${end} - ${start}")
+string(SUBSTRING "${dom}" ${start} ${length} output)
+string(REPLACE "&lt;" "<" output "${output}")
+string(REPLACE "&gt;" ">" output "${output}")
+string(REPLACE "&quot;" "\"" output "${output}")
+string(REPLACE "&amp;" "&" output "${output}")
+message("${output}")
+
+if(NOT output MATCHES "NT_EXIT_CODE=(-?[0-9]+)")
+    message(FATAL_ERROR "The test page did not finish (no exit code reported)")
+endif()
+if(NOT CMAKE_MATCH_1 EQUAL 0)
+    message(FATAL_ERROR "Exit code ${CMAKE_MATCH_1}")
+endif()

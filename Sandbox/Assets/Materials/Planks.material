@@ -1,0 +1,5 @@
+{
+    "baseColorTexture": "@Textures/Planks.png",
+    "normalTexture": "@Textures/Planks_n.png",
+    "roughness": 0.75
+}

@@ -22,11 +22,7 @@ Options::Options(StringView path) : m_path(path) {
     if (m_path.empty() && platform::knownFolderPath(platform::KnownFolder::UserData, m_path) == platform::FileError::None) m_path = platform::pathJoin(m_path, "Options.json");
 }
 
-Options::~Options() {
-#if !NT_PLATFORM_WEB
-    while (m_keeping.pending()) platform::pollAsyncIo();
-#endif
-}
+Options::~Options() { platform::releasePersistent(m_keeping); }
 
 void Options::Entry::apply() const {
     if (toggle) toggle(option.value != 0.0f);

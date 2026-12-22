@@ -18,6 +18,7 @@
 //   ui::Font                   .ttf .otf .font                       (UI/FontFile.h)
 //   ShaderAsset                .shader            (materials)        (RHI/ShaderFile.h)
 //   gameplay::StringTable      .strings                              (Gameplay/Localization.h, Engine::addTexts)
+//   ScriptFile                 .script            Script             (Runtime/Scripts.h)
 //   SceneData                  .scene .prefab     SceneAsset         (Runtime/SceneFile.h)
 //
 // The components do nothing until their assets have arrived, and follow when files are loaded again.

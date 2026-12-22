@@ -3,7 +3,7 @@
 A game made with Nothonics. It starts as a small one: roll the ball with WASD, the arrow keys or a gamepad and collect the coins.
 
 - `Source/`: the game's code. It can change while the game runs: build `@NAME@Code`, and the game starts again with it by itself. To let it go on where it is instead, see `Runtime/GameModule.h`.
-- `Assets/`: its pictures, sounds and levels. While the game runs, changes show at once: try `Levels/First.txt`.
+- `Assets/`: its pictures, sounds, levels and scripts. While the game runs, changes show at once: try `Levels/First.txt` and `Scripts/Coin.script`. The engine's `Docs/Scripting.md` tells what scripts can do.
 - `Icon.png`: the icon of the program and its setup
 
 | What | Command |

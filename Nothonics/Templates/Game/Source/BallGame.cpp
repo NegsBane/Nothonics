@@ -102,7 +102,11 @@ void BallGame::buildLevel(StringView text) {
             const Entity wall = add(place + Vec3{0, 0.5f, 0}, m_wallMesh, m_wallLook);
             world.add(wall, Collider{physics::Shape::makeBox(Vec3{0.5f}), {}, {}, false});
         } else if (c == 'o') {
-            m_coins.push(add(place + Vec3{0, 0.5f, 0}, m_coinMesh, m_coinLook));
+            const Entity coin = add(place + Vec3{0, 0.5f, 0}, m_coinMesh, m_coinLook);
+            Script turning;
+            turning.script = m_engine->assets().load<ScriptFile>("Scripts/Coin.script");
+            world.add(coin, move(turning));
+            m_coins.push(coin);
         } else if (c == '@') {
             m_start = place + Vec3{0, kBallRadius, 0};
             m_ball = add(m_start, m_ballMesh, m_ballLook);
@@ -135,11 +139,8 @@ void BallGame::collect() {
     ecs::World& world = m_engine->world();
     if (!world.alive(m_ball)) return;
     const Vec3 ball = world.get<LocalTransform>(m_ball)->value.translation;
-    const f32 turn = static_cast<f32>(m_engine->time().elapsed) * 2.0f;
     for (u32 i = 0; i < m_coins.size();) {
-        Transform& coin = world.getMut<LocalTransform>(m_coins[i])->value;
-        coin.rotation = Quat::fromAxisAngle({0, 1, 0}, turn) * Quat::fromAxisAngle({1, 0, 0}, kPi * 0.5f);
-        if (length(coin.translation - ball) > kBallRadius + 0.3f) {
+        if (length(world.get<LocalTransform>(m_coins[i])->value.translation - ball) > kBallRadius + 0.3f) {
             ++i;
             continue;
         }

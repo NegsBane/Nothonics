@@ -263,4 +263,8 @@ bool beginPersistentSave(AsyncOperation& operation) {
     return true;
 }
 
+void releasePersistent(AsyncOperation& operation) {
+    while (operation.pending()) pollAsyncIo(); // it is over with the next one
+}
+
 } // namespace nt::platform

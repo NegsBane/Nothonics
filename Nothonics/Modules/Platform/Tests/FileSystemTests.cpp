@@ -401,6 +401,26 @@ NT_ASYNC_TEST(AsyncIo, PersistentStorage) {
     return true;
 }
 
+// An operation can go before the browser is done.
+NT_ASYNC_TEST(AsyncIo, PersistentStorageWithoutOwner) {
+    static u32 before = 0;
+    static AsyncOperation after;
+    pollAsyncIo();
+    if (step == 0) {
+        before = pendingAsyncIo();
+        AsyncOperation gone;
+        NT_EXPECT(beginPersistentSave(gone));
+        releasePersistent(gone);
+        NT_EXPECT(!gone.pending() && pendingAsyncIo() == before);
+        releasePersistent(gone); // nothing to do
+        NT_EXPECT(beginPersistentLoad(after)); // ends after the other one
+        return false;
+    }
+    if (after.pending()) return false;
+    NT_EXPECT(after.status == AsyncStatus::Completed);
+    return true;
+}
+
 #if NT_PLATFORM_WEB
 
 // fetch(): a data: URL works from any page (file:// pages cannot fetch files).

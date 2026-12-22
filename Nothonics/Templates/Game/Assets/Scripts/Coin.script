@@ -1,0 +1,6 @@
+// What a coin does. Change it while the game runs, and save: the coins do it at once.
+prop speed = 115 // degrees per second
+
+fn update(dt) {
+    self.rotation = vec(90, time() * speed, 0)
+}

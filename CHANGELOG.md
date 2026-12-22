@@ -2,6 +2,21 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-22: Scripts
+
+### Added
+- **Script module:** a language of our own for games, with closures, lists, maps, vectors and functions that wait. It compiles in the running game, a thousand functions in 6 ms, and calls a function in about 30 ns on the development machine. Scripts that never end or use too much memory are stopped with a message.
+- **Runtime, scripts on entities:** the component `Script` runs a `.script` file for an entity. Scripts use components by their names, make and find entities, and reach physics, input, animations, sounds, interfaces, levels and saved games. [Docs/Scripting.md](Docs/Scripting.md) is the guide.
+- **Runtime, changes while the game runs:** a script that is saved takes over at once, and its variables keep their values. They are also in saved games.
+- **Runtime:** `Data`, a value of any kind for components, and `FieldVisitor`, which finds the members of a component by name.
+- **Cooking:** scripts are checked when assets are packed: mistakes, and paths of files that are missing.
+- **UI:** `View::name`.
+- **Platform:** `releasePersistent`, for objects that go while the browser still loads or saves files for them.
+
+### Fixed
+- **Platform, on Windows:** replacing a file, as saved games and options do, failed now and then because a virus scanner had it open. It is tried again for a quarter of a second.
+- **Gameplay, on the Web:** `SaveGames` and `Options` that went while the browser was still loading or saving left it with an address in freed memory.
+
 ## 2026-12-22: What games need around the game
 
 ### Added

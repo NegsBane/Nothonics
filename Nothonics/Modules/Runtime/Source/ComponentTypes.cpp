@@ -97,6 +97,14 @@ void model(Fields& f, ModelAsset& m) {
 
 void scene(Fields& f, SceneAsset& s) { f("scene", s.scene); }
 
+void scriptOf(Fields& f, Script& s) {
+    f("script", s.script);
+    f("properties", s.properties);
+    f("always", s.always);
+    f("active", s.active);
+    f("state", s.state);
+}
+
 void primitive(Fields& f, Primitive& p) {
     f.choice("shape", p.shape, kPrimitives);
     f("size", p.size);
@@ -504,6 +512,7 @@ void addEngineComponents(ComponentTypes& types) {
     types.add<AnimationAsset>("Animation", &animation);
     types.add<AudioSource>("Sound", &sound);
     types.add<AudioListener>("Listener", &listener);
+    types.add<Script>("Script", &scriptOf);
     types.add<Saved>("Saved", &saved);
 }
 

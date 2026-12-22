@@ -101,6 +101,7 @@ public:
         m_engine.update(deltaSeconds);
         if (m_engine.hasUi()) m_game.onUi(m_engine, m_engine.ui());
         if (m_desc.frames > 0 && ++m_frames > m_desc.frames) m_game.requestQuit(m_game.exitCode());
+        if (m_engine.scripts().quitRequested()) m_game.requestQuit();
         if (m_game.quitRequested()) {
             context.exitCode = m_game.exitCode();
             context.requestQuit();
@@ -126,6 +127,8 @@ public:
         m_engine.shutdown();
         destroyDevice();
     }
+
+    ~GameApplication() override { platform::releasePersistent(m_storage); }
 
 private:
     void destroyDevice() {
@@ -200,6 +203,7 @@ int runHeadless(Game& game, const HeadlessDesc& desc) {
                     continue;
                 }
                 engine.update(step);
+                if (engine.scripts().quitRequested()) game.requestQuit();
                 if (engine.hasUi()) game.onUi(engine, engine.ui());
                 if (!desc.realTime) continue;
                 due += step;

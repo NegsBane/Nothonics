@@ -439,6 +439,16 @@ NT_TEST(Cook, FindsWrongReferences) {
     NT_EXPECT(problems("Menu.ui: '@Logo.png' is missing"));
     writePicture(settings.source, "Logo.png", 1);
     NT_EXPECT(cookAssets(settings, report));
+    writeText(settings.source, "Door.script", "let sound = \"@Creak.ogg\"\nfn start() { spawn(\"@B.prefab\") }");
+    NT_EXPECT(problems("Door.script: '@Creak.ogg' is missing"));
+    writeText(settings.source, "Door.script", "import \"Tools.script\" as tools\nfn start() { spawn(\"@B.prefab\") }");
+    NT_EXPECT(problems("Door.script: '@Tools.script' is missing"));
+    writeText(settings.source, "Tools.script", "fn open(door {}");
+    NT_EXPECT(!cookAssets(settings, report) && report.problems.size() == 1 && report.problems[0].view().startsWith("Tools.script: line 1"));
+    writeText(settings.source, "Tools.script", "fn open(door) {}");
+    writeText(settings.source, "B.prefab", R"({"entities": [{"components": {"Script": {"script": "@Door.script"}}}]})"); // it makes itself: fine
+    NT_EXPECT(cookAssets(settings, report));
+    for (const CookedAsset& asset : report.assets) NT_EXPECT(asset.path != "Door.script" || (asset.kind == CookedKind::Script && asset.uses.size() == 2));
     for (const CookedAsset& asset : report.assets) NT_EXPECT(asset.path != "Menu.ui" || (asset.kind == CookedKind::Layout && asset.uses.size() == 1));
 }
 

@@ -160,6 +160,7 @@ public:
     void remove(ElementId id);
     void clear(ElementId id); // removes the children at once
     ElementId find(StringView name) const;
+    StringView name(ElementId id) const; // empty if it has none
     ElementId parent(ElementId id) const;
     u32 childCount(ElementId id) const;
     ElementId child(ElementId id, u32 index) const;

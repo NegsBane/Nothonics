@@ -29,6 +29,8 @@ public:
     // From SceneSync: `root` has just been made for `owner`.
     void sceneMade(Entity owner, Entity root);
     void stop();
+    Delegate<void(Entity entity, Data& state)> scriptState;
+    Delegate<void(Fields& fields)> shared; // what belongs to no entity
 
 private:
     struct Scene {

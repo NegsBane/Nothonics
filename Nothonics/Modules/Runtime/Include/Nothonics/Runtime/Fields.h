@@ -27,12 +27,48 @@
 #include <Nothonics/Math/Color.h>
 #include <Nothonics/Math/Quaternion.h>
 #include <Nothonics/Math/Vector.h>
+#include <Nothonics/Runtime/Data.h>
 
 namespace nt::runtime {
 
+// A member of a component while the game runs, for scripts and editors: see FieldVisitor.
+struct FieldRef {
+    enum class Kind : u8 {
+        Bool, Int, UInt, Number, // 32 bits
+        Text, Name,
+        Numbers,   // `count` f32
+        Color,     // LinearColor
+        Rotation,  // Quat
+        Entity,
+        Choice,    // u32: which one of `names`
+        Asset,     // const String: its path. Change it with `load`
+        Data,
+        Reflected, // of `type`
+        List,      // of things that are not visited: only in texts
+    };
+    const char* name;
+    Kind kind;
+    void* value = nullptr;
+    u32 count = 0;
+    const char* const* names = nullptr;
+    const TypeInfo* type = nullptr;
+    const FunctionRef<void(StringView path)>* load = nullptr;
+};
+// Sees every member that a component's function describes, one after the other. What it writes to them counts, if it says so.
+class FieldVisitor {
+public:
+    virtual void field(const FieldRef& field) = 0;
+    // Members in an object of their own. False: not interested.
+    virtual bool enter(const char* group) = 0;
+    virtual void leave() {}
+
+protected:
+    ~FieldVisitor() = default;
+};
+
 class Fields {
 public:
-    bool reading() const { return m_mode == Mode::Read; }
+    bool reading() const { return m_mode == Mode::Read || m_changes; }
     // Of the data that is read; when writing, the current one.
     u32 version() const { return m_version; }
 
@@ -51,10 +87,11 @@ public:
     void operator()(const char* name, Quat& value);
     // Another entity of the same scene, by its "id".
     void operator()(const char* name, ecs::Entity& value);
+    void operator()(const char* name, Data& value);
     // The path of an asset: "@Sounds/Creak.wav". Scenes are ready when their assets are.
     template <typename T>
     void operator()(const char* name, asset::AssetHandle<T>& value) {
-        String path(m_mode == Mode::Write ? value.path() : StringView());
+        String path(m_mode == Mode::Write || m_mode == Mode::Visit ? value.path() : StringView());
         const AnyHandle handle{[](void* handle, StringView path, asset::LoadContext* context, asset::AssetManager* assets) {
                                    auto& h = *static_cast<asset::AssetHandle<T>*>(handle);
                                    if (path.empty()) h.reset();
@@ -83,6 +120,8 @@ public:
                     handle = m_assets->load<T>(path);
                 }
             }
+        } else if (m_mode == Mode::Visit) {
+            m_visitor->field({name, FieldRef::Kind::List});
         } else if (m_mode == Mode::Write && !values.empty()) {
             beginList(name);
             for (const asset::AssetHandle<T>& handle : values) listItem(handle.path());
@@ -124,6 +163,7 @@ public:
             }
             return;
         }
+        if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::List});
         if (values.empty()) return;
         if (m_mode == Mode::Write) beginList(name);
         for (T& value : values) {
@@ -149,7 +189,7 @@ public:
 
 private:
     friend struct ComponentText;
-    enum class Mode : u8 { Read, Write, Entities };
+    enum class Mode : u8 { Read, Write, Entities, Visit };
     struct AnyHandle {
         void (*load)(void* handle, StringView path, asset::LoadContext* context, asset::AssetManager* assets);
         void* handle;
@@ -170,6 +210,9 @@ private:
     };
 
     const JsonValue* member(StringView name);
+    Data dataOf(const JsonValue& json, const char* name);
+    void write(const char* name, const Data& data);
+    void eachEntity(Data& data);
     bool isDefault(const void* value, usize size) const;
     void begin(); // the objects around
     void key(const char* name);
@@ -187,6 +230,8 @@ private:
     void wrong(const char* name, const char* expected);
 
     Mode m_mode = Mode::Read;
+    bool m_changes = false; // while visiting
+    FieldVisitor* m_visitor = nullptr;
     u32 m_version = 1;
     Array<Level> m_levels;
     Array<Rename> m_renames;

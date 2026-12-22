@@ -10,8 +10,8 @@
 // A frame:
 //   1. input, then assets that have arrived
 //      then realTimers and states
-//   2. fixed steps, as many as time has passed for: timers, fixedSystems, navigation, physics, physicsSystems
-//   3. frameSystems
+//   2. fixed steps, as many as time has passed for: timers, scripts, fixedSystems, navigation, physics, physicsSystems
+//   3. scripts, frameSystems
 //   4. cutscenes, animation
 //   5. world transforms, with bodies between their last two steps
 //   6. lateSystems, for what follows others: cameras. It reads WorldTransforms; what it moves is updated again.
@@ -39,6 +39,7 @@
 #include <Nothonics/Runtime/Cutscene.h>
 #include <Nothonics/Runtime/Levels.h>
 #include <Nothonics/Runtime/SceneFile.h>
+#include <Nothonics/Runtime/Scripts.h>
 #include <Nothonics/UI/Context.h>
 #include <Nothonics/UI/Subtitles.h>
 #include <Nothonics/UI/UiRenderer.h>
@@ -120,6 +121,10 @@ public:
     gameplay::Timers timers;     // in the time of the game, at fixed steps
     gameplay::Timers realTimers; // go on while it is paused
     gameplay::GameStates states; // title, playing, pause; updated each frame, in real time
+
+    // --- Scripts ----------------------------------------------------------------------------------------------------
+    // Of the entities with a Script. Functions of the game that they can use: add them before the first one is there.
+    Scripts& scripts() { return *m_scripts; }
 
     // --- Levels and saved games -------------------------------------------------------------------------------------
     Levels& levels() { return *m_levels; }
@@ -268,6 +273,7 @@ private:
     ComponentTypes m_components;
     UniquePtr<class WorldState> m_worldState;
     UniquePtr<Levels> m_levels;
+    UniquePtr<Scripts> m_scripts;
     gameplay::Localization m_texts;
     Array<TextFile> m_textFiles;
     bool m_languageChosen = false;

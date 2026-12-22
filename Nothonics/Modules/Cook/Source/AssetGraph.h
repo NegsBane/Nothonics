@@ -56,6 +56,7 @@ public:
 
 private:
     void connectText(u32 index, Array<String>& problems);
+    void connectScript(u32 index, Array<String>& problems);
     void connectModel(u32 index, Array<String>& problems);
     // -1, with a problem, if it is not there.
     i32 use(u32 user, StringView path, bool builtIn, Array<String>& problems);

@@ -98,6 +98,7 @@ void Fields::endList() { m_writer->endArray(); }
 // --- Both -------------------------------------------------------------------------------------------------------------
 
 bool Fields::enter(const char* name) {
+    if (m_mode == Mode::Visit && !m_visitor->enter(name)) return false;
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return false;
@@ -126,11 +127,14 @@ void Fields::leave() {
         }
     } else if (m_mode == Mode::Write && level.begun) {
         m_writer->endObject();
+    } else if (m_mode == Mode::Visit && m_levels.size() > 1) {
+        m_visitor->leave();
     }
     m_levels.pop();
 }
 
 void Fields::operator()(const char* name, bool& value) {
+    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Bool, &value});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -143,6 +147,7 @@ void Fields::operator()(const char* name, bool& value) {
 }
 
 void Fields::operator()(const char* name, i32& value) {
+    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Int, &value});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -155,6 +160,7 @@ void Fields::operator()(const char* name, i32& value) {
 }
 
 void Fields::operator()(const char* name, u32& value) {
+    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::UInt, &value});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -167,6 +173,7 @@ void Fields::operator()(const char* name, u32& value) {
 }
 
 void Fields::operator()(const char* name, f32& value) {
+    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Number, &value});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -179,6 +186,7 @@ void Fields::operator()(const char* name, f32& value) {
 }
 
 void Fields::operator()(const char* name, String& value) {
+    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Text, &value});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -195,6 +203,7 @@ void Fields::operator()(const char* name, String& value) {
 }
 
 void Fields::operator()(const char* name, Name& value) {
+    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Name, &value});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -207,13 +216,15 @@ void Fields::operator()(const char* name, Name& value) {
 }
 
 void Fields::numbers(const char* name, f32* values, u32 count, u32 least) {
+    if (m_mode == Mode::Visit) return m_visitor->field({name, count == 4 && least == 3 ? FieldRef::Kind::Color : FieldRef::Kind::Numbers, values, count});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
-        bool ok = json->isArray() && json->size() >= least && json->size() <= count;
+        const bool flat = count == 2 && json->size() == 3 && (*json)[2u].asNumber(1.0) == 0.0; // a vector of a script
+        bool ok = json->isArray() && json->size() >= least && (json->size() <= count || flat);
         for (u32 i = 0; ok && i < json->size(); ++i) ok = (*json)[i].isNumber();
         if (!ok) return warn(String::format("\"%s\" must be a list of %u numbers", name, count));
-        for (u32 i = 0; i < json->size(); ++i) values[i] = static_cast<f32>((*json)[i].asNumber());
+        for (u32 i = 0; i < min(json->size(), count); ++i) values[i] = static_cast<f32>((*json)[i].asNumber());
     } else if (m_mode == Mode::Write && !isDefault(values, count * sizeof(f32))) {
         key(name);
         m_writer->beginArray(true);
@@ -223,6 +234,7 @@ void Fields::numbers(const char* name, f32* values, u32 count, u32 least) {
 }
 
 void Fields::operator()(const char* name, Quat& value) {
+    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Rotation, &value});
     if (m_mode == Mode::Read) {
         for (const JsonMember& m : m_levels.back().json->members()) {
             if (!(m.key == name) || m.value.size() != 3) continue;
@@ -242,6 +254,7 @@ void Fields::operator()(const char* name, Quat& value) {
 }
 
 void Fields::operator()(const char* name, ecs::Entity& value) {
+    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Entity, &value});
     if (m_mode == Mode::Entities) {
         String unused;
         if (!value.isNull()) (*m_entities)(value, unused);
@@ -271,6 +284,13 @@ void Fields::operator()(const char* name, ecs::Entity& value) {
 }
 
 void Fields::asset(const char* name, const String& path, const AnyHandle& handle) {
+    if (m_mode == Mode::Visit) {
+        const auto change = [&](StringView wanted) { handle.load(handle.handle, wanted, m_context, m_assets); };
+        const FunctionRef<void(StringView)> load = change;
+        FieldRef ref{name, FieldRef::Kind::Asset, const_cast<String*>(&path)};
+        ref.load = &load;
+        return m_visitor->field(ref);
+    }
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -284,6 +304,7 @@ void Fields::asset(const char* name, const String& path, const AnyHandle& handle
 }
 
 void Fields::choose(const char* name, u32& value, const char* const* names, u32 count, const void* where) {
+    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Choice, &value, count, names});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -302,6 +323,11 @@ void Fields::choose(const char* name, u32& value, const char* const* names, u32 
 }
 
 void Fields::reflected(const char* name, void* value, const TypeInfo& type) {
+    if (m_mode == Mode::Visit && type.kind != TypeKind::Struct && type.kind != TypeKind::String) {
+        FieldRef ref{name, FieldRef::Kind::Reflected, value};
+        ref.type = &type;
+        return m_visitor->field(ref);
+    }
     if (type.id == typeIdOf<ecs::Entity>()) return (*this)(name, *static_cast<ecs::Entity*>(value));
     if (type.kind == TypeKind::Struct) {
         bool vector = type.fields.size() > 0 && type.fields.size() <= 4;
@@ -327,7 +353,117 @@ void Fields::listItem(StringView path) {
     else m_writer->string((String("@") + path).view());
 }
 
+Data Fields::dataOf(const JsonValue& json, const char* name) {
+    Data d;
+    if (json.isBool()) return Data::of(json.asBool());
+    if (json.isNumber()) return Data::of(json.asNumber());
+    if (json.isString()) return Data::of(json.asString());
+    const auto listOf = [&](const JsonValue& list) {
+        d.kind = Data::Kind::List;
+        for (const JsonValue& item : list.items()) d.items.push(dataOf(item, name));
+        return move(d);
+    };
+    if (json.isArray()) {
+        if (json.size() != 3 || !json[0u].isNumber() || !json[1u].isNumber() || !json[2u].isNumber()) return listOf(json);
+        return Data::of(Vec3{static_cast<f32>(json[0u].asNumber()), static_cast<f32>(json[1u].asNumber()), static_cast<f32>(json[2u].asNumber())});
+    }
+    if (!json.isObject()) return d;
+    if (json.members().size() == 1) {
+        const JsonMember& only = json.members()[0];
+        if (only.key == "list" && only.value.isArray()) return listOf(only.value);
+        if (only.key == "entity") {
+            d.kind = Data::Kind::Entity;
+            String id = only.value.isNumber() ? String::format("%lld", static_cast<long long>(only.value.asInt())) : String(only.value.asString());
+            if (!id.empty()) (*m_entities)(d.entity, id);
+            if (d.entity.isNull()) warn(String::format("\"%s\": there is no entity with the id '%s'", name, id.cStr()));
+            return d;
+        }
+        if (only.key == "pairs" && only.value.isArray()) {
+            d.kind = Data::Kind::Map;
+            for (const JsonValue& pair : only.value.items()) {
+                if (pair.size() != 2) continue;
+                d.keys.push(dataOf(pair[0u], name));
+                d.items.push(dataOf(pair[1u], name));
+            }
+            return d;
+        }
+    }
+    d.kind = Data::Kind::Map;
+    for (const JsonMember& member : json.members()) {
+        d.keys.push(Data::of(member.key));
+        d.items.push(dataOf(member.value, name));
+    }
+    return d;
+}
+
+void Fields::write(const char* name, const Data& data) {
+    switch (data.kind) {
+        case Data::Kind::Null: m_writer->null(); break;
+        case Data::Kind::Bool: m_writer->boolean(data.flag); break;
+        case Data::Kind::Number: m_writer->number(data.number); break;
+        case Data::Kind::Vector: m_writer->beginArray(true).number(data.vector.x).number(data.vector.y).number(data.vector.z).endArray(); break;
+        case Data::Kind::Text: m_writer->string(data.text.view()); break;
+        case Data::Kind::Entity: {
+            String id;
+            ecs::Entity entity = data.entity;
+            if (!entity.isNull()) (*m_entities)(entity, id);
+            if (id.empty()) return m_writer->null(), warn(String::format("\"%s\" has an entity that is not in the scene", name));
+            m_writer->beginObject().key("entity").string(id.view()).endObject();
+            break;
+        }
+        case Data::Kind::List: {
+            const Array<Data>& items = data.items;
+            const bool likeVector = items.size() == 3 && items[0].kind == Data::Kind::Number && items[1].kind == Data::Kind::Number && items[2].kind == Data::Kind::Number;
+            if (likeVector) m_writer->beginObject().key("list");
+            m_writer->beginArray();
+            for (const Data& item : items) write(name, item);
+            m_writer->endArray();
+            if (likeVector) m_writer->endObject();
+            break;
+        }
+        case Data::Kind::Map: {
+            bool texts = !(data.keys.size() == 1 && (data.keys[0].text == "list" || data.keys[0].text == "entity" || data.keys[0].text == "pairs"));
+            for (const Data& key : data.keys) texts = texts && key.kind == Data::Kind::Text;
+            m_writer->beginObject();
+            if (!texts) m_writer->key("pairs").beginArray();
+            for (u32 i = 0; i < data.keys.size(); ++i) {
+                if (texts) {
+                    m_writer->key(data.keys[i].text.view());
+                    write(name, data.items[i]);
+                } else {
+                    m_writer->beginArray();
+                    write(name, data.keys[i]);
+                    write(name, data.items[i]);
+                    m_writer->endArray();
+                }
+            }
+            if (!texts) m_writer->endArray();
+            m_writer->endObject();
+            break;
+        }
+    }
+}
+
+void Fields::eachEntity(Data& data) {
+    String unused;
+    if (data.kind == Data::Kind::Entity && !data.entity.isNull()) (*m_entities)(data.entity, unused);
+    for (Data& item : data.items) eachEntity(item);
+    for (Data& key : data.keys) eachEntity(key);
+}
+
+void Fields::operator()(const char* name, Data& value) {
+    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Data, &value});
+    if (m_mode == Mode::Entities) return eachEntity(value);
+    if (m_mode == Mode::Read) {
+        if (const JsonValue* json = member(name)) value = dataOf(*json, name);
+    } else if (!value.isNull()) {
+        key(name);
+        write(name, value);
+    }
+}
+
 void Fields::operator()(const char* name, Array<Vec2>& points) {
+    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::List});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;

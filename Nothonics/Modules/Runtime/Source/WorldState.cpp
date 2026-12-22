@@ -276,6 +276,12 @@ void WorldState::writeEntity(JsonWriter& json, Entity entity, bool top, bool inS
             if (const physics::BodyId id = m_bodies.body2DOf(entity); m_physics2D.alive(id)) flat.desc.velocity = m_physics2D.velocity(id), flat.desc.angularVelocity = m_physics2D.angularVelocity(id);
             component = &flat;
         }
+        Script script;
+        if (const Script* running = m_world->get<Script>(entity); running && scriptState && type->id == ecs::componentId<Script>()) {
+            script = *running;
+            scriptState(entity, script.state);
+            component = &script;
+        }
         json.key(type->name.view());
         ComponentText::write(json, *type, component, [&](Entity& other, String& id) { id = referTo(other); },
                              [&](const String& message) {
@@ -328,7 +334,15 @@ void WorldState::write(JsonWriter& json, Array<String>* warnings) {
     for (const Entity entity : all) {
         if (m_world->get<Saved>(entity)->scene.isEmpty()) writeEntity(json, entity, true, false, warnings);
     }
-    json.endArray().endObject();
+    json.endArray();
+    if (shared) {
+        json.key("shared");
+        ComponentText::write(json, shared, [&](Entity& other, String& id) { id = referTo(other); },
+                             [&](const String& message) {
+                                 if (warnings) warnings->push(message);
+                             });
+    }
+    json.endObject();
 }
 
 void WorldState::leave(Entity root, bool remember) {
@@ -452,6 +466,12 @@ void WorldState::apply(Span<const Part> parts, bool everything, Array<String>* w
     }
     for (const Work& w : work) {
         if (m_world->alive(w.entity)) applyEntity(w, finder, warnings);
+    }
+    if (everything && shared) {
+        ComponentText::read((*parts.back().json)["shared"], shared, &m_assets, [&](Entity& entity, String& id) { entity = finder.find(id.view()); },
+                            [&](const String& message) {
+                                if (warnings) warnings->push(message);
+                            });
     }
     for (const Work& w : work) {
         if (m_world->alive(w.entity)) m_bodies.teleport(w.entity);

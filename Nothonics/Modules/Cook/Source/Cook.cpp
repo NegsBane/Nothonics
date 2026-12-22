@@ -191,6 +191,7 @@ bool convert(const CookSettings& settings, const AssetGraph& graph, SourceFile& 
         copyMemory(out.data(), text.data(), text.size());
         return true;
     }
+    case CookedKind::Script: // is translated when it is loaded, which is faster than reading anything else
     case CookedKind::Other: break;
     }
     return false;
@@ -260,7 +261,7 @@ u64 hashShaders(const CookSettings& settings, const Array<SourceFile>& files) {
 } // namespace
 
 StringView cookedKindName(CookedKind kind) {
-    constexpr const char* kNames[] = {"Other", "Texture", "Sound", "Model", "Material", "Shader", "Font", "Scene", "Collider", "Skeleton", "Clip", "Terrain", "NavMesh", "Layout", "Strings"};
+    constexpr const char* kNames[] = {"Other", "Texture", "Sound", "Model", "Material", "Shader", "Font", "Scene", "Collider", "Skeleton", "Clip", "Terrain", "NavMesh", "Layout", "Strings", "Script"};
     return kNames[static_cast<u32>(kind)];
 }
 

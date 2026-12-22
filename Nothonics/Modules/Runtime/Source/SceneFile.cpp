@@ -96,6 +96,18 @@ void ComponentText::write(JsonWriter& json, Description describe, EntityIds ids,
     json.endObject();
 }
 
+void ComponentText::visit(const ComponentTypes::Type& type, void* component, FieldVisitor& visitor, bool changes, asset::AssetManager* assets, Problem problem) {
+    Fields f;
+    f.m_mode = Fields::Mode::Visit;
+    f.m_changes = changes;
+    f.m_visitor = &visitor;
+    f.m_version = type.version;
+    f.m_assets = assets;
+    f.m_warn = &problem;
+    f.m_levels.emplace();
+    describe(type, f, component);
+}
+
 void ComponentText::eachEntity(const ComponentTypes::Type& type, void* component, EntityIds entities) {
     Fields f;
     f.m_mode = Fields::Mode::Entities;

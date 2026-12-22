@@ -118,5 +118,7 @@ const char* persistentStorageBackend();
 // complete at the next poll without doing anything.
 bool beginPersistentLoad(AsyncOperation& operation);
 bool beginPersistentSave(AsyncOperation& operation);
+// Before the operation of a load or save goes: what is still under way goes on without it. Does nothing if it is over.
+void releasePersistent(AsyncOperation& operation);
 
 } // namespace nt::platform

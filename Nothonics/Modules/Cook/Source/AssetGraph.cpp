@@ -7,6 +7,7 @@
 #include <Nothonics/Jobs/Jobs.h>
 #include <Nothonics/Platform/FileSystem.h>
 #include <Nothonics/Platform/Path.h>
+#include <Nothonics/Script/Compiled.h>
 
 namespace nt::cook {
 
@@ -43,6 +44,7 @@ CookedKind kindByName(StringView path) {
         {".gltf", CookedKind::Model},    {".obj", CookedKind::Model},     {".font", CookedKind::Font},        {".material", CookedKind::Material}, {".shader", CookedKind::Shader},
         {".scene", CookedKind::Scene},   {".prefab", CookedKind::Scene},  {".collider", CookedKind::Collider}, {".skeleton", CookedKind::Skeleton}, {".clip", CookedKind::Clip},
         {".terrain", CookedKind::Terrain}, {".navmesh", CookedKind::NavMesh},     {".ui", CookedKind::Layout},  {".strings", CookedKind::Strings},
+        {".script", CookedKind::Script},
     };
     const String extension = lowercase(platform::pathExtension(path));
     for (const Kind& k : kKinds) {
@@ -211,6 +213,28 @@ void AssetGraph::noteTextures(const JsonValue& value, bool sprites) {
     }
 }
 
+// Its mistakes, and the files that it names.
+void AssetGraph::connectScript(u32 index, Array<String>& problems) {
+    const String path = m_files[index].path;
+    Array<u8> data;
+    if (!read(path.view(), data)) return; // reported later
+    script::Compiled compiled;
+    script::CompileError error;
+    if (!script::compile({reinterpret_cast<const char*>(data.data()), data.size()}, path.view(), compiled, &error)) {
+        problems.push(String::format("%s: line %u: %s", path.cStr(), error.line, error.message.cStr()));
+        return;
+    }
+    for (const script::Compiled::Global& g : compiled.globals) {
+        if (g.kind == script::Compiled::GlobalKind::Import) use(index, (String(g.path.view().startsWith("@") ? "" : "@") + g.path.view()).view(), false, problems);
+    }
+    for (const script::Compiled::Function& f : compiled.functions) {
+        for (const script::Compiled::Constant& c : f.constants) {
+            const bool file = c.isText && c.text.size() > 1 && c.text[0] == '@' && c.text.view().contains(".") && !c.text.view().endsWith("/");
+            if (file) use(index, c.text.view(), false, problems);
+        }
+    }
+}
+
 void AssetGraph::connectText(u32 index, Array<String>& problems) {
     Array<u8> bytes;
     if (!read(m_files[index].path.view(), bytes) || !isAssetText(bytes.span())) return; // cooked already, or reported later
@@ -261,6 +285,7 @@ void AssetGraph::connectText(u32 index, Array<String>& problems) {
 void AssetGraph::connect(Array<String>& problems) {
     for (u32 i = 0; i < m_files.size(); ++i) {
         if (m_files[i].kind == CookedKind::Model) connectModel(i, problems);
+        else if (m_files[i].kind == CookedKind::Script) connectScript(i, problems);
         else if (m_files[i].kind != CookedKind::Other && m_files[i].kind != CookedKind::Texture && m_files[i].kind != CookedKind::Sound) connectText(i, problems);
     }
     for (SourceFile& file : m_files) { // the parts of shaders that they include
@@ -283,7 +308,8 @@ void AssetGraph::findCycles(Array<String>& problems) const {
         state[start] = 1;
         while (!way.empty()) {
             Step& step = way.back();
-            if (step.next >= m_files[step.file].uses.size()) {
+            // (A script does not contain what it names: it can make more of what has this script.)
+            if (m_files[step.file].kind == CookedKind::Script || step.next >= m_files[step.file].uses.size()) {
                 state[step.file] = 2;
                 way.pop();
                 continue;

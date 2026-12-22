@@ -14,7 +14,7 @@ include(NothonicsGame)
 # Modules are added in dependency order; a module without a CMakeLists.txt is not started yet.
 set(NT_MODULES
     Core Math Platform Jobs ECS Input Geometry Asset RHI Render Terrain Physics
-    Animation Audio UI Navigation AI Cook Network Gameplay Runtime Test)
+    Animation Audio UI Navigation AI Script Cook Network Gameplay Runtime Test)
 
 foreach(module IN LISTS NT_MODULES)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/Modules/${module}/CMakeLists.txt)

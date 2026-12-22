@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[89% Complete] [685 of 768 Items Complete]
+[89% Complete] [686 of 768 Items Complete]
 
 ## Build & Infrastructure
 
@@ -762,7 +762,7 @@
 - [x] Localization (string tables, plurals)
 - [x] Gameplay module hot reload
 - [x] Timers and scheduled callbacks
-- [ ] Scripting
+- [x] Scripting
 
 ## Editor
 

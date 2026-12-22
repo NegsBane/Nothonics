@@ -11,9 +11,9 @@
 extern "C" {
 NT_WEB_IMPORT(fetch) void ntJsFetch(const char* url, nt::usize length, nt::platform::AsyncLoad* load, nt::u32 cache);
 NT_WEB_IMPORT(cancelFetch) void ntJsCancelFetch(nt::platform::AsyncLoad* load);
-NT_WEB_IMPORT(persistentLoad) void ntJsPersistentLoad(nt::platform::AsyncOperation* operation);
+NT_WEB_IMPORT(persistentLoad) void ntJsPersistentLoad(void* token);
 // entries: count records of {path pointer, path length, data pointer, data size} (usize each).
-NT_WEB_IMPORT(persistentSave) void ntJsPersistentSave(nt::platform::AsyncOperation* operation, const nt::usize* entries,
+NT_WEB_IMPORT(persistentSave) void ntJsPersistentSave(void* token, const nt::usize* entries,
                                                      nt::usize count);
 }
 
@@ -46,6 +46,30 @@ void finish(AsyncOperation& operation, AsyncStatus status, FileError error = Fil
         g_head = &operation;
     }
     g_tail = &operation;
+}
+
+// Takes a pending operation back. False: it has not finished, so somebody will still report it.
+bool withdraw(AsyncOperation& operation) {
+    AsyncOperation** link = &g_head;
+    AsyncOperation* previous = nullptr;
+    for (; *link && *link != &operation; link = &(*link)->nextCompleted) previous = *link;
+    --g_pending;
+    if (!*link) return false;
+    *link = operation.nextCompleted;
+    if (g_tail == &operation) g_tail = previous;
+    return true;
+}
+
+// The loader has the address of one of these, not of the operation, which can go before the browser is done.
+struct Storing {
+    AsyncOperation* operation;
+    Storing* next;
+};
+Storing* g_storing = nullptr;
+
+Storing* storing(AsyncOperation& operation) {
+    begin(operation);
+    return g_storing = newObject<Storing>(heapAllocator(), Storing{&operation, g_storing});
 }
 
 bool fail(AsyncOperation& operation, FileError error) {
@@ -126,23 +150,8 @@ AsyncLoad::~AsyncLoad() {
     if (!m_operation.pending()) {
         return;
     }
-    // Finished but unpublished: unlink it. Still fetching: tell the loader to drop the result.
-    AsyncOperation** link = &g_head;
-    AsyncOperation* previous = nullptr;
-    for (; *link && *link != &m_operation; link = &(*link)->nextCompleted) {
-        previous = *link;
-    }
-    if (*link) {
-        *link = m_operation.nextCompleted;
-        if (g_tail == &m_operation) {
-            g_tail = previous;
-        }
-    } else {
-        ntJsCancelFetch(this);
-    }
-    --g_pending;
+    if (!withdraw(m_operation)) ntJsCancelFetch(this); // still fetching: the loader drops the result
 }
-
 
 bool AsyncLoad::begin(const char* pathOrUrl, FetchCache cache) {
     if (m_operation.pending()) {
@@ -179,14 +188,12 @@ const char* persistentStorageBackend() { return g_backend; }
 
 bool beginPersistentLoad(AsyncOperation& operation) {
     if (operation.pending()) return fail(operation, FileError::InUse);
-    begin(operation);
-    ntJsPersistentLoad(&operation);
+    ntJsPersistentLoad(storing(operation));
     return true;
 }
 
 bool beginPersistentSave(AsyncOperation& operation) {
     if (operation.pending()) return fail(operation, FileError::InUse);
-    begin(operation);
     // The loader copies every file synchronously during this call, so the manifest can be freed
     // right after; the writes then proceed in the background.
     Array<usize> entries;
@@ -199,8 +206,17 @@ bool beginPersistentSave(AsyncOperation& operation) {
             entries.push(entry.value->data.size());
         }
     }
-    ntJsPersistentSave(&operation, entries.data(), entries.size() / 4);
+    ntJsPersistentSave(storing(operation), entries.data(), entries.size() / 4);
     return true;
+}
+
+void releasePersistent(AsyncOperation& operation) {
+    if (!operation.pending()) return;
+    withdraw(operation);
+    operation.status = AsyncStatus::Cancelled;
+    for (Storing* s = g_storing; s; s = s->next) {
+        if (s->operation == &operation) s->operation = nullptr;
+    }
 }
 
 } // namespace nt::platform
@@ -247,9 +263,14 @@ __attribute__((export_name("nt_persistent_file"))) u8* nt_persistent_file(const 
 }
 
 // backend: 0 none, 1 OPFS, 2 IndexedDB.
-__attribute__((export_name("nt_persistent_done"))) void nt_persistent_done(AsyncOperation* operation, i32 ok, i32 backend) {
+__attribute__((export_name("nt_persistent_done"))) void nt_persistent_done(void* token, i32 ok, i32 backend) {
     g_backend = backend == 1 ? "OPFS" : backend == 2 ? "IndexedDB" : "none";
-    finish(*operation, ok ? AsyncStatus::Completed : AsyncStatus::Failed, ok ? FileError::None : FileError::Other);
+    Storing** link = &g_storing;
+    while (*link != token) link = &(*link)->next;
+    Storing* const done = *link;
+    *link = done->next;
+    if (done->operation) finish(*done->operation, ok ? AsyncStatus::Completed : AsyncStatus::Failed, ok ? FileError::None : FileError::Other);
+    deleteObject(heapAllocator(), done);
 }
 
 } // extern "C"

@@ -206,7 +206,19 @@ FileError deleteDirectory(const char* path, bool recursive) {
 
 FileError moveFile(const char* from, const char* to, bool replaceExisting) {
     const DWORD flags = MOVEFILE_COPY_ALLOWED | (replaceExisting ? MOVEFILE_REPLACE_EXISTING : 0);
-    return MoveFileExW(WidePath(from).get(), WidePath(to).get(), flags) ? FileError::None : win32::lastFileError();
+    const WidePath source(from), target(to);
+    // Virus scanners and search indexes open files that have just been written, for some milliseconds: then Windows refuses
+    // to replace them. In all, this waits for a quarter of a second.
+    for (DWORD wait = 1;; wait *= 2) {
+        if (MoveFileExW(source.get(), target.get(), flags)) return FileError::None;
+        const DWORD error = GetLastError();
+        const bool held = error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION;
+        if (!held || !replaceExisting || wait > 128 || directoryExists(to)) {
+            SetLastError(error);
+            return win32::lastFileError();
+        }
+        Sleep(wait);
+    }
 }
 
 FileError copyFile(const char* from, const char* to, bool replaceExisting) {

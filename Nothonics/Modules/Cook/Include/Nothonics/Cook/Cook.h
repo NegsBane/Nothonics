@@ -65,7 +65,7 @@ struct CookSettings {
     String shaderCompiler, shaderInclude;
 };
 
-enum class CookedKind : u8 { Other, Texture, Sound, Model, Material, Shader, Font, Scene, Collider, Skeleton, Clip, Terrain, NavMesh, Layout, Strings };
+enum class CookedKind : u8 { Other, Texture, Sound, Model, Material, Shader, Font, Scene, Collider, Skeleton, Clip, Terrain, NavMesh, Layout, Strings, Script };
 StringView cookedKindName(CookedKind kind);
 
 // What a file is, and needs

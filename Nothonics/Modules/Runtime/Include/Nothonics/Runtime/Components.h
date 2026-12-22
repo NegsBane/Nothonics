@@ -30,6 +30,8 @@
 #include <Nothonics/Render/Renderer.h>
 #include <Nothonics/Render/SpriteBatch.h>
 #include <Nothonics/Render/TerrainRenderer.h>
+#include <Nothonics/Runtime/Data.h>
+#include <Nothonics/Script/Compiled.h>
 #include <Nothonics/Terrain/Materials.h>
 #include <Nothonics/UI/View.h>
 
@@ -51,6 +53,22 @@ struct Saved {
     // the scene may still change when players have saved. Entities that the game makes when it starts need one too.
     Name id;
     Name scene; // set by the engine
+};
+
+// --- Scripts ------------------------------------------------------------------------------------------------
+
+// A file with the ending .script
+struct ScriptFile {
+    script::Compiled code;
+};
+
+// What the entity does, in the language of Docs/Scripting.md. See also Engine::scripts().
+struct Script {
+    asset::AssetHandle<ScriptFile> script;
+    Data properties;     // a map: values for those of its `prop`s that are not as in the script
+    bool always = false; // it also gets updates while the game is paused: for menus
+    bool active = true;  // false: its functions are not called
+    Data state;          // from saved games: its other variables
 };
 
 // --- Rendering ----------------------------------------------------------------------------------------------

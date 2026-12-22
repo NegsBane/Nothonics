@@ -32,6 +32,18 @@ void registerTextLoader(asset::AssetManager& assets) {
     assets.registerLoader<gameplay::StringTable>(loader);
 }
 
+void registerScriptLoader(asset::AssetManager& assets) {
+    asset::AssetLoader<ScriptFile> loader;
+    loader.load = [](ScriptFile& file, asset::LoadContext& context) {
+        const Span<const u8> data = context.data();
+        script::CompileError error;
+        const String path(context.path());
+        return script::compile({reinterpret_cast<const char*>(data.data()), data.size()}, path.view(), file.code, &error) ||
+               context.fail("line %u, column %u: %s", error.line, error.column, error.message.cStr());
+    };
+    assets.registerLoader<ScriptFile>(loader);
+}
+
 } // namespace
 
 Engine::Engine() { addEngineComponents(m_components); }
@@ -108,9 +120,13 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_sceneSync = makeUnique<SceneSync>(*m_world, m_components);
     registerLoaders(*m_assets, *m_sceneSync);
     registerTextLoader(*m_assets);
+    registerScriptLoader(*m_assets);
     m_physicsSync = makeUnique<PhysicsSync>(*m_world, *m_physics, *m_physics2D);
     m_worldState = makeUnique<WorldState>(*m_world, m_components, *m_assets, *m_physicsSync, *m_physics, *m_physics2D, m_origin);
     m_levels = makeUnique<Levels>(*this, *m_worldState);
+    m_scripts = makeUnique<Scripts>(*this);
+    m_worldState->scriptState = [scripts = m_scripts.get()](Entity entity, Data& state) { scripts->stateOf(entity, state); };
+    m_worldState->shared = [scripts = m_scripts.get()](Fields& fields) { scripts->describe(fields); };
     m_sceneSync->made = [state = m_worldState.get()](Entity owner, Entity root) { state->sceneMade(owner, root); };
     m_navigationSync = makeUnique<NavigationSync>(*m_world, *m_ground, *m_crowd, *m_physicsSync);
     m_breakableSync = makeUnique<BreakableSync>(*m_world, *m_physics);
@@ -163,6 +179,7 @@ void Engine::shutdown() {
     m_terrainSync.reset();
     m_breakableSync.reset();
     m_navigationSync.reset();
+    m_scripts.reset();
     m_levels.reset();
     if (m_worldState) m_worldState->stop();
     m_worldState.reset();
@@ -222,6 +239,7 @@ void Engine::fixedStep() {
     NT_PROFILE_FUNCTION();
     const f64 step = m_time.fixedStep;
     timers.update(step);
+    m_scripts->fixedStep(step);
     fixedSystems.run(*m_world, step);
     m_navigationSync->step(static_cast<f32>(step));
     m_terrainSync->update();
@@ -231,6 +249,7 @@ void Engine::fixedStep() {
     ++m_time.fixedSteps;
     m_time.simulated = static_cast<f64>(m_time.fixedSteps) * step;
     m_world->setResource(m_time);
+    m_scripts->afterStep();
     physicsSystems.run(*m_world, step);
 }
 
@@ -327,7 +346,9 @@ void Engine::update(f64 deltaSeconds) {
 
     realTimers.update(deltaSeconds);
     states.update(deltaSeconds);
+    m_scripts->begin();
     for (u32 i = 0; i < steps; ++i) fixedStep();
+    m_scripts->update(delta, m_levels->standsStill() ? 0.0 : deltaSeconds);
     frameSystems.run(*m_world, delta);
     m_subtitles.update(static_cast<f32>(delta));
     m_cutsceneSync->update(static_cast<f32>(delta));
@@ -341,7 +362,8 @@ void Engine::update(f64 deltaSeconds) {
     m_navigationSync->showInterpolated(static_cast<f32>(m_timestep.alpha()));
     m_breakableSync->show(static_cast<f32>(m_timestep.alpha()));
     ecs::propagateTransforms(*m_world);
-    if (lateSystems.systemCount() > 0) {
+    if (lateSystems.systemCount() > 0 || m_scripts->hasLate()) {
+        m_scripts->lateUpdate(delta);
         lateSystems.run(*m_world, delta);
         ecs::propagateTransforms(*m_world);
     }

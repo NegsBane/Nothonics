@@ -21,6 +21,8 @@ struct ComponentText {
     using Description = FunctionRef<void(Fields& f)>;
     static void read(const JsonValue& json, Description describe, asset::AssetManager* assets, EntityIds entities, Problem problem);
     static void write(JsonWriter& json, Description describe, EntityIds ids, Problem problem);
+    // For what changes members, `changes` is true.
+    static void visit(const ComponentTypes::Type& type, void* component, FieldVisitor& visitor, bool changes, asset::AssetManager* assets, Problem problem);
     static void eachEntity(const ComponentTypes::Type& type, void* component, EntityIds entities);
 
     // An entity's place: "position", "rotation" and "scale", where they are not the usual ones

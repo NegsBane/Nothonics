@@ -20,13 +20,8 @@ SaveGames::SaveGames(StringView folder) : m_folder(folder) {
 }
 
 SaveGames::~SaveGames() {
-    // The operations are in here: they have to end first.
-    while (m_loading.pending() || m_saving.pending()) {
-        platform::pollAsyncIo();
-#if NT_PLATFORM_WEB
-        break; // nothing goes on while this waits
-#endif
-    }
+    platform::releasePersistent(m_loading);
+    platform::releasePersistent(m_saving);
 }
 
 bool SaveGames::ready() {

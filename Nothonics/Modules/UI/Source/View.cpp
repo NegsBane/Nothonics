@@ -145,6 +145,11 @@ ElementId View::find(StringView name) const {
     return 0;
 }
 
+StringView View::name(ElementId id) const {
+    const Element* e = get(id);
+    return e ? e->name.view() : StringView();
+}
+
 ElementId View::parent(ElementId id) const {
     const Element* e = get(id);
     return e && static_cast<u32>(id) != 0 ? idOf(e->parent) : 0;

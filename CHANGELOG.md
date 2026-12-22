@@ -2,6 +2,18 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-22: On GitHub
+
+### Added
+- **CI:** it runs on GitHub for every push to `main` and every pull request, with a job for each configuration. There is no GPU there: native GPU tests skip themselves, the browser's software WebGPU runs those of RHI and UI, and the smoke run of the Sandbox is left out.
+- **Web tests:** the environment variable `NT_BROWSER_ARGUMENTS` passes more arguments to the browser.
+
+### Changed
+- **Tests:** the test presets fail when there are no tests, so that a build that did not happen is not taken for a success.
+
+### Fixed
+- **Shader files:** programs or threads that compiled shaders at the same time used the same temporary folder. Compiling could fail, or give one the shader of the other.
+
 ## 2026-12-22: Levels made of files, and more of every module
 
 ### Added

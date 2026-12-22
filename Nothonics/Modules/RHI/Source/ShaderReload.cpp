@@ -116,16 +116,8 @@ struct ShaderReloader::State {
     String dependencyPath(u32 unit) const { return String::format("%s/%u.d", temporary.cStr(), unit); }
 
     bool makeFolder() {
-        if (!temporary.empty()) return true;
-        String base;
-        if (platform::knownFolderPath(platform::KnownFolder::Temp, base) != platform::FileError::None) return false;
-        for (u32 i = 0; i < 1000; ++i) {
-            const String path = String::format("%s/NothonicsShaders%u", base.cStr(), i);
-            if (platform::directoryExists(path.cStr()) || platform::createDirectory(path.cStr(), false) != platform::FileError::None) continue;
-            temporary = path;
-            return true;
-        }
-        return false;
+        if (temporary.empty()) temporary = makeCompilerFolder();
+        return !temporary.empty();
     }
 
     void startJobs() {

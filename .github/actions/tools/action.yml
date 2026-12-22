@@ -1,0 +1,29 @@
+# The tools that every build needs, in the versions of TECH_STACK.md.
+name: Build tools
+description: Installs llvm-mingw, the Vulkan SDK (headers, slangc, spirv-val) and Ninja
+
+runs:
+  using: composite
+  steps:
+    - name: llvm-mingw
+      shell: pwsh
+      run: |
+        $version = "20261215"
+        $name = "llvm-mingw-$version-ucrt-x86_64"
+        Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$version/$name.zip" -OutFile "$env:RUNNER_TEMP\llvm-mingw.zip"
+        Expand-Archive "$env:RUNNER_TEMP\llvm-mingw.zip" -DestinationPath C:\
+        if (-not (Test-Path "C:\$name\bin\x86_64-w64-mingw32-clang++.exe")) { throw "llvm-mingw is not where it should be" }
+        "C:\$name\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+    - name: Vulkan SDK
+      shell: pwsh
+      run: |
+        $version = "1.4.370.0"
+        Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$version/windows/vulkansdk-windows-X64-$version.exe" -OutFile "$env:RUNNER_TEMP\vulkansdk.exe"
+        Start-Process "$env:RUNNER_TEMP\vulkansdk.exe" -ArgumentList '--root', 'C:\VulkanSDK', '--accept-licenses', '--default-answer', '--confirm-command', 'install' -Wait
+        if (-not (Test-Path "C:\VulkanSDK\Bin\slangc.exe")) { throw "The Vulkan SDK was not installed" }
+        "VULKAN_SDK=C:\VulkanSDK" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+    - name: Ninja
+      shell: pwsh
+      run: if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja --no-progress -y }

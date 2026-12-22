@@ -12,6 +12,9 @@ if(QUERY)
     string(APPEND url "?${QUERY}") # command-line arguments, as on the normal page
 endif()
 
+# More arguments for the browser, such as --use-webgpu-adapter=swiftshader where there is no GPU.
+separate_arguments(more_arguments NATIVE_COMMAND "$ENV{NT_BROWSER_ARGUMENTS}")
+
 execute_process(
     COMMAND "${BROWSER}"
         --headless
@@ -30,6 +33,7 @@ execute_process(
         # Virtual time runs ahead of the GPU: enough for several tests that wait for frames. TIMEOUT is
         # the real limit.
         --virtual-time-budget=120000000
+        ${more_arguments}
         --dump-dom
         "${url}"
     OUTPUT_VARIABLE dom

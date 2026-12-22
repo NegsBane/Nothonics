@@ -1,11 +1,25 @@
 #pragma once
 
 #include <Nothonics/Core/Array.h>
+#include <Nothonics/Core/Guid.h>
 #include <Nothonics/Core/String.h>
+#include <Nothonics/Platform/FileSystem.h>
 #include <Nothonics/Platform/Path.h>
 
-// What the shader compiler says about the files that it has read.
+// Running the shader compiler: a folder for what it writes, and what it says about the files that it has read.
 namespace nt::rhi {
+
+// A new folder among the temporary files, or nothing. Other threads and programs may be compiling too, so no two may
+// ever get the same one.
+inline String makeCompilerFolder() {
+    String base;
+    if (platform::knownFolderPath(platform::KnownFolder::Temp, base) != platform::FileError::None) return {};
+    char unique[Guid::kTextSize + 1];
+    Guid::create().print(unique);
+    String path = platform::pathJoin(base, String("NothonicsShaders-") + unique);
+    if (platform::createDirectory(path.cStr(), false) != platform::FileError::None) return {};
+    return path;
+}
 
 // So that the same file is always the same text.
 inline String shaderFileKey(StringView path) {

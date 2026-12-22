@@ -53,17 +53,7 @@ struct Job {
 };
 
 struct Folder { // for the compiler's output; gone afterwards
-    String path;
-    bool make() {
-        String base;
-        if (platform::knownFolderPath(platform::KnownFolder::Temp, base) != platform::FileError::None) return false;
-        for (u32 i = 0; i < 1000; ++i) {
-            path = String::format("%s/NothonicsCompile%u", base.cStr(), i);
-            if (platform::createDirectory(path.cStr(), false) == platform::FileError::None) return true;
-        }
-        path.clear();
-        return false;
-    }
+    String path = makeCompilerFolder();
     ~Folder() {
         if (!path.empty()) platform::deleteDirectory(path.cStr());
     }
@@ -120,8 +110,8 @@ bool compileShaders(Span<const u8> file, const ShaderCompilerSettings& settings,
         shared.push(String("-D") + define.key + "=" + value.view());
     }
 
-    Folder folder;
-    if (!folder.make()) return fail(error, "no folder for compiled shaders in the folder for temporary files");
+    const Folder folder;
+    if (folder.path.empty()) return fail(error, "no folder for compiled shaders in the folder for temporary files");
     struct Work {
         u32 entry;
         bool wgsl;

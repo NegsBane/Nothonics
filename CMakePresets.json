@@ -104,7 +104,7 @@
     { "name": "web-wasm64-debug", "configurePreset": "web-wasm64-debug" }
   ],
   "testPresets": [
-    { "name": "test-defaults", "hidden": true, "output": { "outputOnFailure": true } },
+    { "name": "test-defaults", "hidden": true, "output": { "outputOnFailure": true }, "execution": { "noTestsAction": "error" } },
     { "name": "windows-x64-debug", "inherits": "test-defaults", "configurePreset": "windows-x64-debug" },
     { "name": "windows-x64-sanitize", "inherits": "test-defaults", "configurePreset": "windows-x64-sanitize" },
     { "name": "windows-x64-development", "inherits": "test-defaults", "configurePreset": "windows-x64-development" },

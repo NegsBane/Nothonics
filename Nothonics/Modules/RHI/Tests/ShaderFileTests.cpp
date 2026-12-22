@@ -2,6 +2,7 @@
 #include <Nothonics/Core/VersionedFile.h>
 #include <Nothonics/Platform/FileSystem.h>
 #include <Nothonics/Platform/Path.h>
+#include <Nothonics/Platform/Thread.h>
 #include <Nothonics/RHI/ShaderFile.h>
 #include <Nothonics/Test/Fuzz.h>
 #include <Nothonics/Test/Test.h>
@@ -42,6 +43,14 @@ NT_TEST(ShaderFile, BackAndForth) {
 #if !defined(__wasm__)
 namespace {
 Span<const u8> bytesOf(StringView text) { return {reinterpret_cast<const u8*>(text.data()), text.size()}; }
+
+struct Compile { // on a thread of its own
+    ShaderCompilerSettings settings;
+    ShaderLibrary shaders;
+    String text, error;
+    platform::Thread thread;
+    bool ok = false;
+};
 } // namespace
 
 NT_TEST(ShaderFile, Compiled) {
@@ -77,6 +86,25 @@ NT_TEST(ShaderFile, Compiled) {
         NT_EXPECT(!compileShaders(bytesOf(bad), settings, shaders, &error) && !error.empty() && shaders.entries.empty());
     }
     NT_EXPECT(error.view().contains("stage"));
+    // Several at once stay out of each other's way.
+    Compile several[4];
+    for (u32 i = 0; i < 4; ++i) {
+        several[i].settings = settings;
+        several[i].text = String::format(R"({"source": "@Double.slang", "entries": [{"name": "doubleMain", "stage": "compute"}], "defines": {"SCALE": %u.25}})", i + 3);
+        const auto run = [](void* user) {
+            Compile& c = *static_cast<Compile*>(user);
+            c.ok = compileShaders(bytesOf(c.text), c.settings, c.shaders, &c.error);
+        };
+        NT_EXPECT(several[i].thread.start(run, &several[i]));
+    }
+    for (u32 i = 0; i < 4; ++i) {
+        several[i].thread.join();
+        if (!NT_EXPECT(several[i].ok)) {
+            NT_LOG_ERROR("RhiTests", "%s", several[i].error.cStr());
+            continue;
+        }
+        NT_EXPECT(several[i].shaders.entries[0].wgsl.view().contains(String::format("%u.25", i + 3)));
+    }
     platform::deleteFile(source.cStr());
     platform::deleteFile(shared.cStr());
     platform::deleteDirectory(folder.cStr());

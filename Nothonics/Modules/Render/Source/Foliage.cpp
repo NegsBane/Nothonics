@@ -39,8 +39,8 @@ constexpr f32 kTwoPi = 6.28318530718f;
 bool FoliageRenderer::initialize(Renderer& renderer, u32 maxInstances) {
     m_device = renderer.device();
     m_capacity = max(maxInstances, 1u);
-    const BindGroupLayoutEntry cull[] = {bufferBinding(0, BindingType::UniformBuffer), bufferBinding(1, BindingType::ReadOnlyStorageBuffer),
-                                         bufferBinding(3, BindingType::StorageBuffer), bufferBinding(4, BindingType::StorageBuffer)};
+    const BindGroupLayoutEntry cull[] = {bufferBinding(0, BindingType::UniformBuffer), bufferBinding(1, BindingType::ReadOnlyStorageBuffer, ShaderStage::Compute),
+                                         bufferBinding(3, BindingType::StorageBuffer, ShaderStage::Compute), bufferBinding(4, BindingType::StorageBuffer, ShaderStage::Compute)};
     const BindGroupLayoutEntry draw[] = {bufferBinding(0, BindingType::UniformBuffer), bufferBinding(1, BindingType::ReadOnlyStorageBuffer),
                                          bufferBinding(2, BindingType::ReadOnlyStorageBuffer)};
     m_cullLayout = createBindGroupLayout(m_device, {cull, "Foliage culling"});

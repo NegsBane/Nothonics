@@ -1,8 +1,10 @@
 # Nothonics continuous integration: builds every supported toolchain and runs the tests
 # (natively, or in a headless browser for the WebAssembly builds).
 #
-# GitHub's computers have no GPU. The GPU tests of the modules skip themselves there, except those that
-# the browser's software WebGPU can run; the smoke run of the Sandbox needs a GPU, so it is left out.
+# GitHub's computers have no GPU. Natively, the GPU tests of the modules skip themselves there, and the smoke
+# run of the Sandbox, which needs one, is left out. The browser has a software WebGPU, so the tests of the Web
+# builds draw; the smoke run is too much for it.
+# Every run keeps its test reports (JUnit XML) as artifacts.
 name: CI
 
 on:
@@ -18,6 +20,9 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  NT_JUNIT_FOLDER: ${{ github.workspace }}/junit
 
 # Bash stops at the first command that fails; PowerShell would go on, and report only the last one.
 defaults:
@@ -42,7 +47,14 @@ jobs:
         run: cmake --build --preset windows-x64-${{ matrix.config }}
       - name: Test
         if: matrix.config != 'shipping' # has no tests
-        run: ctest --preset windows-x64-${{ matrix.config }} -E '^SandboxSmoke$'
+        run: ctest --preset windows-x64-${{ matrix.config }} -E '^SandboxSmoke$' --parallel 4
+      - name: Keep the test reports
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tests-windows-x64-${{ matrix.config }}
+          path: junit
+          if-no-files-found: ignore
 
   windows-msvc-check:
     name: Windows x64 clang-cl + MSVC (check build)
@@ -56,7 +68,14 @@ jobs:
       - name: Build
         run: cmake --build --preset windows-x64-msvc-check --parallel
       - name: Test
-        run: ctest --preset windows-x64-msvc-check -E '^SandboxSmoke$'
+        run: ctest --preset windows-x64-msvc-check -E '^SandboxSmoke$' --parallel 4
+      - name: Keep the test reports
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tests-windows-x64-msvc-check
+          path: junit
+          if-no-files-found: ignore
 
   web:
     name: Web ${{ matrix.wasm }}
@@ -78,9 +97,13 @@ jobs:
       - name: Build
         run: cmake --build --preset web-${{ matrix.wasm }}-debug
       - name: Test
-        run: ctest --preset web-${{ matrix.wasm }}-debug -E '^(SandboxSmoke|RHI|UI)$'
-      - name: Test with software WebGPU # too limited for the renderer: 10 storage buffers in a stage
-        if: '!cancelled()'
         env:
-          NT_BROWSER_ARGUMENTS: --use-webgpu-adapter=swiftshader
-        run: ctest --preset web-${{ matrix.wasm }}-debug -R '^(RHI|UI)$'
+          NT_BROWSER_ARGUMENTS: --use-webgpu-adapter=swiftshader # in software
+        run: ctest --preset web-${{ matrix.wasm }}-debug -E '^SandboxSmoke$' # one at a time: software WebGPU uses all cores
+      - name: Keep the test reports
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tests-web-${{ matrix.wasm }}
+          path: junit
+          if-no-files-found: ignore

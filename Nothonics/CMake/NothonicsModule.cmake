@@ -4,7 +4,8 @@
 #   Include/  public headers   (#include <Nothonics/<Name>/...>)
 #   Source/   private sources; subfolders named after a platform (Windows, Web)
 #             or GPU backend (Vulkan, WebGPU) build only for that target
-#   Tests/    unit tests, built into <Name>Tests and registered with CTest
+#   Tests/    unit tests, built into <Name>Tests and registered with CTest; Tests/Golden has the pictures
+#             that rendered tests compare with (see Test/Golden.h)
 #   Benchmarks/  micro-benchmarks, built into <Name>Benchmarks (CTest runs them with --quick)
 # GPU_TESTS: the tests and benchmarks draw or compute on the GPU (see nt_gpu_test).
 #
@@ -15,7 +16,37 @@
 function(nt_gpu_test TEST)
     if(TEST ${TEST}) # Web tests exist only if there is a browser
         set_property(TEST ${TEST} APPEND PROPERTY RESOURCE_LOCK gpu)
+        # Overlays that other programs install (recorders, chat) hook into every window and cause validation messages of their own.
+        set_property(TEST ${TEST} APPEND PROPERTY ENVIRONMENT "VK_LOADER_LAYERS_DISABLE=~implicit~")
     endif()
+endfunction()
+
+# On the desktop, tests read (and update) the pictures where they are. Web pages cannot: there the program has them.
+function(_nt_golden_images TARGET FOLDER)
+    if(NOT NT_PLATFORM STREQUAL "Web")
+        target_compile_definitions(${TARGET} PRIVATE NT_GOLDEN_FOLDER="${FOLDER}")
+        return()
+    endif()
+    file(GLOB pictures CONFIGURE_DEPENDS ${FOLDER}/*.png)
+    set(arrays "")
+    set(table "")
+    foreach(picture IN LISTS pictures)
+        get_filename_component(name ${picture} NAME_WE)
+        string(APPEND arrays "constexpr unsigned char k_${name}[] = {\n#embed \"${picture}\"\n};\n")
+        string(APPEND table "    {\"${name}\", k_${name}, sizeof(k_${name})},\n")
+    endforeach()
+    set(source ${CMAKE_CURRENT_BINARY_DIR}/GoldenImages.cpp)
+    file(CONFIGURE OUTPUT ${source} CONTENT "// Made by the build
+#include <Nothonics/Test/Golden.h>
+#pragma clang diagnostic ignored \"-Wc23-extensions\"
+namespace {
+${arrays}constexpr nt::test::GoldenFile kFiles[] = {
+${table}};
+} // namespace
+nt::Span<const nt::test::GoldenFile> nt::test::goldenFiles() { return kFiles; }
+" @ONLY)
+    set_source_files_properties(${source} PROPERTIES OBJECT_DEPENDS "${pictures}")
+    target_sources(${TARGET} PRIVATE ${source})
 endfunction()
 
 function(nt_add_module NAME)
@@ -64,9 +95,12 @@ function(nt_add_module NAME)
         add_executable(${NAME}Tests ${tests})
         target_include_directories(${NAME}Tests PRIVATE ${dir}/Source)
         target_link_libraries(${NAME}Tests PRIVATE ${target} Nothonics::Test NothonicsTestMain Nothonics::CompilerOptions)
+        if(EXISTS ${dir}/Tests/Golden)
+            _nt_golden_images(${NAME}Tests ${dir}/Tests/Golden)
+        endif()
         if(NT_PLATFORM STREQUAL "Web")
             nt_web_package(${NAME}Tests TEST)
-            nt_add_web_test(${NAME} ${NAME}Tests)
+            nt_add_web_test(${NAME} ${NAME}Tests JUNIT)
         else()
             add_test(NAME ${NAME} COMMAND ${NAME}Tests)
             nt_test_environment(${NAME})

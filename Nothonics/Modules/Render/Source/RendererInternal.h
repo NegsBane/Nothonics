@@ -275,6 +275,7 @@ struct Renderer::Internal {
 
     // --- Layouts
     rhi::BindGroupLayout* frameLayout = nullptr;   // set 0 of scene passes
+    rhi::BindGroupLayout* litFrameLayout = nullptr; // of deferred lighting and fog; null: the same
     rhi::BindGroupLayout* sceneLayout = nullptr;   // set 1
     // Material textures (Materials.slang): set 2 of draws, set 3 of ray tracing. Arrays, or the bindless heap.
     rhi::BindGroupLayout* textureArrayLayout = nullptr;

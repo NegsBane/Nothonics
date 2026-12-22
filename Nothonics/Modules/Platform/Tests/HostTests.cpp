@@ -112,6 +112,19 @@ NT_TEST(Host, ChosenOutputDevice) {
     NT_EXPECT(device.open(desc) == !outputs.empty());
 }
 
+NT_TEST(Host, EnvironmentVariables) {
+    String value = "before";
+    NT_EXPECT(!environmentVariable("NT_NO_SUCH_VARIABLE", value) && value == "before");
+#if NT_PLATFORM_WINDOWS
+    NT_EXPECT(environmentVariable("SystemRoot", value) && value.view().contains(":\\"));
+    SetEnvironmentVariableW(L"NT_TEST_VARIABLE", L"\u00FCber");
+    NT_EXPECT(environmentVariable("NT_TEST_VARIABLE", value) && value == "\xC3\xBC" "ber");
+    SetEnvironmentVariableW(L"NT_TEST_VARIABLE", L"");
+    NT_EXPECT(environmentVariable("NT_TEST_VARIABLE", value) && value.empty());
+    SetEnvironmentVariableW(L"NT_TEST_VARIABLE", nullptr);
+#endif
+}
+
 NT_TEST(Host, Processes) {
     String output;
     const StringView echo[] = {"/c", "echo hello there& exit 3"};

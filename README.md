@@ -37,6 +37,16 @@ Build trees go to `%LOCALAPPDATA%\Nothonics\build\<preset>` (outside OneDrive). 
 
 **Web tests:** run `ctest` from PowerShell or cmd. Launched from Git Bash, headless Edge exits without loading the page.
 
+**Test programs:** `<Module>Tests` takes `--filter=Suite.Name*`, `--list` and `--junit=<file>`. Environment variables work for whole `ctest` runs:
+
+| Variable | Effect |
+|---|---|
+| `NT_JUNIT_FOLDER` | Every test program leaves a JUnit XML report in this folder, also from the Web. |
+| `NT_UPDATE_GOLDEN=1` | GPU tests write their golden images (`<Module>/Tests/Golden/*.png`) instead of comparing with them. Run them on Windows, and look at the new pictures before you commit them. |
+| `NT_BROWSER_ARGUMENTS` | More arguments for the browser of Web tests, for example `--use-webgpu-adapter=swiftshader` for WebGPU without a GPU. |
+
+When a drawn picture differs from its golden image, `RenderTestOutput` in the folder of the run has it, with the differences marked.
+
 **GPU tests:** CTest runs RHI, Render, UI, Runtime and SandboxSmoke one at a time, even with `-j`, because several at once can hang the graphics driver. The lock covers a single `ctest` run, so don't start the GPU tests of two presets at the same time.
 
 **Cooking assets:** `NtCook <asset folder> <package>` converts a folder of assets and packs it into one file, which `AssetManager::mountPackage` opens. It is built with every Windows preset, in `Nothonics\Tools\Cook`; use an optimized build for speed.

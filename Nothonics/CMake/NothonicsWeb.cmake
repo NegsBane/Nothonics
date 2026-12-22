@@ -7,9 +7,9 @@
 #     <target>.html       a page that runs the module and shows its console output
 #     <target>.test.html  (TEST) a self-contained page with the .wasm embedded, runnable from file://
 #
-# nt_add_web_test(<name> <target> [ARGS <argument>...])
+# nt_add_web_test(<name> <target> [JUNIT] [ARGS <argument>...])
 #   Registers a CTest test that opens <target>.test.html in a headless Chromium-based browser
-#   (Edge or Chrome) and passes if the module's exit code is 0.
+#   (Edge or Chrome) and passes if the module's exit code is 0. JUNIT: a test program, which can write a report.
 
 set(_NT_WEB_DIR ${CMAKE_CURRENT_LIST_DIR}/Web CACHE INTERNAL "Web packaging templates")
 
@@ -71,7 +71,11 @@ function(nt_web_package TARGET)
 endfunction()
 
 function(nt_add_web_test NAME TARGET)
-    cmake_parse_arguments(ARG "" "" "ARGS" ${ARGN})
+    cmake_parse_arguments(ARG "JUNIT" "" "ARGS" ${ARGN})
+    set(junit "")
+    if(ARG_JUNIT)
+        set(junit -DJUNIT=${TARGET})
+    endif()
     list(JOIN ARG_ARGS "&" query)
     if(NOT NT_HEADLESS_BROWSER)
         return()
@@ -81,6 +85,7 @@ function(nt_add_web_test NAME TARGET)
             -DBROWSER=${NT_HEADLESS_BROWSER}
             -DPAGE=$<TARGET_FILE_DIR:${TARGET}>/${TARGET}.test.html
             "-DQUERY=${query}"
+            ${junit}
             -DPROFILE=${CMAKE_BINARY_DIR}/browser-profile/${NAME}
             -P ${_NT_WEB_DIR}/RunWebTest.cmake)
 endfunction()

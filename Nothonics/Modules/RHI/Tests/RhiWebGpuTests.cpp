@@ -28,7 +28,7 @@ Device* device() {
             g_device = result.value();
         } else {
             g_unavailable = true;
-            NT_LOG_WARNING("RhiTests", "No WebGPU device: %s (tests skipped)", result.error().message);
+            test::skipTest(String("no GPU: ") + result.error().message);
         }
     }
     return g_device;

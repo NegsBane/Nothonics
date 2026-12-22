@@ -66,10 +66,11 @@ using namespace rhi;
 namespace {
 constexpr const char* kLog = "Render";
 
-BindGroupLayoutEntry buffer(u32 binding, BindingType type) {
+BindGroupLayoutEntry buffer(u32 binding, BindingType type, ShaderStage stages = ShaderStage::All) {
     BindGroupLayoutEntry e;
     e.binding = binding;
     e.type = type;
+    e.stages = stages;
     return e;
 }
 BindGroupLayoutEntry texture(u32 binding, TextureType view, TextureSampleType sample = TextureSampleType::Float) {
@@ -236,32 +237,43 @@ Result<void> Renderer::initialize(Device* device, const RendererDesc& desc) {
     const bool desktop = deviceInfo(device).tier == Tier::Desktop;
 
     // --- Layouts
-    const BindGroupLayoutEntry frameEntries[] = {
+    // On the Web, storage buffers are shown only to the stages that need them (see Bindings.slang).
+    const bool web = deviceInfo(device).tier == Tier::Web;
+    constexpr ShaderStage kCompute = ShaderStage::Compute, kFragment = ShaderStage::Fragment, kVertex = ShaderStage::Vertex;
+    const auto shown = [&](ShaderStage stages) { return web ? stages : ShaderStage::All; };
+    BindGroupLayoutEntry frameEntries[] = {
         buffer(0, BindingType::UniformBuffer),
         buffer(1, BindingType::ReadOnlyStorageBuffer),
-        buffer(2, BindingType::ReadOnlyStorageBuffer),
-        buffer(3, BindingType::ReadOnlyStorageBuffer),
+        buffer(2, BindingType::ReadOnlyStorageBuffer, shown(kFragment)),
+        buffer(3, BindingType::ReadOnlyStorageBuffer, shown(kFragment)),
         texture(4, TextureType::Texture2DArray, TextureSampleType::Depth),
-        buffer(5, BindingType::ReadOnlyStorageBuffer),
+        buffer(5, BindingType::UniformBuffer),
         sampler(6, true),
         sampler(7),
         sampler(8),
         texture(9, TextureType::TextureCube),
         texture(10, TextureType::Texture2D),
-        buffer(11, BindingType::ReadOnlyStorageBuffer),
+        buffer(11, BindingType::ReadOnlyStorageBuffer, shown(kFragment)),
         texture(12, TextureType::Texture2DArray),
         texture(13, TextureType::Texture2D),
         texture(14, TextureType::Texture2D),
         sampler(15),
-        buffer(16, BindingType::ReadOnlyStorageBuffer),
+        buffer(16, BindingType::UniformBuffer),
         texture(17, TextureType::Texture2D),
         texture(18, TextureType::Texture2D),
     };
     r.frameLayout = makeLayout(device, frameEntries, "Frame bindings");
+    if (web) { // for the compute passes that light things
+        for (BindGroupLayoutEntry& e : frameEntries) {
+            if (e.stages == kFragment) e.stages = kFragment | kCompute;
+        }
+        r.litFrameLayout = makeLayout(device, frameEntries, "Frame bindings (lighting)");
+    }
+    BindGroupLayout* const litFrameLayout = web ? r.litFrameLayout : r.frameLayout;
     const BindGroupLayoutEntry sceneEntries[] = {
-        buffer(0, BindingType::ReadOnlyStorageBuffer), buffer(1, BindingType::ReadOnlyStorageBuffer),
-        buffer(2, BindingType::ReadOnlyStorageBuffer), buffer(3, BindingType::ReadOnlyStorageBuffer),
-        buffer(6, BindingType::ReadOnlyStorageBuffer),
+        buffer(0, BindingType::ReadOnlyStorageBuffer), buffer(1, BindingType::ReadOnlyStorageBuffer, shown(kVertex | kCompute)),
+        buffer(2, BindingType::ReadOnlyStorageBuffer), buffer(3, BindingType::ReadOnlyStorageBuffer, shown(kVertex)),
+        buffer(6, BindingType::ReadOnlyStorageBuffer, shown(kVertex)),
     };
     r.sceneLayout = makeLayout(device, sceneEntries, "Scene bindings");
     BindGroupLayout* materialTextures = bindlessLayout(device);
@@ -273,8 +285,8 @@ Result<void> Renderer::initialize(Device* device, const RendererDesc& desc) {
     const bool bindless = r.textureArrayLayout == nullptr;
     r.emptyLayout = makeLayout(device, {}, "Empty");
     r.emptyGroup = createBindGroup(device, {r.emptyLayout, {}, "Empty"});
-    const BindGroupLayoutEntry cullEntries[] = {buffer(0, BindingType::StorageBuffer), buffer(1, BindingType::StorageBuffer),
-                                                buffer(2, BindingType::StorageBuffer),
+    const BindGroupLayoutEntry cullEntries[] = {buffer(0, BindingType::StorageBuffer, kCompute), buffer(1, BindingType::StorageBuffer, kCompute),
+                                                buffer(2, BindingType::StorageBuffer, kCompute),
                                                 texture(3, TextureType::Texture2D, TextureSampleType::UnfilterableFloat),
                                                 buffer(4, BindingType::UniformBuffer)};
     r.cullLayout = makeLayout(device, cullEntries, "Culling");
@@ -353,9 +365,9 @@ Result<void> Renderer::initialize(Device* device, const RendererDesc& desc) {
     r.postComputePipelineLayout = makePipelineLayout(device, postCompute, sizeof(PostPush), "Post compute");
     BindGroupLayout* effects[] = {r.frameLayout, r.sceneLayout, r.effectLayout};
     r.effectPipelineLayout = makePipelineLayout(device, effects, sizeof(EffectPush), "Effects");
-    BindGroupLayout* fog[] = {r.frameLayout, r.sceneLayout, r.fogLayout};
+    BindGroupLayout* fog[] = {litFrameLayout, r.sceneLayout, r.fogLayout};
     r.fogPipelineLayout = makePipelineLayout(device, fog, sizeof(EffectPush), "Volumetric fog");
-    BindGroupLayout* deferred[] = {r.frameLayout, r.sceneLayout, r.deferredLayout};
+    BindGroupLayout* deferred[] = {litFrameLayout, r.sceneLayout, r.deferredLayout};
     r.deferredPipelineLayout = makePipelineLayout(device, deferred, 0, "Deferred");
 
     // --- Pipelines
@@ -496,11 +508,11 @@ Result<void> Renderer::initialize(Device* device, const RendererDesc& desc) {
     }
     {
         // GI probes on their own: with rays that need no hardware.
-        const BindGroupLayoutEntry scene[] = {buffer(2, BindingType::ReadOnlyStorageBuffer), buffer(20, BindingType::ReadOnlyStorageBuffer),
-                                              buffer(21, BindingType::ReadOnlyStorageBuffer), buffer(22, BindingType::ReadOnlyStorageBuffer),
-                                              buffer(23, BindingType::ReadOnlyStorageBuffer)};
+        const BindGroupLayoutEntry scene[] = {buffer(2, BindingType::ReadOnlyStorageBuffer, kCompute), buffer(20, BindingType::ReadOnlyStorageBuffer, kCompute),
+                                              buffer(21, BindingType::ReadOnlyStorageBuffer, kCompute), buffer(22, BindingType::ReadOnlyStorageBuffer, kCompute),
+                                              buffer(23, BindingType::ReadOnlyStorageBuffer, kCompute)};
         r.raySceneLayout = makeLayout(device, scene, "Ray scene");
-        const BindGroupLayoutEntry probes[] = {buffer(9, BindingType::StorageBuffer), storageTexture(10, TextureType::Texture2D, Format::RGBA16Float)};
+        const BindGroupLayoutEntry probes[] = {buffer(9, BindingType::StorageBuffer, kCompute), storageTexture(10, TextureType::Texture2D, Format::RGBA16Float)};
         r.probeLayout = makeLayout(device, probes, "GI probes");
         BindGroupLayout* const updateGroups[] = {r.frameLayout, r.emptyLayout, r.probeLayout};
         BindGroupLayout* const traceGroups[] = {r.frameLayout, r.raySceneLayout, r.probeLayout, materialTextures};
@@ -660,7 +672,7 @@ void Renderer::shutdown() {
         if (l) destroyPipelineLayout(d, l);
     }
     destroyBindGroup(d, r.emptyGroup);
-    BindGroupLayout* const groupLayouts[] = {r.frameLayout, r.sceneLayout,  r.textureArrayLayout, r.emptyLayout,       r.cullLayout,  r.hizLayout,
+    BindGroupLayout* const groupLayouts[] = {r.frameLayout, r.litFrameLayout, r.sceneLayout,  r.textureArrayLayout, r.emptyLayout,       r.cullLayout,  r.hizLayout,
                                              r.clusterFrameLayout, r.clusterOutLayout, r.skyLayout, r.iblLayout, r.postLayout,
                                              r.postComputeLayout, r.effectLayout, r.rtLayout, r.raySceneLayout, r.probeLayout, r.probeHardwareLayout, r.fogLayout, r.deferredLayout,
                                              r.tiledLayout, r.meshletLayout, r.blitLayout, r.resolveLayout, r.displayLayout};

@@ -67,6 +67,7 @@ struct FrameContext {
     Array<i32> lightShadowLayers;       // per GPU light: its first layer, -1 for none
     rhi::Texture* shadowMaps = nullptr; // null when nothing casts
     BindGroup* frameGroup = nullptr;
+    BindGroup* litFrameGroup = nullptr; // for deferred lighting and fog
     BindGroup* shadowFrameGroup = nullptr; // the frame group without the shadow maps (shadow passes write them)
     BindGroup* sceneGroup = nullptr;
     BindGroup* materialGroup = nullptr; // material textures
@@ -105,7 +106,6 @@ inline u32 roundUp(u32 value, u32 alignment) { return (value + alignment - 1) / 
 // A bind group that lives until the end of the frame.
 BindGroup* transientGroup(FrameContext& f, BindGroupLayout* layout, Span<const BindGroupEntry> entries, const char* name);
 // Set 0 of the scene passes. Shadow passes get the dummy shadow array: they render into the maps.
-BindGroup* buildFrameGroup(FrameContext& f, bool forShadowPass);
 FeatureContext featureContext(FrameContext& f, CommandList* commands);
 
 // --- Pass helpers

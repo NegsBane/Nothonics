@@ -134,4 +134,60 @@ void resizeImage(const Image& image, u32 width, u32 height, bool srgb, Image& ou
     out = static_cast<Image&&>(scaled);
 }
 
+namespace {
+
+// Whether `other` has a pixel like the one at (x, y) of `image`, there or next to it. Edges that lie a fraction of a
+// pixel elsewhere are no change.
+bool hasAlike(const Image& image, const Image& other, u32 x, u32 y, u32 channels, i32 tolerance) {
+    const u8* p = image.at(x, y);
+    for (u32 v = y > 0 ? y - 1 : 0; v <= y + 1 && v < other.height; ++v) {
+        for (u32 u = x > 0 ? x - 1 : 0; u <= x + 1 && u < other.width; ++u) {
+            const u8* q = other.at(u, v);
+            i32 most = 0;
+            for (u32 c = 0; c < channels; ++c) most = max(most, abs(static_cast<i32>(p[c]) - static_cast<i32>(q[c])));
+            if (most <= tolerance) return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+ImageDifference compareImages(const Image& a, const Image& b, u32 tolerance, Image* marked) {
+    ImageDifference result;
+    NT_ASSERT(a.type == SampleType::U8 && b.type == SampleType::U8, "compareImages works on 8 bit images");
+    if (a.width != b.width || a.height != b.height || a.pixels.empty()) return result;
+    const auto colors = [](const Image& image) { return image.channels > 2 ? 3u : 1u; };
+    if (colors(a) != colors(b)) return result;
+    const u32 channels = colors(a);
+    if (marked) {
+        *marked = Image{};
+        marked->width = a.width, marked->height = a.height, marked->channels = 3;
+        marked->pixels.resize(a.width * a.height * 3);
+    }
+    u64 sum = 0;
+    u32 changed = 0;
+    for (u32 y = 0; y < a.height; ++y) {
+        for (u32 x = 0; x < a.width; ++x) {
+            const u8 *p = a.at(x, y), *q = b.at(x, y);
+            u32 gray = 0;
+            for (u32 c = 0; c < channels; ++c) {
+                sum += static_cast<u32>(abs(static_cast<i32>(p[c]) - static_cast<i32>(q[c])));
+                gray += p[c];
+            }
+            const bool differs = !hasAlike(a, b, x, y, channels, static_cast<i32>(tolerance)) || !hasAlike(b, a, x, y, channels, static_cast<i32>(tolerance));
+            changed += differs ? 1 : 0;
+            if (marked) {
+                u8* m = marked->at(x, y);
+                m[0] = differs ? 255 : static_cast<u8>(gray / channels / 2);
+                m[1] = m[2] = differs ? 0 : m[0];
+            }
+        }
+    }
+    const f32 pixels = static_cast<f32>(a.width) * static_cast<f32>(a.height);
+    result.mean = static_cast<f32>(static_cast<f64>(sum) / 255.0) / (pixels * static_cast<f32>(channels));
+    result.changed = static_cast<f32>(changed) / pixels;
+    return result;
+}
+
 } // namespace nt::asset

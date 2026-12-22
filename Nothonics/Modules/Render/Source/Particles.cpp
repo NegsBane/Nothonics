@@ -46,7 +46,7 @@ struct ParticlePush {
 bool ParticleSystem::initialize(Renderer& renderer, u32 maxParticles, u32 maxEmitters) {
     m_device = renderer.device();
     m_maxEmitters = maxEmitters;
-    const BindGroupLayoutEntry sim[] = {bufferBinding(0, BindingType::StorageBuffer), bufferBinding(1, BindingType::ReadOnlyStorageBuffer)};
+    const BindGroupLayoutEntry sim[] = {bufferBinding(0, BindingType::StorageBuffer, ShaderStage::Compute), bufferBinding(1, BindingType::ReadOnlyStorageBuffer, ShaderStage::Compute)};
     const BindGroupLayoutEntry draw[] = {bufferBinding(2, BindingType::ReadOnlyStorageBuffer), bufferBinding(3, BindingType::ReadOnlyStorageBuffer),
                                          textureBinding(4, TextureSampleType::UnfilterableFloat)};
     m_simLayout = createBindGroupLayout(m_device, {sim, "Particle simulation"});

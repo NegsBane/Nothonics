@@ -40,6 +40,15 @@ void halveImage(const Image& image, bool srgb, Image& out);
 // Bilinear scaling; shrinking to less than half averages first. U8 images.
 void resizeImage(const Image& image, u32 width, u32 height, bool srgb, Image& out);
 
+// How different two pictures of the same size look; by color only, without alpha. U8 images.
+struct ImageDifference {
+    f32 mean = 1.0f;    // of all samples: 1 is black against white
+    f32 changed = 1.0f; // the share of pixels with nothing like them at the same place, or next to it, in the other picture
+};
+// `tolerance`: how far apart samples of pixels that are alike can be. `marked`, if given, becomes a picture of the
+// first one in gray with its changed pixels in red.
+ImageDifference compareImages(const Image& a, const Image& b, u32 tolerance = 24, Image* marked = nullptr);
+
 // Any PNG file: every color type and bit depth, palettes, transparency and interlacing. Samples of less
 // than 8 bits become U8, and palettes become RGB or RGBA.
 bool decodePng(Span<const u8> data, Image& out, String* error = nullptr);

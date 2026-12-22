@@ -1,6 +1,7 @@
-# cmake -DBROWSER=<msedge|chrome> -DPAGE=<file.test.html> -DPROFILE=<dir> [-DQUERY=<arg&arg...>] -P RunWebTest.cmake
+# cmake -DBROWSER=<msedge|chrome> -DPAGE=<file.test.html> -DPROFILE=<dir> [-DQUERY=<arg&arg...>] [-DJUNIT=<name>] -P RunWebTest.cmake
 # Opens a self-contained test page in a headless browser, prints the module's output and fails
-# unless it reports exit code 0.
+# unless it reports exit code 0. If the environment has NT_JUNIT_FOLDER, a page of tests (JUNIT) also leaves
+# <name>.xml there.
 
 file(TO_CMAKE_PATH "${PAGE}" page)
 if(page MATCHES "^/")
@@ -8,10 +9,19 @@ if(page MATCHES "^/")
 else()
     set(url "file:///${page}")
 endif()
+if(JUNIT AND NOT "$ENV{NT_JUNIT_FOLDER}" STREQUAL "")
+    if(QUERY)
+        string(APPEND QUERY "&")
+    endif()
+    string(APPEND QUERY "--junit=page")
+endif()
 if(QUERY)
     string(APPEND url "?${QUERY}") # command-line arguments, as on the normal page
 endif()
 
+if(NOT TIMEOUT)
+    set(TIMEOUT 300) # seconds
+endif()
 # More arguments for the browser, such as --use-webgpu-adapter=swiftshader where there is no GPU.
 separate_arguments(more_arguments NATIVE_COMMAND "$ENV{NT_BROWSER_ARGUMENTS}")
 
@@ -32,14 +42,14 @@ execute_process(
         "--user-data-dir=${PROFILE}"
         # Virtual time runs ahead of the GPU: enough for several tests that wait for frames. TIMEOUT is
         # the real limit.
-        --virtual-time-budget=120000000
+        --virtual-time-budget=240000000
         ${more_arguments}
         --dump-dom
         "${url}"
     OUTPUT_VARIABLE dom
     ERROR_VARIABLE browser_errors
     RESULT_VARIABLE browser_result
-    TIMEOUT 300)
+    TIMEOUT ${TIMEOUT})
 
 string(FIND "${dom}" "<pre id=\"output\">" start)
 string(FIND "${dom}" "</pre>" end)
@@ -53,6 +63,18 @@ string(REPLACE "&lt;" "<" output "${output}")
 string(REPLACE "&gt;" ">" output "${output}")
 string(REPLACE "&quot;" "\"" output "${output}")
 string(REPLACE "&amp;" "&" output "${output}")
+string(FIND "${output}" "NT_JUNIT_BEGIN\n" report_start)
+string(FIND "${output}" "NT_JUNIT_END" report_end)
+if(NOT report_start EQUAL -1 AND report_end GREATER report_start)
+    math(EXPR report_text "${report_start} + 15")
+    math(EXPR report_length "${report_end} - ${report_text}")
+    string(SUBSTRING "${output}" ${report_text} ${report_length} report)
+    file(WRITE "$ENV{NT_JUNIT_FOLDER}/${JUNIT}.xml" "${report}")
+    math(EXPR report_end "${report_end} + 13")
+    string(SUBSTRING "${output}" 0 ${report_start} before)
+    string(SUBSTRING "${output}" ${report_end} -1 after)
+    set(output "${before}${after}")
+endif()
 message("${output}")
 
 if(NOT output MATCHES "NT_EXIT_CODE=(-?[0-9]+)")

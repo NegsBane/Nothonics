@@ -33,6 +33,7 @@ void Process::collect() {}
 void Process::readOutput(String&) {}
 bool openExternally(StringView pathOrUrl) { return ntJsOpenUrl(pathOrUrl.data(), pathOrUrl.size()) != 0; }
 String executablePath() { return {}; }
+bool environmentVariable(const char*, String&) { return false; }
 
 // --- Files from the user -------------------------------------------------------------------------
 

@@ -11,10 +11,10 @@ namespace {
 
 constexpr u64 kUnusedSceneFrames = 600;
 
-Buffer* storage(Device* device, u64 size, const char* name) {
+Buffer* storage(Device* device, u64 size, const char* name, BufferUsage more = BufferUsage::None) {
     BufferDesc desc;
     desc.size = size;
-    desc.usage = BufferUsage::Storage;
+    desc.usage = BufferUsage::Storage | more;
     desc.debugName = name;
     return createBuffer(device, desc);
 }
@@ -191,7 +191,7 @@ SceneState& sceneStateOf(Renderer::Internal& r, const Scene& scene) {
     SceneState* s = newObject<SceneState>(heapAllocator());
     s->id = scene.id();
     r.scenes.push(s);
-    s->irradianceSH = storage(d, 9 * 16, "Irradiance SH");
+    s->irradianceSH = storage(d, 9 * 16, "Irradiance SH", BufferUsage::Uniform);
     const Vec4 dark[9] = {};
     uploadBuffer(d, s->irradianceSH, 0, dark, sizeof(dark));
     const TextureUsage usage = TextureUsage::Sampled | TextureUsage::Storage;

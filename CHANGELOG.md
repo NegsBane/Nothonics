@@ -5,14 +5,22 @@ All notable changes to Nothonics are recorded here, newest first.
 ## 2026-12-22: On GitHub
 
 ### Added
-- **CI:** it runs on GitHub for every push to `main` and every pull request, with a job for each configuration. There is no GPU there: native GPU tests skip themselves, the browser's software WebGPU runs those of RHI and UI, and the smoke run of the Sandbox is left out.
+- **CI:** it runs on GitHub for every push to `main` and every pull request, with a job for each configuration. There is no GPU there: native GPU tests skip themselves, and the browser's software WebGPU runs those of the Web. Test reports are kept with every run.
 - **Web tests:** the environment variable `NT_BROWSER_ARGUMENTS` passes more arguments to the browser.
+- **Test:** fixtures (`NT_TEST_F`), tests that skip themselves and say why (`NT_SKIP`), and reports as JUnit XML (`--junit=<file>`, or `NT_JUNIT_FOLDER` for all programs of a run).
+- **Test, golden images:** `NT_EXPECT_GOLDEN` compares what was drawn with a picture in the module's `Tests/Golden` folder. Vulkan and WebGPU are held to the same pictures. The tests of Render, UI and Runtime use it.
+- **Tests:** GPU tests no longer load the overlays of other programs.
+- **Render:** tests that draw to a window while it changes size, is minimized, and switches vsync.
+- **Asset:** `compareImages` tells how different two pictures are, and marks where.
+- **Platform:** `environmentVariable`.
 
 ### Changed
 - **Tests:** the test presets fail when there are no tests, so that a build that did not happen is not taken for a success.
+- **Render, on the Web:** the renderer keeps to what WebGPU guarantees everywhere, 8 storage buffers for each shader stage. It needed 11, which phones and software WebGPU may not have. Material shaders see only the frame data that their stage needs.
 
 ### Fixed
 - **Shader files:** programs or threads that compiled shaders at the same time used the same temporary folder. Compiling could fail, or give one the shader of the other.
+- **RHI:** `swapchainExtent` kept the old size while a window was minimized. It is zero now, as documented.
 
 ## 2026-12-22: Levels made of files, and more of every module
 

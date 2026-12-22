@@ -26,6 +26,7 @@ void testStage(test::Context& ntTestContext, rhi::Tier tier) {
     Image image;
     NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image));
     savePng(image, tier == rhi::Tier::Desktop ? "views" : "views_arrays");
+    NT_EXPECT_GOLDEN(image, "views");
     const ViewRect halves[] = {ViewStage::kLeft, ViewStage::kRight};
     for (const ViewRect& rect : halves) {
         NT_EXPECT(ViewStage::shows(image, stage.main, rect, {-0.25f, 0, 0}, 2)); // the camera's picture
@@ -138,6 +139,7 @@ NT_TEST(RenderViews, OrthographicLights) {
     Image image;
     NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image));
     savePng(image, "orthographic");
+    NT_EXPECT_GOLDEN(image, "orthographic");
     NT_EXPECT(brightness(image, 100, 80) > 0.3f);  // under the lamp, 2 units to the right
     NT_EXPECT(brightness(image, 150, 80) < 0.05f); // out of its range
     rhi::destroyTexture(gpu.device, target);

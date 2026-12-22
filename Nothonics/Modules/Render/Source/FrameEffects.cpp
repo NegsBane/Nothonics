@@ -314,7 +314,7 @@ void addVolumetricFog(FrameContext& f) {
             const BindGroupEntry entries[] = {textureEntry(0, textureView(ri.dummyDepth)), textureEntry(6, ctx.view(injected)),
                                               textureEntry(7, textureView(ri.dummyVolume))};
             cmdBindPipeline(cmd, ri.injectFogPipeline);
-            cmdBindGroup(cmd, 0, fc.frameGroup);
+            cmdBindGroup(cmd, 0, fc.litFrameGroup);
             cmdBindGroup(cmd, 1, fc.sceneGroup);
             cmdBindGroup(cmd, 2, transientGroup(fc, ri.fogLayout, entries, "Fog injection"));
             cmdPushConstants(cmd, EffectPush{0, 0, 0, static_cast<u32>(fc.frame), Vec2{}, 0, 0});
@@ -333,7 +333,7 @@ void addVolumetricFog(FrameContext& f) {
             const BindGroupEntry entries[] = {textureEntry(0, textureView(ri.dummyDepth)), textureEntry(6, ctx.view(integrated)),
                                               textureEntry(7, ctx.view(injected))};
             cmdBindPipeline(cmd, ri.integrateFogPipeline);
-            cmdBindGroup(cmd, 0, fc.frameGroup);
+            cmdBindGroup(cmd, 0, fc.litFrameGroup);
             cmdBindGroup(cmd, 1, fc.sceneGroup);
             cmdBindGroup(cmd, 2, transientGroup(fc, ri.fogLayout, entries, "Fog integration"));
             cmdPushConstants(cmd, EffectPush{0, 0, 0, 0, Vec2{}, 0, 0});
@@ -358,7 +358,7 @@ void addVolumetricFog(FrameContext& f) {
             pass.colors = {&color, 1};
             cmdBeginRendering(cmd, pass);
             cmdBindPipeline(cmd, ri.applyFogPipeline);
-            cmdBindGroup(cmd, 0, fc.frameGroup);
+            cmdBindGroup(cmd, 0, fc.litFrameGroup);
             cmdBindGroup(cmd, 1, fc.sceneGroup);
             cmdBindGroup(cmd, 2, transientGroup(fc, ri.fogLayout, entries, "Fog"));
             cmdPushConstants(cmd, EffectPush{0, 0, 0, 0, Vec2{}, 0, 0});

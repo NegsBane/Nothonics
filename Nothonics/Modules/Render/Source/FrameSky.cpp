@@ -139,7 +139,7 @@ void updateAtmosphere(FrameContext& f, CommandList* cmd) {
         cmdBindGroup(cmd, 0, transientGroup(f, r.iblLayout, entries, "Irradiance"));
         cmdPushConstants(cmd, IblPush{0, 0, 0, 0});
         cmdDispatch(cmd, 1);
-        cmdBarrier(cmd, BufferBarrier{f.sceneState->irradianceSH, ResourceState::ShaderReadWrite, ResourceState::ShaderRead});
+        cmdBarrier(cmd, BufferBarrier{f.sceneState->irradianceSH, ResourceState::ShaderReadWrite, ResourceState::UniformBuffer});
     }
     f.sceneState->environmentValid = true;
     f.sceneState->environmentKey = envKey;

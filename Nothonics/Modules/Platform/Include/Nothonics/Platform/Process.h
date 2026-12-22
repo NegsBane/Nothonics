@@ -46,5 +46,7 @@ i32 runProcess(StringView program, Span<const StringView> arguments, String* out
 // Opens a file, folder or Web page in the program that the user has chosen for it.
 bool openExternally(StringView pathOrUrl);
 String executablePath(); // of this program; empty on the Web
+// Returns false if there is none of that name (on the Web always).
+bool environmentVariable(const char* name, String& value);
 
 } // namespace nt::platform

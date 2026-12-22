@@ -353,7 +353,7 @@ void addOpaque(FrameContext& f) {
                                                   textureEntry(2, ctx.view(fc.h.material)), textureEntry(3, ctx.view(fc.h.emissive)),
                                                   textureEntry(4, ctx.view(fc.h.depth)),    textureEntry(5, ctx.view(fc.h.hdr))};
                 cmdBindPipeline(cmd, ri.deferredPipeline);
-                cmdBindGroup(cmd, 0, fc.frameGroup);
+                cmdBindGroup(cmd, 0, fc.litFrameGroup);
                 cmdBindGroup(cmd, 1, fc.sceneGroup);
                 cmdBindGroup(cmd, 2, transientGroup(fc, ri.deferredLayout, entries, "Deferred"));
                 cmdDispatch(cmd, (fc.width + 7) / 8, (fc.height + 7) / 8);

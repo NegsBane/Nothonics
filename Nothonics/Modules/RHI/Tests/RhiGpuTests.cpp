@@ -42,7 +42,7 @@ struct TestDevice {
         if (result) {
             device = result.value();
         } else {
-            NT_LOG_WARNING("RhiTests", "No GPU device: %s (test skipped)", result.error().message);
+            test::skipTest(String("no GPU: ") + result.error().message);
         }
     }
     ~TestDevice() {

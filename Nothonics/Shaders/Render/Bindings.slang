@@ -1,5 +1,9 @@
 // The renderer's bind groups. Set 0: the frame (camera, lights, shadows, environment).
 // Set 1: the scene (instances, meshes, materials, vertices). Set 2: per pass, or the material textures (Materials.slang).
+//
+// WebGPU promises only 8 storage buffers to each stage, counting all that the layouts of a pipeline show to it. So on the
+// Web, vertex shaders see gLights and set 1; fragment shaders all of set 0, gInstances and gMaterials; compute shaders
+// gLights, gInstances, gMeshes and gMaterials (deferred lighting and fog see all of set 0). See Renderer::initialize.
 #pragma once
 #include "Render/Common.slang"
 
@@ -8,7 +12,7 @@
 [[vk::binding(2, 0)]] StructuredBuffer<uint4> gClusterGrid;  // light offset, light count, decal offset, decal count
 [[vk::binding(3, 0)]] StructuredBuffer<uint> gClusterItems;
 [[vk::binding(4, 0)]] DepthTexture2DArray gShadowMaps;
-[[vk::binding(5, 0)]] StructuredBuffer<float4x4> gShadowMatrices;
+[[vk::binding(5, 0)]] cbuffer ShadowMatrices { float4x4 gShadowMatrices[36]; } // kMaxShadowLayers of the renderer
 [[vk::binding(6, 0)]] SamplerComparisonState gShadowSampler;
 [[vk::binding(7, 0)]] SamplerState gLinearClamp;
 [[vk::binding(8, 0)]] SamplerState gLinearRepeat;
@@ -25,7 +29,7 @@
 [[vk::binding(2, 1)]] StructuredBuffer<GpuMaterial> gMaterials;
 [[vk::binding(3, 1)]] StructuredBuffer<Vertex> gVertices;
 [[vk::binding(6, 1)]] StructuredBuffer<uint> gIndices;
-[[vk::binding(16, 0)]] StructuredBuffer<float4> gIrradianceSH;     // 9 coefficients (rgb) of the sky/probe irradiance
+[[vk::binding(16, 0)]] cbuffer IrradianceSH { float4 gIrradianceSH[9]; } // coefficients (rgb) of the sky/probe irradiance
 [[vk::binding(17, 0)]] Texture2D<float4> gShadowMask;              // r: ray-traced sun visibility (1 when off)
 [[vk::binding(18, 0)]] Texture2D<float4> gReflections;             // screen-space / ray-traced reflections: rgb, weight
 

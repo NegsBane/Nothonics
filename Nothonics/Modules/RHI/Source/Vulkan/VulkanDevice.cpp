@@ -1053,7 +1053,11 @@ CommandList* beginFrame(Device* device) {
 
     if (device->surface) {
         const platform::Extent2D windowSize = platform::windowFramebufferSize(device->window);
-        if (windowSize.width == 0 || windowSize.height == 0) return nullptr;
+        if (windowSize.width == 0 || windowSize.height == 0) {
+            device->extent = {};
+            device->swapchainDirty = true; // for the size it comes back with
+            return nullptr;
+        }
         if (device->swapchainDirty || device->swapchain == VK_NULL_HANDLE || windowSize.width != device->windowSizeAtCreation.width ||
             windowSize.height != device->windowSizeAtCreation.height) {
             vkDeviceWaitIdle(device->device);

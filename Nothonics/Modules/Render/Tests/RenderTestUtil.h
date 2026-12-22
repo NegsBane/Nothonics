@@ -12,6 +12,7 @@
 #include <Nothonics/Render/Image.h>
 #include <Nothonics/Render/Renderer.h>
 #include <Nothonics/Render/Skinning.h>
+#include <Nothonics/Test/Golden.h>
 #include <Nothonics/Test/Test.h>
 
 namespace rendertest {
@@ -28,7 +29,7 @@ struct Gpu {
         desc.maxTier = maxTier;
         Result<rhi::Device*> result = rhi::createDevice(desc);
         if (result) device = result.value();
-        else NT_LOG_WARNING("RenderTests", "No GPU device (test skipped)");
+        else test::skipTest(String("no GPU: ") + result.error().message);
     }
     ~Gpu() {
         if (device) rhi::destroyDevice(device);

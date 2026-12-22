@@ -8,6 +8,7 @@
 #include <Nothonics/Render/Image.h>
 #include <Nothonics/Runtime/Assets.h>
 #include <Nothonics/Runtime/Engine.h>
+#include <Nothonics/Test/Golden.h>
 #include <Nothonics/Test/Test.h>
 
 using namespace nt;
@@ -298,7 +299,7 @@ NT_ASYNC_TEST(RuntimeRendered, EntitiesAppearMoveAndGo) {
     if (step == 0) {
         stage = newObject<Stage>(heapAllocator());
         if (!stage->start()) {
-            NT_LOG_WARNING("RuntimeTests", "No GPU device (test skipped)");
+            test::skipTest("no GPU");
             deleteObject(heapAllocator(), stage);
             return true;
         }
@@ -306,7 +307,7 @@ NT_ASYNC_TEST(RuntimeRendered, EntitiesAppearMoveAndGo) {
         return false;
     }
     if (!stage->step()) {
-        if (step < 1500000) return false;
+        if (step < test::kAsyncTestPatience) return false;
         NT_EXPECT(!"the pictures did not arrive");
         return true;
     }
@@ -316,6 +317,8 @@ NT_ASYNC_TEST(RuntimeRendered, EntitiesAppearMoveAndGo) {
     writePng("RenderTestOutput/entities_after.png", stage->images[1]);
 #endif
     const Image &before = stage->images[0], &after = stage->images[1];
+    NT_EXPECT_GOLDEN(before, "entities_before");
+    NT_EXPECT_GOLDEN(after, "entities_after");
     NT_EXPECT_EQ(colorAt(before, {-6, 3}), Red); // placed by its parent
     NT_EXPECT_EQ(colorAt(after, {-6, 3}), Black);
     NT_EXPECT_EQ(colorAt(before, {6, 0}), Black);
@@ -482,7 +485,7 @@ NT_ASYNC_TEST(RuntimeRendered, TilesLightsAndEffects) {
         flat = newObject<Flat>(heapAllocator());
         const bool built = flat->build();
         if (!flat->device) {
-            NT_LOG_WARNING("RuntimeTests", "No GPU device (test skipped)");
+            test::skipTest("no GPU");
             deleteObject(heapAllocator(), flat);
             return true;
         }
@@ -490,7 +493,7 @@ NT_ASYNC_TEST(RuntimeRendered, TilesLightsAndEffects) {
         return false;
     }
     if (!flat->step()) {
-        if (step < 1500000) return false;
+        if (step < test::kAsyncTestPatience) return false;
         NT_EXPECT(!"the picture did not arrive");
         return true;
     }
@@ -499,6 +502,7 @@ NT_ASYNC_TEST(RuntimeRendered, TilesLightsAndEffects) {
     platform::createDirectory("RenderTestOutput");
     writePng("RenderTestOutput/flat.png", image);
 #endif
+    NT_EXPECT_GOLDEN(image, "flat");
     NT_EXPECT_EQ(colorAt(image, {-4, -2.4f}), Red);
     NT_EXPECT_EQ(colorAt(image, {-5.5f, -1.5f}), Green);
     NT_EXPECT_EQ(colorAt(image, {-3.5f, -4.5f}), Green); // changed later
@@ -625,7 +629,7 @@ NT_ASYNC_TEST(RuntimeRendered, PanelsInTheWorldAndColorVision) {
         stage = newObject<Displays>(heapAllocator());
         const bool built = stage->build();
         if (!stage->device) {
-            NT_LOG_WARNING("RuntimeTests", "No GPU device (test skipped)");
+            test::skipTest("no GPU");
             deleteObject(heapAllocator(), stage);
             return true;
         }
@@ -633,7 +637,7 @@ NT_ASYNC_TEST(RuntimeRendered, PanelsInTheWorldAndColorVision) {
         return false;
     }
     if (!stage->step()) {
-        if (step < 1500000) return false;
+        if (step < test::kAsyncTestPatience) return false;
         NT_EXPECT(!"the pictures did not arrive");
         return true;
     }
@@ -643,6 +647,10 @@ NT_ASYNC_TEST(RuntimeRendered, PanelsInTheWorldAndColorVision) {
     writePng("RenderTestOutput/panels.png", image);
     writePng("RenderTestOutput/panels_deuteranopia.png", seen);
 #endif
+    // GPUs make smaller versions of a panel in their own ways: small text is a little sharper on some.
+    constexpr test::GoldenTolerance kEdges{.changed = 0.012f};
+    NT_EXPECT_GOLDEN(image, "panels", kEdges);
+    NT_EXPECT_GOLDEN(seen, "panels_deuteranopia", kEdges);
     NT_EXPECT_EQ(colorAt(image, {-6, 2}), Red);
     NT_EXPECT_EQ(colorAt(image, {-1.5f, 2}), Green);
     NT_EXPECT_EQ(colorAt(image, {-3, 3}), Black);  // the box in front
@@ -796,7 +804,7 @@ NT_ASYNC_TEST(RuntimeRendered, LevelsOfFiles) {
         files = newObject<Files>(heapAllocator());
         const bool built = files->build();
         if (!files->device) {
-            NT_LOG_WARNING("RuntimeTests", "No GPU device (test skipped)");
+            test::skipTest("no GPU");
             deleteObject(heapAllocator(), files);
             return true;
         }
@@ -804,7 +812,7 @@ NT_ASYNC_TEST(RuntimeRendered, LevelsOfFiles) {
         return false;
     }
     if (!files->step()) {
-        if (step < 1500000) return false;
+        if (step < test::kAsyncTestPatience) return false;
         NT_EXPECT(!"the pictures did not arrive");
         return true;
     }
@@ -814,6 +822,8 @@ NT_ASYNC_TEST(RuntimeRendered, LevelsOfFiles) {
     writePng("RenderTestOutput/files_before.png", before);
     writePng("RenderTestOutput/files_after.png", after);
 #endif
+    NT_EXPECT_GOLDEN(before, "files_before");
+    NT_EXPECT_GOLDEN(after, "files_after");
     NT_EXPECT_EQ(colorAt(before, {-6, 3}), Red);
     NT_EXPECT_EQ(colorAt(before, {-3, 3}), Red);
     NT_EXPECT_EQ(colorAt(before, {-3.9f, 3.9f}), Black); // it is round

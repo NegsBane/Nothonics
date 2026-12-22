@@ -138,6 +138,42 @@ NT_TEST(Image, HalveAndResize) {
     NT_EXPECT(checker.pixels.size() == 60 && checker.pixels[59] == 128);
 }
 
+NT_TEST(Image, Compare) {
+    // A white square on gray; moved by a pixel; with a spot; darker by a little.
+    const auto picture = [](u32 left, bool spot, u8 gray) {
+        Image image;
+        image.width = 64, image.height = 32, image.channels = 4;
+        image.pixels.resize(64 * 32 * 4);
+        for (u32 y = 0; y < 32; ++y) {
+            for (u32 x = 0; x < 64; ++x) {
+                const bool white = x >= left && x < left + 16 && y >= 8 && y < 24;
+                for (u32 c = 0; c < 4; ++c) image.at(x, y)[c] = c == 3 ? static_cast<u8>(x) : white ? 255 : gray;
+                if (spot && x >= 40 && x < 48 && y >= 4 && y < 12) image.at(x, y)[1] = 0;
+            }
+        }
+        return image;
+    };
+    const Image plain = picture(10, false, 100);
+    ImageDifference d = compareImages(plain, plain);
+    NT_EXPECT(d.mean == 0.0f && d.changed == 0.0f);
+    d = compareImages(plain, picture(11, false, 100));
+    NT_EXPECT(d.mean > 0.0f && d.changed == 0.0f);
+    Image marked;
+    d = compareImages(plain, picture(10, true, 100), 24, &marked);
+    NT_EXPECT_NEAR(d.changed, 64.0f / 2048.0f, 1e-6f);
+    NT_EXPECT(marked.at(44, 8)[0] == 255 && marked.at(44, 8)[1] == 0 && marked.at(60, 8)[0] == 50 && marked.at(60, 8)[1] == 50);
+    d = compareImages(plain, picture(10, false, 90));
+    NT_EXPECT(d.changed == 0.0f);
+    NT_EXPECT_NEAR(d.mean, 10.0f / 255.0f * 0.875f, 1e-4f);
+    // Another size or number of colors: nothing alike.
+    Image other = plain;
+    other.width = 32, other.height = 64;
+    NT_EXPECT(compareImages(plain, other).changed == 1.0f);
+    other = plain;
+    convertImage(other, 1);
+    NT_EXPECT(compareImages(plain, other).changed == 1.0f);
+}
+
 NT_TEST(Image, Convert) {
     Image image;
     image.width = 1;

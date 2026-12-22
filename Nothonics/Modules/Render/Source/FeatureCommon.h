@@ -10,10 +10,11 @@
 
 namespace nt::render::feature {
 
-inline rhi::BindGroupLayoutEntry bufferBinding(u32 binding, rhi::BindingType type) {
+inline rhi::BindGroupLayoutEntry bufferBinding(u32 binding, rhi::BindingType type, rhi::ShaderStage stages = rhi::ShaderStage::All) {
     rhi::BindGroupLayoutEntry e;
     e.binding = binding;
     e.type = type;
+    e.stages = stages;
     return e;
 }
 inline rhi::BindGroupLayoutEntry textureBinding(u32 binding, rhi::TextureSampleType sample = rhi::TextureSampleType::Float,

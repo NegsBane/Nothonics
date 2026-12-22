@@ -146,6 +146,22 @@ bool openExternally(StringView pathOrUrl) {
     return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", wide.data(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
 }
 
+bool environmentVariable(const char* name, String& value) {
+    Array<wchar_t> wideName, text;
+    toWide(name, wideName);
+    SetLastError(ERROR_SUCCESS); // an empty one has no length either
+    DWORD size = GetEnvironmentVariableW(wideName.data(), nullptr, 0);
+    if (size == 0 && GetLastError() == ERROR_ENVVAR_NOT_FOUND) return false;
+    value.clear();
+    for (DWORD length = size; length > 0 && length >= text.size();) { // it can grow in between
+        text.resize(length + 1);
+        length = GetEnvironmentVariableW(wideName.data(), text.data(), text.size());
+        size = length;
+    }
+    if (size > 0 && !text.empty()) win32::appendWide(value, text.data(), static_cast<int>(size));
+    return true;
+}
+
 String executablePath() {
     Array<wchar_t> path;
     DWORD length = 0;

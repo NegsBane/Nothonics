@@ -3,6 +3,7 @@
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Platform/FileSystem.h>
 #include <Nothonics/Render/Image.h>
+#include <Nothonics/Test/Golden.h>
 #include <Nothonics/Test/Test.h>
 #include <Nothonics/UI/Context.h>
 #include <Nothonics/UI/UiRenderer.h>
@@ -203,7 +204,7 @@ NT_ASYNC_TEST(UiRendered, Page) {
     if (step == 0) {
         stage = newObject<Stage>(heapAllocator());
         if (!stage->start()) {
-            NT_LOG_WARNING("UITests", "No GPU device (test skipped)");
+            test::skipTest("no GPU");
             deleteObject(heapAllocator(), stage);
             return true;
         }
@@ -224,7 +225,7 @@ NT_ASYNC_TEST(UiRendered, Page) {
     }
     render::Image page;
     if (!s.capture.poll(page)) {
-        if (step < 1500000) return false;
+        if (step < test::kAsyncTestPatience) return false;
         NT_EXPECT(!"the picture did not arrive");
         return true;
     }
@@ -232,6 +233,7 @@ NT_ASYNC_TEST(UiRendered, Page) {
     platform::createDirectory("RenderTestOutput");
     render::writePng("RenderTestOutput/ui_page.png", page);
 #endif
+    NT_EXPECT_GOLDEN(page, "page");
     const auto near = [&](u32 x, u32 y, u32 rgb, u32 tolerance = 3) {
         const u8* p = page.pixels.data() + (y * kWidth + x) * 4;
         bool same = true;

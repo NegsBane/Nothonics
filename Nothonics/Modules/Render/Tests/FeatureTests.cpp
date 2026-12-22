@@ -147,6 +147,7 @@ NT_TEST(RenderFeatures, OutdoorScene) {
     Image image;
     NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image));
     savePng(image, "features_outdoor");
+    NT_EXPECT_GOLDEN(image, "outdoor");
     NT_LOG_INFO("RenderTests", "outdoor: %u terrain nodes (%u levels), %u foliage instances, graph %u passes", terrain.visibleNodes(),
                 terrain.levels(), foliage.instanceCount(), renderer.stats().graph.passes);
     NT_EXPECT(terrain.visibleNodes() > 0);
@@ -316,6 +317,7 @@ NT_TEST(RenderFeatures, SkinningDeformsVertices) {
     Image image;
     NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image));
     savePng(image, "features_skinning");
+    NT_EXPECT_GOLDEN(image, "skinning");
     // Upper part shifted right: brighter (bar) pixels right of center near the top of the bar.
     f32 left = 0.0f, right = 0.0f;
     for (u32 x = 0; x < 160; ++x) left += brightness(image, x, 60);
@@ -435,6 +437,7 @@ NT_TEST(RenderFeatures, SpriteBatching) {
     Image image;
     NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image));
     savePng(image, "features_sprites");
+    NT_EXPECT_GOLDEN(image, "sprites");
     NT_EXPECT(image.at(10, 10)[0] > 200);  // red
     NT_EXPECT(image.at(64, 64)[1] > 200);  // green over red
     NT_EXPECT(image.at(64, 64)[0] < 50);
@@ -533,6 +536,7 @@ NT_TEST(RenderFeatures, TerrainSplatLayersAndHoles) {
     Image image;
     NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image));
     savePng(image, "features_terrain_splat");
+    NT_EXPECT_GOLDEN(image, "terrain_layers");
     // Looking down with -z up the screen: x grows to the right, z downward.
     const u8* topLeft = image.at(64, 64);      // x < 0, z < 0: red
     const u8* topRight = image.at(192, 64);    // x > 0, z < 0: green
@@ -865,6 +869,7 @@ NT_TEST(RenderFeatures, TracedReflectionsShowLampLight) {
     Image image;
     NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image));
     savePng(image, "lamp_reflection");
+    NT_EXPECT_GOLDEN(image, "lamp_reflection");
     const ViewMatrices view = makeViewMatrices(camera, 320, 180, 0, false, nullptr);
     const auto at = [&](f32 y) {
         const Vec4 clip = view.viewProjection * Vec4{0.6f, y, -2.5f, 1.0f};

@@ -59,9 +59,10 @@ nothonicsFeatures.push((env) => {
         'float32-filterable', 'rg11b10ufloat-renderable', 'depth32float-stencil8', 'indirect-first-instance', 'shader-f16',
         'depth-clip-control', 'bgra8unorm-storage', 'texture-formats-tier1', 'texture-formats-tier2',
         'chromium-experimental-timestamp-query-inside-passes', 'clip-distances', 'dual-source-blending', 'subgroups'];
-    // Limits raised to the adapter's maximum.
+    // Limits raised to the adapter's maximum. Not maxStorageBuffersPerShaderStage: WebGPU promises 8, and what needs more
+    // should fail on every computer, not only on the player's.
     const LIMITS = ['maxTextureDimension2D', 'maxTextureDimension3D', 'maxTextureArrayLayers', 'maxBindGroups',
-        'maxSampledTexturesPerShaderStage', 'maxStorageBuffersPerShaderStage', 'maxStorageTexturesPerShaderStage',
+        'maxSampledTexturesPerShaderStage', 'maxStorageTexturesPerShaderStage',
         'maxUniformBufferBindingSize', 'maxStorageBufferBindingSize', 'maxBufferSize', 'maxVertexBuffers',
         'maxVertexAttributes', 'maxColorAttachments', 'maxColorAttachmentBytesPerSample', 'maxComputeWorkgroupStorageSize',
         'maxComputeInvocationsPerWorkgroup', 'maxComputeWorkgroupSizeX', 'maxComputeWorkgroupSizeY',

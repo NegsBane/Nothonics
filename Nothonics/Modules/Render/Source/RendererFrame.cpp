@@ -14,7 +14,9 @@ BindGroup* transientGroup(FrameContext& f, BindGroupLayout* layout, Span<const B
     return group;
 }
 
-BindGroup* buildFrameGroup(FrameContext& f, bool forShadowPass) {
+namespace {
+
+BindGroup* makeFrameGroup(FrameContext& f, bool forShadowPass, BindGroupLayout* layout) {
     Renderer::Internal& r = *f.r;
     Scene& scene = *f.scene;
     TextureView* environment = f.environmentView ? f.environmentView : f.sceneState->environmentValid ? f.sceneState->environmentCube : r.dummyCubeView;
@@ -39,7 +41,14 @@ BindGroup* buildFrameGroup(FrameContext& f, bool forShadowPass) {
         textureEntry(17, textureView(f.viewState->shadowMask)),
         textureEntry(18, textureView(f.viewState->reflections)),
     };
-    return transientGroup(f, r.frameLayout, entries, forShadowPass ? "Frame (shadows)" : "Frame");
+    return transientGroup(f, layout, entries, forShadowPass ? "Frame (shadows)" : "Frame");
+}
+
+} // namespace
+
+void buildFrameGroups(FrameContext& f) {
+    f.frameGroup = makeFrameGroup(f, false, f.r->frameLayout);
+    f.litFrameGroup = f.r->litFrameLayout ? makeFrameGroup(f, false, f.r->litFrameLayout) : f.frameGroup;
 }
 
 FeatureContext featureContext(FrameContext& f, CommandList* commands) {
@@ -265,7 +274,7 @@ void createFrameData(FrameContext& f) {
     for (u32 i = 0; i < kMaxShadowLayers; ++i) matrices[i] = Mat4::identity();
     for (u32 i = 0; i < f.shadowViews.size(); ++i) matrices[f.shadowLayers[i]] = f.shadowViews[i];
 
-    f.frameGroup = buildFrameGroup(f, false);
+    buildFrameGroups(f);
     MeshPool& meshes = scene.meshes();
     const BindGroupEntry sceneEntries[] = {
         bufferEntry(0, scene.instanceBuffer()), bufferEntry(1, meshes.meshBuffer()),  bufferEntry(2, scene.materialBuffer()),
@@ -471,9 +480,9 @@ void Renderer::renderView(CommandList* commands, const RenderView& view, ViewSta
         // The environment became valid this frame.
         c.flags |= gpu::kFrameIbl;
         __builtin_memcpy(f.frameBuffer.cpu, &c, sizeof(c));
-        f.frameGroup = buildFrameGroup(f, false);
+        buildFrameGroups(f);
     }
-    if (!f.shadowViews.empty()) f.shadowFrameGroup = buildFrameGroup(f, true);
+    if (!f.shadowViews.empty()) f.shadowFrameGroup = makeFrameGroup(f, true, r.frameLayout);
     // Before the acceleration structures: features deform meshes here.
     for (RenderFeature* feature : f.features) {
         FeatureContext context = featureContext(f, commands);

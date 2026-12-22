@@ -37,8 +37,6 @@ if(NT_BUILD_TESTS)
     else()
         add_test(NAME SandboxSmoke COMMAND Sandbox --smoke=60 --hidden)
         nt_test_environment(SandboxSmoke)
-        # Overlays that other programs install (recorders, chat) hook into every window and cause validation messages of their own.
-        set_property(TEST SandboxSmoke APPEND PROPERTY ENVIRONMENT "VK_LOADER_LAYERS_DISABLE=~implicit~")
     endif()
     nt_gpu_test(SandboxSmoke)
 endif()

@@ -65,6 +65,7 @@ NT_TEST(RenderPost, AntiAliasingWithoutHistory) {
         NT_REQUIRE(s.draw({0, 0, 1.5f}));
         const f32 msaa = differenceTo(s.image, reference);
         if (variant == 0) savePng(s.image, "aa_msaa");
+        if (variant == 0) NT_EXPECT_GOLDEN(s.image, "aa_msaa");
         NT_LOG_INFO("RenderTests", "Edges: %.1f off, FXAA %.1f, MSAA %.1f", static_cast<f64>(without), static_cast<f64>(fxaa), static_cast<f64>(msaa));
         if (variant < 2) NT_EXPECT(msaa < without * 0.5f);
         else NT_EXPECT_NEAR(msaa, without, without * 0.02f);
@@ -129,6 +130,7 @@ NT_TEST(RenderPost, Outlines) {
         s.t.scene.setInstanceOutline(marked, 3);
         NT_REQUIRE(s.draw(from, Stage::kCenter, 6));
         savePng(s.image, "outline");
+        if (variant == 0) NT_EXPECT_GOLDEN(s.image, "outline");
         NT_EXPECT(greenAt(outside));
         NT_EXPECT_EQ(s.channels(inside), 1u);
         NT_EXPECT(!greenAt(covered));
@@ -186,6 +188,7 @@ NT_TEST(RenderPost, Skybox) {
     // The ball's sides take the color of the sky they face.
     NT_REQUIRE(s.draw({0, 0, 1.5f}));
     savePng(s.image, "skybox_ball");
+    NT_EXPECT_GOLDEN(s.image, "skybox_ball");
     auto side = [&](f32 x) {
         const ViewMatrices view = makeViewMatrices(s.t.camera, Stage::kWidth, Stage::kHeight, 0, false, nullptr);
         const Vec4 clip = view.viewProjection * Vec4{Stage::kCenter + Vec3{x, 0, 0.25f}, 1.0f};

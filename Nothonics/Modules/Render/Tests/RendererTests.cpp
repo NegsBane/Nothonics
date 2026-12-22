@@ -20,6 +20,7 @@ NT_TEST(Renderer, ForwardSceneRenders) {
     Image image;
     NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image));
     savePng(image, "forward");
+    NT_EXPECT_GOLDEN(image, "scene");
     // The sky is above the horizon, the ground below; neither is black.
     NT_EXPECT(brightness(image, 480, 10) > 0.2f);
     NT_EXPECT(brightness(image, 480, 520) > 0.05f);
@@ -73,6 +74,7 @@ NT_TEST(Renderer, DeferredPathMatchesForward) {
     RenderStats stats;
     NT_REQUIRE(renderTestScene(gpu, "path_forward", forward, stats, [](Renderer& r, TestScene&) { r.settings.path = RenderPath::Forward; }));
     NT_REQUIRE(renderTestScene(gpu, "path_deferred", deferred, stats, [](Renderer& r, TestScene&) { r.settings.path = RenderPath::Deferred; }));
+    NT_EXPECT_GOLDEN(deferred, "scene");
     NT_EXPECT(stats.path == RenderPath::Deferred);
     // Same lighting model: the images agree closely on average.
     NT_EXPECT(abs(averageBrightness(forward) - averageBrightness(deferred)) < 0.03f);
@@ -87,6 +89,7 @@ NT_TEST(Renderer, TiledDeferredPathUsesLocalRead) {
     RenderStats stats;
     NT_REQUIRE(renderTestScene(gpu, "path_forward_ref", forward, stats, [](Renderer& r, TestScene&) { r.settings.path = RenderPath::Forward; }));
     NT_REQUIRE(renderTestScene(gpu, "path_tiled", tiled, stats, [](Renderer& r, TestScene&) { r.settings.path = RenderPath::TiledDeferred; }));
+    NT_EXPECT_GOLDEN(tiled, "scene");
     NT_EXPECT(stats.path == RenderPath::TiledDeferred);
     NT_EXPECT(abs(averageBrightness(forward) - averageBrightness(tiled)) < 0.03f);
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
@@ -115,6 +118,7 @@ NT_TEST(Renderer, MeshletPathRenders) {
     RenderStats stats;
     NT_REQUIRE(renderTestScene(gpu, "meshlets_reference", vertex, stats, [](Renderer&, TestScene&) {}, 4, true));
     NT_REQUIRE(renderTestScene(gpu, "meshlets", meshlet, stats, [](Renderer& r, TestScene&) { r.settings.meshShaders = true; }, 4, true));
+    NT_EXPECT_GOLDEN(meshlet, "scene");
     NT_EXPECT(abs(averageBrightness(vertex) - averageBrightness(meshlet)) < 0.03f);
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
 }
@@ -204,6 +208,7 @@ NT_TEST(Renderer, ReflectionProbeCapture) {
     Image image;
     NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image));
     savePng(image, "reflection_probe");
+    NT_EXPECT_GOLDEN(image, "reflection_probe");
     NT_EXPECT(brightness(image, 320, 10) > 0.2f);
     rhi::destroyTexture(gpu.device, target);
     renderer.shutdown();
@@ -273,6 +278,7 @@ void testManyTextures(nt::test::Context& ntTestContext, rhi::Tier tier) {
     Image image;
     NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image));
     savePng(image, tier == rhi::Tier::Desktop ? "textures_bindless" : "textures_arrays");
+    NT_EXPECT_GOLDEN(image, tier == rhi::Tier::Desktop ? "textures_bindless" : "textures_arrays"); // each filters in its own way
     NT_EXPECT_EQ(grid.wrongTiles(image, t.camera), 0u);
     // Replace some textures again and again: freed slots are reused, the rest must not change.
     // The sizes repeat after 8 rounds, and from then on no more memory may be needed.

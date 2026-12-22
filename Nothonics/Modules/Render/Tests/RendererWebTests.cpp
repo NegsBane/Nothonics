@@ -26,6 +26,7 @@ rhi::Device* webDevice() {
         if (result) g_device = result.value();
         else g_unavailable = true;
     }
+    if (!g_device) test::skipTest("no GPU");
     return g_device;
 }
 
@@ -149,7 +150,7 @@ struct WebRun {
     bool timedOut(test::Context& ntTestContext, u32 step) {
         if (step % 200000 == 0) NT_LOG_INFO("RenderTests", "waiting for the readback (step %u, %u GPU errors, lost %d, %u frames refused)", step,
                                          rhi::debugValidationMessageCount(webDevice()), rhi::isDeviceLost(webDevice()) ? 1 : 0, nullFrames);
-        if (step < 1500000) return false; // a cold shader cache takes seconds, and steps race ahead on virtual time (see kAsyncTestTimeoutSteps)
+        if (step < test::kAsyncTestPatience) return false; // a cold shader cache takes seconds, and steps race ahead on virtual time (see kAsyncTestTimeoutSteps)
         NT_EXPECT(!"the frame readback did not arrive");
         finish();
         return true;
@@ -335,7 +336,7 @@ NT_ASYNC_TEST(RendererWeb, Views) {
     }
     Image image;
     if (!capture->poll(image)) {
-        if (step < 1500000) return false; // see WebRun::timedOut
+        if (step < test::kAsyncTestPatience) return false; // see WebRun::timedOut
         NT_EXPECT(!"the frame readback did not arrive");
         return true;
     }

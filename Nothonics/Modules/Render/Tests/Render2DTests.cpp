@@ -137,6 +137,7 @@ NT_TEST(Render2D, TilesAmongSprites) {
         rhi::waitIdle(gpu.device);
         NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image));
         savePng(image, String::format("tiles_%u", variant).cStr());
+        NT_EXPECT_GOLDEN(image, String::format("tiles_%u", variant).cStr());
         const auto is = [&](u32 x, u32 y, u32 r, u32 g, u32 b) {
             const u8* p = image.at(x, y);
             const bool ok = abs(static_cast<i32>(p[0]) - static_cast<i32>(r)) < 4 && abs(static_cast<i32>(p[1]) - static_cast<i32>(g)) < 4 && abs(static_cast<i32>(p[2]) - static_cast<i32>(b)) < 4;
@@ -199,6 +200,7 @@ NT_TEST(Render2D, LightsWithSoftShadows) {
     const ShadowCaster2D box = ShadowCaster2D::box({0, 0}, {0.5f, 1.0f});
     NT_REQUIRE(draw({&lamp, 1}, {&box, 1}, 0.0f));
     savePng(image, "light2d");
+    NT_EXPECT_GOLDEN(image, "light2d");
     NT_EXPECT_NEAR(at(-4, 0), 1.5f, 0.05f);
     NT_EXPECT_NEAR(at(-4, 5), 0.75f, 0.05f); // halfway
     NT_EXPECT(at(0, 0) > 0.5f);              // the box is lit

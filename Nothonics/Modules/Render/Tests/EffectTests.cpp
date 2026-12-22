@@ -232,6 +232,7 @@ NT_TEST(RenderEffects, Drawing) {
     };
     NT_REQUIRE(step(40));
     rendertest::savePng(s.image, "effects");
+    NT_EXPECT_GOLDEN(s.image, "effects");
     NT_EXPECT_EQ(s.channels(at(-1.2f, 0)), 1u); // the first picture
     NT_EXPECT_EQ(s.channels(at(1.2f, 0)), 2u);
     NT_EXPECT_EQ(s.t.scene.instanceHighWater(), instances + 1);

@@ -14,8 +14,14 @@
 //       {"name": "Ground"},                 // all others belong to the first one
 //       {"name": "Water", "cost": 4}
 //     ],
+//     "generate": {"agentRadius": 0.4},     // optional: see below
 //     "links": [{"from": [0, 2, 1], "to": [3, 0, 1], "radius": 0.5, "area": "Ground", "twoWay": false}]
 //   }
+//
+// Without "generate", the triangles of the model are the ground, exactly. With it, the model is a level with everything
+// that stands around, and the ground is found by NavMeshBuilder. All values of NavMeshSettings can be in it: "cellSize",
+// "agentRadius", "agentHeight", "climb", "maxSlope", "borderError", "heightError", "smallestArea", "solid". An area with
+// "blocked": true cannot be walked on.
 //
 // The cooker makes binary files of them; loadNavMesh reads both.
 namespace nt::navigation {

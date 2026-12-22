@@ -1,1 +1,10 @@
-nt_add_module(Navigation DEPENDS Core Math Geometry)
+# With the Jobs module (it needs the platform layer) large crowds walk on all cores.
+if(TARGET Nothonics::Jobs)
+    nt_add_module(Navigation DEPENDS Core Math Geometry Jobs)
+    target_compile_definitions(NothonicsNavigation PRIVATE NT_NAVIGATION_JOBS=1)
+    if(TARGET NavigationBenchmarks)
+        target_compile_definitions(NavigationBenchmarks PRIVATE NT_NAVIGATION_JOBS=1)
+    endif()
+else()
+    nt_add_module(Navigation DEPENDS Core Math Geometry)
+endif()

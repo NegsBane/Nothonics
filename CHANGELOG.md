@@ -2,6 +2,22 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-22: Characters that find their way, and decide
+
+### Added
+- **Navigation, meshes from levels:** `NavMeshBuilder` finds the ground in the triangles of a level: slopes, steps, headroom, and a margin for the size of the characters. It works tile by tile, in any number of threads. In `.navmesh` files, `"generate"` does the same.
+- **Navigation, worlds:** `NavWorld` joins meshes that stream in and out, cuts holes for obstacles that move, and has links for jumps, ladders and doors that open and close. It answers straight walks, nearest places and borders, heights and random places.
+- **Navigation, ways:** `PathFinder` finds the cheapest way with A*, at once or spread over several frames. Paths are straightened, and corners can be rounded.
+- **Navigation, crowds:** `Crowd` walks many characters to their goals, out of each other's way. A thousand take 1.5 ms with several threads on the development machine.
+- **Navigation, grids:** pathfinding on 2D grids, and flow fields for many characters with one goal.
+- **AI module:** blackboards, state machines, behavior trees from files, perception by sight and hearing, choices by usefulness, and a goal-oriented planner.
+- **Runtime, navigation:** the components `NavSurface`, `NavMeshAsset`, `NavBlocker`, `NavConnector` and `NavAgent`. An agent moves its entity, or its `Character` or kinematic body, to a goal or after another entity. `Engine::drawNavigation` shows all of it.
+- **Runtime, interface:** `UiScreen` shows a `ui::View` on the screen. Interfaces can be files (`.ui`) with pictures of their own, for the screen and for panels in the world (`UiLayoutAsset`).
+- **Web tests:** a page that never finishes shows how far it came.
+
+### Fixed
+- **Web tests:** pages that waited for the GPU sometimes never got its answer, and ran until their time was up. They ran on the browser's virtual clock, which raced ahead of the GPU; now they run in real time. Several can run at once, also with software WebGPU.
+
 ## 2026-12-22: On GitHub
 
 ### Added

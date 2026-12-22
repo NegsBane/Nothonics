@@ -79,14 +79,11 @@ bool runFixtureAsync(Context& context, u32 step) {
     return true;
 }
 // An asynchronous test step: called repeatedly (once per frame on the Web, in a loop natively) with
-// step = 0, 1, 2, ... until it returns true. Fails if not done within kAsyncTestTimeoutSeconds, or on the
-// Web within kAsyncTestTimeoutSteps frames (headless test pages run on virtual time, which races
-// ahead of real-time work such as storage IO, so a clock-based timeout would fire early).
+// step = 0, 1, 2, ... until it returns true. Fails if not done within kAsyncTestTimeoutSeconds.
 using AsyncTestFunction = bool (*)(Context&, u32 step);
-inline constexpr f64 kAsyncTestTimeoutSeconds = 20.0;
-inline constexpr u32 kAsyncTestTimeoutSteps = 5000000; // some 50 real seconds: software GPUs take long to compile shaders
-// For tests that say themselves what they waited for, before their time is up.
-inline constexpr u32 kAsyncTestPatience = kAsyncTestTimeoutSteps / 4 * 3;
+inline constexpr f64 kAsyncTestTimeoutSeconds = NT_PLATFORM_WEB ? 120.0 : 20.0; // software GPUs take long to compile shaders
+// For tests that say themselves what they waited for: false when the time of the current one is nearly up.
+bool hasPatience();
 
 struct TestCase {
     const char* suite;

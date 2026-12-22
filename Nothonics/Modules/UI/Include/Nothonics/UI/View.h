@@ -203,6 +203,7 @@ public:
     // --- Each frame -----------------------------------------------------------------------------------------------
     bool handleEvent(const platform::Event& event);
     void navigate(Navigation action);
+    bool covers(Vec2 point) const { return hitAt(point) != 0xFFFFFFFFu; } // what is behind does not get clicks there
     void update(Vec2 screen, f32 scale, f64 deltaSeconds);
     void draw(DrawList& list);
     // Since the update before the last one, so ask between two updates.

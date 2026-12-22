@@ -46,6 +46,7 @@ public:
     void setAreas(Array<NavArea>&& areas) { m_areas = move(areas); }
     void setLinks(Array<NavLink>&& links); // after build()
     void clear();
+    void translate(Vec3 offset); // all of it
 
     Span<const Vec3> positions() const { return m_positions.span(); }
     Span<const NavPolygon> polygons() const { return m_polygons.span(); }
@@ -57,8 +58,8 @@ public:
     const Aabb& bounds() const { return m_bounds; }
     u64 sizeInBytes() const;
 
-    // The point on the mesh that is nearest, up to a distance.
-    NavPoint nearest(Vec3 point, f32 maxDistance = 2.0f) const;
+    // The point on the mesh that is nearest, up to a distance. `allowed`: one bit for each area.
+    NavPoint nearest(Vec3 point, f32 maxDistance = 2.0f, u64 allowed = ~0ull) const;
     Vec3 closestPoint(u32 polygon, Vec3 point) const;
     Vec3 center(u32 polygon) const;
     f32 cost(u32 polygon) const { const u32 a = m_polygons[polygon].area; return a < m_areas.size() ? m_areas[a].cost : 1.0f; }

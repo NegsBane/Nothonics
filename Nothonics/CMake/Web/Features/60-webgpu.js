@@ -75,11 +75,6 @@ nothonicsFeatures.push((env) => {
             gpu.error = 'WebGPU is not available in this browser';
             return;
         }
-        // Headless test browsers advance virtual time without waiting for the GPU process; a
-        // ticking timer keeps time moving in small steps until the device is ready.
-        let waiting = true;
-        const tick = () => waiting && setTimeout(tick, 1);
-        tick();
         try {
             gpu.adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
             if (!gpu.adapter) throw new Error('no WebGPU adapter');
@@ -101,8 +96,6 @@ nothonicsFeatures.push((env) => {
             };
         } catch (error) {
             gpu.error = String(error);
-        } finally {
-            waiting = false;
         }
     });
 

@@ -93,7 +93,11 @@ NT_TEST(NavMesh, Files) {
     NT_REQUIRE(loadNavMesh(bytesOf(R"({"model": "@Crates.glb", "node": "Crate2"})"), load, same, &error));
     NT_EXPECT(same.polygons().size() == 2 && !same.nearest({0, 1, 0}).valid());
 
-    const char* const wrong[] = {R"({})", R"({"model": "@Boxes.glb"})", R"({"model": "@Crates.glb", "node": "Crate9"})", R"({"model": "@Crates.glb", "areas": [{"cost": 2}]})",
+    // The same model as a level: its crates are what stands on nothing, with a margin on top of each.
+    NT_REQUIRE(loadNavMesh(bytesOf(R"({"model": "@Crates.glb", "generate": {"cellSize": 0.1, "agentRadius": 0.3, "smallestArea": 0.5}, "areas": [{"name": "Ground"}, {"name": "Water", "blocked": true}]})"), load, same, &error));
+    NT_EXPECT(same.nearest({0, 1, 0}, 0.1f).valid() && same.nearest({6, 1, 0}, 0.1f).valid() && !same.nearest({2, 1, 0}, 0.9f).valid() && !same.nearest({0.8f, 1, 0}, 0.05f).valid());
+
+    const char* const wrong[] = {R"({"model": "@Crates.glb", "generate": 3})", R"({"model": "@Crates.glb", "generate": {"agentRadius": 3}})", R"({})", R"({"model": "@Boxes.glb"})", R"({"model": "@Crates.glb", "node": "Crate9"})", R"({"model": "@Crates.glb", "areas": [{"cost": 2}]})",
                                  R"({"model": "@Crates.glb", "links": [{"from": [0, 1, 0], "to": [20, 1, 0]}]})"};
     for (const char* bad : wrong) {
         error.clear();

@@ -1,63 +1,33 @@
-#include <Nothonics/Core/HashMap.h>
 #include <Nothonics/Core/NumberStream.h>
 #include <Nothonics/Core/VersionedFile.h>
 #include <Nothonics/Geometry/ModelFile.h>
 #include <Nothonics/Math/MathReflection.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Navigation/NavMeshBuilder.h>
 #include <Nothonics/Navigation/NavMeshFile.h>
+
+#include "Weld.h"
 
 namespace nt::navigation {
 namespace {
 
 constexpr FileFormat kNavMeshFile{fileType("NAVM"), 1, 1, {}};
-constexpr f32 kWeldDistance = 0.001f;
 
 bool fail(String* error, String message) {
     if (error) *error = move(message);
     return false;
 }
 
-// Gives corners at the same place the same number: triangles of models have corners of their own where normals differ.
-class Welder {
-public:
-    u32 add(Vec3 p) {
-        const Vec3 scaled = p / kWeldDistance, cell{floor(scaled.x), floor(scaled.y), floor(scaled.z)};
-        for (i32 z = -1; z <= 1; ++z) {
-            for (i32 y = -1; y <= 1; ++y) {
-                for (i32 x = -1; x <= 1; ++x) {
-                    const u32* first = m_cells.find(key(cell + Vec3{static_cast<f32>(x), static_cast<f32>(y), static_cast<f32>(z)}));
-                    for (u32 i = first ? *first : ~0u; i != ~0u; i = m_next[i]) {
-                        if (length(positions[i] - p) <= kWeldDistance) return i;
-                    }
-                }
-            }
-        }
-        const u32 index = positions.size();
-        const u32* first = m_cells.find(key(cell));
-        m_next.push(first ? *first : ~0u);
-        m_cells[key(cell)] = index;
-        positions.push(p);
-        return index;
-    }
-    Array<Vec3> positions;
-
-private:
-    static u64 key(Vec3 cell) {
-        const auto part = [](f32 v) { return static_cast<u64>(static_cast<i64>(clamp(v, -1e9f, 1e9f))); };
-        return part(cell.x) * 0x9E3779B97F4A7C15ull ^ part(cell.y) * 0xC2B2AE3D27D4EB4Full ^ part(cell.z) * 0x165667B19E3779F9ull;
-    }
-    HashMap<u64, u32> m_cells;
-    Array<u32> m_next;
-};
-
 bool fromText(const JsonValue& text, FileLoader load, NavMesh& out, String* error) {
     geometry::ModelData model;
     if (assetReference(text["model"]).empty()) return fail(error, "\"model\" must be the path of a model: \"@Levels/Harbor.glb\"");
     if (!geometry::loadModel(text["model"].asString(), load, model, error)) return false;
     Array<NavArea> areas;
+    u64 blocked = 0; // one bit for each area
     for (const JsonValue& item : text["areas"].items()) {
         areas.push({String(item["name"].asString()), static_cast<f32>(item["cost"].asNumber(1.0))});
         if (areas.back().name.empty() || !(areas.back().cost >= 1.0f)) return fail(error, "an area needs a \"name\", and its \"cost\" must be 1 or more");
+        if (item["blocked"].asBool(false) && areas.size() <= NavMesh::kMaxAreas) blocked |= 1ull << (areas.size() - 1);
     }
     if (areas.size() > NavMesh::kMaxAreas) return fail(error, "too many areas");
     const auto areaNamed = [&](StringView name) {
@@ -74,11 +44,37 @@ bool fromText(const JsonValue& text, FileLoader load, NavMesh& out, String* erro
     if (!node.empty() && root < 0) return fail(error, String::format("the model has no part '%.*s'", static_cast<int>(node.size()), node.data()));
     const f32 flattest = cos(clamp(static_cast<f32>(text["maxSlope"].asNumber(45.0)), 0.0f, 89.0f) * kDegreesToRadians);
 
+    const JsonValue& generate = text["generate"];
+    NavMeshSettings settings;
+    NavGeometry level;
+    if (generate.isObject()) {
+        const auto number = [&](const char* name, f32& value) { value = static_cast<f32>(generate[name].asNumber(static_cast<f64>(value))); };
+        number("cellSize", settings.cellSize);
+        number("agentRadius", settings.agentRadius);
+        number("agentHeight", settings.agentHeight);
+        number("climb", settings.climb);
+        number("maxSlope", settings.maxSlope);
+        number("borderError", settings.borderError);
+        number("heightError", settings.heightError);
+        number("smallestArea", settings.smallestArea);
+        settings.solid = generate["solid"].asBool(settings.solid);
+        if (!(settings.cellSize >= 0.01f)) return fail(error, "\"cellSize\" must be 0.01 or more");
+    } else if (!generate.isNull()) {
+        return fail(error, "\"generate\" must be an object: {} for the usual values");
+    }
+
     Welder welder;
     Array<u32> corners;
     Array<u16> counts, polygonAreas;
     const auto add = [&](const geometry::Mesh& mesh, const Mat4& place) {
         const auto addRange = [&](u32 first, u32 count, u16 area) {
+            const bool isBlocked = (blocked >> area & 1) != 0;
+            if (generate.isObject()) {
+                const u32 last = min(first + count, mesh.indices.size());
+                if (first < last) level.add(mesh.positions.span(), mesh.indices.span().subspan(first, last - first), place, isBlocked ? NavGeometry::kBlocked : static_cast<u8>(area));
+                return;
+            }
+            if (isBlocked) return;
             for (u32 i = first; i + 2 < first + count && i + 2 < mesh.indices.size(); i += 3) {
                 u32 t[3];
                 for (u32 k = 0; k < 3; ++k) t[k] = welder.add(place.transformPoint(mesh.positions[mesh.indices[i + k]]));
@@ -104,8 +100,13 @@ bool fromText(const JsonValue& text, FileLoader load, NavMesh& out, String* erro
     if (model.nodes.empty()) {
         for (const geometry::Mesh& mesh : model.meshes) add(mesh, Mat4::identity());
     }
-    if (counts.empty()) return fail(error, "nothing in the model is flat enough to walk on");
-    if (!out.build(move(welder.positions), move(corners), counts.span(), polygonAreas.span())) return fail(error, "the model is too large");
+    if (generate.isObject()) {
+        if (!NavMeshBuilder(settings, level).build(out)) return fail(error, "there is no ground in the model with enough room to walk on");
+    } else if (counts.empty()) {
+        return fail(error, "nothing in the model is flat enough to walk on");
+    } else if (!out.build(move(welder.positions), move(corners), counts.span(), polygonAreas.span())) {
+        return fail(error, "the model is too large");
+    }
 
     Array<NavLink> links;
     for (const JsonValue& item : text["links"].items()) {

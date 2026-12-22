@@ -434,6 +434,12 @@ NT_TEST(Cook, FindsWrongReferences) {
     writePicture(settings.source, "_Drafts/Wall.png", 1);
     writeText(settings.source, "C.material", R"({"baseColorTexture": "@_Drafts/Wall.png"})");
     NT_EXPECT(!cookAssets(settings, report) && report.problems.size() == 1 && report.problems[0].view().contains("is not for the game"));
+    writeText(settings.source, "C.material", "{}");
+    writeText(settings.source, "Menu.ui", R"({"images": {"logo": "@Logo.png"}, "root": {"image": "logo"}})");
+    NT_EXPECT(problems("Menu.ui: '@Logo.png' is missing"));
+    writePicture(settings.source, "Logo.png", 1);
+    NT_EXPECT(cookAssets(settings, report));
+    for (const CookedAsset& asset : report.assets) NT_EXPECT(asset.path != "Menu.ui" || (asset.kind == CookedKind::Layout && asset.uses.size() == 1));
 }
 
 NT_TEST(Cook, ReportsProblems) {

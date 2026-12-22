@@ -150,11 +150,7 @@ NT_TEST(Thread, TimeoutsAndTls) {
     const Instant start = Instant::now();
     NT_EXPECT(!futexWait(&word, 7, 0.05));
     const f64 waited = start.elapsed().seconds();
-#if !NT_PLATFORM_WEB // (test pages run on virtual time, where a busy wait takes no time)
-    NT_EXPECT(waited >= 0.04 && waited < 1.0);
-#else
-    NT_UNUSED(waited);
-#endif
+    NT_EXPECT(waited < 1.0 && (waited >= 0.04 || !threadsSupported())); // without threads nobody could change it: no need to wait
     NT_EXPECT(futexWait(&word, 8, 1.0)); // value differs: returns at once
 
     Semaphore semaphore(0);
@@ -184,8 +180,7 @@ namespace {
 
 void wakeAfterDelay(void* user) {
     u32* word = static_cast<u32*>(user);
-    // Give the main thread time to start waiting (a fixed amount of work: headless test pages run
-    // on a virtual clock that does not advance while threads are busy).
+    // Give the main thread time to start waiting.
     for (int i = 0; i < 2000; ++i) {
         yieldThread();
     }

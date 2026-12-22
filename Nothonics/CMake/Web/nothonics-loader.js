@@ -245,11 +245,10 @@ export async function loadNothonics(options = {}) {
     // each hook receives the compiled WebAssembly.Module.
     env.prepareHooks = [];
 
-    // 'timeout' drives frames from timers: for headless test pages, where virtual time does not
-    // produce animation frames, and for workers.
+    // 'timeout' drives frames from timers: for headless test pages, which are not drawn, and for workers.
     const requestFrame = typeof requestAnimationFrame === 'function' && options.frameTimer !== 'timeout'
         ? requestAnimationFrame
-        : (callback) => setTimeout(() => callback(performance.now()), 16);
+        : (callback) => setTimeout(() => callback(performance.now()), options.frameInterval ?? 16);
     const frame = (time) => {
         if (!frameLoopActive || finished) return;
         const more = env.call(() => env.exports.nt_frame(time));
@@ -336,7 +335,7 @@ export async function loadNothonics(options = {}) {
             pool = await nothonicsStartWorkers(module, sharedMemory, count, (message) => {
                 if (message.type === 'write') emit(message.stream, message.text);
                 else if (message.type === 'crash') env.crash(Object.assign(new Error(message.message), { stack: message.stack }));
-            }, options.workerDeadline ?? (() => new Promise((resolve) => setTimeout(resolve, 20000))));
+            }, () => new Promise((resolve) => setTimeout(resolve, 20000)));
             env.shutdownHooks.push(() => pool.workers.forEach((worker) => worker.terminate()));
         } catch (error) {
             onOutput(2, `[nothonics] worker threads unavailable: ${error}`);

@@ -12,11 +12,8 @@ export interface LoadOptions {
     onCrash?: (error: unknown) => void;
     /** How frames are scheduled: requestAnimationFrame (default) or timers (headless test pages). */
     frameTimer?: 'animation' | 'timeout';
-    /**
-     * Threaded builds: settles when to stop waiting for the workers and run without threads (started()
-     * is true once all are ready). Defaults to 20 seconds.
-     */
-    workerDeadline?: (started: () => boolean) => Promise<void>;
+    /** Milliseconds between frames that are driven by timers. Defaults to 16. */
+    frameInterval?: number;
 }
 
 export interface NothonicsExports extends WebAssembly.Exports {

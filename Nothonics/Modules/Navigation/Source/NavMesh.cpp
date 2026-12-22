@@ -72,6 +72,19 @@ void NavMesh::setLinks(Array<NavLink>&& links) {
     }
 }
 
+void NavMesh::translate(Vec3 offset) {
+    for (Vec3& p : m_positions) p += offset;
+    for (NavLink& link : m_links) link.from += offset, link.to += offset;
+    Array<Aabb> boxes;
+    m_bounds = Aabb::empty();
+    for (const NavPolygon& polygon : m_polygons) {
+        Aabb& box = boxes.emplace(Aabb::empty());
+        for (u32 c = 0; c < polygon.count; ++c) box.expand(m_positions[m_corners[polygon.first + c]]);
+        m_bounds.expand(box);
+    }
+    m_bvh.refit(boxes.span());
+}
+
 u64 NavMesh::sizeInBytes() const {
     return sizeof(NavMesh) + m_positions.size() * sizeof(Vec3) + m_polygons.size() * sizeof(NavPolygon) + (m_corners.size() + m_neighbors.size()) * 4ull +
            m_links.size() * sizeof(NavLink) + m_bvh.nodes().size() * sizeof(geometry::BvhNode) + m_bvh.primitives().size() * 4;
@@ -96,12 +109,13 @@ Vec3 NavMesh::center(u32 polygon) const {
     return sum / static_cast<f32>(p.count);
 }
 
-NavPoint NavMesh::nearest(Vec3 point, f32 maxDistance) const {
+NavPoint NavMesh::nearest(Vec3 point, f32 maxDistance, u64 allowed) const {
     NavPoint best;
     // Most points are on the mesh or just above it: a small search usually is enough.
     for (f32 reach = min(0.25f, maxDistance);; reach = min(reach * 4.0f, maxDistance)) {
         f32 bestDistance = reach * reach;
         m_bvh.query({point - Vec3{reach}, point + Vec3{reach}}, [&](u32 polygon) {
+            if ((allowed >> m_polygons[polygon].area & 1) == 0) return;
             const Vec3 candidate = closestPoint(polygon, point);
             const f32 distance = lengthSquared(candidate - point);
             if (distance > bestDistance || (distance == bestDistance && best.valid() && best.polygon < polygon)) return;

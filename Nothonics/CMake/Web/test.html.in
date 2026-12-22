@@ -17,22 +17,16 @@ for (let i = 0; i < bytes.length; ++i) {
 }
 
 const output = document.getElementById('output');
+// The browser prints the page when it has loaded, which it has not while a frame in it is still being written.
+const pending = document.body.appendChild(document.createElement('iframe')).contentDocument;
+pending.open();
 let exitCode = -1;
 try {
-    // Headless tests run on virtual time, where a timer can fire before the workers had any real time
-    // to start: count messages instead.
-    const workerDeadline = (started) => new Promise((resolve) => {
-        const { port1, port2 } = new MessageChannel();
-        let ticks = 0;
-        port1.onmessage = () => {
-            if (!started() && ++ticks < 2000000) return port2.postMessage(0);
-            port1.close();
-            resolve();
-        };
-        port2.postMessage(0);
-    });
     const args = location.search.length > 1 ? location.search.slice(1).split('&').map(decodeURIComponent) : [];
-    const module = await loadNothonics({ wasm: bytes, args, frameTimer: 'timeout', workerDeadline, onOutput: (stream, line) => { output.textContent += line + '\n'; } });
+    const module = await loadNothonics({ wasm: bytes, args, frameTimer: 'timeout', frameInterval: 0, onOutput: (stream, line) => {
+        output.textContent += line + '\n';
+        console.log(line); // for RunWebTest.cmake, if the page never finishes
+    } });
     exitCode = module.run();
     if (exitCode === undefined) {
         exitCode = await module.exited; // still running in a frame loop
@@ -41,6 +35,7 @@ try {
     output.textContent += `ERROR: ${error}\n`;
 }
 output.textContent += `NT_EXIT_CODE=${exitCode}\n`;
+pending.close();
 </script>
 </body>
 </html>

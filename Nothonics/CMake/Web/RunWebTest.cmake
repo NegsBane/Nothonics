@@ -40,9 +40,8 @@ execute_process(
         # Laptops: the GPU that the engine asks for. Browsers ignore the request and take the integrated one.
         --force-high-performance-gpu
         "--user-data-dir=${PROFILE}"
-        # Virtual time runs ahead of the GPU: enough for several tests that wait for frames. TIMEOUT is
-        # the real limit.
-        --virtual-time-budget=240000000
+        # What the page prints also goes to stderr, which shows how far one came that hangs.
+        --enable-logging=stderr
         ${more_arguments}
         --dump-dom
         "${url}"
@@ -54,7 +53,13 @@ execute_process(
 string(FIND "${dom}" "<pre id=\"output\">" start)
 string(FIND "${dom}" "</pre>" end)
 if(start EQUAL -1 OR end EQUAL -1)
-    message(FATAL_ERROR "No test output in the page (browser exit ${browser_result}).\n${browser_errors}")
+    string(LENGTH "${browser_errors}" length)
+    if(length GREATER 6000)
+        math(EXPR start "${length} - 6000")
+        string(SUBSTRING "${browser_errors}" ${start} -1 browser_errors)
+    endif()
+    message("${browser_errors}")
+    message(FATAL_ERROR "No test output in the page (browser exit ${browser_result}). Above is the last that it printed.")
 endif()
 math(EXPR start "${start} + 17")
 math(EXPR length "${end} - ${start}")

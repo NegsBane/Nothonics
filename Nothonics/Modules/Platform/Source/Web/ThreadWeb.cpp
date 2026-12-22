@@ -174,18 +174,11 @@ void* tlsGet(TlsSlot slot) { return t_tlsValues[slot.index]; }
 
 bool futexWait(const u32* address, u32 expected, f64 timeoutSeconds) {
     if (isMainThread()) {
-        // The main thread may not block: spin until the value changes or the time is up. A clock that
-        // has not moved after millions of spins is frozen (headless pages on virtual time): give up
-        // then too, or a timed wait would never end.
+        // The main thread may not block: spin until the value changes or the time is up.
         const Instant start = Instant::now();
         u64 spins = 0;
         while (__atomic_load_n(address, __ATOMIC_ACQUIRE) == expected) {
-            if (timeoutSeconds >= 0.0 && (++spins & 1023) == 0) {
-                const Duration waited = start.elapsed();
-                if (waited.seconds() >= timeoutSeconds || (waited.nanoseconds == 0 && spins >= 16u * 1024 * 1024)) {
-                    return false;
-                }
-            }
+            if (timeoutSeconds >= 0.0 && (++spins & 1023) == 0 && start.elapsed().seconds() >= timeoutSeconds) return false;
         }
         return true;
     }

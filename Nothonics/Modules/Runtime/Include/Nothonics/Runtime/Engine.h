@@ -9,7 +9,7 @@
 //
 // A frame:
 //   1. input, then assets that have arrived
-//   2. fixed steps, as many as time has passed for: fixedSystems, physics, physicsSystems
+//   2. fixed steps, as many as time has passed for: fixedSystems, navigation, physics, physicsSystems
 //   3. frameSystems
 //   4. cutscenes, animation
 //   5. world transforms, with bodies between their last two steps
@@ -25,6 +25,7 @@
 #include <Nothonics/Core/UniquePtr.h>
 #include <Nothonics/Gameplay/FixedTimestep.h>
 #include <Nothonics/Input/InputSystem.h>
+#include <Nothonics/Navigation/NavDebug.h>
 #include <Nothonics/Render/ColorFilter.h>
 #include <Nothonics/Render/DebugDraw.h>
 #include <Nothonics/Render/Skinning.h>
@@ -47,6 +48,8 @@ struct EngineDesc {
     f32 maxOriginDistance = 0.0f; // m: when the camera is farther from the origin, the world shifts (see shiftOrigin). 0: never
     physics::WorldDesc physics;
     physics::World2DDesc physics2D;
+    navigation::NavWorldDesc navigation;
+    navigation::CrowdDesc crowd;
     render::RendererDesc renderer;
     render::Scene::Desc scene;
     render::SkinningSystem::Desc skinning;
@@ -129,6 +132,9 @@ public:
     physics::World& physics() { return *m_physics; }
     physics::ForceFields& forceFields(); // beside those of ForceZones
     physics::World2D& physics2D() { return *m_physics2D; }
+    // Ground, obstacles and links of the entities, and what the game adds. Changes count from the next fixed step on.
+    navigation::NavWorld& navigation() { return *m_ground; }
+    navigation::Crowd& crowd() { return *m_crowd; }
     // Sources of entities pause with the engine; what is played here does not.
     audio::AudioSystem& audio() { return *m_audio; }
     // Only with EngineDesc::ui; works without a GPU too, unseen. Its size: ui().setScale.
@@ -165,6 +171,10 @@ public:
     physics::Destructible* destructibleOf(Entity entity) const; // of a Breakable
     Entity entityOf(physics::BodyId body) const;   // for ray casts
     Entity entityOf2D(physics::BodyId body) const;
+    navigation::AgentId agentOf(Entity entity) const; // of a NavAgent
+    Entity entityOf(navigation::AgentId agent) const;
+    Handle navLinkOf(Entity entity) const;            // of a NavConnector
+    ui::View* layoutOf(Entity entity) const;          // of a UiLayoutAsset, once it is there
     audio::VoiceId voiceOf(Entity entity) const; // of an AudioSource
     animation::StateMachine* machineOf(Entity entity); // at once
     animation::ActionPlayer* actionsOf(Entity entity); // attacks, gestures: over an Animator or AnimationPlayer. At once
@@ -180,6 +190,8 @@ public:
     LinearColor clearColor{0, 0, 0, 1}; // where no camera draws
     bool drawPhysics = false;           // shows colliders, contacts and joints
     physics::DebugDrawOptions physicsDrawing;
+    bool drawNavigation = false;        // shows the ground around the camera, and the ways of the agents
+    navigation::NavDrawOptions navigationDrawing;
 
 private:
     struct Graphics {
@@ -198,6 +210,8 @@ private:
     void fixedStep();
     void applyOriginShift();
     void drawPhysicsLines();
+    void drawNavigationLines();
+    bool screenCamera(Vec3& position) const; // the first that draws to the screen
     void finishUi();
     void renderUi(rhi::CommandList* commands, rhi::Texture* target, rhi::ResourceState state);
 
@@ -211,6 +225,8 @@ private:
     UniquePtr<Graphics> m_graphics;
     UniquePtr<physics::World> m_physics;
     UniquePtr<physics::World2D> m_physics2D;
+    UniquePtr<navigation::NavWorld> m_ground;
+    UniquePtr<navigation::Crowd> m_crowd;
     UniquePtr<asset::AssetManager> m_assets;
     UniquePtr<ecs::World> m_world;
     UniquePtr<class ModelSync> m_modelSync;
@@ -218,6 +234,7 @@ private:
     UniquePtr<class SceneSync> m_sceneSync;
     ComponentTypes m_components;
     UniquePtr<class PhysicsSync> m_physicsSync;
+    UniquePtr<class NavigationSync> m_navigationSync;
     UniquePtr<class BreakableSync> m_breakableSync;
     UniquePtr<class TerrainSync> m_terrainSync;
     UniquePtr<class AnimationSync> m_animationSync;
@@ -225,6 +242,7 @@ private:
     UniquePtr<class RenderSync> m_renderSync;
     UniquePtr<class AudioSync> m_audioSync;
     UniquePtr<class PanelSync> m_panelSync;
+    UniquePtr<class ScreenSync> m_screenSync;
     ui::Subtitles m_subtitles;
     ecs::EventCursor<SubtitleEvent> m_spoken;
     ecs::EventCursor<CutsceneEvent> m_cutsceneEvents;

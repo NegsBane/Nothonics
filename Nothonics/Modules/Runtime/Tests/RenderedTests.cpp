@@ -307,7 +307,7 @@ NT_ASYNC_TEST(RuntimeRendered, EntitiesAppearMoveAndGo) {
         return false;
     }
     if (!stage->step()) {
-        if (step < test::kAsyncTestPatience) return false;
+        if (test::hasPatience()) return false;
         NT_EXPECT(!"the pictures did not arrive");
         return true;
     }
@@ -493,7 +493,7 @@ NT_ASYNC_TEST(RuntimeRendered, TilesLightsAndEffects) {
         return false;
     }
     if (!flat->step()) {
-        if (step < test::kAsyncTestPatience) return false;
+        if (test::hasPatience()) return false;
         NT_EXPECT(!"the picture did not arrive");
         return true;
     }
@@ -637,7 +637,7 @@ NT_ASYNC_TEST(RuntimeRendered, PanelsInTheWorldAndColorVision) {
         return false;
     }
     if (!stage->step()) {
-        if (step < test::kAsyncTestPatience) return false;
+        if (test::hasPatience()) return false;
         NT_EXPECT(!"the pictures did not arrive");
         return true;
     }
@@ -699,6 +699,7 @@ struct Files {
             {"name": "Sign", "position": [0, 3, 0], "components": {"Sprite": {"pixelArt": "@Sign.png", "size": [2, 2]}}},
             {"name": "Model", "position": [3, 3, 0], "components": {"Model": {"model": "@Cube.gltf", "materials": ["@Paint.material"]}}},
             {"name": "Shader", "position": [6, 3, 0], "components": {"Primitive": {"size": [2, 2, 2], "material": "@Stripes.material"}}},
+            {"name": "Display", "components": {"Layout": {"layout": "@Display.ui", "scale": 1}}},
             {"name": "Land", "position": [0, -10, 0], "components": {"Terrain": {"terrain": "@Ramp.terrain", "castShadows": false}}})");
         if (ball) text += R"(, {"name": "Ball", "position": [-3, 3, 0], "components": {"Primitive": {"shape": "Sphere", "size": [2, 2, 2], "material": "@Paint.material"}}})";
         text += "]}";
@@ -755,6 +756,7 @@ struct Files {
         }
         write("Ramp.r32", {reinterpret_cast<const char*>(heights.data()), heights.size() * sizeof(f32)});
         write("Ramp.terrain", R"({"heights": "@Ramp.r32", "layers": [{"name": "Grass", "color": [0, 1, 0, 1], "roughness": 1}]})");
+        write("Display.ui", R"({"images": {"paint": "@Paint.png"}, "root": {"padding": [30, 150, 0, 0], "across": "start", "children": [{"image": "paint", "width": 20, "height": 20}]}})");
         writeLevel(true);
         asset::AssetManager& assets = engine.assets();
         if (!assets.mountDirectory(assetFolder())) return false;
@@ -812,7 +814,7 @@ NT_ASYNC_TEST(RuntimeRendered, LevelsOfFiles) {
         return false;
     }
     if (!files->step()) {
-        if (step < test::kAsyncTestPatience) return false;
+        if (test::hasPatience()) return false;
         NT_EXPECT(!"the pictures did not arrive");
         return true;
     }
@@ -831,6 +833,7 @@ NT_ASYNC_TEST(RuntimeRendered, LevelsOfFiles) {
     NT_EXPECT_EQ(colorAt(before, {3, 3}), Red);          // a model with another material
     NT_EXPECT_EQ(colorAt(before, {6, 3}), Cyan);         // the shader
     NT_EXPECT_EQ(colorAt(before, {0, -3}), Green);       // the terrain
+    NT_EXPECT_EQ(colorAt(before, {-6, -3}), Yellow);     // the interface
     // Another color, and no ball
     NT_EXPECT_EQ(colorAt(after, {-6, 3}), Magenta);
     NT_EXPECT_EQ(colorAt(after, {-3, 3}), Black);
@@ -838,6 +841,7 @@ NT_ASYNC_TEST(RuntimeRendered, LevelsOfFiles) {
     NT_EXPECT_EQ(colorAt(after, {3, 3}), Magenta);
     NT_EXPECT_EQ(colorAt(after, {6, 3}), Cyan);
     NT_EXPECT_EQ(colorAt(after, {0, -3}), Green);
+    NT_EXPECT_EQ(colorAt(after, {-6, -3}), Yellow);
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(files->device), 0u);
     files->finish();
     deleteObject(heapAllocator(), files);

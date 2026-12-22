@@ -186,11 +186,7 @@ bool stepAsync() {
     g_context = &g_state.asyncContext;
     const bool done = test->asyncFunction(g_state.asyncContext, g_state.asyncStep++);
     g_context = nullptr;
-#if NT_PLATFORM_WEB
-    const bool timedOut = !done && g_state.asyncStep > kAsyncTestTimeoutSteps;
-#else
     const bool timedOut = !done && g_state.asyncStart.elapsed().seconds() > kAsyncTestTimeoutSeconds;
-#endif
     if (timedOut) {
         g_state.asyncContext.check(false, "asynchronous test finished before the timeout", test->file, test->line);
     }
@@ -232,6 +228,8 @@ bool asyncFrame(f64, void*) {
 #endif
 
 } // namespace
+
+bool hasPatience() { return g_state.asyncStart.elapsed().seconds() < kAsyncTestTimeoutSeconds * 0.75; }
 
 int runTests(int argc, char** argv) {
     bool listOnly = false;

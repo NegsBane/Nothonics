@@ -19,15 +19,15 @@
 // - Models (.gltf, .glb, .obj) become the engine's own files: ordered for the GPU, with levels of detail, half the size.
 // - Texts that describe how to make something from other files become the result: .collider, .skeleton, .clip, .terrain,
 //   .navmesh, .font, and .shader, for which the compiler of the Vulkan SDK is needed.
-// - Scenes, prefabs and materials are checked and lose their blanks.
+// - Scenes, prefabs, materials and layouts (.ui) are checked and lose their blanks.
 // - Files whose name, or folder, begins with "_" are only there to make others from them: they are not packed. Neither are
 //   shader sources (.slang), and the .bin and .mtl files of models.
 //
 // What refers to what is checked first: files that are missing, and those that contain each other. When a file changes,
 // everything that was made from it is made again.
 //
-// What a texture is for decides how it is compressed. The models and materials that use it say so. Pictures of sprites and
-// of terrain stay as they are. For others the name
+// What a texture is for decides how it is compressed. The models and materials that use it say so. Pictures of sprites, of
+// layouts and of terrain stay as they are. For others the name
 // does: "_n", "_nrm" or "_normal" at its end means normals, and "_orm", "_mr", "_ao", "_rough", "_roughness",
 // "_metal", "_metallic", "_mask", "_height" or "_data" numbers. All others are colors, and .hdr files light.
 
@@ -65,7 +65,7 @@ struct CookSettings {
     String shaderCompiler, shaderInclude;
 };
 
-enum class CookedKind : u8 { Other, Texture, Sound, Model, Material, Shader, Font, Scene, Collider, Skeleton, Clip, Terrain, NavMesh };
+enum class CookedKind : u8 { Other, Texture, Sound, Model, Material, Shader, Font, Scene, Collider, Skeleton, Clip, Terrain, NavMesh, Layout };
 StringView cookedKindName(CookedKind kind);
 
 // What a file is, and needs

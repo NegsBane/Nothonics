@@ -44,7 +44,7 @@ void forEachConfiguration(test::Context& ntTestContext, Body&& body) {
     }
 }
 
-// A fixed amount of work (not a clock: headless test pages run on a virtual clock).
+// A fixed amount of work.
 void spin(u32 iterations) {
     volatile u32 sink = 0;
     for (u32 i = 0; i < iterations; ++i) sink = sink + i;

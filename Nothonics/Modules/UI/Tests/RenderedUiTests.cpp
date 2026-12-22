@@ -225,7 +225,7 @@ NT_ASYNC_TEST(UiRendered, Page) {
     }
     render::Image page;
     if (!s.capture.poll(page)) {
-        if (step < test::kAsyncTestPatience) return false;
+        if (test::hasPatience()) return false;
         NT_EXPECT(!"the picture did not arrive");
         return true;
     }

@@ -12,7 +12,9 @@
 //   physics::ShapeData  .collider                 ColliderAsset      (Physics/ShapeFile.h)
 //   animation::Skeleton, CompressedClip  .skeleton .clip  AnimationAsset  (Animation/AnimationFile.h)
 //   terrain::TerrainData       .terrain           TerrainAsset       (Terrain/TerrainFile.h)
-//   navigation::NavMesh        .navmesh                              (Navigation/NavMeshFile.h)
+//   navigation::NavMesh        .navmesh           NavMeshAsset       (Navigation/NavMeshFile.h)
+//   UiLayout                   .ui                UiLayoutAsset      (UI/View.h)
+//   UiImage, UiPixelImage      images             (layouts)
 //   ui::Font                   .ttf .otf .font                       (UI/FontFile.h)
 //   ShaderAsset                .shader            (materials)        (RHI/ShaderFile.h)
 //   SceneData                  .scene .prefab     SceneAsset         (Runtime/SceneFile.h)
@@ -27,6 +29,7 @@
 #include <Nothonics/RHI/ShaderFile.h>
 #include <Nothonics/Runtime/Model.h>
 #include <Nothonics/Terrain/TerrainFile.h>
+#include <Nothonics/UI/DrawList.h>
 #include <Nothonics/UI/Font.h>
 
 namespace nt::runtime {
@@ -112,6 +115,38 @@ struct SpriteAsset {
     bool unlit = false;
 };
 
+// --- User interface -----------------------------------------------------------------------------------------------------
+
+struct UiImage {
+    ui::ImageId id = 0; // none when headless
+    u32 width = 0, height = 0;
+    asset::Image image; // while loading
+    rhi::Texture* texture = nullptr;
+};
+struct UiPixelImage : UiImage {}; // keeps its hard pixels
+
+// The text of a ui::View, whose pictures are files:
+//   {"images": {"logo": "@Interface/Logo.png", "heart": {"image": "@Interface/Heart.png", "pixelArt": true}},
+//    "root": {"children": [{"image": "logo"}, {"id": "health", "text": "100"}]}}
+struct UiLayout {
+    struct Picture {
+        String name;
+        asset::AssetHandle<UiImage> image; // or:
+        asset::AssetHandle<UiPixelImage> pixels;
+    };
+    String text;
+    Array<Picture> pictures;
+};
+
+// Makes a UiScreen, or fills the UiPanel of the entity. Engine::layoutOf is what to change while the game runs.
+struct UiLayoutAsset {
+    asset::AssetHandle<UiLayout> layout;
+    i32 order = 0; // these are as in UiScreen
+    f32 scale = 0.0f;
+    bool visible = true;
+    bool takesInput = true;
+};
+
 // --- Others -----------------------------------------------------------------------------------------------------------
 
 // Makes a Collider.
@@ -120,6 +155,11 @@ struct ColliderAsset {
     physics::Material material;
     physics::CollisionFilter filter;
     bool trigger = false;
+};
+
+// Makes a NavSurface.
+struct NavMeshAsset {
+    asset::AssetHandle<navigation::NavMesh> mesh;
 };
 
 // Makes an AnimationPlayer. Models bring their own animations: this is for clips in files of their own.

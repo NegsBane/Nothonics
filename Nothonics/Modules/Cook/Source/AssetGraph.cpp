@@ -42,7 +42,7 @@ CookedKind kindByName(StringView path) {
         {".hdr", CookedKind::Texture},   {".wav", CookedKind::Sound},     {".ogg", CookedKind::Sound},        {".mp3", CookedKind::Sound},         {".glb", CookedKind::Model},
         {".gltf", CookedKind::Model},    {".obj", CookedKind::Model},     {".font", CookedKind::Font},        {".material", CookedKind::Material}, {".shader", CookedKind::Shader},
         {".scene", CookedKind::Scene},   {".prefab", CookedKind::Scene},  {".collider", CookedKind::Collider}, {".skeleton", CookedKind::Skeleton}, {".clip", CookedKind::Clip},
-        {".terrain", CookedKind::Terrain}, {".navmesh", CookedKind::NavMesh},
+        {".terrain", CookedKind::Terrain}, {".navmesh", CookedKind::NavMesh},     {".ui", CookedKind::Layout},
     };
     const String extension = lowercase(platform::pathExtension(path));
     for (const Kind& k : kKinds) {
@@ -222,7 +222,7 @@ void AssetGraph::connectText(u32 index, Array<String>& problems) {
     }
     const JsonValue& root = document.root();
     const CookedKind kind = m_files[index].kind;
-    const bool builtIn = kind != CookedKind::Scene && kind != CookedKind::Material;
+    const bool builtIn = kind != CookedKind::Scene && kind != CookedKind::Material && kind != CookedKind::Layout;
     Array<String> references;
     findAssetReferences(root, references);
     const String folder(platform::pathParent(m_files[index].path));
@@ -239,7 +239,7 @@ void AssetGraph::connectText(u32 index, Array<String>& problems) {
         if (found < 0) continue;
         SourceFile& file = m_files[static_cast<u32>(found)];
         if (kind == CookedKind::Shader) file.packed = false;                                              // the source
-        if (kind == CookedKind::Terrain && file.kind == CookedKind::Texture) file.keepImage = true; // heights and weights
+        if ((kind == CookedKind::Terrain || kind == CookedKind::Layout) && file.kind == CookedKind::Texture) file.keepImage = true; // heights and weights; sharp pictures
     }
     if (kind == CookedKind::Scene) noteTextures(root, true);
     if (kind != CookedKind::Material) return;

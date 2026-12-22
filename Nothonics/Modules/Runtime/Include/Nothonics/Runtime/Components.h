@@ -17,7 +17,9 @@
 #include <Nothonics/Audio/AudioSystem.h>
 #include <Nothonics/Core/Name.h>
 #include <Nothonics/ECS/ECS.h>
+#include <Nothonics/Core/Optional.h>
 #include <Nothonics/Geometry/Model.h>
+#include <Nothonics/Navigation/Crowd.h>
 #include <Nothonics/Physics/Character.h>
 #include <Nothonics/Physics/ForceFields.h>
 #include <Nothonics/Physics/Physics2D.h>
@@ -139,6 +141,16 @@ struct UiPanel {
     bool onTop = false;           // nothing hides it
 };
 
+// The interface on the screen: menus, displays. Drawn under the windows of Engine::ui(), which also get the input first.
+// UiLayoutAsset makes one from a file.
+struct UiScreen {
+    ui::View* view = nullptr; // updated and drawn by the engine; must outlive the entity
+    i32 order = 0;            // higher ones are in front, and get the input first
+    f32 scale = 0.0f;         // 0: that of ui()
+    bool visible = true;
+    bool takesInput = true;   // false: only to look at
+};
+
 // --- 2D -------------------------------------------------------------------------------------------------------
 
 // Drawn over the 3D picture by the active Camera2DView. Placed by the entity's x, y and rotation about z.
@@ -245,6 +257,55 @@ struct CollisionEvent {
 // Everything has moved by -offset (see Engine::shiftOrigin): positions that the game keeps must follow.
 struct OriginShifted {
     Vec3 offset{};
+};
+
+// --- Navigation -------------------------------------------------------------------------------------------------
+
+// Ground to walk on, at the entity's position; it cannot turn. Meshes whose borders touch are connected. The mesh is copied:
+// set the component again after changes. NavMeshAsset makes one from a file.
+struct NavSurface {
+    const navigation::NavMesh* mesh = nullptr;
+};
+
+// Characters walk around it: crates, parked cars, closed doors. It stands upright.
+struct NavBlocker {
+    Vec3 center{}; // relative to the entity
+    Vec3 halfExtents{0.5f, 0.5f, 0.5f};
+    f32 radius = 0.0f;     // more than 0: a cylinder, as high as halfExtents says
+    u16 area = navigation::NavObstacle::kBlocked; // or it blocks nothing, but the ground there belongs to this area
+    bool enabled = true;
+    f32 tolerance = 0.1f;  // meters that it can move before the ground follows
+};
+
+// A way from the entity to another place that is not on the ground: a jump, a ladder, a door.
+struct NavConnector {
+    Entity target; // null: this one
+    Vec3 to{};     // relative to the target
+    f32 radius = 0.5f;
+    u16 area = 0;
+    bool twoWay = true;
+    bool enabled = true; // false: closed, for now
+};
+
+// Finds its way and walks, around others too: guards, animals, crowds. Moves the entity, or its Character or kinematic
+// RigidBody; it is not for dynamic bodies.
+struct NavAgent {
+    navigation::AgentDesc agent; // position is the entity's
+    Optional<Vec3> goal;
+    Entity follow;               // instead: another entity, wherever that goes
+    f32 stopDistance = 0.0f;     // near enough to the goal: for conversations, attacks from a distance
+    f32 turnSpeed = 8.0f;        // radians per second, so that -z is ahead; 0: the game turns it
+    f32 lift = 0.0f;             // of the entity's position above its feet. For Characters, more than the capsule needs
+    // Results of the last step
+    navigation::AgentState state = navigation::AgentState::Idle;
+    Vec3 velocity{};
+};
+
+// An agent has Arrived, found its goal Unreachable, or is OnLink: at a NavConnector, for animations. Agents without
+// AgentDesc::takesLinks wait there for Engine::crowd().finishLink.
+struct NavEvent {
+    Entity entity;
+    navigation::AgentState state;
 };
 
 // --- 2D physics -------------------------------------------------------------------------------------------------

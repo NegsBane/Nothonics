@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[85% Complete] [654 of 768 Items Complete]
+[88% Complete] [676 of 768 Items Complete]
 
 ## Build & Infrastructure
 
@@ -28,12 +28,12 @@
 - [x] `.clangd`
 - [x] VS Code `tasks.json`
 - [x] VS Code `launch.json` (cppvsdbg)
-- [ ] CI: Windows x64 build and tests
+- [x] CI: Windows x64 build and tests
 - [ ] CI: Web build and headless browser tests
 - [x] Sanitizer build (address, undefined behavior)
 - [x] Static analysis run (clang-tidy)
-- [ ] CI: install the shader compiler for Web builds
-- [ ] CI: sanitizer build and tests
+- [x] CI: install the shader compiler for Web builds
+- [x] CI: sanitizer build and tests
 - [x] Performance regression tracking
 - [x] API documentation
 - [x] Game project template
@@ -681,32 +681,32 @@
 
 - [x] Test registration
 - [x] Assertions and expectations
-- [ ] Fixtures
+- [x] Fixtures
 - [x] Test runner with filtering
 - [x] Browser test runner (headless)
 - [x] Console reporting
-- [ ] JUnit XML reporting
+- [x] JUnit XML reporting
 - [x] Benchmark harness
-- [ ] Golden-image GPU tests
+- [x] Golden-image GPU tests
 - [x] Fuzz tests of file and data parsers
-- [ ] Render tests against a swapchain window
+- [x] Render tests against a swapchain window
 
 ## Navigation & AI
 
-- [ ] Navigation mesh generation
-- [ ] A* pathfinding
-- [ ] Path smoothing
-- [ ] Dynamic obstacles
-- [ ] Crowd steering and avoidance
-- [ ] Behavior trees
-- [ ] State machines
-- [ ] Perception (sight, hearing)
-- [ ] 2D grid pathfinding
-- [ ] Off-mesh links (jumps, ladders, doors)
-- [ ] Tiled navigation meshes for large worlds
-- [ ] Flow fields
-- [ ] Utility / goal-based decisions
-- [ ] Navigation debug drawing
+- [x] Navigation mesh generation
+- [x] A* pathfinding
+- [x] Path smoothing
+- [x] Dynamic obstacles
+- [x] Crowd steering and avoidance
+- [x] Behavior trees
+- [x] State machines
+- [x] Perception (sight, hearing)
+- [x] 2D grid pathfinding
+- [x] Off-mesh links (jumps, ladders, doors)
+- [x] Tiled navigation meshes for large worlds
+- [x] Flow fields
+- [x] Utility / goal-based decisions
+- [x] Navigation debug drawing
 
 ## Networking
 
@@ -746,7 +746,7 @@
 - [x] Animation components (skeleton, state machine, skinning)
 - [x] Terrain components
 - [x] Audio components (listener, source)
-- [ ] UI and navigation components
+- [x] UI and navigation components
 - [x] Collision and trigger events as ECS events
 - [x] glTF scene to entities
 - [x] Headless mode

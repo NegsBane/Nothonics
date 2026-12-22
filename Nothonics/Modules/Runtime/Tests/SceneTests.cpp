@@ -1,6 +1,7 @@
 // Scenes, prefabs and the components with assets, without a GPU.
 
 #include <Nothonics/Animation/AnimationFile.h>
+#include <Nothonics/Asset/Image.h>
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Core/VersionedFile.h>
 #include <Nothonics/Geometry/ModelFile.h>
@@ -234,6 +235,13 @@ NT_TEST(Scenes, AssetsInTheWorld) {
     folder.write("Open.clip", R"({"model": "@Crate.glb", "animation": "Open", "loops": false})");
     folder.write("Red.material", R"({"baseColor": [1, 0, 0], "roughness": 0.25})");
     folder.write("Flat.navmesh", R"({"model": "@Crate.glb"})");
+    asset::Image dot;
+    dot.width = dot.height = 2;
+    dot.channels = 4;
+    dot.pixels.resize(16);
+    for (u8& b : dot.pixels) b = 255;
+    Array<u8> picture;
+    asset::encodePng(dot, picture);
     Array<u8> heights;
     heights.resize(17 * 17 * 4);
     for (u8& b : heights) b = 0;
@@ -241,12 +249,20 @@ NT_TEST(Scenes, AssetsInTheWorld) {
     folder.write("Flat.terrain", R"({"heights": "@Flat.r32", "spacing": 4})");
     folder.write("Crate.prefab", R"({"entities": [{"name": "Crate", "components": {"Model": {"model": "@Crate.glb", "materials": ["@Red.material"]},
         "ColliderAsset": {"collider": "@Crate.collider"}, "RigidBody": {"mass": 2}}}]})");
+    folder.write("Dot.png", picture.span());
+    folder.write("Display.ui", R"({"images": {"dot": "@Dot.png", "hard": {"image": "@Dot.png", "pixelArt": true}},
+        "root": {"children": [{"id": "text", "text": "Hello"}, {"id": "dot", "image": "dot"}, {"image": "hard"}]}})");
     folder.write("Level.scene", R"({"entities": [
         {"name": "Land", "components": {"Terrain": {"terrain": "@Flat.terrain"}}},
         {"name": "Falling", "prefab": "@Crate.prefab", "position": [0, 3, 0]},
         {"name": "Mover", "position": [20, 0, 0], "components": {"Animation": {"skeleton": "@Crate.skeleton", "clip": "@Open.clip"}}},
         {"name": "Hook", "position": [10, 8, 0], "components": {"Collider": {"shape": "Sphere", "radius": 0.25}}, "id": "hook"},
         {"name": "Weight", "position": [10, 6, 0], "components": {"Collider": {"shape": "Sphere", "radius": 0.25}, "RigidBody": {}}, "id": "weight"},
+        {"name": "Way", "position": [30, -1, 0], "components": {"NavMesh": {"mesh": "@Flat.navmesh"}}},
+        {"name": "Cat", "position": [29.5, 0, 0], "components": {"NavAgent": {"speed": 1, "radius": 0.2, "follow": "bowl"}}},
+        {"name": "Bowl", "position": [30.5, 0, 0], "id": "bowl"},
+        {"name": "Display", "components": {"Layout": {"layout": "@Display.ui", "order": 3}}},
+        {"name": "Sign", "components": {"Panel": {"size": [1, 1]}, "Layout": {"layout": "@Display.ui"}}},
         {"name": "Rope", "position": [10, 8, 0], "components": {"Joint": {"type": "Distance", "a": "hook", "b": "weight", "maxDistance": 3}}}]})");
 
     EngineDesc desc;
@@ -271,6 +287,25 @@ NT_TEST(Scenes, AssetsInTheWorld) {
     NT_REQUIRE(engine.poseOf(find("Mover")));
     NT_EXPECT(abs(engine.poseOf(find("Mover"))->joints[0].translation.y - 3.0f) < 0.01f);
     const Entity kept = find("Weight");
+    NT_EXPECT(world.get<NavAgent>(find("Cat"))->state == navigation::AgentState::Arrived && abs(world.get<LocalTransform>(find("Cat"))->value.translation.x - 30.5f) < 0.2f);
+    ui::View* const display = engine.layoutOf(find("Display"));
+    NT_REQUIRE(display && world.has<UiScreen>(find("Display")) && !world.has<UiScreen>(find("Sign")));
+    NT_EXPECT(display->text(display->find("text")) == "Hello" && world.get<UiScreen>(find("Display"))->order == 3 && world.get<UiPanel>(find("Sign"))->view == engine.layoutOf(find("Sign")));
+    // The game's changes stay when the component changes, and not when the file does.
+    display->setText(display->find("text"), "Bye");
+    world.getMut<UiLayoutAsset>(find("Display"))->order = 4;
+    engine.update(1.0 / 60.0);
+    NT_EXPECT(display->text(display->find("text")) == "Bye" && world.get<UiScreen>(find("Display"))->order == 4);
+    folder.write("Display.ui", R"({"root": {"children": [{"id": "text", "text": "Again"}]}})");
+    engine.assets().reload("Display.ui");
+    NT_REQUIRE(engine.assets().finishLoading());
+    engine.update(1.0 / 60.0);
+    NT_EXPECT(engine.layoutOf(find("Display")) == display && display->text(display->find("text")) == "Again");
+    folder.write("Display.ui", R"({"root": {"children": [{"fill": 5}]}})");
+    engine.assets().reload("Display.ui");
+    engine.assets().finishLoading();
+    engine.update(1.0 / 60.0);
+    NT_EXPECT(display->text(display->find("text")) == "Again");
 
     // Saving leaves out what assets have made.
     const Entity roots[] = {level};

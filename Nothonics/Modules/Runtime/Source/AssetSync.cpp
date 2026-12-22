@@ -15,13 +15,15 @@ namespace nt::runtime {
 using namespace asset;
 using ecs::QueryDesc;
 
-AssetSync::AssetSync(ecs::World& world, render::Renderer* renderer, render::Scene* scene, render::SpriteBatch* sprites)
-    : m_world(&world), m_renderer(renderer), m_scene(scene), m_sprites(sprites) {
+AssetSync::AssetSync(ecs::World& world, render::Renderer* renderer, render::Scene* scene, render::SpriteBatch* sprites, ui::UiRenderer* ui, rhi::Device* device)
+    : m_world(&world), m_renderer(renderer), m_scene(scene), m_sprites(sprites), m_ui(ui), m_device(device) {
     m_primitives.query = world.query(QueryDesc().read<Primitive>());
     m_spriteAssets.query = world.query(QueryDesc().read<SpriteAsset>());
     m_colliders.query = world.query(QueryDesc().read<ColliderAsset>());
     m_animations.query = world.query(QueryDesc().read<AnimationAsset>());
     m_terrains.query = world.query(QueryDesc().read<TerrainAsset>());
+    m_navMeshes.query = world.query(QueryDesc().read<NavMeshAsset>());
+    m_layouts.query = world.query(QueryDesc().read<UiLayoutAsset>());
 }
 
 AssetSync::~AssetSync() {
@@ -39,6 +41,8 @@ void AssetSync::stop() {
     m_colliders = {};
     m_animations = {};
     m_terrains = {};
+    m_navMeshes = {};
+    m_layouts = {};
     m_world = nullptr;
 }
 
@@ -216,6 +220,47 @@ void AssetSync::update(u64 fixedSteps) {
              retireTerrain(record);
              if (m_world->alive(record.entity)) m_world->remove<TerrainSurface>(record.entity);
          });
+    sync(m_navMeshes, [](const NavMeshAsset& n, Record& now) {
+             now.asset = n.mesh.get();
+             now.version = n.mesh.version();
+             return now.asset != nullptr;
+         },
+         [&](Entity entity, const NavMeshAsset& n, Record&) { m_world->add(entity, NavSurface{n.mesh.get()}); },
+         [&](const Record& record) {
+             if (m_world->alive(record.entity)) m_world->remove<NavSurface>(record.entity);
+         });
+    sync(m_layouts, [](const UiLayoutAsset& l, Record& now) {
+             now.asset = l.layout.get();
+             now.version = l.layout.version();
+             return now.asset != nullptr;
+         },
+         [&](Entity entity, const UiLayoutAsset& l, Record& record) {
+             const UiLayout& layout = *l.layout.get();
+             // Changes of the component alone leave what the game has made of the view.
+             if (!record.view) record.view = makeUnique<ui::View>();
+             if (record.shownAsset != record.asset || record.shownVersion != record.version) {
+                 record.shownAsset = record.asset;
+                 record.shownVersion = record.version;
+                 for (const UiLayout::Picture& p : layout.pictures) {
+                     const UiImage* image = p.pixels ? static_cast<const UiImage*>(p.pixels.get()) : p.image.get();
+                     if (image) record.view->nameImage(p.name.view(), image->id, {static_cast<f32>(image->width), static_cast<f32>(image->height)});
+                 }
+                 String error;
+                 if (!record.view->load(layout.text.view(), &error)) NT_LOG_ERROR("Runtime", "'%s': %s", String(l.layout.path()).cStr(), error.cStr());
+             }
+             if (UiPanel* panel = m_world->getMut<UiPanel>(entity)) panel->view = record.view.get();
+             else m_world->add(entity, UiScreen{record.view.get(), l.order, l.scale, l.visible, l.takesInput});
+         },
+         [&](const Record& record) {
+             if (!m_world->alive(record.entity)) return;
+             if (UiPanel* panel = m_world->getMut<UiPanel>(record.entity); panel && panel->view == record.view.get()) panel->view = nullptr;
+             if (const UiScreen* screen = m_world->get<UiScreen>(record.entity); screen && screen->view == record.view.get()) m_world->remove<UiScreen>(record.entity);
+         });
+}
+
+ui::View* AssetSync::layoutOf(Entity entity) {
+    Record* record = m_layouts.records.find(entity);
+    return record ? record->view.get() : nullptr;
 }
 
 // --- Loaders ----------------------------------------------------------------------------------------------------------
@@ -231,22 +276,26 @@ bool loadWith(T& asset, LoadContext& context) {
     return context.waiting() ? false : context.fail("%s", error.cStr());
 }
 
+// Pixels as RGBA, from an image or a texture file.
+template <typename Picture>
+bool loadPicture(Picture& picture, LoadContext& context) {
+    String error;
+    if (isTextureFile(context.data())) {
+        Texture texture;
+        if (!decodeTexture(context.data(), texture, &error) || !textureImage(texture, 0, 0, picture.image)) return context.fail("%s", error.empty() ? "no picture" : error.cStr());
+    } else if (!decodeImage(context.data(), picture.image, &error)) {
+        return context.fail("%s", error.cStr());
+    }
+    convertImage(picture.image, 4);
+    picture.width = picture.image.width;
+    picture.height = picture.image.height;
+    return true;
+}
+
 template <typename Image, bool PixelArt>
 void registerSprite(AssetManager& assets, AssetSync& sync) {
     AssetLoader<Image> loader;
-    loader.load = [](Image& sprite, LoadContext& context) {
-        String error;
-        if (isTextureFile(context.data())) {
-            Texture texture;
-            if (!decodeTexture(context.data(), texture, &error) || !textureImage(texture, 0, 0, sprite.image)) return context.fail("%s", error.empty() ? "no picture" : error.cStr());
-        } else if (!decodeImage(context.data(), sprite.image, &error)) {
-            return context.fail("%s", error.cStr());
-        }
-        convertImage(sprite.image, 4);
-        sprite.width = sprite.image.width;
-        sprite.height = sprite.image.height;
-        return true;
-    };
+    loader.load = [](Image& sprite, LoadContext& context) { return loadPicture(sprite, context); };
     loader.finish = [](Image& sprite, void* user) {
         const asset::Image image = move(sprite.image);
         sprite.image = asset::Image{};
@@ -261,6 +310,59 @@ void registerSprite(AssetManager& assets, AssetSync& sync) {
     loader.memoryUse = [](const Image& sprite) -> u64 { return static_cast<u64>(sprite.width) * sprite.height * 4; };
     loader.user = &sync;
     assets.registerLoader<Image>(loader);
+}
+
+template <typename Image, bool PixelArt>
+void registerUiImage(AssetManager& assets, AssetSync& sync) {
+    AssetLoader<Image> loader;
+    loader.load = [](Image& picture, LoadContext& context) { return loadPicture(picture, context); };
+    loader.finish = [](Image& picture, void* user) {
+        const asset::Image image = move(picture.image);
+        picture.image = asset::Image{};
+        const AssetSync& s = syncOf(user);
+        if (!s.ui()) return true;
+        rhi::TextureDesc desc;
+        desc.format = rhi::Format::RGBA8Srgb;
+        desc.width = image.width;
+        desc.height = image.height;
+        desc.usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::CopyDest;
+        desc.debugName = "UI image";
+        picture.texture = rhi::createTexture(s.device(), desc);
+        if (!picture.texture) return false;
+        rhi::uploadTexture(s.device(), picture.texture, 0, 0, 1, image.pixels.data());
+        picture.id = s.ui()->addImage(rhi::textureView(picture.texture), PixelArt);
+        return true;
+    };
+    loader.unload = [](Image& picture, void* user) {
+        const AssetSync& s = syncOf(user);
+        if (!picture.texture) return;
+        if (picture.id != 0) s.ui()->removeImage(picture.id);
+        rhi::destroyTexture(s.device(), picture.texture);
+    };
+    loader.memoryUse = [](const Image& picture) -> u64 { return static_cast<u64>(picture.width) * picture.height * 4; };
+    loader.user = &sync;
+    assets.registerLoader<Image>(loader);
+}
+
+bool loadLayout(UiLayout& layout, LoadContext& context) {
+    JsonDocument document;
+    String error;
+    if (!parseAssetText(context.data(), document, &error)) return context.fail("%s", error.cStr());
+    layout.text = String(StringView(reinterpret_cast<const char*>(context.data().data()), context.data().size()));
+    // What is wrong with it should be known before it is shown.
+    ui::View trial;
+    for (const JsonMember& member : document.root()["images"].members()) {
+        UiLayout::Picture& picture = layout.pictures.emplace();
+        picture.name = String(member.key);
+        const bool pixels = member.value["pixelArt"].asBool();
+        const StringView file = member.value.isString() ? member.value.asString() : member.value["image"].asString();
+        if (file.empty()) return context.fail("the image \"%s\" needs the path of a file", picture.name.cStr());
+        if (pixels) picture.pixels = context.require<UiPixelImage>(context.besides(file).view());
+        else picture.image = context.require<UiImage>(context.besides(file).view());
+        trial.nameImage(member.key, 1, {1, 1});
+    }
+    if (!trial.load(layout.text.view(), &error)) return context.fail("%s", error.cStr());
+    return true;
 }
 
 bool loadShader(ShaderAsset& shader, LoadContext& context) {
@@ -388,6 +490,12 @@ bool finishMaterial(RenderMaterial& material, void* user) {
 void registerLoaders(AssetManager& assets, AssetSync& sync) {
     registerSprite<SpriteImage, false>(assets, sync);
     registerSprite<PixelImage, true>(assets, sync);
+    registerUiImage<UiImage, false>(assets, sync);
+    registerUiImage<UiPixelImage, true>(assets, sync);
+
+    AssetLoader<UiLayout> layout;
+    layout.load = &loadLayout;
+    assets.registerLoader<UiLayout>(layout);
 
     AssetLoader<ShaderAsset> shader;
     shader.load = &loadShader;

@@ -6,9 +6,11 @@
 #include "AssetSync.h"
 #include "ModelSync.h"
 #include "SceneSync.h"
+#include "NavigationSync.h"
 #include "PanelSync.h"
 #include "PhysicsSync.h"
 #include "RenderSync.h"
+#include "ScreenSync.h"
 #include "TerrainSync.h"
 
 #include <Nothonics/Core/Profiler.h>
@@ -65,6 +67,8 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     }
     m_physics = makeUnique<physics::World>(desc.physics);
     m_physics2D = makeUnique<physics::World2D>(desc.physics2D);
+    m_ground = makeUnique<navigation::NavWorld>(desc.navigation);
+    m_crowd = makeUnique<navigation::Crowd>(*m_ground, desc.crowd);
     if (device) {
         m_graphics->effects.setCollision([world = m_physics.get()](Vec3 from, Vec3 to, render::EffectHit& hit) {
             const Vec3 way = to - from;
@@ -78,7 +82,8 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_world = makeUnique<ecs::World>();
     m_assets = makeUnique<asset::AssetManager>(desc.assets);
     m_modelSync = makeUnique<ModelSync>(*m_world, device ? &m_graphics->scene : nullptr);
-    m_assetSync = makeUnique<AssetSync>(*m_world, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr, device ? &m_graphics->sprites : nullptr);
+    m_assetSync = makeUnique<AssetSync>(*m_world, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr, device ? &m_graphics->sprites : nullptr,
+                                       device && desc.ui ? &m_graphics->ui : nullptr, device);
     asset::registerLoaders(*m_assets);
     if (device) m_graphics->scene.textures().setAssets(m_assets.get());
     audio::registerLoaders(*m_assets);
@@ -87,6 +92,7 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_sceneSync = makeUnique<SceneSync>(*m_world, m_components);
     registerLoaders(*m_assets, *m_sceneSync);
     m_physicsSync = makeUnique<PhysicsSync>(*m_world, *m_physics, *m_physics2D);
+    m_navigationSync = makeUnique<NavigationSync>(*m_world, *m_ground, *m_crowd, *m_physicsSync);
     m_breakableSync = makeUnique<BreakableSync>(*m_world, *m_physics);
     m_terrainSync = makeUnique<TerrainSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
     m_animationSync = makeUnique<AnimationSync>(*m_world);
@@ -101,6 +107,7 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
         m_renderSync = makeUnique<RenderSync>(*m_world, RenderSync::Systems{g.renderer, g.scene, g.skinning, g.particles, g.effects, g.sprites, g.lighting2D}, *m_animationSync);
     }
     if (m_ui) m_panelSync = makeUnique<PanelSync>(*m_world, *m_ui, *m_physics, device ? &m_graphics->panels : nullptr, device ? &m_graphics->ui : nullptr);
+    if (m_ui) m_screenSync = makeUnique<ScreenSync>(*m_world);
     m_subtitles.clear();
     m_spoken = {};
     m_cutsceneEvents = {};
@@ -123,6 +130,7 @@ void Engine::shutdown() {
     physicsSystems.clear();
     frameSystems.clear();
     lateSystems.clear();
+    m_screenSync.reset();
     m_panelSync.reset();
     m_cutsceneSync.reset();
     m_audioSync.reset();
@@ -130,6 +138,7 @@ void Engine::shutdown() {
     m_animationSync.reset();
     m_terrainSync.reset();
     m_breakableSync.reset();
+    m_navigationSync.reset();
     m_physicsSync.reset();
     if (m_modelSync) m_modelSync->stop();
     if (m_assetSync) m_assetSync->stop();
@@ -140,6 +149,8 @@ void Engine::shutdown() {
     m_modelSync.reset();
     m_assetSync.reset();
     m_sceneSync.reset();
+    m_crowd.reset();
+    m_ground.reset();
     m_physics2D.reset();
     m_physics.reset();
     if (m_graphics) {
@@ -166,9 +177,11 @@ void Engine::shutdown() {
 bool Engine::handleEvent(const platform::Event& event) {
     finishUi(); // events are for the next frame, also if the last one was not rendered
     if (m_ui) {
-        const bool taken = m_ui->handleEvent(event);
-        if (taken || m_ui->wantsMouse()) m_panelSync->pointerGone();
-        if (taken || m_panelSync->handleEvent(event)) return true;
+        bool taken = m_ui->handleEvent(event);
+        if (taken || m_ui->wantsMouse()) m_screenSync->pointerGone();
+        else taken = m_screenSync->handleEvent(event);
+        if (taken || m_ui->wantsMouse() || m_screenSync->covered()) m_panelSync->pointerGone();
+        if (taken || (!(m_screenSync->covered() && event.type == platform::EventType::MouseMove) && m_panelSync->handleEvent(event))) return true;
     }
     m_input.handleEvent(event);
     return false;
@@ -178,6 +191,7 @@ void Engine::fixedStep() {
     NT_PROFILE_FUNCTION();
     const f64 step = m_time.fixedStep;
     fixedSystems.run(*m_world, step);
+    m_navigationSync->step(static_cast<f32>(step));
     m_terrainSync->update();
     m_breakableSync->beforeStep();
     m_physicsSync->step(static_cast<f32>(step));
@@ -200,18 +214,22 @@ Vec3 Engine::fromWorld(const WorldPosition& p) const {
     return {static_cast<f32>(p.x - m_origin.x), static_cast<f32>(p.y - m_origin.y), static_cast<f32>(p.z - m_origin.z)};
 }
 
+bool Engine::screenCamera(Vec3& position) const {
+    i32 order = 0x7FFFFFFF;
+    bool found = false;
+    ecs::Query cameras = m_world->query(ecs::QueryDesc().read<CameraView>().read<WorldTransform>());
+    cameras.each<const CameraView, const WorldTransform>([&](Entity, const CameraView& camera, const WorldTransform& world) {
+        if (!camera.active || camera.texture != render::kNoTexture || camera.order >= order) return;
+        order = camera.order;
+        position = world.matrix.translation();
+        found = true;
+    });
+    return found;
+}
+
 void Engine::applyOriginShift() {
-    if (m_maxOriginDistance > 0.0f && m_originShift == Vec3{}) {
-        i32 order = 0x7FFFFFFF;
-        Vec3 at{};
-        ecs::Query cameras = m_world->query(ecs::QueryDesc().read<CameraView>().read<WorldTransform>());
-        cameras.each<const CameraView, const WorldTransform>([&](Entity, const CameraView& camera, const WorldTransform& world) {
-            if (!camera.active || camera.texture != render::kNoTexture || camera.order >= order) return;
-            order = camera.order;
-            at = world.matrix.translation();
-        });
-        if (length(at) > m_maxOriginDistance) shiftOrigin(at);
-    }
+    Vec3 at{};
+    if (m_maxOriginDistance > 0.0f && m_originShift == Vec3{} && screenCamera(at) && length(at) > m_maxOriginDistance) shiftOrigin(at);
     const Vec3 offset = m_originShift;
     if (offset == Vec3{}) return;
     NT_PROFILE_FUNCTION();
@@ -228,6 +246,7 @@ void Engine::applyOriginShift() {
     m_physics->shiftOrigin(offset);
     m_physics2D->shiftOrigin(offset.xy());
     m_physicsSync->shiftOrigin(offset);
+    m_navigationSync->shiftOrigin(offset);
     m_breakableSync->shiftOrigin(offset);
     m_terrainSync->shiftOrigin(offset);
     m_audioSync->shiftOrigin(offset);
@@ -266,6 +285,7 @@ void Engine::update(f64 deltaSeconds) {
         finishUi();
         m_ui->beginFrame(m_screen, deltaSeconds);
         m_panelSync->beginFrames(m_screen, deltaSeconds, panelPointerInCenter);
+        m_screenSync->update(m_screen, m_ui->scale(), deltaSeconds);
         m_uiOpen = true;
     }
 
@@ -280,6 +300,7 @@ void Engine::update(f64 deltaSeconds) {
     m_animationSync->update(static_cast<f32>(delta));
 
     m_physicsSync->showInterpolated(static_cast<f32>(m_timestep.alpha()));
+    m_navigationSync->showInterpolated(static_cast<f32>(m_timestep.alpha()));
     m_breakableSync->show(static_cast<f32>(m_timestep.alpha()));
     ecs::propagateTransforms(*m_world);
     if (lateSystems.systemCount() > 0) {
@@ -287,6 +308,7 @@ void Engine::update(f64 deltaSeconds) {
         ecs::propagateTransforms(*m_world);
     }
     m_physicsSync->restore();
+    m_navigationSync->restore();
     m_audioSync->update(static_cast<f32>(deltaSeconds), m_paused && steps == 0);
     m_audio->update(deltaSeconds);
     if (m_renderSync) {
@@ -302,6 +324,7 @@ void Engine::render(rhi::CommandList* commands, rhi::Texture* target, rhi::Resou
     if (!m_renderSync || !commands || !target) return;
     NT_PROFILE_FUNCTION();
     if (drawPhysics) drawPhysicsLines();
+    if (drawNavigation) drawNavigationLines();
     if (m_ui) {
         const rhi::TextureDesc& size = rhi::textureDesc(target);
         m_screen = {static_cast<f32>(size.width), static_cast<f32>(size.height)};
@@ -320,6 +343,7 @@ void Engine::render(rhi::CommandList* commands, rhi::Texture* target, rhi::Resou
 void Engine::finishUi() {
     if (m_uiOpen) {
         m_panelSync->endFrames();
+        m_screenSync->draw(m_ui->background());
         m_subtitles.draw(m_ui->foreground(), *m_ui->fontFamily(), {{0, 0}, m_screen}, m_ui->scale());
         m_ui->endFrame();
     }
@@ -364,6 +388,18 @@ void Engine::drawPhysicsLines() {
     if (m_physics2D->bodyCount() > 0) m_physics2D->debugDraw(lines, physicsDrawing);
 }
 
+void Engine::drawNavigationLines() {
+    struct Lines final : navigation::NavDrawer {
+        render::DebugDraw& out;
+        explicit Lines(render::DebugDraw& debug) : out(debug) {}
+        void line(Vec3 a, Vec3 b, Vec4 color) override { out.line(a, b, LinearColor{color.x, color.y, color.z, color.w}); }
+    } lines(m_graphics->debug);
+    navigation::NavDrawOptions options = navigationDrawing;
+    screenCamera(options.viewer);
+    navigation::draw(lines, *m_ground, options);
+    navigation::draw(lines, *m_crowd);
+}
+
 physics::BodyId Engine::bodyOf(Entity entity) const { return m_physicsSync->bodyOf(entity); }
 physics::BodyId Engine::body2DOf(Entity entity) const { return m_physicsSync->body2DOf(entity); }
 physics::JointId Engine::jointOf(Entity entity) const { return m_physicsSync->jointOf(entity); }
@@ -377,6 +413,10 @@ Entity Engine::entityOf(physics::BodyId body) const {
     return terrain.isNull() ? m_breakableSync->entityOf(body) : terrain;
 }
 Entity Engine::entityOf2D(physics::BodyId body) const { return m_physicsSync->entityOf2D(body); }
+navigation::AgentId Engine::agentOf(Entity entity) const { return m_navigationSync->agentOf(entity); }
+Entity Engine::entityOf(navigation::AgentId agent) const { return m_navigationSync->entityOf(agent); }
+Handle Engine::navLinkOf(Entity entity) const { return m_navigationSync->linkOf(entity); }
+ui::View* Engine::layoutOf(Entity entity) const { return m_assetSync->layoutOf(entity); }
 audio::VoiceId Engine::voiceOf(Entity entity) const { return m_audioSync->voiceOf(entity); }
 animation::StateMachine* Engine::machineOf(Entity entity) { return m_animationSync->machineOf(entity); }
 animation::ActionPlayer* Engine::actionsOf(Entity entity) { return m_animationSync->actionsOf(entity); }

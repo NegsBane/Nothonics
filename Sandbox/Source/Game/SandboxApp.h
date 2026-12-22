@@ -65,6 +65,7 @@ private:
     nt::u32 m_framesShown = 0; // of the running demo
     nt::u32 m_framesLoading = 0;
     nt::u32 m_framesRefused = 0;
+    nt::Instant m_refusedSince;
     nt::String m_pictures;
     bool m_failed = false;
 };

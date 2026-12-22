@@ -3,6 +3,8 @@
 #include "EntityTable.h"
 
 #include <Nothonics/Runtime/Assets.h>
+#include <Nothonics/UI/UiRenderer.h>
+#include <Nothonics/UI/View.h>
 
 namespace nt::runtime {
 
@@ -10,7 +12,7 @@ namespace nt::runtime {
 class AssetSync {
 public:
     // Null: headless
-    AssetSync(ecs::World& world, render::Renderer* renderer, render::Scene* scene, render::SpriteBatch* sprites);
+    AssetSync(ecs::World& world, render::Renderer* renderer, render::Scene* scene, render::SpriteBatch* sprites, ui::UiRenderer* ui, rhi::Device* device);
     ~AssetSync();
     // After AssetManager::update. `fixedSteps`: how many there have been.
     void update(u64 fixedSteps);
@@ -20,6 +22,9 @@ public:
     render::Renderer* renderer() const { return m_renderer; }
     render::Scene* scene() const { return m_scene; }
     render::SpriteBatch* sprites() const { return m_sprites; }
+    ui::UiRenderer* ui() const { return m_ui; } // null without a GPU or an interface
+    rhi::Device* device() const { return m_device; }
+    ui::View* layoutOf(Entity entity);
 
     // What an asset leaves behind when it is unloaded: used until the entities have changed.
     void retire(physics::ShapeData&& shape);
@@ -33,6 +38,9 @@ private:
         u32 version = 0;
         u32 tick = 0; // of the component's last change
         UniquePtr<terrain::TerrainData> terrain;
+        UniquePtr<ui::View> view;
+        const void* shownAsset = nullptr; // what the view was loaded from
+        u32 shownVersion = 0;
     };
     struct SharedMesh {
         PrimitiveShape shape;
@@ -61,11 +69,15 @@ private:
     render::Renderer* m_renderer;
     render::Scene* m_scene;
     render::SpriteBatch* m_sprites;
+    ui::UiRenderer* m_ui;
+    rhi::Device* m_device;
     Table<Primitive> m_primitives;
     Table<SpriteAsset> m_spriteAssets;
     Table<ColliderAsset> m_colliders;
     Table<AnimationAsset> m_animations;
     Table<TerrainAsset> m_terrains;
+    Table<NavMeshAsset> m_navMeshes;
+    Table<UiLayoutAsset> m_layouts;
     Array<SharedMesh> m_meshes; // kept: there are few
     render::MaterialId m_gray = render::kInvalidId;
     Array<Retired> m_retired;

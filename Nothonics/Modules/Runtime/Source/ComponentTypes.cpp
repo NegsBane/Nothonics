@@ -192,6 +192,58 @@ void panel(Fields& f, UiPanel& p) {
     f("onTop", p.onTop);
 }
 
+void layout(Fields& f, UiLayoutAsset& l) {
+    f("layout", l.layout);
+    f("order", l.order);
+    f("scale", l.scale);
+    f("visible", l.visible);
+    f("takesInput", l.takesInput);
+}
+
+// Areas by their numbers in the navigation mesh
+void area(Fields& f, u16& value) {
+    u32 number = value;
+    f("area", number);
+    value = static_cast<u16>(min(number, 0xFFFFu));
+}
+
+void navMesh(Fields& f, NavMeshAsset& n) { f("mesh", n.mesh); }
+
+void navBlocker(Fields& f, NavBlocker& b) {
+    f("center", b.center);
+    f("halfExtents", b.halfExtents);
+    f("radius", b.radius);
+    area(f, b.area);
+    f("enabled", b.enabled);
+    f("tolerance", b.tolerance);
+}
+
+void navConnector(Fields& f, NavConnector& c) {
+    f("target", c.target);
+    f("to", c.to);
+    f("radius", c.radius);
+    area(f, c.area);
+    f("twoWay", c.twoWay);
+    f("enabled", c.enabled);
+}
+
+void navAgent(Fields& f, NavAgent& a) {
+    navigation::AgentDesc& d = a.agent;
+    f("radius", d.radius);
+    f("height", d.height);
+    f("speed", d.speed);
+    f("acceleration", d.acceleration);
+    f("jumpSpeed", d.jumpSpeed);
+    f("priority", d.priority);
+    f("groups", d.groups);
+    f("avoids", d.avoids);
+    f("takesLinks", d.takesLinks);
+    f("follow", a.follow);
+    f("stopDistance", a.stopDistance);
+    f("turnSpeed", a.turnSpeed);
+    f("lift", a.lift);
+}
+
 void terrainSurface(Fields& f, TerrainAsset& t) {
     f("terrain", t.terrain);
     f("lodDistance", t.lodDistance);
@@ -429,6 +481,11 @@ void addEngineComponents(ComponentTypes& types) {
     types.add<ReflectionProbe>("ReflectionProbe", &probe);
     types.add<ParticleEmitter>("Particles", &particles);
     types.add<UiPanel>("Panel", &panel);
+    types.add<UiLayoutAsset>("Layout", &layout);
+    types.add<NavMeshAsset>("NavMesh", &navMesh);
+    types.add<NavBlocker>("NavBlocker", &navBlocker);
+    types.add<NavConnector>("NavConnector", &navConnector);
+    types.add<NavAgent>("NavAgent", &navAgent);
     types.add<TerrainAsset>("Terrain", &terrainSurface);
     types.add<SpriteAsset>("Sprite", &sprite);
     types.add<LightSource2D>("Light2D", &light2D);

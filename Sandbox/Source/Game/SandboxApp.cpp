@@ -250,8 +250,8 @@ void SandboxApp::onFrame(platform::AppContext& context, f64 deltaSeconds) {
     rhi::CommandList* commands = rhi::beginFrame(m_device);
     if (!commands) {
         // Minimized, or (the Web) waiting for the GPU
-        // Counted, not timed: test pages run on virtual time, which passes this quickly while a busy GPU catches up.
-        if (m_smokeFrames > 0 && ++m_framesRefused > 1000000) {
+        if (m_framesRefused++ == 0) m_refusedSince = Instant::now();
+        if (m_smokeFrames > 0 && m_refusedSince.elapsed().seconds() > 60.0) {
             NT_LOG_ERROR(kLog, "No frames can be shown");
             m_failed = true;
             stopDemo();

@@ -3,6 +3,7 @@
 #include <Game/GravityDemo.h>
 #include <Game/InterfaceDemo.h>
 #include <Game/IslandDemo.h>
+#include <Game/NetworkDemo.h>
 #include <Game/PlatformDemo.h>
 #include <Game/RenderingDemo.h>
 
@@ -18,6 +19,7 @@ nt::Span<const DemoInfo> demos() {
         makeDemoInfo<IslandDemo>("Island", "A level made of files: scenes, prefabs, models, materials, shaders and terrain"),
         makeDemoInfo<AudioDemo>("Audio", "Sounds around you, echo, headphones, and music in layers"),
         makeDemoInfo<InterfaceDemo>("Interface", "Windows, widgets, text, tables and themes of the user interface"),
+        makeDemoInfo<NetworkDemo>("Networking", "A game for several players: prediction, lag compensation, and a network as bad as you like"),
         makeDemoInfo<PlatformDemo>("Platform", "Live input, window, audio and system state, for checking devices by hand"),
     };
     return kDemos;

@@ -4,11 +4,14 @@
 #     SOURCES <file>...
 #     [HOST <file>...]         those with main(), which calls runtime::startGame. Then the code in SOURCES can change while
 #                              the game runs: see Runtime/GameModule.h
+#     [SERVER <file>...]       those with the main() of a dedicated server, which calls runtime::runHeadless: for the program
+#                              <name>Server, with the same SOURCES and NT_GAME_SERVER=1. Not for the Web
 #     [TITLE <text>] [VERSION <1.2.3>] [COMPANY <text>] [COPYRIGHT <text>]
 #     [ICON <picture.png>]     the engine's if missing
 #     [ASSETS <folder>]        cooked into <name>.ntpak next to the program
 #     [MODULES <module>...])   besides Runtime
 #   Targets: <name>, <name>Code with HOST, and <name>_package for players: on Windows <name>Setup.exe, on the Web a folder for the server.
+#   With SERVER also <name>Server, and <name>Server_package: a folder to copy to the computer that serves.
 #
 # nt_windows_resources(<target> ICON ... TITLE ... VERSION ... COMPANY ... COPYRIGHT ...)
 #   Icon and version of an existing program. Projects must enable the language RC on Windows.
@@ -209,7 +212,19 @@ function(nt_game_code NAME PROGRAM)
 endfunction()
 
 function(nt_add_game NAME)
-    cmake_parse_arguments(ARG "" "TITLE;VERSION;COMPANY;COPYRIGHT;ICON;ASSETS" "SOURCES;HOST;MODULES" ${ARGN})
+    cmake_parse_arguments(ARG "" "TITLE;VERSION;COMPANY;COPYRIGHT;ICON;ASSETS" "SOURCES;HOST;SERVER;MODULES" ${ARGN})
+    # As in a GLOB, so that they are found among the sources however they are written
+    foreach(files SOURCES HOST SERVER)
+        set(whole)
+        foreach(file IN LISTS ARG_${files})
+            cmake_path(ABSOLUTE_PATH file)
+            list(APPEND whole ${file})
+        endforeach()
+        set(ARG_${files} ${whole})
+    endforeach()
+    if(ARG_SERVER)
+        list(REMOVE_ITEM ARG_SOURCES ${ARG_SERVER})
+    endif()
     if(NOT ARG_TITLE)
         set(ARG_TITLE ${NAME})
     endif()
@@ -259,7 +274,32 @@ function(nt_add_game NAME)
         endif()
     endif()
     nt_package_game(${NAME} TITLE ${ARG_TITLE} VERSION ${ARG_VERSION} COMPANY ${ARG_COMPANY})
+    if(ARG_SERVER AND NOT NT_PLATFORM STREQUAL "Web")
+        _nt_game_server(${NAME})
+    endif()
 endfunction()
+
+# For nt_add_game: the same game without window and GPU, in a console.
+macro(_nt_game_server GAME)
+    set(server ${GAME}Server)
+    add_executable(${server} ${ARG_SOURCES} ${ARG_SERVER})
+    target_link_libraries(${server} PRIVATE Nothonics::Runtime ${ARG_MODULES} Nothonics::CompilerOptions)
+    target_compile_definitions(${server} PRIVATE NT_GAME_SERVER=1 "NT_GAME_TITLE=\"${ARG_TITLE}\"" "NT_GAME_VERSION=\"${ARG_VERSION}\"" "NT_GAME_PACKAGE=\"${GAME}.ntpak\"")
+    set(package)
+    if(ARG_ASSETS)
+        target_compile_definitions(${server} PRIVATE "$<$<NOT:$<CONFIG:Shipping>>:NT_GAME_ASSETS=\"${assets}\">")
+        add_dependencies(${server} ${GAME}_assets)
+        set(package ${CMAKE_CURRENT_BINARY_DIR}/${GAME}.ntpak)
+    endif()
+    nt_windows_resources(${server} ICON ${ARG_ICON} TITLE "${ARG_TITLE} Server" VERSION ${ARG_VERSION} COMPANY ${ARG_COMPANY} COPYRIGHT ${ARG_COPYRIGHT})
+    set(server_stage ${CMAKE_CURRENT_BINARY_DIR}/${server}Package)
+    add_custom_target(${server}_package
+        COMMAND ${CMAKE_COMMAND} -E rm -rf ${server_stage}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${server_stage}
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${server}> ${package} ${server_stage}
+        COMMENT "The server is in ${server_stage}" VERBATIM)
+    add_dependencies(${server}_package ${server})
+endmacro()
 
 # nt_add_game_test(<target> <arguments>...): runs the game as a test. Uses the GPU, so one at a time.
 function(nt_add_game_test TARGET)

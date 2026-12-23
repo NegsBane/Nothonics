@@ -146,6 +146,12 @@ bool VoiceCapture::nextPacket(Array<u8>& packet) {
     return true;
 }
 
+u32 voicePacketRate(Span<const u8> packet) {
+    qoa::FrameHeader header;
+    const bool good = qoa::readFrameHeader(packet.data(), packet.size(), header) && header.channels == 1 && header.sampleRate >= 8000 && header.sampleRate <= 48000;
+    return good ? header.sampleRate : 0;
+}
+
 bool playVoicePacket(Span<const u8> packet, LiveSound& to) {
     qoa::FrameHeader header;
     if (!to.valid() || !qoa::readFrameHeader(packet.data(), packet.size(), header)) return false;

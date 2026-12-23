@@ -1,6 +1,7 @@
 // User interfaces in the world, used through the camera.
 
 #include <Nothonics/Runtime/Engine.h>
+#include <Nothonics/Runtime/NetworkPanel.h>
 #include <Nothonics/Test/Test.h>
 
 using namespace nt;
@@ -203,4 +204,31 @@ NT_TEST(UiPanels, CutscenesShowTheirSubtitles) {
     engine.world().getMut<CutscenePlayer>(stage)->skip = true;
     run(2);
     NT_EXPECT_EQ(engine.subtitles().entries().size(), 0u);
+}
+
+NT_TEST(Panels, Network) {
+    Engine engine;
+    NT_REQUIRE(engine.initialize(nullptr));
+    network::LocalNetwork network;
+    network::LocalNetwork::Port &a = network.add(), &b = network.add();
+    network::SimulatedTransport bad(a, {.latency = 0.05f});
+    network::Host server(bad, {}), client(b, {});
+    server.listen();
+    const network::PeerId peer = client.connect(a.endpoint());
+    NetworkPanel panel;
+    panel.open = true;
+    f64 time = 0.0;
+    for (u32 i = 0; i < 200; ++i) {
+        engine.update(kStep);
+        server.update(time += kStep);
+        client.update(time);
+        for (network::NetEvent e; server.next(e);) {}
+        for (network::NetEvent e; client.next(e);) {}
+        if (i == 150) client.disconnect(peer);
+        panel.draw(engine.ui(), server, &bad);
+        NT_EXPECT(engine.ui().lastRect().max.y > 0.0f);
+        server.flush();
+        client.flush();
+    }
+    NT_EXPECT(panel.open && server.peerCount() == 0);
 }

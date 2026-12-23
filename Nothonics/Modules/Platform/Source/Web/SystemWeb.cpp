@@ -21,6 +21,7 @@ f64 ticksToSeconds(u64 value) { return static_cast<f64>(value) * 1e-9; }
 f64 secondsNow() { return ticksToSeconds(ticks()); }
 // The browser's main thread cannot block; frames are paced by requestAnimationFrame instead.
 void sleepSeconds(f64) {}
+bool stopRequested() { return false; }
 
 // --- Dynamic libraries: a WebAssembly module cannot load native code -----------------------
 

@@ -34,16 +34,17 @@ The engine can also be **embedded** in an existing web application: the host pag
 | Texture compression | BC7 on desktop; on the Web, chosen at runtime from what the browser's GPU supports (BC, ASTC or ETC2) | Our own encoders, in the offline asset cooker. |
 | Shaders | **Slang**, compiled offline to SPIR-V (Vulkan) and WGSL (WebGPU) | Modules, generics and interfaces suit a large shader codebase. One source serves both backends. It ships with the Vulkan SDK, runs only at build time and never ships. |
 | SIMD / math | Our own library: SSE4.2/AVX2 on x64, SIMD128 on WebAssembly | Math is the hottest code in the engine, so it gets hand-tuned. |
+| Networking | Our own protocol over UDP, and over WebSockets for browsers. Encrypted with X25519, ChaCha20-Poly1305 and BLAKE2s, written by us and tested with the published vectors. | Browsers have no UDP; WebSockets work everywhere and the same protocol runs on them. These ciphers are fast without special instructions, also in WebAssembly, and need no tables that leak through timing. HTTPS is left to the system (WinHTTP, `fetch`), with its certificates. |
 | Build system | **CMake presets + Ninja** | Free and cross-platform; integrates with VS Code. |
 | Web packaging | CMake produces `.wasm`, our ES-module JavaScript loader, TypeScript definitions and an HTML page. Tests also get a self-contained page that runs headless in Edge or Chrome. | No npm or bundler is required to build the engine. A host app can use its own bundler. |
 | Profile-guided optimization | Clang instrumentation PGO for Shipping builds. An instrumented build runs the Sandbox unattended (`--autorun`), and the merged profile in `Profiles/` feeds the optimized build. | Optimization tuned to a real workload, with the same free toolchain. |
 
 ### Platform layer
 
-| Platform | Window and app | Audio | Input |
-|---|---|---|---|
-| Windows | Win32 | WASAPI | Raw Input, XInput |
-| Web | HTML canvas, `requestAnimationFrame` | Web Audio (AudioWorklet) | DOM keyboard, pointer and touch events, Pointer Lock, Gamepad API |
+| Platform | Window and app | Audio | Input | Network |
+|---|---|---|---|---|
+| Windows | Win32 | WASAPI | Raw Input, XInput | Winsock, WinHTTP |
+| Web | HTML canvas, `requestAnimationFrame` | Web Audio (AudioWorklet) | DOM keyboard, pointer and touch events, Pointer Lock, Gamepad API | WebSocket, `fetch` |
 
 On the Web, files come from `fetch` and saved data goes to OPFS or IndexedDB. Threads are Web Workers sharing WebAssembly memory. Shared memory requires cross-origin isolation (the COOP and COEP headers), which the host server or a service worker must provide. Without it, the engine runs single-threaded. Because all code in a module must be compiled for shared memory or none of it, there are two Web builds: the default single-threaded one, which runs on any page, and a threaded one (`NT_WEB_THREADS`, presets `web-wasm32-threads-*`). Its loader reports `requiresCrossOriginIsolation`, so a page can choose between them. Web threads run on a pool of workers started before `main()`, because a browser cannot start a worker while its main thread is blocked.
 

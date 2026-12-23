@@ -7,7 +7,7 @@ add_library(SandboxGame STATIC ${sandbox_game_sources})
 target_include_directories(SandboxGame PUBLIC Source)
 target_link_libraries(SandboxGame
     PUBLIC Nothonics::Platform Nothonics::Jobs Nothonics::Input Nothonics::RHI Nothonics::Render Nothonics::Physics Nothonics::Gameplay
-        Nothonics::Audio Nothonics::UI Nothonics::Runtime
+        Nothonics::Audio Nothonics::UI Nothonics::Network Nothonics::Runtime
     PRIVATE Nothonics::CompilerOptions)
 
 add_executable(Sandbox Source/Host/Main.cpp)
@@ -18,6 +18,17 @@ if(NT_PLATFORM STREQUAL "Windows")
     target_compile_definitions(SandboxGame PRIVATE "$<$<NOT:$<CONFIG:Shipping>>:NT_SANDBOX_ASSETS=\"${CMAKE_CURRENT_SOURCE_DIR}/Assets\">")
 endif()
 nt_windows_resources(Sandbox TITLE "Nothonics Sandbox" VERSION ${PROJECT_VERSION})
+
+# The Networking demo's game without a window. It starts and ends without errors:
+if(NOT NT_PLATFORM STREQUAL "Web")
+    add_executable(SandboxServer Source/Host/Server.cpp)
+    target_link_libraries(SandboxServer PRIVATE SandboxGame Nothonics::CompilerOptions)
+    nt_windows_resources(SandboxServer TITLE "Nothonics Sandbox Server" VERSION ${PROJECT_VERSION})
+    if(NT_BUILD_TESTS)
+        add_test(NAME SandboxServer COMMAND SandboxServer --local --port=0 --web-port=0 --seconds=2)
+        nt_test_environment(SandboxServer)
+    endif()
+endif()
 
 # PGO training: run the gravity demo unattended through several drops.
 nt_add_pgo_training(Sandbox --demo=gravity --autorun=20)

@@ -2,6 +2,7 @@
 // (the Origin Private File System, falling back to IndexedDB).
 nothonicsFeatures.push((env) => {
     const cancelledFetches = new Set();
+    const requests = new Map(); // HttpRequest -> AbortController
     const baseUrl = () => (typeof document !== 'undefined' ? document.baseURI : globalThis.location?.href);
 
     // --- Persistent storage --------------------------------------------------------------------
@@ -143,6 +144,59 @@ nothonicsFeatures.push((env) => {
         },
         cancelFetch(load) {
             cancelledFetches.add(env.toNumber(load));
+        },
+
+        httpBegin(token, urlPointer, urlLength, methodPointer, methodLength, headersPointer, headersLength, bodyPointer, bodyLength, seconds, maxSize) {
+            const key = env.toNumber(token);
+            const abort = new AbortController();
+            requests.set(key, abort);
+            const timer = setTimeout(() => abort.abort(), seconds * 1000);
+            const complete = (status, headers, bytes) => {
+                clearTimeout(timer);
+                if (requests.get(key) !== abort) return; // cancelled
+                requests.delete(key);
+                env.call(() => {
+                    const [text, length] = env.allocateString(headers);
+                    const pointer = env.exports.nt_http_buffer(token, env.pointer(bytes.length));
+                    if (bytes.length) new Uint8Array(env.memory.buffer, env.toNumber(pointer), bytes.length).set(bytes);
+                    env.exports.nt_http_complete(token, status, text, env.pointer(length));
+                    env.free(text, length);
+                });
+            };
+            const failed = () => complete(0, '', new Uint8Array(0));
+            try {
+                const method = env.string(methodPointer, methodLength);
+                const lines = env.string(headersPointer, headersLength).split('\r\n').filter((line) => line);
+                const options = { method, signal: abort.signal, headers: lines.map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1).trim()]) };
+                const size = env.toNumber(bodyLength);
+                if (size) options.body = env.bytes(bodyPointer, size).slice();
+                globalThis.fetch(new URL(env.string(urlPointer, urlLength), baseUrl()), options)
+                    .then(async (response) => {
+                        const chunks = [];
+                        let total = 0;
+                        const reader = response.body?.getReader();
+                        while (reader) {
+                            const { done, value } = await reader.read();
+                            if (done) break;
+                            total += value.length;
+                            if (total > maxSize) return abort.abort(), failed();
+                            chunks.push(value);
+                        }
+                        const bytes = new Uint8Array(total);
+                        let at = 0;
+                        for (const chunk of chunks) bytes.set(chunk, at), at += chunk.length;
+                        complete(response.status, [...response.headers].map(([name, value]) => `${name}: ${value}`).join('\n'), bytes);
+                    })
+                    .catch(failed);
+            } catch {
+                queueMicrotask(failed);
+            }
+        },
+        httpCancel(token) {
+            const key = env.toNumber(token);
+            const abort = requests.get(key);
+            requests.delete(key);
+            abort?.abort();
         },
 
         persistentLoad(operation) {

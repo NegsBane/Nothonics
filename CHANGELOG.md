@@ -2,6 +2,25 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-22: Games for several players
+
+[Docs/Networking.md](Docs/Networking.md) is the guide.
+
+### Added
+- **Network module, connections:** `Host` connects programs over UDP, and browsers over WebSockets. Connections are encrypted, channels are reliable or fast, large messages do not hold up small ones, and the speed follows what the network can take. Tokens prove who a player is.
+- **Network, the world of a server at its players:** only changes are sent, the important ones first. The player's own things move at once and are corrected if the server disagrees; all others are shown smoothly between two states; the server can turn them back to what a player saw. The same data makes replays.
+- **Network, rollback** for games without a server.
+- **Network, finding players:** lobbies with codes, lists, chat and matchmaking; ways through routers, and a relay where there is none; games in the local network.
+- **Network, a bad network on demand:** delay, jitter, loss, duplicates and slow lines, the same each time.
+- **Runtime:** `VoiceChat` and `VoiceServer`; `NetworkPanel` shows the connections and their quality.
+- **Platform:** UDP and TCP sockets, a WebSocket client and server, HTTP requests, name lookup. `stopRequested` tells a program without a window that it should end.
+- **Games:** `SERVER` of `nt_add_game` builds a dedicated server from the same sources.
+- **Sandbox:** the demo Networking, a small arena game, and `SandboxServer` for it.
+
+### Changed
+- **Platform, on Windows:** `sleepSeconds` is exact to about half a millisecond; it could take 15 ms longer.
+- **Runtime:** `runHeadless` ends with Ctrl+C, after `onStop`.
+
 ## 2026-12-22: Scripts
 
 ### Added

@@ -58,4 +58,8 @@ AppContext* applicationContext();
 // beginApplication.
 void initializePlatform();
 
+// For programs without a window, such as servers: whether somebody wants it to end, with Ctrl+C, by closing the console, or by
+// shutting down the computer. From the first call on that does not happen by itself; there are a few seconds to save things.
+bool stopRequested();
+
 } // namespace nt::platform

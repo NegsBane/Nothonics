@@ -86,7 +86,8 @@ struct HeadlessDesc {
     bool realTime = true; // waits between the frames, as servers do; false: as fast as possible, for tests
     EngineDesc engine;
 };
-// Runs the game without window, GPU and input, one fixed step a frame. Not on the Web in real time.
+// Runs the game without window, GPU and input, one fixed step a frame. Not on the Web in real time. In real time it also ends
+// with Ctrl+C or its console, after onStop: for dedicated servers, see SERVER of nt_add_game.
 int runHeadless(Game& game, const HeadlessDesc& desc = {});
 
 } // namespace nt::runtime

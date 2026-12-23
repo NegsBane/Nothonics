@@ -1,6 +1,7 @@
 #include "Win32Common.h"
 
 #include <Nothonics/Core/Assert.h>
+#include <Nothonics/Core/Atomic.h>
 #include <Nothonics/Core/Format.h>
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Core/Time.h>
@@ -24,9 +25,36 @@ f64 ticksToSeconds(u64 value) { return static_cast<f64>(value) * 1e-9; }
 f64 secondsNow() { return ticksToSeconds(ticks()); }
 
 void sleepSeconds(f64 seconds) {
-    if (seconds > 0.0) {
-        Sleep(static_cast<DWORD>(seconds * 1000.0));
+    if (seconds <= 0.0) return;
+    // Sleep() can take 15 ms longer; this kind of timer half a millisecond.
+    if (const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS)) {
+        LARGE_INTEGER due;
+        due.QuadPart = -static_cast<LONGLONG>(seconds * 1e7);
+        const bool set = SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE) != FALSE;
+        if (set) WaitForSingleObject(timer, INFINITE);
+        CloseHandle(timer);
+        if (set) return;
     }
+    Sleep(static_cast<DWORD>(seconds * 1000.0));
+}
+
+// --- The end --------------------------------------------------------------------
+
+namespace {
+Atomic<bool> g_stop{false};
+
+BOOL WINAPI stopHandler(DWORD event) {
+    g_stop.store(true);
+    // After these the process ends as soon as this returns. It ends sooner by itself.
+    if (event == CTRL_CLOSE_EVENT || event == CTRL_LOGOFF_EVENT || event == CTRL_SHUTDOWN_EVENT) Sleep(20000);
+    return TRUE;
+}
+} // namespace
+
+bool stopRequested() {
+    static const bool watching = SetConsoleCtrlHandler(&stopHandler, TRUE) != FALSE;
+    NT_UNUSED(watching);
+    return g_stop.load();
 }
 
 // --- Dynamic libraries --------------------------------------------------------

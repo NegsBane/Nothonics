@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[89% Complete] [686 of 768 Items Complete]
+[92% Complete] [708 of 768 Items Complete]
 
 ## Build & Infrastructure
 
@@ -710,29 +710,29 @@
 
 ## Networking
 
-- [ ] Sockets (UDP, TCP)
-- [ ] Transport abstraction
-- [ ] WebSocket transport
+- [x] Sockets (UDP, TCP)
+- [x] Transport abstraction
+- [x] WebSocket transport
 - [ ] WebRTC data channel transport
 - [ ] WebTransport transport
-- [ ] Reliable UDP layer
-- [ ] Packet serialization and bit packing
-- [ ] Connection management
-- [ ] Entity replication
-- [ ] Client-side prediction and reconciliation
-- [ ] Interpolation
-- [ ] Lag compensation
-- [ ] Network simulation (latency, loss)
-- [ ] Network debug stats
-- [ ] HTTP client
-- [ ] Encryption and authentication
-- [ ] NAT traversal
-- [ ] Lobbies and matchmaking interface
-- [ ] Dedicated (headless) server build
-- [ ] Rollback
-- [ ] Interest management and bandwidth priorities
-- [ ] Voice chat
-- [ ] Replays
+- [x] Reliable UDP layer
+- [x] Packet serialization and bit packing
+- [x] Connection management
+- [x] Entity replication
+- [x] Client-side prediction and reconciliation
+- [x] Interpolation
+- [x] Lag compensation
+- [x] Network simulation (latency, loss)
+- [x] Network debug stats
+- [x] HTTP client
+- [x] Encryption and authentication
+- [x] NAT traversal
+- [x] Lobbies and matchmaking interface
+- [x] Dedicated (headless) server build
+- [x] Rollback
+- [x] Interest management and bandwidth priorities
+- [x] Voice chat
+- [x] Replays
 
 ## Runtime
 
@@ -838,6 +838,6 @@
   - [x] Audio
   - [x] UI gallery
   - [ ] Navigation and AI
-  - [ ] Networking
+  - [x] Networking
 - [ ] Complete small 3D game
 - [ ] Complete small 2D game

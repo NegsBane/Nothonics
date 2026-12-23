@@ -49,5 +49,6 @@ private:
 
 // Unpacks a packet of any origin; false if it is damaged or of another rate than the sound.
 bool playVoicePacket(Span<const u8> packet, LiveSound& to);
+u32 voicePacketRate(Span<const u8> packet); // samples per second, for LiveSound::create; 0: it is damaged
 
 } // namespace nt::audio

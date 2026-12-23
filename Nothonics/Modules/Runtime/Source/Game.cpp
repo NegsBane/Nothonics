@@ -178,6 +178,7 @@ int runGame(Game& game, const GameDesc& desc) {
 }
 
 int runHeadless(Game& game, const HeadlessDesc& desc) {
+    platform::initializePlatform();
     const bool ownJobs = jobs::initialize();
     int exitCode = 1;
     {
@@ -206,6 +207,7 @@ int runHeadless(Game& game, const HeadlessDesc& desc) {
                 if (engine.scripts().quitRequested()) game.requestQuit();
                 if (engine.hasUi()) game.onUi(engine, engine.ui());
                 if (!desc.realTime) continue;
+                if (platform::stopRequested()) game.requestQuit(game.exitCode());
                 due += step;
                 const f64 now = start.elapsed().seconds();
                 if (due > now) platform::sleepSeconds(due - now);

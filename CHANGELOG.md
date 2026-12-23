@@ -2,6 +2,16 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-23: A new start screen for the Sandbox
+
+### Changed
+- **Sandbox:** the start screen shows all demos as cards in groups, as large as the window allows. If they don't fit, they scroll, and the chosen one is always in view.
+- **Sandbox:** typing the start of a name finds a demo, in place of the number keys, which reached only the first nine. **P** starts the profiler only in a demo.
+- **Sandbox:** smoke runs show the start screen too, and `--size` sets the window's size.
+
+### Fixed
+- **Sandbox:** a mouse resting on a demo no longer takes the choice back from the arrow keys.
+
 ## 2026-12-23: The MIT License
 
 ### Added

@@ -78,18 +78,19 @@ public:
 
 struct DemoInfo {
     const char* name;        // short, unique; also used by --demo=<name>
-    const char* description; // one line for the selector
+    const char* description; // a line or two for the selector
+    const char* group;       // its heading there
     Demo* (*create)();
     void (*destroy)(Demo* demo);
 };
 
 template <typename T>
-DemoInfo makeDemoInfo(const char* name, const char* description) {
-    return DemoInfo{name, description, [] { return static_cast<Demo*>(nt::newObject<T>(nt::heapAllocator())); },
+DemoInfo makeDemoInfo(const char* group, const char* name, const char* description) {
+    return DemoInfo{name, description, group, [] { return static_cast<Demo*>(nt::newObject<T>(nt::heapAllocator())); },
                     [](Demo* demo) { nt::deleteObject(nt::heapAllocator(), static_cast<T*>(demo)); }};
 }
 
-// All demos, in selector order (see DemoRegistry.cpp).
+// All demos, in selector order and group after group (see DemoRegistry.cpp).
 nt::Span<const DemoInfo> demos();
 
 // Index of the demo with this name (case-insensitive), or nt::kMaxU32.

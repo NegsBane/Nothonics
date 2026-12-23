@@ -115,8 +115,8 @@ Training writes `Profiles/Windows-x64.profdata`. Regenerate it after significant
 **Sandbox options:**
 - `--demo=<name>` starts a demo directly; `--list-demos` prints the available demos.
 - `--autorun=<seconds>` runs a demo unattended, then exits (the `--demo` one, or the first).
-- `--smoke=<frames>` runs every demo (or the `--demo` one) for that many frames, then exits. The exit code is 1 if a demo doesn't start or GPU validation reports anything. CTest runs it as `SandboxSmoke`, on Windows and in the browser.
-- `--pictures=<folder>` saves each demo's last frame during a smoke run; `--hidden` doesn't show the window.
+- `--smoke=<frames>` runs every demo and then the selector (or the `--demo` one; `--demo=selector` for only the selector) for that many frames, then exits. The exit code is 1 if a demo doesn't start or GPU validation reports anything. CTest runs it as `SandboxSmoke`, on Windows and in the browser.
+- `--pictures=<folder>` saves each demo's last frame during a smoke run; `--hidden` doesn't show the window, and `--size=<width>x<height>` sets its size.
 - `+<cvar>=<value>` sets a console variable, for example `+sandbox.dropHeight=25 +sandbox.bounce=false`.
 - `+sandbox.join=<address>` with `--demo=networking` joins a server, such as `127.0.0.1` or, also for browsers, `rtc://127.0.0.1:27752`, `ws://127.0.0.1:27751` and the `https://` address that the server prints. `SandboxServer` is one without a window; `--local` keeps it on this computer, and `--help` lists the rest.
 - On the Web, options go in the page address: `Sandbox.html?--demo=rendering&+sandbox.quality=2`.
@@ -125,10 +125,10 @@ Training writes `Profiles/Windows-x64.profdata`. Regenerate it after significant
 **CI:** [.github/workflows/ci.yml](.github/workflows/ci.yml) builds and tests Windows x64, the clang-cl check build, and Web wasm32 (with and without threads) and wasm64 in a headless browser.
 
 **Sandbox:** starts on a demo selector.
-- **Selector:** ↑/↓ and **Enter**, number keys, or the mouse to launch a demo; **Esc** quits.
+- **Selector:** all demos as cards in groups. The arrow keys choose one and **Enter** starts it, or click it with the mouse. Typing the start of a name finds it. Small windows scroll, with the wheel, the scroll bar or a finger. **Esc** quits.
 - **In a demo:** **Esc** returns to the selector.
-- **Anywhere:** the key below **Esc** opens the console (try `help`), **F1** shows frame statistics, and **P** starts and stops a profiler capture. `ui.scale` changes the size of the interface.
-- **Adding a demo:** implement `sandbox::Demo` (see [Sandbox/Source/Game/Demo.h](Sandbox/Source/Game/Demo.h)) and add it to [DemoRegistry.cpp](Sandbox/Source/Game/DemoRegistry.cpp).
+- **Anywhere:** the key below **Esc** opens the console (try `help`), **F1** shows frame statistics, and **P**, in a demo, starts and stops a profiler capture. `ui.scale` changes the size of the interface.
+- **Adding a demo:** implement `sandbox::Demo` (see [Sandbox/Source/Game/Demo.h](Sandbox/Source/Game/Demo.h)) and add it to its group in [DemoRegistry.cpp](Sandbox/Source/Game/DemoRegistry.cpp).
 
 **Gravity demo:** balls drop onto platforms on the Moon, Mars, Earth and Jupiter, with gravity computed from each body's mass and radius. The screen shows each measured fall time against √(2h/g). Keys: **Space** drop · **R** reset · **↑/↓** drop height · **B** bounce on/off.
 

@@ -65,7 +65,9 @@ bool SandboxApp::onInit(platform::AppContext& context) {
     m_context.uiRenderer = &m_uiRenderer;
 
     NT_LOG_INFO(kLog, "%zu demo(s) available", demos().size());
-    if (unattended()) {
+    if (m_initialDemo == kSelector) {
+        m_smokeSelector = m_smokeFrames > 0;
+    } else if (unattended()) {
         startUnattended(m_initialDemo == kMaxU32 ? 0 : m_initialDemo);
     } else if (m_initialDemo != kMaxU32) {
         startDemo(m_initialDemo);
@@ -86,14 +88,20 @@ void SandboxApp::startUnattended(u32 index) {
     m_demo->setAutorun(seconds);
 }
 
-// The demo has shown its frames: on to the next one, or the end.
+// The demo has shown its frames: on to the next one, the selector, or the end.
 void SandboxApp::finishSmokeRun() {
     const u32 messages = rhi::debugValidationMessageCount(m_device);
     if (messages > 0 || rhi::isDeviceLost(m_device)) m_failed = true;
-    NT_LOG_INFO(kLog, "Smoke run of '%s': %u frames, %u validation messages", demos()[m_demoIndex].name, m_framesShown, messages);
+    NT_LOG_INFO(kLog, "Smoke run of '%s': %u frames, %u validation messages", m_demo ? demos()[m_demoIndex].name : "Selector", m_framesShown, messages);
+    if (m_smokeSelector) {
+        m_smokeSelector = false;
+        return;
+    }
     const u32 next = m_demoIndex + 1;
     stopDemo();
-    if (m_initialDemo == kMaxU32 && next < demos().size()) startUnattended(next);
+    if (m_initialDemo != kMaxU32) return;
+    if (next < demos().size()) startUnattended(next);
+    else m_smokeSelector = true, m_framesShown = m_framesRefused = m_framesLoading = 0;
 }
 
 void SandboxApp::onShutdown(platform::AppContext& context) {
@@ -165,6 +173,7 @@ void SandboxApp::buildUi(f64 deltaSeconds) {
     m_ui.navigateWithGamepad(deltaSeconds);
     m_ui.beginFrame({static_cast<f32>(m_context.extent.width), static_cast<f32>(m_context.extent.height)}, deltaSeconds);
     if (m_demo) m_demo->onUi(m_context, m_ui);
+    else m_selector.draw(m_ui, {static_cast<f32>(m_context.extent.width), static_cast<f32>(m_context.extent.height)}, static_cast<f32>(deltaSeconds));
     if (m_showStats) {
         char size[64];
         formatString(size, sizeof(size), "%u x %u, %s", m_context.extent.width, m_context.extent.height, rhi::deviceInfo(m_device).adapterName.cStr());
@@ -187,7 +196,7 @@ void SandboxApp::onEvent(platform::AppContext& context, const platform::Event& e
         m_showStats = !m_showStats;
         return;
     }
-    if (pressed && event.key.key == platform::Key::P) {
+    if (pressed && m_demo && event.key.key == platform::Key::P) { // in the selector it is a letter to find demos with
         toggleProfiling();
         return;
     }
@@ -215,11 +224,11 @@ void SandboxApp::onFrame(platform::AppContext& context, f64 deltaSeconds) {
     m_requestedDemo = kMaxU32;
 
     if (m_smokeFrames > 0) {
-        if (m_demo && (m_framesShown >= m_smokeFrames || m_context.quitRequested || m_context.exitRequested)) {
+        if ((m_demo || m_smokeSelector) && (m_framesShown >= m_smokeFrames || m_context.quitRequested || m_context.exitRequested)) {
             m_context.quitRequested = m_context.exitRequested = false;
             finishSmokeRun();
         }
-        if (!m_demo) {
+        if (!m_demo && !m_smokeSelector) {
             context.requestQuit();
             return;
         }
@@ -241,7 +250,7 @@ void SandboxApp::onFrame(platform::AppContext& context, f64 deltaSeconds) {
                 stopDemo();
             }
         }
-    } else if (!m_demo && unattended()) {
+    } else if (!m_demo && !m_smokeSelector && unattended()) {
         context.requestQuit(); // it did not start
         return;
     }
@@ -254,6 +263,7 @@ void SandboxApp::onFrame(platform::AppContext& context, f64 deltaSeconds) {
         if (m_smokeFrames > 0 && m_refusedSince.elapsed().seconds() > 60.0) {
             NT_LOG_ERROR(kLog, "No frames can be shown");
             m_failed = true;
+            m_smokeSelector = false;
             stopDemo();
         }
         return;
@@ -276,24 +286,20 @@ void SandboxApp::onFrame(platform::AppContext& context, f64 deltaSeconds) {
     } else {
         rhi::cmdBeginSwapchainPass(commands, m_demo ? m_demo->clearColor() : colorFromSrgb8(14, 16, 24));
     }
-    if (m_demo) {
-        m_demo->onRender(m_context, commands);
-    } else {
-        m_selector.render(m_shapes, commands, m_context.extent);
-    }
+    if (m_demo) m_demo->onRender(m_context, commands);
     m_uiRenderer.render(commands, m_ui.drawList(), m_context.extent);
     rhi::cmdEndPass(commands);
     if (!m_demo || !m_demo->loading()) ++m_framesShown;
     else if (m_smokeFrames > 0 && ++m_framesLoading > 100000) m_failed = true, m_framesShown = m_smokeFrames; // its files never come
 #if !defined(__wasm__)
-    if (m_demo && !m_pictures.empty() && m_framesShown == m_smokeFrames) {
+    if ((m_demo || m_smokeSelector) && !m_pictures.empty() && m_framesShown == m_smokeFrames) {
         render::TextureCapture capture;
         capture.start(m_device, commands, rhi::swapchainTexture(m_device), rhi::ResourceState::ColorAttachment);
         rhi::endFrame(m_device);
         rhi::waitIdle(m_device);
         render::Image image;
         String path = m_pictures;
-        path.appendFormat("/%s.png", demos()[m_demoIndex].name);
+        path.appendFormat("/%s.png", m_demo ? demos()[m_demoIndex].name : "Selector");
         platform::createDirectory(m_pictures.cStr());
         if (!capture.poll(image) || !render::writePng(path.cStr(), image)) NT_LOG_WARNING(kLog, "Could not save %s", path.cStr());
         return;

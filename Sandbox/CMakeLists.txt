@@ -41,7 +41,20 @@ endif()
 # Sandbox_package: a setup program, or a folder for a Web server.
 nt_package_game(Sandbox TITLE "Nothonics Sandbox" VERSION ${PROJECT_VERSION})
 
-# Smoke run: every demo starts, draws its frames and stops, without errors or validation messages.
+if(NT_BUILD_TESTS)
+    file(GLOB sandbox_tests CONFIGURE_DEPENDS Tests/*.cpp)
+    add_executable(SandboxTests ${sandbox_tests})
+    target_link_libraries(SandboxTests PRIVATE SandboxGame Nothonics::Test NothonicsTestMain Nothonics::CompilerOptions)
+    if(NT_PLATFORM STREQUAL "Web")
+        nt_web_package(SandboxTests TEST)
+        nt_add_web_test(SandboxTests SandboxTests JUNIT)
+    else()
+        add_test(NAME SandboxTests COMMAND SandboxTests)
+        nt_test_environment(SandboxTests)
+    endif()
+endif()
+
+# Smoke run: every demo starts, draws its frames and stops, then the selector shows, without errors or validation messages.
 if(NT_BUILD_TESTS)
     if(NT_PLATFORM STREQUAL "Web")
         nt_add_web_test(SandboxSmoke Sandbox ARGS --smoke=60) # a hidden canvas has no size to draw to

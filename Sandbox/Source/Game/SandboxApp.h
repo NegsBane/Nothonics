@@ -11,14 +11,15 @@ namespace sandbox {
 
 // The Sandbox application: owns the GPU device and renderer, shows the demo selector, and runs
 // the chosen demo until the user presses Escape to return to the selector. Anywhere: the key below Escape opens the
-// console, F1 the frame statistics, and P records a profile and shows the slowest zones.
+// console and F1 the frame statistics. In a demo, P records a profile and shows the slowest zones.
 class SandboxApp final : public nt::platform::Application {
 public:
     // Launch this demo immediately instead of showing the selector first.
+    static constexpr nt::u32 kSelector = nt::kMaxU32 - 1; // for a smoke test of only the selector
     void setInitialDemo(nt::u32 index) { m_initialDemo = index; }
     // Runs the initial demo unattended for this long, then quits.
     void setAutorun(nt::u32 seconds) { m_autorunSeconds = seconds; }
-    // Runs every demo (or just the initial one) unattended for this many frames of 1/60 s, then quits. With a
+    // Runs every demo and the selector (or just the initial one) unattended for this many frames of 1/60 s, then quits. With a
     // directory, saves a picture of each one's last frame there.
     void setSmokeTest(nt::u32 frames, nt::StringView pictures) {
         m_smokeFrames = frames;
@@ -62,6 +63,7 @@ private:
     nt::u32 m_autorunSeconds = 0;
     nt::f64 m_autorunRemaining = 0.0;
     nt::u32 m_smokeFrames = 0;
+    bool m_smokeSelector = false; // it is its turn
     nt::u32 m_framesShown = 0; // of the running demo
     nt::u32 m_framesLoading = 0;
     nt::u32 m_framesRefused = 0;

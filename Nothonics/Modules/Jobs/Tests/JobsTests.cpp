@@ -371,10 +371,13 @@ void renderStage(void* user, u64 frame) {
 
 NT_TEST(Jobs, FramePipeline) {
     forEachConfiguration(ntTestContext, [&](const Config& config) {
-        // Whether two frames overlap depends on the scheduler of a busy machine: one run of several must.
+        // Whether two frames overlap depends on the scheduler of a busy machine: one run must, within a time that is
+        // long enough for the workers to get their turn.
         const bool canOverlap = config.desc.workerThreads > 0 && workerCount() > 1;
         bool overlapped = false;
-        for (u32 attempt = 0; attempt < (canOverlap ? 20u : 1u) && !overlapped; ++attempt) {
+        const Instant start = Instant::now();
+        for (u32 attempt = 0; attempt == 0 || (canOverlap && !overlapped && start.elapsed().seconds() < 10.0); ++attempt) {
+            if (attempt > 0) platform::sleepSeconds(0.001);
             PipelineLog log;
             {
                 FramePipeline pipeline(2);

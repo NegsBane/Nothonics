@@ -304,11 +304,7 @@ void RangerDemo::newGame() {
 bool RangerDemo::enter() {
     if (m_person.exists()) return true;
     const bool failed = !m_model || m_model.state() == asset::AssetState::Failed;
-    if (!failed && !m_model.ready()) {
-        if (!unattended()) return false;
-        engine().assets().finishLoading();
-        return false;
-    }
+    if (!failed && !m_model.ready()) return false;
     if (failed || !m_ranger.make(engine(), *m_model.get())) {
         NT_LOG_WARNING("Ranger", "The model cannot be used: somebody else comes instead");
         m_ranger.kit.make(engine(), {.beard = true}, {});
@@ -371,9 +367,9 @@ Vec3 RangerDemo::aimed() {
 }
 
 void RangerDemo::frame(f32 dt) {
+    if (!enter()) return;
     m_time += dt;
     m_flash = max(m_flash - dt, 0.0f);
-    if (!enter()) return;
     if (!m_failed) m_ranger.glow(engine(), 5200.0f, m_time);
     if (m_again->pressed()) newGame();
     if (m_person.feet().y < -20.0f) m_person.teleport({kStart.x, landAt(kStart.x, kStart.y) + 0.1f, kStart.y}, 0.0f);

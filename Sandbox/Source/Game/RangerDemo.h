@@ -21,6 +21,7 @@ public:
 
 private:
     bool build() override;
+    bool loading() const override { return !m_person.exists(); } // until the model is here, or cannot come
     void frame(nt::f32 dt) override;
     void step(nt::f32 dt) override;
     void follow(nt::f32 dt) override;

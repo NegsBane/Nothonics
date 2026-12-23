@@ -433,7 +433,7 @@ void Arrows::update(f32 dt, FunctionRef<ArrowEnd(const ArrowHit& hit)> hit) {
         const f32 deep = clamp(speed * 0.0024f, 0.02f, 0.12f);
         const Transform at = arrowAt(met.position + way * (deep - m_gear->arrowLength), Quat::lookRotation(way), m_gear->arrowLength);
         world.getMut<LocalTransform>(flight.entity)->value = at;
-        const u32 any = static_cast<u32>(met.position.x * 31.0f + met.position.z * 17.0f) % 3;
+        const u32 any = static_cast<u32>(abs(met.position.x * 31.0f + met.position.z * 17.0f)) % 3;
         if (end == ArrowEnd::Breaks) {
             if (m_gear->sounds.breaks) m_engine->playAt(met.position, *m_gear->sounds.breaks, 0.5f, 1.4f, 5.0f);
             world.destroyRecursive(flight.entity);

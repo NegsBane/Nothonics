@@ -31,8 +31,9 @@ public:
     // Bytes that have not left yet: when they become more and more, the connection is too slow for them.
     u32 queued() const;
     void close();
-    // Where it comes from, on the server
+    // Where it comes from, on the server, and which of the server's addresses it uses
     NetAddress peer() const;
+    NetAddress local() const;
 
     struct Impl;
 

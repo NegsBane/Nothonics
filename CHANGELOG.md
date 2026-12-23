@@ -2,6 +2,15 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-22: Packets for browsers
+
+### Added
+- **Network:** `WebTransport` and `RtcTransport` (WebRTC data channels) bring packets to browsers that can be lost, so that a late one holds up nothing. The server side, with QUIC, HTTP/3, TLS 1.3, DTLS, SCTP and STUN, is our own. Tested with the examples of the standards, with damaged packets, and with Chrome and Edge.
+- **Network:** `Identity`, a key with a certificate that a server makes for itself.
+- **Platform:** `Secure.h` (AES-128-GCM, SHA-256, HMAC, ECDSA by the system), `BrowserLink`, and `local()` of TCP and WebSockets.
+- **Test:** `--argument=<text>` for tests that need to know something.
+- **Sandbox:** the Network demo and `SandboxServer` have both ways too.
+
 ## 2026-12-22: Interfaces and navigation in the editor
 
 ### Added

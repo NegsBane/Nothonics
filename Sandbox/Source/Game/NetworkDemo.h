@@ -5,6 +5,8 @@
 
 #include <Nothonics/Core/UniquePtr.h>
 #include <Nothonics/Gameplay/FixedTimestep.h>
+#include <Nothonics/Network/Rtc.h>
+#include <Nothonics/Network/WebTransport.h>
 #include <Nothonics/Runtime/NetworkPanel.h>
 
 namespace sandbox {
@@ -37,6 +39,8 @@ private:
     nt::UniquePtr<nt::network::SimulatedTransport> m_serverLine, m_clientLine;
     nt::UniquePtr<nt::network::UdpTransport> m_udp;
     nt::UniquePtr<nt::network::WebSocketTransport> m_web;
+    nt::UniquePtr<nt::network::RtcTransport> m_rtc;
+    nt::UniquePtr<nt::network::WebTransport> m_quic;
     nt::network::TransportGroup m_all;
     nt::UniquePtr<arena::Server> m_server;
     nt::UniquePtr<arena::Client> m_client;

@@ -108,8 +108,10 @@ private:
 // Runs registered tests. Arguments: --filter=<pattern> (`*` wildcard, matched against "Suite.Name"), --list,
 // --junit=<file> (a report in JUnit's XML format, which build servers show; the environment variable NT_JUNIT_FOLDER
 // asks every test program for one, named after the program).
+// --argument=<text> (for a test that needs to know something, which finds it in argument()).
 // Returns 0 when no selected test fails.
 int runTests(int argc, char** argv);
+StringView argument();
 
 } // namespace nt::test
 

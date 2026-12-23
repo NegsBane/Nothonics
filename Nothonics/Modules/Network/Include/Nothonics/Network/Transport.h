@@ -3,7 +3,7 @@
 // How packets get from one computer to another. Host makes connections of them.
 //
 //   UdpTransport udp;            udp.open(NetAddress::any(7777));          // a server for programs
-//   WebSocketTransport sockets;  sockets.listen(NetAddress::any(7778));    // and for browsers
+//   WebSocketTransport sockets;  sockets.listen(NetAddress::any(7778));    // and for browsers. Rtc.h and WebTransport.h are faster
 //   TransportGroup both;         both.add(udp); both.add(sockets);
 //   Host server(both, desc);
 

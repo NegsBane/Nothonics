@@ -95,6 +95,7 @@ public:
     // The other side gets what is sent already.
     void close();
     const NetAddress& peer() const { return m_peer; }
+    NetAddress local() const;     // which of our addresses it uses
     bool wait(f64 seconds) const; // for something to receive
 
 private:

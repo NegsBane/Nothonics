@@ -115,6 +115,7 @@ struct RunState {
     u32 failed = 0;
     u32 skipped = 0;
     String junit; // the file for the report; empty: none
+    StringView argument;
     Array<TestResult> results;
     Instant start{};
     // Asynchronous tests in progress (the Web runs them from the frame loop).
@@ -231,6 +232,8 @@ bool asyncFrame(f64, void*) {
 
 bool hasPatience() { return g_state.asyncStart.elapsed().seconds() < kAsyncTestTimeoutSeconds * 0.75; }
 
+StringView argument() { return g_state.argument; }
+
 int runTests(int argc, char** argv) {
     bool listOnly = false;
     g_state.start = Instant::now();
@@ -242,8 +245,10 @@ int runTests(int argc, char** argv) {
             listOnly = true;
         } else if (stringStartsWith(argv[i], "--junit=")) {
             g_state.junit = argv[i] + 8;
+        } else if (stringStartsWith(argv[i], "--argument=")) {
+            g_state.argument = argv[i] + 11;
         } else {
-            consolePrint(kOut, "Unknown argument: %s\nUsage: %s [--filter=Suite.Name*] [--list] [--junit=<file>]\n", argv[i], argv[0]);
+            consolePrint(kOut, "Unknown argument: %s\nUsage: %s [--filter=Suite.Name*] [--list] [--junit=<file>] [--argument=<text>]\n", argv[i], argv[0]);
             return 2;
         }
     }

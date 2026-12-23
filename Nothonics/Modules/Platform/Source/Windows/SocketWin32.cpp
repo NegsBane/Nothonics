@@ -213,6 +213,13 @@ u32 TcpSocket::send(Span<const u8> data) {
     return 0;
 }
 
+NetAddress TcpSocket::local() const {
+    sockaddr_storage actual{};
+    int size = sizeof(actual);
+    if (m_handle == kNone || getsockname(static_cast<SOCKET>(m_handle), reinterpret_cast<sockaddr*>(&actual), &size) != 0) return {};
+    return fromSystem(actual);
+}
+
 u32 TcpSocket::receive(Span<u8> buffer) {
     if (state() != TcpState::Connected || buffer.empty()) return 0;
     const int received = recv(static_cast<SOCKET>(m_handle), reinterpret_cast<char*>(buffer.data()), static_cast<int>(min(buffer.size(), usize{1} << 30)), 0);

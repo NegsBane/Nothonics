@@ -2,7 +2,7 @@
 
 #include <Nothonics/Core/Memory.h>
 #include <Nothonics/Platform/Http.h>
-#include <Nothonics/Platform/WebSocket.h>
+#include <Nothonics/Platform/BrowserLink.h>
 
 using namespace nt;
 
@@ -10,6 +10,8 @@ extern "C" {
 NT_WEB_IMPORT(httpBegin) void ntJsHttpBegin(void* token, const char* url, usize urlLength, const char* method, usize methodLength, const char* headers, usize headersLength, const void* body, usize bodyLength, f64 seconds, u32 maxSize);
 NT_WEB_IMPORT(httpCancel) void ntJsHttpCancel(void* token);
 NT_WEB_IMPORT(socketOpen) i32 ntJsSocketOpen(void* token, const char* url, usize urlLength, const char* protocol, usize protocolLength);
+NT_WEB_IMPORT(linkOpen) i32 ntJsLinkOpen(void* token, u32 kind, const char* url, usize urlLength);
+NT_WEB_IMPORT(linkSupported) i32 ntJsLinkSupported(u32 kind);
 NT_WEB_IMPORT(socketSend) i32 ntJsSocketSend(void* token, const void* data, usize size);
 NT_WEB_IMPORT(socketQueued) i32 ntJsSocketQueued(const void* token);
 NT_WEB_IMPORT(socketClose) void ntJsSocketClose(void* token);
@@ -140,6 +142,30 @@ bool WebSocket::receive(Array<u8>& message) {
 u32 WebSocket::queued() const { return m ? static_cast<u32>(ntJsSocketQueued(m.get())) : 0; }
 void WebSocket::close() { m.reset(); }
 NetAddress WebSocket::peer() const { return {}; }
+NetAddress WebSocket::local() const { return {}; }
+
+BrowserLink::BrowserLink() = default;
+BrowserLink::~BrowserLink() = default;
+BrowserLink::BrowserLink(BrowserLink&&) noexcept = default;
+BrowserLink& BrowserLink::operator=(BrowserLink&&) noexcept = default;
+bool BrowserLink::supported(Kind kind) { return ntJsLinkSupported(static_cast<u32>(kind)) != 0; }
+bool BrowserLink::connect(Kind kind, StringView url) {
+    m = makeUnique<WebSocket::Impl>();
+    m->state = static_cast<WebSocketState>(ntJsLinkOpen(m.get(), static_cast<u32>(kind), url.data(), url.size()));
+    return m->state != WebSocketState::Failed;
+}
+WebSocketState BrowserLink::state() const { return m ? m->state : WebSocketState::Closed; }
+bool BrowserLink::send(Span<const u8> message) { return m && m->state == WebSocketState::Open && ntJsSocketSend(m.get(), message.data(), message.size()); }
+bool BrowserLink::receive(Array<u8>& message) {
+    if (!m || m->next >= m->received.size()) return false;
+    message = move(m->received[m->next++]);
+    if (m->next == m->received.size()) {
+        m->received.clear();
+        m->next = 0;
+    }
+    return true;
+}
+void BrowserLink::close() { m.reset(); }
 
 struct WebSocketServer::Impl {};
 WebSocketServer::WebSocketServer() = default;

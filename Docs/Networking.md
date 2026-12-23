@@ -1,6 +1,6 @@
 # Networking
 
-How to make a game for several players: from the first connection to a server for the whole world. The engine does this with sockets and code of its own; on the Web it uses the browser's WebSockets.
+How to make a game for several players: from the first connection to a server for the whole world. The engine does this with sockets and code of its own; on the Web it uses what browsers have: WebTransport, WebRTC and WebSockets.
 
 - [Which kind of game](#which-kind-of-game)
 - [Connections](#connections)
@@ -35,7 +35,9 @@ A `Host` is one end of connections, on servers and clients. It sends its packets
 | Transport | For |
 |---|---|
 | `UdpTransport` | programs |
-| `WebSocketTransport` | browsers, and servers that browsers reach |
+| `RtcTransport` | every browser, with packets that can be lost: see [Browsers](#browsers) |
+| `WebTransport` | newer browsers, with packets that can be lost |
+| `WebSocketTransport` | every browser, also where only the Web gets through; a late packet holds up those behind it |
 | `TransportGroup` | several of them for one host |
 | `LocalNetwork` | a player in the same program as the server, and tests |
 | `RelayTransport` | players that cannot reach each other: see [Finding other players](#finding-other-players) |
@@ -43,9 +45,9 @@ A `Host` is one end of connections, on servers and clients. It sends its packets
 A server for programs and browsers:
 
 ```cpp
-UdpTransport udp;            udp.open(platform::NetAddress::any(27750));
-WebSocketTransport sockets;  sockets.listen(platform::NetAddress::any(27751));
-TransportGroup both;         both.add(udp);  both.add(sockets);
+UdpTransport udp;    udp.open(platform::NetAddress::any(27750));
+RtcTransport web;    web.listen({.address = platform::NetAddress::any(27752)});
+TransportGroup both; both.add(udp);  both.add(web);
 
 HostDesc desc;
 desc.protocol = 1;           // another number for each version that does not fit the others
@@ -71,6 +73,40 @@ host.flush();
 ```
 
 `onJoin` of a server decides who may come in. A client gives `connect()` up to 900 bytes for it, such as a name or a [token](#security).
+
+
+### Browsers
+
+Browsers have no UDP. There are three ways for them, and a server can offer all of them in one `TransportGroup`:
+
+| | `WebTransport` | `RtcTransport` | `WebSocketTransport` |
+|---|---|---|---|
+| Late packets hold up others | no | no | yes |
+| Ports | one for UDP | one for UDP, and the same number for TCP | one for TCP |
+| From a page with `https:` | as it is | with a proxy for the TCP port | with a proxy |
+| What the page has to know | an invitation that changes | the address | the address |
+| Tried with | Chrome, Edge | Chrome, Edge | Chrome, Edge |
+
+`RtcTransport` is the best one to begin with. The two sides find out about each other by one question and one answer over a WebSocket, then the packets go by UDP:
+
+```cpp
+RtcTransport web;  web.listen({.address = platform::NetAddress::any(27752)});    // the server
+client.connect(web.connect("ws://203.0.113.5:27752"));                           // a page, or a program
+```
+
+A server behind a router, or in a data center where it has an inner address, tells the outer one with `RtcDesc::outside`.
+
+`WebTransport` connects with fewer steps and needs no proxy. The server makes its own certificate, and the page has to know its hash, which is a part of the invitation:
+
+```cpp
+WebTransport web;  web.listen(platform::NetAddress::any(27753));
+String invitation = web.invite("203.0.113.5");      // "https://203.0.113.5:27753/#5f3c..."
+client.connect(web.connect(invitation));            // a page, or a program
+```
+
+Browsers accept such a certificate for less than two weeks, so there is a new one in time, and with it a new invitation. Do not write it into a page: ask for it when somebody wants to play, for example through a lobby. Whoever gets it has to get it in a safe way, since it says who the server is.
+
+Browsers without WebTransport say so with `platform::BrowserLink::supported`. For a connection that fails, try the next way: in some company networks only WebSockets get through.
 
 ## Messages
 
@@ -204,11 +240,10 @@ Try every game with 100 ms and 5 % loss. On one computer everything seems to wor
 - Clients know a server for sure only if they have its public key: keep `HostDesc::secret` on the server, and give `KeyPair::of(secret).open` to the clients. Without it, somebody on the way can pretend to be the server, and read what is given to `connect()`: do not send tokens then.
 - To know who a player is, let the server where they log in make a `Token` with `sealToken`. The client passes it to `connect()`, and the game server reads it with `openToken` and the same secret key.
 - Never believe a client. Take its inputs and decide on the server. The engine checks the form of everything that arrives; what it means only the game can check.
-- A page with `https:` can only use `wss:` addresses. `WebSocketTransport` has no certificates of its own: put a Web server such as nginx or Caddy in front of it.
+- A page with `https:` can only use `wss:` addresses. `WebSocketTransport` and the TCP port of `RtcTransport` have no certificates of their own: put a Web server such as nginx or Caddy in front of them. `WebTransport` needs none.
 
 The ciphers are those that others use too (X25519, ChaCha20-Poly1305, BLAKE2s), tested with the published examples. But no expert has examined our code for them, so do not use it for payments.
 
 ## What is missing
 
-- WebRTC and WebTransport, so browsers have only WebSockets: nothing gets lost there, but one late packet holds up those behind it.
 - Bodies and characters of the physics module are not replicated by themselves. Send their positions with a component of the game.

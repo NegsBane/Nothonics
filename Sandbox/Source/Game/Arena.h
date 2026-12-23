@@ -9,7 +9,7 @@
 namespace sandbox::arena {
 
 inline constexpr nt::u64 kProtocol = 0x4152454E41000001; // another number for each version that does not fit the others
-inline constexpr nt::u16 kUdpPort = 27750, kWebPort = 27751;
+inline constexpr nt::u16 kUdpPort = 27750, kWebPort = 27751, kRtcPort = 27752, kQuicPort = 27753;
 inline constexpr nt::f32 kRadius = 0.5f, kRange = 40.0f;
 inline constexpr nt::Vec2 kHalf{16.0f, 9.0f}; // of the ground, in meters
 inline constexpr nt::i32 kFullLife = 5;

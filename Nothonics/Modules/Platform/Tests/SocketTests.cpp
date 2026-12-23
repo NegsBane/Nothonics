@@ -1,7 +1,7 @@
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Platform/Http.h>
 #include <Nothonics/Platform/Time.h>
-#include <Nothonics/Platform/WebSocket.h>
+#include <Nothonics/Platform/BrowserLink.h>
 #include <Nothonics/Test/Fuzz.h>
 #include <Nothonics/Test/Test.h>
 
@@ -295,6 +295,25 @@ NT_ASYNC_TEST(Socket, WebSocketFails) {
     if (socket.state() == WebSocketState::Connecting) return false;
     NT_EXPECT(socket.state() == WebSocketState::Failed && socket.queued() == 0);
     socket.close();
+    return true;
+}
+
+NT_ASYNC_TEST(Socket, BrowserLinkFails) {
+    static BrowserLink link;
+    if (step == 0) {
+        BrowserLink wrong;
+        NT_EXPECT(!wrong.connect(BrowserLink::Kind::WebTransport, "nonsense://") && !wrong.send({}));
+#if NT_PLATFORM_WEB
+        NT_EXPECT(BrowserLink::supported(BrowserLink::Kind::Rtc));
+        NT_EXPECT(link.connect(BrowserLink::Kind::Rtc, "ws://127.0.0.1:9") && link.state() == WebSocketState::Connecting && !link.send({})); // nobody is there
+#else
+        NT_EXPECT(!BrowserLink::supported(BrowserLink::Kind::Rtc) && !link.connect(BrowserLink::Kind::Rtc, "ws://127.0.0.1:9"));
+#endif
+        return false;
+    }
+    if (link.state() == WebSocketState::Connecting) return false;
+    NT_EXPECT(link.state() == WebSocketState::Failed);
+    link.close();
     return true;
 }
 

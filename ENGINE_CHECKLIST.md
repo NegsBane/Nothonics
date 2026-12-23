@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[97% Complete] [752 of 768 Items Complete]
+[98% Complete] [754 of 768 Items Complete]
 
 ## Build & Infrastructure
 
@@ -713,8 +713,8 @@
 - [x] Sockets (UDP, TCP)
 - [x] Transport abstraction
 - [x] WebSocket transport
-- [ ] WebRTC data channel transport
-- [ ] WebTransport transport
+- [x] WebRTC data channel transport
+- [x] WebTransport transport
 - [x] Reliable UDP layer
 - [x] Packet serialization and bit packing
 - [x] Connection management

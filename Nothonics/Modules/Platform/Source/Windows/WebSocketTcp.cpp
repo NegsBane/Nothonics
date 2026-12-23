@@ -2,7 +2,7 @@
 #include <Nothonics/Core/Memory.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Platform/Time.h>
-#include <Nothonics/Platform/WebSocket.h>
+#include <Nothonics/Platform/BrowserLink.h>
 
 // RFC 6455: a request of HTTP, then frames in both directions. Those of the client are masked, which is for old proxies and
 // keeps nothing secret.
@@ -360,6 +360,19 @@ void WebSocket::close() {
 }
 
 NetAddress WebSocket::peer() const { return m ? m->tcp.peer() : NetAddress{}; }
+NetAddress WebSocket::local() const { return m ? m->tcp.local() : NetAddress{}; }
+
+// Programs have sockets instead.
+BrowserLink::BrowserLink() = default;
+BrowserLink::~BrowserLink() = default;
+BrowserLink::BrowserLink(BrowserLink&&) noexcept = default;
+BrowserLink& BrowserLink::operator=(BrowserLink&&) noexcept = default;
+bool BrowserLink::supported(Kind) { return false; }
+bool BrowserLink::connect(Kind, StringView) { return false; }
+WebSocketState BrowserLink::state() const { return WebSocketState::Failed; }
+bool BrowserLink::send(Span<const u8>) { return false; }
+bool BrowserLink::receive(Array<u8>&) { return false; }
+void BrowserLink::close() { m.reset(); }
 
 // --- Server -------------------------------------------------------------------------------------------------------------------
 

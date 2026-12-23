@@ -10,14 +10,14 @@ using namespace nt::network;
 namespace sandbox {
 
 namespace {
-CVar<String> gJoin("sandbox.join", "", "Networking demo: join the server at this address at once, such as 127.0.0.1:27750 or ws://127.0.0.1:27751");
+CVar<String> gJoin("sandbox.join", "", "Networking demo: join the server at this address at once, such as 127.0.0.1:27750, rtc://127.0.0.1:27752, ws://127.0.0.1:27751, or the https:// address that SandboxServer prints");
 constexpr u32 kColors[] = {0x4F8CFF, 0xFF6B5E, 0x57C785, 0xFFC857, 0xB07CFF, 0x4FD1D9, 0xFF8FC7, 0xC7D36F};
 } // namespace
 
 bool NetworkDemo::onStart(DemoContext&) {
     m_name = "You";
 #if NT_PLATFORM_WEB
-    m_address = String::format("ws://localhost:%u", static_cast<u32>(arena::kWebPort));
+    m_address = String::format("rtc://localhost:%u", static_cast<u32>(arena::kRtcPort));
 #else
     m_address = String::format("127.0.0.1:%u", static_cast<u32>(arena::kUdpPort));
 #endif
@@ -44,6 +44,8 @@ void NetworkDemo::end() {
     m_all = {};
     m_clientLine.reset();
     m_serverLine.reset();
+    m_quic.reset();
+    m_rtc.reset();
     m_web.reset();
     m_udp.reset();
     m_flashes.clear();
@@ -64,14 +66,16 @@ void NetworkDemo::playForOthers() {
     end();
     m_udp = makeUnique<UdpTransport>();
     m_web = makeUnique<WebSocketTransport>();
-    if (!m_udp->open(platform::NetAddress::any(arena::kUdpPort)) || !m_web->listen(platform::NetAddress::any(arena::kWebPort))) {
+    m_rtc = makeUnique<RtcTransport>();
+    if (!m_udp->open(platform::NetAddress::any(arena::kUdpPort)) || !m_web->listen(platform::NetAddress::any(arena::kWebPort)) || !m_rtc->listen({.address = platform::NetAddress::any(arena::kRtcPort)})) {
         end();
-        m_problem = String::format("The ports %u and %u are not free.", static_cast<u32>(arena::kUdpPort), static_cast<u32>(arena::kWebPort));
+        m_problem = String::format("The ports %u to %u are not free.", static_cast<u32>(arena::kUdpPort), static_cast<u32>(arena::kRtcPort));
         return;
     }
     LocalNetwork::Port& port = m_network.add();
     m_all.add(*m_udp);
     m_all.add(*m_web);
+    m_all.add(*m_rtc);
     m_all.add(port);
     m_server = makeUnique<arena::Server>(m_all, 3u);
     m_client = makeUnique<arena::Client>(m_network.add(), port.endpoint(), m_name.view());
@@ -85,12 +89,24 @@ void NetworkDemo::playAt(StringView address) {
         m_client = makeUnique<arena::Client>(*m_web, to, m_name.view());
         return;
     }
+    if (address.startsWith("rtc://")) {
+        m_rtc = makeUnique<RtcTransport>();
+        const Endpoint to = m_rtc->connect(String::format("ws%.*s", static_cast<int>(address.size() - 3), address.data() + 3));
+        m_client = makeUnique<arena::Client>(*m_rtc, to, m_name.view());
+        return;
+    }
+    if (address.startsWith("https://")) {
+        m_quic = makeUnique<WebTransport>();
+        const Endpoint to = m_quic->connect(address);
+        m_client = makeUnique<arena::Client>(*m_quic, to, m_name.view());
+        return;
+    }
     platform::NetAddress to;
     m_udp = makeUnique<UdpTransport>();
     if (!platform::NetAddress::parse(address, to, arena::kUdpPort)) {
-        m_problem = "This is not an address, such as 192.168.1.20 or ws://192.168.1.20:27751.";
+        m_problem = "This is not an address, such as 192.168.1.20 or rtc://192.168.1.20:27752.";
     } else if (!m_udp->open(to.isLoopback() ? platform::NetAddress::loopback(0, to.six) : platform::NetAddress::any(0, to.six))) {
-        m_problem = "UDP is not possible here. Browsers can use ws:// addresses.";
+        m_problem = "UDP is not possible here. Browsers can use rtc://, https:// and ws:// addresses.";
     } else {
         m_client = makeUnique<arena::Client>(*m_udp, UdpTransport::to(to), m_name.view());
     }

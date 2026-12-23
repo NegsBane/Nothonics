@@ -27,7 +27,7 @@ namespace {
 CVar<f32> gYaw("sandbox.rangerYaw", 0.0f, "Unattended runs of the Ranger demo: turns the camera around the ranger, radians");
 CVar<f32> gDistance("sandbox.rangerDistance", 0.0f, "Unattended runs of the Ranger demo: how far the camera is, m; 0: over the shoulder");
 CVar<f32> gHeight("sandbox.rangerHeight", 1.0f, "Unattended runs of the Ranger demo: how high the camera looks, m above the feet");
-CVar<i32> gStands("sandbox.rangerStands", 0, "Unattended runs of the Ranger demo: 1: stands and rests, 2: stands and aims, 3: walks in a circle");
+CVar<i32> gStands("sandbox.rangerStands", 0, "Unattended runs of the Ranger demo: 1: stands and rests, 2: stands and aims, 3: walks in a circle, 4: shoots every 4 seconds and rests in between");
 
 #if defined(NT_SANDBOX_ASSETS)
 constexpr const char* kFolder = NT_SANDBOX_ASSETS;
@@ -140,16 +140,28 @@ void RangerDemo::plant() {
     const render::MaterialId cap = scene.addMaterial(shine), stem = paint(0xBFD8CC, 0.6f);
 
     render::MeshId trees[4], ferns[3], mushrooms[4], boulders[3], logs[2];
+    geometry::Mesh rocks[3], trunks[2];
     for (u32 i = 0; i < 4; ++i) trees[i] = scene.addMesh(makeOldTree(i + 1));
-    for (u32 i = 0; i < 3; ++i) ferns[i] = scene.addMesh(makeFern(i + 1)), boulders[i] = scene.addMesh(makeBoulder(1.0f, i + 1));
+    for (u32 i = 0; i < 3; ++i) ferns[i] = scene.addMesh(makeFern(i + 1)), rocks[i] = makeBoulder(1.0f, i + 1), boulders[i] = scene.addMesh(rocks[i]);
     for (u32 i = 0; i < 4; ++i) mushrooms[i] = scene.addMesh(makeMushrooms(i + 1));
-    for (u32 i = 0; i < 2; ++i) logs[i] = scene.addMesh(makeLog(i + 1));
+    for (u32 i = 0; i < 2; ++i) trunks[i] = makeLog(i + 1), logs[i] = scene.addMesh(trunks[i]);
     Pcg32 random(77);
     const auto put = [&](render::MeshId mesh, Vec3 at, f32 size, const auto&... materials) {
         MeshRenderer shape;
         shape.mesh = mesh;
         shape.materials.pushAll(materials...);
         return world().create(LocalTransform{Transform{at, about(kUp, random.nextFloat() * kTwoPi), Vec3{size}}}, move(shape));
+    };
+    // What one can bump into, as large as it is shown. Moss (material 2) is soft.
+    const auto solid = [&](Entity entity, physics::ConvexHullData& hull, const geometry::Mesh& mesh, f32 size) {
+        Array<Vec3> points;
+        for (const geometry::Submesh& part : mesh.resolvedSubmeshes()) {
+            for (u32 i = 0; i < part.indexCount && part.material < 2; ++i) points.push(mesh.positions[mesh.indices[part.firstIndex + i]] * size);
+        }
+        if (!hull.build(points.span())) return;
+        Collider collider;
+        collider.shape = physics::Shape::makeConvexHull(hull);
+        world().add(entity, move(collider));
     };
     // Trees around the clearing, close to each other but not too close
     Array<Vec2> stand;
@@ -163,15 +175,13 @@ void RangerDemo::plant() {
         const f32 size = 0.85f + 0.5f * random.nextFloat();
         const Entity tree = put(trees[random.nextU32() % 4], {at.x, landAt(at.x, at.y), at.y}, size, bark, crowns[random.nextU32() % 3]);
         Collider trunk;
-        trunk.shape = physics::Shape::makeCapsule(kOldTreeRadius, 3.0f);
+        trunk.shape = physics::Shape::makeCapsule(3.0f, kOldTreeRadius * size);
         world().add(tree, move(trunk));
     }
     for (u32 i = 0; i < 9; ++i) {
         const f32 a = kTwoPi * (static_cast<f32>(i) + 0.6f * random.nextFloat()) / 9.0f, x = cos(a) * kClearing * 0.93f, z = (sin(a) * kClearing * 0.93f - 6.0f) / 0.55f, size = 0.5f + 0.9f * random.nextFloat();
         const Entity rock = put(boulders[i % 3], {x, landAt(x, z) + 0.2f * size, z}, size, stone);
-        Collider solid;
-        solid.shape = physics::Shape::makeSphere(0.8f);
-        world().add(rock, move(solid));
+        solid(rock, m_rocks[i], rocks[i % 3], size);
     }
     for (u32 i = 0; i < 420; ++i) {
         const f32 x = random.nextFloat() * 90.0f - 45.0f, z = random.nextFloat() * 120.0f - 70.0f, o = outside(x, z);
@@ -183,12 +193,11 @@ void RangerDemo::plant() {
     constexpr Vec3 kLogs[] = {{-7.0f, 0.4f, 8.5f}, {8.5f, 2.2f, 2.0f}};
     for (u32 i = 0; i < 2; ++i) {
         const Vec3 at{kLogs[i].x, landAt(kLogs[i].x, kLogs[i].z), kLogs[i].z};
-        const Entity log = put(logs[i], at, 1.25f, bark, cut, moss);
+        constexpr f32 kSize = 1.25f;
+        const Entity log = put(logs[i], at, kSize, bark, cut, moss);
         const Quat turned = about(kUp, kLogs[i].y);
         world().getMut<LocalTransform>(log)->value.rotation = turned;
-        Collider solid;
-        solid.shape = physics::Shape::makeBox({2.45f, 0.34f, 0.3f});
-        world().add(log, move(solid));
+        solid(log, m_logs[i], trunks[i], kSize);
         for (u32 k = 0; k < 5; ++k) {
             const Vec3 on = at + turned.rotate({-1.9f + 0.9f * static_cast<f32>(k), k % 2 ? 0.62f : 0.0f, k % 2 ? 0.05f : 0.5f});
             put(mushrooms[(i + k) % 4], {on.x, k % 2 ? on.y : landAt(on.x, on.z), on.z}, 1.1f, stem, cap);
@@ -222,13 +231,18 @@ void RangerDemo::plant() {
 
 void RangerDemo::buildRange() {
     const render::MaterialId wood = m_medieval.models.wood;
+    const auto post = [&](Vec3 from, Vec3 to, f32 radius) {
+        Collider solid;
+        solid.shape = physics::Shape::makeCapsule(max(length(to - from) * 0.5f - radius, 0.01f), radius);
+        world().add(beam(from, to, radius, wood), move(solid));
+    };
     // A frame that two rounds hang from
     const Vec3 at{9.5f, landAt(9.5f, -17.0f), -17.0f};
-    beam(at + Vec3{-2.6f, -0.3f, 0}, at + Vec3{-2.6f, 3.7f, 0}, 0.09f, wood), beam(at + Vec3{2.6f, -0.3f, 0}, at + Vec3{2.6f, 3.7f, 0}, 0.09f, wood), beam(at + Vec3{-2.9f, 3.5f, 0}, at + Vec3{2.9f, 3.5f, 0}, 0.08f, wood);
+    post(at + Vec3{-2.6f, -0.3f, 0}, at + Vec3{-2.6f, 3.7f, 0}, 0.09f), post(at + Vec3{2.6f, -0.3f, 0}, at + Vec3{2.6f, 3.7f, 0}, 0.09f), post(at + Vec3{-2.9f, 3.5f, 0}, at + Vec3{2.9f, 3.5f, 0}, 0.08f);
     // The rail of the one that slides
     const f32 y = landAt(0, -34.0f);
-    beam({-7.0f, y + 0.35f, -34.35f}, {7.0f, y + 0.35f, -34.35f}, 0.06f, wood);
-    for (u32 i = 0; i < 5; ++i) beam({-7.0f + 3.5f * static_cast<f32>(i), y - 0.5f, -34.35f}, {-7.0f + 3.5f * static_cast<f32>(i), y + 0.45f, -34.35f}, 0.07f, wood);
+    post({-7.0f, y + 0.35f, -34.35f}, {7.0f, y + 0.35f, -34.35f}, 0.06f);
+    for (u32 i = 0; i < 5; ++i) post({-7.0f + 3.5f * static_cast<f32>(i), y - 0.5f, -34.35f}, {-7.0f + 3.5f * static_cast<f32>(i), y + 0.45f, -34.35f}, 0.07f);
 }
 
 void RangerDemo::newGame() {
@@ -372,6 +386,10 @@ void RangerDemo::frame(f32 dt) {
         const i32 stands = gStands.get();
         orders = {.target = m_target};
         if (stands == 2) orders.aim = orders.draw = true;
+        if (stands == 4) {
+            const f32 t = modulo(m_time, 4.0f);
+            orders.aim = t > 1.6f && t < 3.4f, orders.draw = t > 2.2f && t < 3.4f;
+        }
         if (stands == 0) {
             // At one after the other
             const f32 t = modulo(m_time, 3.0f);

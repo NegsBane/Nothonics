@@ -100,7 +100,12 @@ private:
     f32 m_time = 0.0f;    // in this phase
     f32 m_since = 100.0f; // the last order
     f32 m_raised = 0.0f, m_ready = 0.0f, m_drawn = 0.0f, m_recoil = 0.0f, m_clock = 0.0f;
+    f32 m_open = 0.0f;    // how far the arms are apart: as far as it is drawn, and for a while after the shot
+    f32 m_let = 0.0f;     // how far the string was drawn when it was let go, meters
     bool m_draws = false, m_creaked = false;
+    Transform m_hand;        // of the string, from the chest, in the last frame
+    Transform m_from;        // where it was when it began to reach for an arrow
+    bool m_fromShot = false; // m_from counts; otherwise it hung down
     Vec3 m_nock{};         // of the string, in the bow's space
     Transform m_arrowPlace; // from the feet
     u32 m_shots = 0;

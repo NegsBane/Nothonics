@@ -13,7 +13,7 @@ namespace {
 
 constexpr Vec3 kX{1, 0, 0}, kY{0, 1, 0}, kZ{0, 0, 1};
 constexpr f32 kGravity = 9.81f, kFingers = 0.095f; // from the wrist to where the string is held
-constexpr f32 kTaking = 0.62f, kLoosed = 0.34f;
+constexpr f32 kTaking = 0.75f, kLoosed = 0.34f;
 Quat about(Vec3 axis, f32 angle) { return Quat::fromAxisAngle(axis, angle); }
 f32 toward(f32 dt, f32 rate) { return 1.0f - exp(-rate * dt); }
 // x, y and z are where these axes go
@@ -30,12 +30,41 @@ void turn(const Skeleton& skeleton, Pose& pose, Span<Transform> model, u32 joint
 // The middle of an arrow whose end is here
 Transform arrowAt(Vec3 nock, Quat turned, f32 length) { return {nock + turned.rotate({0, 0, -0.5f * length}), turned, Vec3{1.0f}}; }
 
+// How far the string is back, for how long it is drawn
+f32 pull(f32 drawn) { return smoothstep(0.0f, 1.0f, drawn) * 0.85f + drawn * 0.15f; }
+
 struct Aim { // of a bow: where it is held, where the arrow points, and the upper limb
     Vec3 grip, ahead, up;
 };
 Aim mix(const Aim& a, const Aim& b, f32 t) {
     const Vec3 ahead = normalize(lerp(a.ahead, b.ahead, t)), up = lerp(a.up, b.up, t);
     return {lerp(a.grip, b.grip, t), ahead, normalize(up - ahead * dot(up, ahead))};
+}
+
+// A hand that reaches for a point with its fingers. It takes the rotation that it should have as far as its wrist can
+// bend, and stays so far from the shoulder that the elbow can.
+struct Reach {
+    Vec3 wrist;
+    Quat turned;
+};
+Reach reachFor(Span<const Transform> model, u32 wrist, Vec3 point, Quat turned, Vec3 pole) {
+    constexpr f32 kWrist = 0.8f, kNearest = 0.215f;
+    const Vec3 shoulder = model[wrist - 2].translation, elbow = model[wrist - 1].translation, hand = model[wrist].translation;
+    Reach reach{point, turned};
+    for (u32 i = 0; i < 4; ++i) {
+        const Vec3 fingers = reach.turned.rotate(-kY);
+        reach.wrist = point - fingers * kFingers;
+        const Vec3 off = reach.wrist - shoulder;
+        if (const f32 away = length(off); away < kNearest) reach.wrist = shoulder + (away > 1e-3f ? off * (kNearest / away) : -kZ * kNearest);
+        Vec3 bent;
+        const Vec3 goal = animation::solveTwoBone(shoulder, elbow, hand, reach.wrist, pole, bent), forearm = normalize(goal - bent);
+        const f32 angle = acos(clamp(dot(forearm, fingers), -1.0f, 1.0f));
+        if (angle <= kWrist) break;
+        Vec3 axis = cross(fingers, forearm);
+        axis = lengthSquared(axis) > 1e-6f ? normalize(axis) : reach.turned.rotate(kX);
+        reach.turned = normalize(about(axis, angle - kWrist) * reach.turned);
+    }
+    return reach;
 }
 
 } // namespace
@@ -93,7 +122,8 @@ void Archer::create(Engine& engine, Person& person, const ArcherGear& gear, cons
     m_engine = &engine, m_person = &person, m_gear = &gear, m_settings = settings;
     m_settings.into = normalize(m_settings.into);
     m_phase = Phase::Idle;
-    m_time = m_raised = m_ready = m_drawn = m_recoil = 0.0f, m_since = 100.0f;
+    m_time = m_raised = m_ready = m_drawn = m_recoil = m_open = 0.0f, m_since = 100.0f;
+    m_fromShot = false;
     m_nock = {0, 0, gear.brace};
     m_target = person.feet() + Vec3{0, 1.5f, 0} + person.facing() * 20.0f;
     ecs::World& world = engine.world();
@@ -141,7 +171,7 @@ bool Archer::update(const Orders& orders, f32 dt, Shot* shot) {
 
     switch (m_phase) {
     case Phase::Idle:
-        if (wants) enter(Phase::Taking), sound(m_gear->sounds.take, 0.35f);
+        if (wants) enter(Phase::Taking), m_fromShot = false, sound(m_gear->sounds.take, 0.35f);
         break;
     case Phase::Taking:
         if (m_time >= kTaking) enter(Phase::Nocked);
@@ -150,10 +180,11 @@ bool Archer::update(const Orders& orders, f32 dt, Shot* shot) {
         if (orders.rest) m_draws = false;
         else if (orders.draw && (m_draws || m_drawn < 0.05f)) m_draws = true;
         else if (m_draws && !orders.draw) looses = m_drawn > 0.3f, m_draws = false;
-        if (!wants && m_drawn < 0.01f && m_raised < 0.05f) enter(Phase::Returning);
+        if (!wants && m_drawn < 0.01f && m_raised < 0.05f) enter(Phase::Returning), m_fromShot = false;
         break;
     case Phase::Loosed:
-        if (m_time >= kLoosed) enter(Phase::Idle);
+        // The next one, from where the hand is
+        if (m_time >= kLoosed) enter(Phase::Taking), m_from = m_hand, m_fromShot = true, sound(m_gear->sounds.take, 0.35f);
         break;
     case Phase::Returning:
         if (wants) m_phase = Phase::Taking, m_time = max(kTaking - m_time, 0.0f);
@@ -172,6 +203,7 @@ bool Archer::update(const Orders& orders, f32 dt, Shot* shot) {
         m_drawn = max(m_drawn - dt * 3.0f, 0.0f);
         m_creaked = m_creaked && m_drawn > 0.0f;
     }
+    m_open = max(pull(m_drawn), m_phase == Phase::Loosed || looses ? m_open : m_open - dt * 1.8f);
     // They stand wide, with the foot of the bow's side in front
     m_person->gait.settings.stagger = -arm * 0.1f * m_raised, m_person->gait.settings.spread = 0.1f + 0.08f * m_raised;
     if (!looses) return false;
@@ -183,6 +215,7 @@ bool Archer::update(const Orders& orders, f32 dt, Shot* shot) {
     if (shot) *shot = {place.translation, way * speed, Quat::lookRotation(way), power};
     sound(m_gear->sounds.loose, 0.5f + 0.4f * power, 0.9f + 0.15f * power);
     enter(Phase::Loosed);
+    m_let = m_nock.z;
     m_recoil = power, m_drawn = 0.0f, m_creaked = false;
     ++m_shots;
     return true;
@@ -207,7 +240,7 @@ void Archer::pose(Pose& pose, Span<Transform> model, f32 dt) {
     const Vec3 ahead = (about(kY, aside) * about(kX, clamp(pitch, -1.1f, 1.2f))).rotate(-kZ), right = normalize(cross(ahead, kY)), up = cross(right, ahead);
 
     // The bow's shoulder goes to the front
-    const f32 twist = clamp(s * (0.22f * ready + 1.0f * raised) + aside * raised, -1.3f, 1.3f);
+    const f32 twist = clamp(s * (0.22f * ready + lerp(0.72f, 1.0f, m_open) * raised) + aside * raised, -1.3f, 1.3f);
     turn(skeleton, pose, model, kHips, about(kY, twist * 0.4f));
     turn(skeleton, pose, model, kSpine, about(kY, twist * 0.32f) * slerp(Quat{}, about(right, pitch * 0.4f), raised));
     turn(skeleton, pose, model, kChest, about(kY, twist * 0.28f) * slerp(Quat{}, about(right, pitch * 0.45f), raised));
@@ -219,13 +252,15 @@ void Archer::pose(Pose& pose, Span<Transform> model, f32 dt) {
         turn(skeleton, pose, model, bowShoulder, about(kZ, s * m_settings.room) * about(kX, 0.12f * (1.0f - ready)));
     }
 
-    // The string comes to the corner of the mouth; the bow stands an arrow's length in front of that
+    // The string comes to the corner of the mouth, and the bow stands an arrow's length in front of that. Before they draw it is
+    // closer, where the other hand reaches the string with a bent arm: then they push and pull.
     const f32 breath = sin(m_clock * 1.7f) * 0.004f;
     const Vec3 anchor = model[kHead].translation + right * (-s * 0.048f) + up * (0.01f + breath) + ahead * 0.075f;
     const f32 cant = -s * 0.14f;
-    const Aim aimed{anchor + ahead * m_gear->draw, ahead, about(ahead, -cant).rotate(up)};
-    const Vec3 lowAhead = normalize(Vec3{-s * 0.62f, -0.5f, -0.72f}), lowUp = Vec3{s * 0.55f, 0.75f, -0.35f};
-    const Aim low{model[kSpine].translation + Vec3{s * 0.17f, -0.02f + breath, -0.36f}, lowAhead, normalize(lowUp - lowAhead * dot(lowUp, lowAhead))};
+    const Aim aimed{anchor + ahead * lerp(m_gear->brace + 0.35f, m_gear->draw, m_open), ahead, about(ahead, -cant).rotate(up)};
+    // At rest it lies across in front of them, with the arrow to the ground on the side of the bow
+    const Vec3 lowAhead = normalize(Vec3{s * 0.42f, -0.4f, -0.78f}), lowUp = Vec3{s * 0.5f, 0.8f, 0.1f};
+    const Aim low{model[kSpine].translation + Vec3{s * 0.14f, 0.03f + breath, -0.5f}, lowAhead, normalize(lowUp - lowAhead * dot(lowUp, lowAhead))};
     Aim aim = mix(low, aimed, raised);
     // It leaps out of the hand a little
     aim.up = normalize(aim.up + aim.ahead * (0.35f * m_recoil));
@@ -233,9 +268,16 @@ void Archer::pose(Pose& pose, Span<Transform> model, f32 dt) {
 
     // The hand that holds it: the fist goes around the bow, with its back to the outside
     const auto grasp = [](const Aim& a) { return frame(cross(a.ahead, a.up), -a.ahead, -a.up); };
-    const Quat holds = grasp({aim.grip, aim.ahead, aim.up});
+    Quat holds = grasp({aim.grip, aim.ahead, aim.up});
     const Vec3 inFist = kGrip + Vec3{-s * 0.02f, 0, 0};
-    const Vec3 elbowOut = lerp(Vec3{s * 0.7f, -0.35f, 0.35f}, right * (s * 0.55f) - up * 0.65f, raised);
+    const Vec3 elbowOut = lerp(Vec3{s * 0.7f, -0.35f, 0.35f}, right * (s * 0.8f) - up * 0.4f, raised);
+    {
+        // It can turn around the bow, which makes it easier for the wrist
+        Vec3 bent;
+        const Vec3 goal = animation::solveTwoBone(model[bowShoulder].translation, model[bowWrist - 1].translation, model[bowWrist].translation, aim.grip - holds.rotate(inFist), model[bowShoulder].translation + elbowOut, bent), arm = goal - bent;
+        const f32 off = atan2(dot(cross(aim.ahead, arm), aim.up), dot(aim.ahead, arm));
+        holds = about(aim.up, clamp(off * 0.6f, -0.7f, 0.7f)) * holds;
+    }
     animation::applyTwoBone(skeleton, pose, model, bowWrist, aim.grip - holds.rotate(inFist), model[bowShoulder].translation + elbowOut, ready, &holds);
     // Without anything to do it hangs from the hand, a little tilted
     turn(skeleton, pose, model, bowWrist, about(model[bowWrist].rotation.rotate(kX), 0.55f * (1.0f - ready)));
@@ -248,8 +290,7 @@ void Archer::pose(Pose& pose, Span<Transform> model, f32 dt) {
     const Transform bowPlace{hand.transformPoint(inFist), slerp(hangs, stands, ready), Vec3{1.0f}};
 
     // The other hand: at the arrow's end, or on its way to the quiver and back
-    const f32 pulled = smoothstep(0.0f, 1.0f, m_drawn) * 0.85f + m_drawn * 0.15f;
-    const f32 back = lerp(m_gear->brace, m_gear->draw, pulled);
+    const f32 back = lerp(m_gear->brace, m_gear->draw, pull(m_drawn));
     m_nock = {0, 0, back};
     const Vec3 bowUp = bowPlace.rotation.rotate(kY), bowAhead = bowPlace.rotation.rotate(-kZ);
     const Vec3 nock = bowPlace.translation - bowAhead * back;
@@ -259,32 +300,41 @@ void Archer::pose(Pose& pose, Span<Transform> model, f32 dt) {
     const Vec3 sideways = chest.rotation.rotate(kX) * s;
     const Quat reaches = frame(normalize(cross(-into, cross(sideways, -into))), -into, normalize(cross(sideways, -into)));
 
-    Vec3 at = nock - bowAhead * kFingers;
+    // The elbow, from the shoulder: beside the body while they wait, up and outward when they aim, and behind when it is drawn
+    const Vec3 outward = -sideways, forth = chest.rotation.rotate(-kZ);
+    const Vec3 waits = outward + kY * 0.05f + forth * 0.1f, aims = lerp(right * (-s * 0.8f) + up * 0.4f - ahead * 0.1f, right * (-s * 0.75f) - up * 0.2f - ahead * 0.75f, m_open);
+    const Vec3 hung = model[wrist - 1].translation - model[shoulder].translation;
+    Vec3 elbow = lerp(waits, aims, raised), point = nock, points = bowAhead;
     Quat turned = pulls;
-    Vec3 points = bowAhead;
-    f32 weight = 0.0f;
-    bool shows = false;
+    bool shows = false, busy = true;
     if (m_phase == Phase::Taking || m_phase == Phase::Returning) {
         const f32 t = saturate((m_phase == Phase::Taking ? m_time : kTaking - m_time) / kTaking);
-        const f32 there = smoothstep(0.0f, 0.42f, t), over = smoothstep(0.42f, 1.0f, t);
-        // Out of the quiver first, then around to the bow
-        const Vec3 taken = mouth - into * (kFingers + 0.32f * smoothstep(0.4f, 0.66f, t));
-        at = lerp(taken, at, over) + (kY * 0.1f - sideways * 0.16f) * sin(over * kPi);
-        turned = slerp(reaches, pulls, over);
-        points = normalize(lerp(into, bowAhead, over) + bowAhead * 0.001f - sideways * (0.5f * sin(over * kPi)));
-        weight = there;
-        shows = t > 0.42f;
+        const f32 there = smoothstep(0.0f, 0.5f, t) * smoothstep(0.0f, 0.3f, t), over = smoothstep(0.54f, 1.0f, t);
+        // Over the shoulder to the quiver, and with an arrow around to the bow; the elbow goes in front and up
+        const Transform from = m_fromShot ? chest * m_from : model[wrist];
+        const Vec3 begins = from.transformPoint({0, -kFingers, 0}), taken = mouth - into * (0.16f * smoothstep(0.46f, 0.68f, t));
+        const Vec3 around = outward * 0.36f + forth * 0.22f;
+        const Vec3 up1 = lerp(begins, taken, there) + around * (sin(there * kPi) * sin(there * kPi));
+        point = lerp(up1, nock, over) + (around + kY * 0.05f) * (sin(over * kPi) * sin(over * kPi));
+        turned = slerp(slerp(from.rotation, reaches, there), pulls, over);
+        elbow = lerp(lerp(m_fromShot ? elbow : hung, outward * 0.6f + forth * 0.6f + kY * 0.25f, there), elbow, over);
+        points = normalize(lerp(into, bowAhead, over) + bowAhead * 0.001f + outward * (0.5f * sin(over * kPi)));
+        shows = t > 0.48f;
     } else if (m_phase == Phase::Nocked) {
-        weight = 1.0f, shows = true;
+        shows = true;
     } else if (m_phase == Phase::Loosed) {
-        // The fingers open, and the hand flies back past the ear
-        const f32 t = saturate(m_time / kLoosed);
-        at = bowPlace.translation - bowAhead * (m_gear->draw + kFingers + 0.13f * smoothstep(0.0f, 0.35f, t)) - sideways * (0.05f * t);
-        weight = 1.0f - smoothstep(0.45f, 1.0f, t);
+        // The fingers open, and the hand flies back along the cheek
+        const f32 t = smoothstep(0.0f, 0.5f, m_time / kLoosed);
+        point = bowPlace.translation - bowAhead * (m_let + 0.07f * t) + right * (-s * 0.05f * t);
+    } else {
+        busy = false;
     }
-    weight *= smoothstep(0.0f, 0.4f, m_ready);
-    const Vec3 elbow = lerp(Vec3{-s * 0.6f, -0.3f, 0.4f}, right * (-s * 0.45f) - up * 0.12f - ahead * 0.85f, raised);
-    animation::applyTwoBone(skeleton, pose, model, wrist, at, model[shoulder].translation + elbow, weight, &turned);
+    if (busy) {
+        const Vec3 pole = model[shoulder].translation + elbow;
+        const Reach reach = reachFor(model, wrist, point, turned, pole);
+        animation::applyTwoBone(skeleton, pose, model, wrist, reach.wrist, pole, 1.0f, &reach.turned);
+    }
+    m_hand = inverse(model[kChest]) * model[wrist];
     NT_UNUSED(dt);
 
     // What they hold, by their hips

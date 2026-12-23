@@ -1,7 +1,9 @@
 // Sculptures tied to a skeleton, and people with bow and arrow, without a GPU.
 
 #include <Nothonics/Characters/Archer.h>
+#include <Nothonics/Characters/Cape.h>
 #include <Nothonics/Characters/Figure.h>
+#include <Nothonics/Core/Log.h>
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Test/Test.h>
@@ -180,4 +182,90 @@ NT_TEST(Archer, ArrowsGoWithWhatTheyAreIn) {
     // The oldest go when there are too many
     for (u32 i = 0; i < Arrows::kMost + 5; ++i) arrow = range.arrows.shoot({{0, 5, 0}, {0, 40.0f, 1.0f}, {}, 1.0f}, range.person);
     NT_EXPECT(range.arrows.flying() == Arrows::kMost && range.engine.world().alive(arrow));
+}
+
+namespace {
+f32 angleBetween(Vec3 a, Vec3 b) { return acos(clamp(dot(normalize(a), normalize(b)), -1.0f, 1.0f)); }
+
+// What an arm does, in one frame
+struct Arm {
+    f32 clear;  // of the trunk, meters; less than 0: inside
+    f32 bend;   // of the elbow: 0 straight
+    f32 wrist;  // how far the hand is turned from the forearm
+    f32 height; // of the elbow above the shoulder
+    f32 hold;   // from the fingers to the end of the arrow
+    Vec3 elbow;
+};
+Arm armOf(Range& range, u32 shoulder) {
+    const Span<const Transform> joints = range.person.joints();
+    const Vec3 a = joints[shoulder].translation, b = joints[shoulder + 1].translation, c = joints[shoulder + 2].translation, down = joints[shoulder + 2].rotation.rotate({0, -1, 0}), fingers = c + down * 0.095f;
+    Array<physics::RoundedCone> limbs;
+    limbsOf(range.person.look(), joints, limbs);
+    // Hips, belly, and chest
+    const u32 trunk[] = {0, 1, 8, 9, 17};
+    f32 deepest = 0.0f;
+    constexpr f32 kReach = 0.2f;
+    const auto probe = [&](Vec3 p, f32 radius) {
+        for (const u32 i : trunk) {
+            Vec3 q = p;
+            if (physics::pushOut(limbs[i], kReach, q)) deepest = max(deepest, length(q - p) + radius);
+        }
+    };
+    for (u32 i = 0; i <= 10; ++i) {
+        const f32 t = static_cast<f32>(i) / 10.0f;
+        if (t > 0.55f) probe(lerp(a, b, t), 0.045f);
+        probe(lerp(b, c, t), 0.04f);
+    }
+    probe(fingers, 0.035f);
+    const Transform arrow = joints[kHips] * range.engine.world().get<JointAttachment>(range.archer.arrow)->offset;
+    return {kReach - deepest, angleBetween(b - a, c - b), angleBetween(c - b, down), b.y - a.y, length(arrow.transformPoint({0, 0, 0.5f * range.gear.arrowLength}) - fingers), b};
+}
+} // namespace
+
+NT_TEST(Archer, TheArmsStayOutOfTheBody) {
+    for (u32 hand = 0; hand < 2; ++hand) {
+        Range range;
+        NT_REQUIRE(range.ready);
+        range.archer.create(range.engine, range.person, range.gear, hand ? Archer::Settings{.bowInRightHand = true, .quiver = {-0.17f, 0.42f, 0.17f}, .into = {0.25f, -0.95f, 0.1f}} : Archer::Settings{});
+        const u32 string = hand ? kShoulderL : kShoulderR, bow = hand ? kShoulderR : kShoulderL;
+        const auto sticks = [](const ArrowHit&) { return ArrowEnd::Sticks; };
+        const char* const names[] = {"takes", "holds", "raises", "draws", "holds drawn", "after"};
+        struct { f32 clear = 1.0f, bow = 1.0f, least = 10.0f, most = 0.0f, wrist = 0.0f, bowWrist = 0.0f, low = 10.0f, high = -10.0f, hold = 0.0f, jump = 0.0f; } seen[6];
+        Arm before{}, otherBefore{};
+        f32 bent = 0.0f;
+        for (u32 i = 0; i < 620; ++i) {
+            // Takes an arrow, waits, raises the bow, draws, holds, shoots, and takes the next one
+            const Vec3 target{4.0f, 2.0f, -18.0f};
+            const bool aims = i > 150 && i < 390, draws = i >= 250 && i < 390;
+            range.frame({.aim = aims || i == 0, .draw = draws, .target = target}, sticks);
+            if (range.archer.raised() > 0.3f) range.person.turn(atan2(-target.x, -target.z) + range.archer.stance(), 9.0f, kDt);
+            if (i < 2) continue;
+            const Arm arm = armOf(range, string), other = armOf(range, bow);
+            const u32 part = i < 55 ? 0 : i <= 150 ? 1 : i < 250 ? 2 : i < 320 ? 3 : i < 390 ? 4 : 5;
+            auto& s = seen[part];
+            s.clear = min(s.clear, arm.clear), s.bow = min(s.bow, other.clear), s.least = min(s.least, arm.bend), s.most = max(s.most, arm.bend), s.wrist = max(s.wrist, arm.wrist), s.bowWrist = max(s.bowWrist, other.wrist);
+            if (part != 2 || i > 200) s.low = min(s.low, arm.height), s.high = max(s.high, arm.height);
+            if (range.archer.ready()) s.hold = max(s.hold, arm.hold);
+            if (i > 2) s.jump = max(s.jump, max(length(arm.elbow - before.elbow), length(other.elbow - otherBefore.elbow)));
+            // The farther it is drawn, the more the elbow bends
+            if (part == 3 && range.archer.drawn() > 0.1f) {
+                NT_EXPECT(arm.bend > bent - 0.03f);
+                bent = max(bent, arm.bend);
+            }
+            before = arm, otherBefore = other;
+        }
+        for (u32 i = 0; i < 6; ++i) {
+            const auto& s = seen[i];
+            NT_LOG_INFO("Archer", "%s: clear %.3f, bow's arm %.3f, bent %.2f to %.2f, wrists %.2f and %.2f, elbow %.2f to %.2f, off the string %.3f, jumps %.3f", names[i], s.clear, s.bow, s.least, s.most, s.wrist, s.bowWrist, s.low, s.high, s.hold, s.jump);
+            // At first the arm hangs down, close to the hip
+            NT_EXPECT(s.clear > (i == 0 ? -0.01f : 0.01f) && s.bow > 0.01f);
+            NT_EXPECT(s.wrist < 1.0f && s.bowWrist < 1.0f);
+            NT_EXPECT(s.hold < 0.01f);
+            NT_EXPECT(s.jump < 0.15f);
+            NT_EXPECT(s.most < 2.6f);
+        }
+        NT_EXPECT(seen[1].least > 0.5f && seen[2].least > 0.3f && seen[3].least > 0.3f);
+        // The elbow is up all the time that they aim
+        NT_EXPECT(seen[2].low > 0.05f && seen[3].low > 0.05f && seen[4].low > 0.05f);
+    }
 }

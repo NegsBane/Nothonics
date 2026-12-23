@@ -20,6 +20,8 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Geometry:** `simplify` measures how far the surface moves. Before, small parts of a model could vanish although little was allowed.
 
 ### Fixed
+- **Characters:** an archer's arms stay out of the body. The elbow of the string's arm is up and outward and bends more as the bow is drawn, wrists bend no farther than they can, and the hand goes from the shot to the quiver without a jump.
+- **Sandbox, Ranger:** logs, boulders, the frame and the rail are solid, and trees only as far as their trunk.
 - **Geometry:** glTF files whose parts share their vertices are read once, not once for each part, and exported ones are smaller.
 
 ## 2026-12-23: Capes, painted ships, patched holes and a coupe

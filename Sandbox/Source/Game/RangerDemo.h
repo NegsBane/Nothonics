@@ -6,6 +6,7 @@
 #include <Nothonics/Gameplay/Cameras.h>
 #include <Nothonics/Packs/Medieval/Kit.h>
 #include <Nothonics/Packs/Medieval/Ranger.h>
+#include <Nothonics/Physics/Shape.h>
 #include <Nothonics/Render/Foliage.h>
 #include <Nothonics/Runtime/Model.h>
 #include <Nothonics/Terrain/Heightfield.h>
@@ -44,6 +45,7 @@ private:
 
     // The land
     nt::terrain::Heightfield m_field;
+    nt::physics::ConvexHullData m_logs[2], m_rocks[9]; // as solid as they look
     nt::terrain::SplatMap m_splat;
     nt::Array<nt::terrain::MaterialLayer> m_layers;
     nt::render::FoliageRenderer m_grass;

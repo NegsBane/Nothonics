@@ -1,14 +1,17 @@
 #pragma once
 
-#include <Game/Person.h>
 #include <Game/WorldDemo.h>
 
 #include <Nothonics/Animation/Actions.h>
 #include <Nothonics/Animation/BlendSpace.h>
 #include <Nothonics/Animation/IK.h>
 #include <Nothonics/Animation/StateMachine.h>
+#include <Nothonics/Characters/Moves.h>
+#include <Nothonics/Characters/Person.h>
 
 namespace sandbox {
+
+using namespace nt::characters;
 
 // How poses come about: mixed from clips, chosen by a state machine, with gestures on top, and bent so that feet, hands
 // and eyes are where they should be.
@@ -22,14 +25,13 @@ private:
     void widgets(nt::ui::Context& ui) override;
     void overlay(nt::ui::Context& ui) override;
 
-    void makeClips();
     void makeGraph();
     Entity figure(nt::Vec3 at, const nt::animation::Clip* clip);
     void drawBones(Entity figure);
     static void bend(nt::ecs::World& world, Entity entity, const nt::animation::Skeleton& skeleton, nt::Span<nt::Transform> local, void* user);
 
     PersonKit m_kit;
-    nt::animation::KeyframeClip m_idle, m_walk, m_run, m_back, m_left, m_right, m_jump, m_wave, m_bow;
+    Moves m_moves;
     nt::animation::BlendSpace m_space;
     nt::animation::AnimationGraph m_graph;
     nt::animation::JointMask m_upper;

@@ -2,6 +2,7 @@
 
 #include <Nothonics/Core/Random.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Packs/Basics/Effects.h>
 
 namespace sandbox {
 
@@ -11,80 +12,7 @@ using namespace nt::render;
 
 namespace {
 constexpr Vec3 kFire{-4.5f, 0.15f, 0}, kRing{4.5f, 1.4f, 0}, kFountain{0, 1.1f, -5.0f};
-using Curve = LifeCurve<f32>::Key;
-using Colors = LifeCurve<LinearColor>::Key;
 } // namespace
-
-void ParticleDemo::describeEffects() {
-    // --- A fire: flames, smoke that the sky lights, and sparks that swirl
-    m_fire.loops = true;
-    EffectEmitter& flames = m_fire.emitters.emplace();
-    flames.rate = 45.0f, flames.duration = 4.0f, flames.capacity = 128;
-    flames.extent = {0.35f, 0, 0}, flames.spread = 0.25f, flames.lifetime = {0.5f, 1.0f}, flames.speed = {1.0f, 2.2f}, flames.spin = {-1.5f, 1.5f};
-    const Curve flameSize[] = {{0, 0.25f}, {0.3f, 0.65f}, {1, 0.15f}};
-    flames.size.set(flameSize);
-    const Colors flameColor[] = {{0, {1, 0.65f, 0.25f, 0}}, {0.15f, {1, 0.5f, 0.12f, 0.8f}}, {0.6f, {1, 0.18f, 0.02f, 0.5f}}, {1, {0.4f, 0.03f, 0, 0}}};
-    flames.color.set(flameColor);
-    flames.intensity = 900.0f, flames.gravity = {0, 1.5f, 0}, flames.turbulence = 2.5f;
-    EffectEmitter& smoke = m_fire.emitters.emplace();
-    smoke.rate = 9.0f, smoke.duration = 4.0f, smoke.capacity = 64;
-    smoke.offset = {0, 1.0f, 0}, smoke.extent = {0.2f, 0, 0}, smoke.spread = 0.2f, smoke.lifetime = {2.5f, 4.0f}, smoke.speed = {0.8f, 1.4f}, smoke.spin = {-0.5f, 0.5f};
-    smoke.size = {0.5f, 2.2f};
-    const Colors smokeColor[] = {{0, {0.1f, 0.1f, 0.1f, 0}}, {0.2f, {0.12f, 0.12f, 0.12f, 0.35f}}, {1, {0.3f, 0.3f, 0.3f, 0}}};
-    smoke.color.set(smokeColor);
-    smoke.additive = false, smoke.lit = true, smoke.gravity = {0.25f, 0.4f, 0}, smoke.turbulence = 0.6f;
-    EffectEmitter& sparks = m_fire.emitters.emplace();
-    sparks.rate = 22.0f, sparks.duration = 4.0f, sparks.capacity = 96;
-    sparks.extent = {0.3f, 0, 0}, sparks.spread = 0.5f, sparks.lifetime = {1.0f, 2.2f}, sparks.speed = {1.5f, 3.5f}, sparks.size = {0.022f, 0.008f};
-    sparks.color = {LinearColor{1, 0.6f, 0.2f, 1}, LinearColor{1, 0.15f, 0, 0}};
-    sparks.intensity = 6000.0f, sparks.gravity = {0, 0.8f, 0}, sparks.turbulence = 7.0f, sparks.turbulenceScale = 0.6f, sparks.draw = EffectDraw::Streaks, sparks.stretch = 0.03f;
-
-    // --- An explosion: a flash, fire, pieces that bounce and leave smoke, sparks where they hit
-    EffectEmitter& flash = m_explosion.emitters.emplace();
-    flash.bursts.push({0.0f, 1}), flash.capacity = 2, flash.speed = 0.0f, flash.lifetime = 0.12f, flash.size = {3.0f, 6.0f};
-    flash.color = {LinearColor{1, 0.8f, 0.5f, 1}, LinearColor{1, 0.5f, 0.2f, 0}}, flash.intensity = 9000.0f, flash.gravity = {};
-    EffectEmitter& ball = m_explosion.emitters.emplace();
-    ball.bursts.push({0.0f, 40}), ball.shape = EffectShape::Sphere, ball.extent = {0.3f, 0, 0}, ball.lifetime = {0.4f, 0.9f}, ball.speed = {1.0f, 6.0f}, ball.drag = 3.0f, ball.spin = {-2.0f, 2.0f}, ball.gravity = {0, 1.0f, 0};
-    ball.size = {0.6f, 1.9f}, ball.intensity = 1500.0f;
-    ball.color.set(flameColor);
-    EffectEmitter& cloud = m_explosion.emitters.emplace();
-    cloud.delay = 0.12f, cloud.bursts.push({0.0f, 26}), cloud.shape = EffectShape::Sphere, cloud.extent = {0.8f, 0, 0}, cloud.lifetime = {2.0f, 3.5f}, cloud.speed = {0.5f, 2.5f}, cloud.drag = 1.6f, cloud.spin = {-0.6f, 0.6f};
-    cloud.size = {1.0f, 3.2f}, cloud.gravity = {0, 0.5f, 0}, cloud.additive = false, cloud.lit = true, cloud.turbulence = 0.8f;
-    cloud.color.set(smokeColor);
-    EffectEmitter& pieces = m_explosion.emitters.emplace();
-    pieces.bursts.push({0.0f, 26}), pieces.spread = 1.2f, pieces.lifetime = {2.0f, 3.5f}, pieces.speed = {5.0f, 12.0f}, pieces.spin = {-9.0f, 9.0f};
-    pieces.size = 0.13f, pieces.draw = EffectDraw::Meshes, pieces.mesh = cube(Vec3{1.0f}), pieces.material = paint(0x3A3F47, 0.8f);
-    pieces.collision = EffectCollision::World, pieces.bounce = 0.45f;
-    pieces.sub.push({SubEmitter::When::Hit, 5, 4, 0.2f});
-    EffectEmitter& trails = m_explosion.emitters.emplace();
-    trails.bursts.push({0.0f, 14}), trails.spread = 1.1f, trails.lifetime = {0.9f, 1.8f}, trails.speed = {6.0f, 13.0f}, trails.size = 0.07f, trails.draw = EffectDraw::Trails, trails.trailTime = 0.45f;
-    trails.color = {LinearColor{1, 0.55f, 0.2f, 1}, LinearColor{1, 0.2f, 0.05f, 0}}, trails.intensity = 3500.0f, trails.collision = EffectCollision::World;
-    EffectEmitter& hits = m_explosion.emitters.emplace(); // 5
-    hits.capacity = 512, hits.spread = 1.3f, hits.lifetime = {0.2f, 0.5f}, hits.speed = {1.0f, 3.5f}, hits.size = {0.02f, 0.005f}, hits.draw = EffectDraw::Streaks;
-    hits.color = {LinearColor{1, 0.7f, 0.3f, 1}, LinearColor{1, 0.2f, 0, 0}}, hits.intensity = 6000.0f;
-
-    // --- Magic: a ring that rises, and wisps with trails
-    m_magic.loops = true;
-    EffectEmitter& ring = m_magic.emitters.emplace();
-    ring.rate = 130.0f, ring.duration = 3.0f, ring.shape = EffectShape::Ring, ring.extent = {1.1f, 0, 0}, ring.speed = {-0.6f, 0.05f}, ring.lifetime = {0.8f, 1.6f}, ring.size = {0.07f, 0.0f}, ring.gravity = {0, 1.6f, 0}, ring.attached = true, ring.capacity = 300;
-    ring.color = {LinearColor{0.25f, 0.6f, 1, 1}, LinearColor{0.7f, 0.2f, 1, 0}}, ring.intensity = 2500.0f, ring.turbulence = 1.0f;
-    EffectEmitter& wisps = m_magic.emitters.emplace();
-    wisps.rate = 5.0f, wisps.duration = 3.0f, wisps.shape = EffectShape::Sphere, wisps.extent = {0.6f, 0, 0}, wisps.speed = {0.5f, 1.5f}, wisps.lifetime = {1.5f, 2.5f}, wisps.size = {0.09f, 0.02f}, wisps.gravity = {}, wisps.turbulence = 9.0f;
-    wisps.turbulenceScale = 0.8f, wisps.draw = EffectDraw::Trails, wisps.trailTime = 0.7f, wisps.color = {LinearColor{0.4f, 1, 0.8f, 1}, LinearColor{0.1f, 0.4f, 1, 0}}, wisps.intensity = 2500.0f, wisps.drag = 0.6f;
-
-    // --- Fireworks: a rocket that bursts when it dies
-    EffectEmitter& rocket = m_fireworks.emitters.emplace();
-    rocket.bursts.push({0.0f, 1}), rocket.capacity = 1, rocket.spread = 0.12f, rocket.speed = {15.0f, 18.0f}, rocket.lifetime = {1.1f, 1.4f}, rocket.size = 0.08f, rocket.draw = EffectDraw::Trails, rocket.trailTime = 0.5f;
-    rocket.color = LinearColor{1, 0.7f, 0.4f, 1}, rocket.intensity = 4000.0f;
-    rocket.sub.push({SubEmitter::When::Death, 1, 90, 0.1f});
-    rocket.sub.push({SubEmitter::When::Death, 2, 50, 0.1f});
-    for (u32 i = 0; i < 2; ++i) {
-        EffectEmitter& star = m_fireworks.emitters.emplace();
-        star.capacity = 128, star.shape = EffectShape::Sphere, star.speed = i ? EffectRange{2.0f, 4.0f} : EffectRange{6.0f, 7.0f}, star.lifetime = {1.1f, 1.9f}, star.size = {0.09f, 0.02f}, star.drag = 1.1f, star.gravity = {0, -3.0f, 0};
-        star.draw = EffectDraw::Trails, star.trailTime = 0.35f, star.intensity = 4500.0f;
-        star.color = i ? LifeCurve<LinearColor>{LinearColor{1, 0.8f, 0.3f, 1}, LinearColor{1, 0.4f, 0.1f, 0}} : LifeCurve<LinearColor>{LinearColor{0.2f, 0.6f, 1, 1}, LinearColor{0.9f, 0.1f, 0.8f, 0}};
-    }
-}
 
 bool ParticleDemo::build() {
     camera.place({0.0f, 3.4f, 9.5f}, {0.0f, 1.6f, 0.0f});
@@ -92,7 +20,10 @@ bool ParticleDemo::build() {
     m_rocket = button("rocket", platform::Key::F, platform::GamepadButton::X);
     takes = true;
     ground(60.0f);
-    describeEffects();
+    m_fire = packs::basics::makeCampfire();
+    m_explosion = packs::basics::makeExplosion(cube(Vec3{1.0f}), paint(0x3A3F47, 0.8f));
+    m_magic = packs::basics::makeMagicRing();
+    m_fireworks = packs::basics::makeFireworks();
     const render::MaterialId stone = paint(0x767C85, 0.85f), wood = paint(0x5A3B22, 0.9f), gold = paint(0xD9A441, 0.3f, 1.0f);
     // Logs, a basin and a pedestal
     for (u32 i = 0; i < 5; ++i) decor(kFire + Vec3{0, 0.05f, 0}, cylinder(0.09f, 1.3f), wood, Quat::fromAxisAngle({0, 1, 0}, 1.25f * static_cast<f32>(i)) * Quat::fromAxisAngle({0, 0, 1}, 1.35f));

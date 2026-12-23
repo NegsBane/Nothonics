@@ -1,17 +1,19 @@
 #pragma once
 
 #include <Game/Demo.h>
-#include <Game/FreeCamera.h>
 
 #include <Nothonics/Core/UniquePtr.h>
+#include <Nothonics/Physics/Hands.h>
 #include <Nothonics/Runtime/Engine.h>
+#include <Nothonics/Runtime/FlyCamera.h>
+#include <Nothonics/Runtime/WorldBuilder.h>
 #include <Nothonics/UI/Context.h>
 
 namespace sandbox {
 
 // What demos with a world in 3D have in common: an Engine with sun and sky, a camera that flies, simple things to build
 // with, and a window. A demo adds what it is about.
-class WorldDemo : public Demo {
+class WorldDemo : public Demo, protected nt::runtime::WorldBuilder {
 public:
     explicit WorldDemo(const char* title) : m_title(title) {}
 
@@ -50,24 +52,12 @@ protected:
     nt::u32 frames() const { return m_frames; }
     nt::f32 seconds() const { return static_cast<nt::f32>(m_engine->time().elapsed); }
 
-    // --- Things to build with. Materials and meshes that are the same are made once.
-    nt::render::MaterialId paint(nt::u32 srgb, nt::f32 roughness = 0.6f, nt::f32 metallic = 0.0f);
-    nt::render::MaterialId glow(nt::u32 srgb, nt::f32 nits);
-    nt::render::MeshId cube(nt::Vec3 size) { return mesh(0, size); }
-    nt::render::MeshId sphere(nt::f32 radius) { return mesh(1, {radius, 0, 0}); }
-    nt::render::MeshId capsule(nt::f32 radius, nt::f32 halfHeight) { return mesh(2, {radius, halfHeight, 0}); }
-    nt::render::MeshId cylinder(nt::f32 radius, nt::f32 height) { return mesh(3, {radius, height, 0}); }
-    // Mass 0: does not move.
-    Entity block(nt::Vec3 at, nt::Vec3 size, nt::render::MaterialId material, nt::f32 mass = 0.0f, nt::Quat turned = {});
-    Entity ball(nt::Vec3 at, nt::f32 radius, nt::render::MaterialId material, nt::f32 mass = 0.0f);
-    Entity pill(nt::Vec3 at, nt::f32 radius, nt::f32 halfHeight, nt::render::MaterialId material, nt::f32 mass = 0.0f, nt::Quat turned = {});
-    Entity thing(nt::Vec3 at, nt::physics::Shape shape, nt::render::MeshId mesh, nt::render::MaterialId material, nt::f32 mass, nt::Quat turned = {});
-    Entity decor(nt::Vec3 at, nt::render::MeshId mesh, nt::render::MaterialId material, nt::Quat turned = {}); // only to see
+    // --- Things to build with, besides those of the WorldBuilder
     Entity ground(nt::f32 size, nt::u32 light = 0x9AA3AD, nt::u32 dark = 0x7C8590); // tiles of 1 m, at height 0
     void setSun(nt::f32 elevation, nt::f32 azimuth, nt::f32 lux = 100000.0f, nt::u32 srgb = 0xFFFAF2);
 
     // --- The camera. While `free` is set, the player flies it; otherwise the demo sets `look`.
-    FreeCamera camera;
+    nt::runtime::FlyCamera camera;
     bool free = true;
     nt::Transform look;
     nt::render::Camera& lens();
@@ -107,33 +97,18 @@ protected:
     void forgetShots();
 
 private:
-    nt::render::MeshId mesh(nt::u32 kind, nt::Vec3 size);
-    struct MeshKey {
-        nt::u32 kind;
-        nt::Vec3 size;
-        nt::render::MeshId id;
-    };
-    struct PaintKey {
-        nt::u32 color;
-        nt::f32 roughness, metallic, nits;
-        nt::render::MaterialId id;
-    };
     const char* m_title;
     nt::UniquePtr<nt::runtime::Engine> m_engine;
     nt::platform::Window* m_window = nullptr;
     nt::input::InputContext* m_controls = nullptr;
     nt::input::Action* m_turn = nullptr;
-    nt::Array<MeshKey> m_meshes;
-    nt::Array<PaintKey> m_paints;
     Entity m_eye, m_sun;
     bool m_unattended = false, m_captured = false, m_wantsCapture = false, m_leaves = false;
     nt::u32 m_frames = 0;
 
     void drag();
-    void pull();
     nt::input::Action* m_take = nullptr;
-    nt::physics::BodyId m_held;
-    nt::Vec3 m_grip{}, m_goal{}; // on the body, and where to
+    nt::physics::Grab m_hand;
     nt::f32 m_reach = 0.0f;
     nt::Array<Entity> m_shots;
 };

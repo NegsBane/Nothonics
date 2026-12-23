@@ -1,12 +1,15 @@
 #pragma once
 
-#include <Game/Pixels.h>
 #include <Game/WorldDemo.h>
 
 #include <Nothonics/Gameplay/Cameras.h>
+#include <Nothonics/Packs/Pixels/Pictures.h>
+#include <Nothonics/Physics/Platformer2D.h>
 #include <Nothonics/Render/TileMap.h>
 
 namespace sandbox {
+
+using nt::packs::pixels::Picture;
 
 // A small 2D game from the title to the end: run and jump through three places to the door, collect coins, jump onto
 // slimes, and keep the best time.
@@ -34,11 +37,6 @@ private:
         nt::f32 low, high, speed; // where it walks
         nt::f32 flat = -1.0f;     // seconds since somebody jumped on it
     };
-    struct Mover {
-        Entity entity;
-        nt::Vec2 from, to;
-        nt::f32 seconds;
-    };
     struct Puff { // dust and sparks
         Entity entity;
         nt::Vec2 at, velocity;
@@ -62,7 +60,6 @@ private:
     void puffs(nt::Vec2 at, nt::u32 count, nt::LinearColor color, nt::f32 speed);
     void play(const nt::audio::Sound& sound, nt::f32 volume = 0.6f, nt::f32 pitch = 1.0f);
     void bot(nt::f32& run, bool& jump);
-    bool standsOn(nt::Vec2 at, nt::f32 depth) const;
     nt::u32 groundAt(nt::f32 x) const;
     Entity sprite(nt::render::SpriteTexture texture, nt::Vec2 at, nt::Vec2 size, nt::f32 layer, nt::LinearColor color = {1, 1, 1, 1});
 
@@ -78,7 +75,7 @@ private:
     nt::Array<nt::u32> m_ground;
     nt::Array<Coin> m_coins;
     nt::Array<Slime> m_slimes;
-    nt::Array<Mover> m_movers;
+    nt::Array<Entity> m_movers; // planks over gaps
     nt::Array<nt::Vec2> m_springs, m_spikes, m_flags;
     nt::Array<Entity> m_flagEntities;
     nt::Array<Puff> m_puffs;
@@ -89,10 +86,9 @@ private:
     // The player
     Entity m_hero, m_heroLight;
     nt::physics::BodyId m_heroBody;
-    nt::f32 m_since = 1.0f;     // seconds since they stood on something
-    nt::f32 m_wanted = 1.0f;    // seconds since they wanted to jump
+    nt::physics::Platformer2D m_hops;
     nt::f32 m_walked = 0.0f, m_facing = 1.0f, m_safe = 0.0f, m_squash = 1.0f, m_wait = 0.0f, m_run = 0.0f;
-    bool m_grounded = false, m_rising = false, m_botJump = false, m_botBack = false;
+    bool m_botJump = false, m_botBack = false;
     nt::u32 m_lives = 3, m_collected = 0, m_total = 0, m_hurts = 0;
     nt::f32 m_time = 0.0f, m_best = 0.0f;
 

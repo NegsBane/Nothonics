@@ -8,6 +8,7 @@ bool DestructibleData::build(const geometry::Fracture& fracture, u32 maxHullVert
     m_pieces.clear();
     m_bonds.clear();
     m_volume = 0.0f;
+    m_bounds = Aabb::empty();
     bool any = false;
     for (const geometry::FracturePiece& source : fracture.pieces) {
         Piece piece;
@@ -20,6 +21,8 @@ bool DestructibleData::build(const geometry::Fracture& fracture, u32 maxHullVert
         piece.bounds = source.mesh.bounds();
         piece.bounds.min += piece.center;
         piece.bounds.max += piece.center;
+        m_bounds.expand(piece.bounds.min);
+        m_bounds.expand(piece.bounds.max);
         m_pieces.push(static_cast<Piece&&>(piece));
     }
     f32 area = 0.0f;

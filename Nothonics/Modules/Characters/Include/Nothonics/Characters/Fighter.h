@@ -1,0 +1,178 @@
+#pragma once
+
+#include <Nothonics/Animation/RagdollBinding.h>
+#include <Nothonics/Characters/Person.h>
+#include <Nothonics/Math/Geometry.h>
+
+namespace nt::characters {
+
+// What the upper body of a fighter does: relative to the middle of the chest and to where the fighter faces (right, up,
+// back), so that it goes along with everything that the legs do.
+struct Stance {
+    Vec3 hand;      // the right fist, around the sword's grip
+    Vec3 blade;     // from there to the tip
+    Vec3 edge{};    // the side that the wrist comes from: the sharp edge is on the other one. 0: as the arm wants
+    Vec3 shield;    // its middle
+    Vec3 normal;    // the way that it faces
+    f32 twist = 0;  // of the torso, more is left
+    f32 bend = 0;   // forward
+    f32 side = 0;   // to the right
+    f32 sink = 0;   // meters, into the knees
+};
+
+// The parts that can be hit, each with a shape of its own around the bones.
+enum class BodyPart : u8 { Head, Neck, Chest, Belly, UpperArmL, UpperArmR, ForearmL, ForearmR, ThighL, ThighR, ShinL, ShinR, FootL, FootR, Count };
+inline constexpr u32 kBodyParts = static_cast<u32>(BodyPart::Count);
+const char* partName(BodyPart part);
+f32 partDamage(BodyPart part);
+
+struct HitBox {
+    bool box = false;
+    Capsule capsule; // of a limb
+    Obb obb;         // of the torso
+};
+
+struct Shield { // a round one, in the world
+    Vec3 at{}, normal{0, 0, -1};
+    static constexpr f32 kRadius = 0.31f, kThickness = 0.05f;
+};
+
+// Everything that can touch something else, at one moment.
+struct FighterShape {
+    HitBox parts[kBodyParts];
+    Segment blade; // from the guard to the tip
+    Shield shield;
+};
+// Of moments one after the other: between them things move in straight lines.
+FighterShape lerp(const FighterShape& a, const FighterShape& b, f32 t);
+
+inline constexpr f32 kBladeRadius = 0.014f;
+bool touches(const Segment& blade, const HitBox& part, Vec3& at);
+bool touches(const Segment& blade, const Shield& shield, Vec3& at);
+
+enum class Attack : u8 { Slash, Backhand, Overhead, Thrust, Count };
+
+// What a player or the computer wants a fighter to do.
+struct Command {
+    Vec3 move{}; // along the ground, up to 1 long
+    bool run = false;
+    bool block = false;          // as long as it is set; the first moment of it parries
+    bool attack = false, thrust = false, dodge = false; // once
+    bool heavy = false;          // once: over the head and down
+    f32 aim = 0.0f;          // -1 legs, 0 chest, 1 head
+    Vec3 face{};             // not 0: attacks go this way, when there is no opponent
+};
+
+// What a blade meets first on its way.
+struct Contact {
+    enum class Kind : u8 { None, Shield, Blade, Body } kind = Kind::None;
+    BodyPart part = BodyPart::Chest;
+    Vec3 at{};        // in the world
+    Vec3 velocity{};  // of the blade there
+    f32 when = 1.0f;  // 0 to 1, of this frame
+};
+
+// Something else than a fighter in the way of the blade: a body of the physics.
+struct BladeHit {
+    physics::BodyId body;
+    Vec3 at{};
+    Vec3 velocity{}; // of the blade there
+    bool first = false;  // it was there already when the blade set out
+};
+enum class BladePasses : u8 { Through, Stops };
+
+// Somebody with a sword and a shield. Legs carry the body, the torso swings the arms, and the hands follow a path to
+// which the joints are solved, so all of it blends from any moment into any other.
+class Fighter {
+public:
+    enum class Act : u8 { Ready, Attack, Rebound, Dodge, Hurt, Stagger, Fallen };
+
+    // Meshes and materials that all fighters share. The grip of the sword is at the origin and its blade goes along -z, with the
+    // edges up and down; the shield faces -z. The Medieval pack has some: makeSwordAndShield.
+    struct Gear {
+        render::MeshId sword, shield;
+        render::MaterialId steel, grip, wood, iron;
+    };
+
+    void create(runtime::Engine& engine, const PersonKit& kit, const Gear& gear, render::MaterialId colors, Vec3 feet, f32 yaw);
+    void destroy();
+
+    void update(f32 dt, const Command& command, Vec3 opponent, bool opponentStands); // each frame, before the engine
+    void step(f32 dt);                                             // each fixed step
+    void place(const Fighter* other);                                  // after the engine: where everything is now
+    void bonePoses(const animation::RagdollBinding& binding, Span<physics::Pose> bones) const; // in the world
+    void fallDown(); // takes the body and the gear away: something else shows them
+
+    // What happens to it
+    void blocked(bool parried);                 // its blade has met a shield or another blade
+    void strikes();                             // its blade has met somebody
+    void defends(f32 power, bool parry);    // its shield has stopped a blade
+    void hurt(BodyPart part, f32 damage, Vec3 at, Vec3 push);
+    void push(Vec3 velocity) { m_push += velocity; }
+    void meet(Fighter* other) { m_rival = other; } // whom the blade can hit; null: nobody
+    Contact take();                                // what the blade has met in this frame, once
+    // Called while the blade is on its way, for every body in it, once per attack. Not the place to change the physics.
+    void (*meets)(void* user, const BladeHit& hit, BladePasses& passes) = nullptr;
+    void* meetsUser = nullptr;
+
+    Act act() const { return m_act; }
+    Attack attack() const { return m_attack; }
+    u32 attacks() const { return m_attacks; } // so far
+    f32 clock() const { return m_clock; }
+    bool striking() const;                  // the blade is on its way
+    f32 untilStrike() const;            // seconds
+    bool open() const { return m_act == Act::Stagger; }
+    bool blocks() const { return m_block && (m_act == Act::Ready); }
+    bool parries() const { return blocks() && m_raised < 0.24f; }
+    f32 power() const;                  // damage of this attack
+    Vec3 facing() const { return person.facing(); }
+    Vec3 chest() const;
+    static constexpr f32 kBlade = 0.8f;
+
+    Person person;
+    // Also in the runtime::Health of person.entity, for a runtime::HealthBar.
+    f32 health = 100.0f, stamina = 100.0f, shownHealth = 100.0f;
+    FighterShape now, before;    // shapes at this frame and the last one
+    Vec3 tipVelocity{};
+    ecs::Entity sword, shield;
+    bool landed = false;         // this attack has hit something already
+    f32 struck[kBodyParts] = {}; // seconds since each part was hit, for drawing
+    f32 spent = 0.0f;        // seconds without strength
+
+private:
+    static void adjust(Person& person, animation::Pose& pose, Span<Transform> model, f32 dt, void* user);
+    void solve(animation::Pose& pose, Span<Transform> model, f32 dt);
+    void compose(animation::Pose& pose, Span<Transform> model);
+    Contact sweep(const FighterShape& next, f32 dt) const;
+    f32 sweepWorld(const FighterShape& next, f32 dt); // 0 to 1: where it stops
+    Stance faded() const; // what the act wants, with the rest of what was before
+    void begin(Act act);
+    void beginAttack(Attack attack);
+    Stance wanted() const;
+    void fill(FighterShape& shape) const;
+
+    runtime::Engine* m_engine = nullptr;
+    const PersonKit* m_kit = nullptr;
+    Act m_act = Act::Ready;
+    Attack m_attack = Attack::Slash, m_next = Attack::Slash;
+    u32 m_attacks = 0;
+    bool m_queued = false, m_block = false, m_run = false, m_fresh = true;
+    f32 m_clock = 0.0f, m_since = 0.0f, m_raised = 1.0f, m_rest = 0.0f, m_blend = 0.2f, m_aim = 0.0f, m_guard = 0.0f, m_limp = 0.0f;
+    Stance m_shown{}, m_offset{};
+    Vec3 m_move{}, m_dodge{}, m_push{}, m_opponent{}, m_threat{}, m_gaze{}; // m_gaze: where the eyes are, which take a moment to follow
+    f32 m_attention = 0.0f;         // of the head to it
+    bool m_threatened = false, m_opponentStands = true;
+    f32 m_threatPart = 0.0f;
+    Vec3 m_shake{}, m_shakeSpeed{}; // of the torso when it is hit: forward, twist, side
+    Vec3 m_avoid{};                 // the hand moves out of the way of others
+    Transform m_model[kJointCount];
+    animation::Pose m_base; // of the legs alone
+    Fighter* m_rival = nullptr;
+    Contact m_contact;
+    Array<physics::BodyId> m_met; // by this attack
+    bool m_setsOut = false;
+    Vec3 m_face{};
+    f32 m_clockBefore = 0.0f;
+};
+
+} // namespace nt::characters

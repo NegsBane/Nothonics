@@ -11,6 +11,24 @@
 #
 # Creates static library target Nothonics<Name> with alias Nothonics::<Name>.
 
+# nt_add_pack(<Name> [PACKS <Pack>...] [DEPENDS <Module>...])
+#
+# Declares the asset pack <Name> from Packs/<Name>, in folders like those of a module:
+#   #include <Nothonics/Packs/<Name>/...>
+# The library is Nothonics::<Name>Pack, its tests are <Name>PackTests.
+function(nt_add_pack NAME)
+    cmake_parse_arguments(ARG "GPU_TESTS" "" "PACKS;DEPENDS" ${ARGN})
+    list(TRANSFORM ARG_PACKS APPEND Pack)
+    set(gpu)
+    if(ARG_GPU_TESTS)
+        set(gpu GPU_TESTS)
+    endif()
+    nt_add_module(${NAME}Pack ${gpu} DEPENDS ${ARG_PACKS} ${ARG_DEPENDS})
+    if(NOT NT_BUILD_TESTS)
+        set_target_properties(Nothonics${NAME}Pack PROPERTIES EXCLUDE_FROM_ALL ON) # only for games that use it
+    endif()
+endfunction()
+
 # nt_gpu_test(<test>): CTest runs one such test at a time, whatever -j says. Several at once can stall the
 # GPU for so long that the driver gives up, which may take the whole computer down.
 function(nt_gpu_test TEST)

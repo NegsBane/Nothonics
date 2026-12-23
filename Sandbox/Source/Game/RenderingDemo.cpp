@@ -1,15 +1,16 @@
 #include <Game/RenderingDemo.h>
-#include <Game/Sounds.h>
-#include <Game/Textures.h>
 
 #include <Nothonics/Core/CVar.h>
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Packs/Basics/Sounds.h>
+#include <Nothonics/Packs/Basics/Surfaces.h>
 
 namespace sandbox {
 
 using namespace nt;
+using namespace nt::packs::basics;
 using namespace nt::runtime;
 using namespace nt::render;
 using input::ActionType;
@@ -118,15 +119,6 @@ void RenderingDemo::buildScene() {
         desc.roughness = roughness;
         return scene.addMaterial(desc);
     };
-    const auto textured = [&](const SurfaceTextures& textures, f32 repeat) {
-        MaterialDesc desc;
-        desc.roughness = 1.0f;
-        desc.uvScale = repeat;
-        desc.baseColorTexture = scene.addTexture(textures.color, true);
-        desc.normalTexture = scene.addTexture(textures.normal, false);
-        desc.metalRoughTexture = scene.addTexture(textures.metalRough, false);
-        return scene.addMaterial(desc);
-    };
     const auto solid = [&](Vec3 position, Vec3 size, MaterialId id) {
         const Entity entity = add(position, scene.addMesh(geometry::makeCube(size).toMesh(0.6f)), id);
         world.add(entity, Collider{physics::Shape::makeBox(size * 0.5f), {}, {}, false});
@@ -134,10 +126,10 @@ void RenderingDemo::buildScene() {
     };
 
     // Floor and walls
-    const MaterialId floor = textured(makeTiles(1024, 8, {0.52f, 0.5f, 0.46f, 1}, {0.2f, 0.21f, 0.23f, 1}), 6.0f);
+    const MaterialId floor = addMaterial(scene, makeTiles(1024, 8, {0.52f, 0.5f, 0.46f, 1}, {0.2f, 0.21f, 0.23f, 1}), 6.0f);
     add({0, 0, 0}, scene.addMesh(geometry::makePlane({48, 48}, 8, 8).toMesh()), floor);
     world.create(at({0, -0.5f, 0}), Collider{physics::Shape::makeBox({24, 0.5f, 24}), {}, {}, false});
-    const MaterialId bricks = textured(makeBricks(1024, 4, 12, {0.42f, 0.14f, 0.08f, 1}, {0.45f, 0.43f, 0.4f, 1}), 1.0f);
+    const MaterialId bricks = addMaterial(scene, makeBricks(1024, 4, 12, {0.42f, 0.14f, 0.08f, 1}, {0.45f, 0.43f, 0.4f, 1}), 1.0f);
     for (u32 i = 0; i < 5; ++i) solid({-8.0f + 4.0f * static_cast<f32>(i), 2.0f, -5.0f}, {4.0f, 4.0f, 0.5f}, bricks);
     const MaterialId stone = material({0.62f, 0.6f, 0.56f, 1}, 0.0f, 0.8f);
     const MeshId column = scene.addMesh(geometry::makeCylinder(0.35f, 4.0f, 40).toMesh(0.6f));

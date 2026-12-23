@@ -1,12 +1,13 @@
 #include <Game/AudioDemo.h>
-#include <Game/Sounds.h>
 
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Packs/Basics/Sounds.h>
 
 namespace sandbox {
 
 using namespace nt;
+using namespace nt::packs::basics;
 using namespace nt::audio;
 using platform::Key;
 

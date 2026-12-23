@@ -182,6 +182,24 @@ bool cameraRay(const ecs::World& ecsWorld, ecs::Query& cameras, Vec2 screen, Vec
     return found;
 }
 
+bool cameraPixel(const ecs::World& ecsWorld, ecs::Query& cameras, Vec2 screen, Vec3 point, Vec2& out) {
+    bool found = false, seen = false;
+    i32 order = 0;
+    cameras.each<const CameraView, const WorldTransform>([&](Entity entity, const CameraView& camera, const WorldTransform& world) {
+        if (!draws(ecsWorld, entity) || !camera.active || camera.texture != render::kNoTexture || (found && camera.order < order)) return;
+        found = true;
+        order = camera.order;
+        const Vec4& v = camera.viewport;
+        const Transform at = Transform::fromMat4(world.matrix.toMat4());
+        const Vec3 p = conjugate(at.rotation).rotate(point - at.translation);
+        const bool flat = camera.lens.projection == render::Projection::Orthographic;
+        const f32 aspect = v.z * screen.x / max(v.w * screen.y, 1.0f), half = flat ? camera.lens.orthoHeight * 0.5f : tan(camera.lens.fovY * 0.5f) * -p.z;
+        seen = flat || p.z < -0.1f;
+        if (seen) out = {(v.x + v.z * (0.5f + 0.5f * p.x / (half * aspect))) * screen.x, (v.y + v.w * (0.5f - 0.5f * p.y / half)) * screen.y};
+    });
+    return seen;
+}
+
 bool PanelSync::pick(Vec2 pixel, Entity only, Entity& entity, Vec2& at) const {
     Ray way;
     if (!ray(pixel, way)) return false;

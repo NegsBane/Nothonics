@@ -256,7 +256,7 @@ authorization of the copyright holder.
 KEMAR head measurements
 ====================================================================================================
 
-Only in the Sandbox: Sandbox/Assets/_Embedded/Kemar.nthead, made from the "compact" set.
+Only in programs that call measuredHead() of the Basics pack: Nothonics/Packs/Basics/Assets/Kemar.nthead, made from the "compact" set.
 https://sound.media.mit.edu/resources/KEMAR.html
 
 This HRTF data is Copyright 1994 by the MIT Media Lab.  It is provided

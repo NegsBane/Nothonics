@@ -14,6 +14,9 @@
 #include "RenderSync.h"
 #include "ScreenSync.h"
 #include "SoftSync.h"
+#include "FlickerSync.h"
+#include "MoverSync.h"
+#include "VehicleSync.h"
 #include "WaterSync.h"
 #include "DetailSync.h"
 #include "TerrainSync.h"
@@ -154,6 +157,7 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_sceneSync->made = [state = m_worldState.get()](Entity owner, Entity root) { state->sceneMade(owner, root); };
     m_navigationSync = makeUnique<NavigationSync>(*m_world, *m_ground, *m_crowd, *m_physicsSync);
     m_breakableSync = makeUnique<BreakableSync>(*m_world, *m_physics);
+    m_vehicleSync = makeUnique<VehicleSync>(*m_world, *m_physics, *m_physicsSync);
     m_softSync = makeUnique<SoftSync>(*m_world, *m_physics, device ? &m_graphics->scene : nullptr, device ? &m_graphics->skinning : nullptr);
     m_waterSync = makeUnique<WaterSync>(*m_world, m_physicsSync->fields(), device ? &m_graphics->renderer : nullptr);
     m_terrainSync = makeUnique<TerrainSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
@@ -176,6 +180,8 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     if (m_ui) m_panelSync = makeUnique<PanelSync>(*m_world, *m_ui, *m_physics, device ? &m_graphics->panels : nullptr, device ? &m_graphics->ui : nullptr, m_texts);
     if (m_ui) m_screenSync = makeUnique<ScreenSync>(*m_world, m_texts);
     m_subtitles.clear();
+    m_overlay.clear();
+    m_smashing.m_breaks = {};
     m_spoken = {};
     m_cutsceneEvents = {};
     m_maxSteps = desc.maxStepsPerFrame;
@@ -214,6 +220,7 @@ void Engine::shutdown() {
     m_terrainSync.reset();
     m_softSync.reset();
     m_waterSync.reset();
+    m_vehicleSync.reset();
     m_breakableSync.reset();
     m_navigationSync.reset();
     m_scripts.reset();
@@ -282,11 +289,13 @@ void Engine::fixedStep() {
     const f64 step = m_time.fixedStep;
     timers.update(step);
     m_scripts->fixedStep(step);
+    updateMovers(*m_world, static_cast<f32>(step));
     fixedSystems.run(*m_world, step);
     m_navigationSync->step(static_cast<f32>(step));
     m_terrainSync->update();
     m_detailSync->update();
     m_breakableSync->beforeStep();
+    m_vehicleSync->step(static_cast<f32>(step));
     m_waterSync->step();
     m_physicsSync->step(static_cast<f32>(step));
     m_breakableSync->afterStep(static_cast<f32>(step));
@@ -350,6 +359,7 @@ void Engine::applyOriginShift() {
     m_audioSync->shiftOrigin(offset);
     m_cutsceneSync->shiftOrigin(offset);
     m_audio->shiftOrigin(offset);
+    m_overlay.shiftOrigin(offset);
     if (m_graphics) m_graphics->renderer.shiftOrigin(m_graphics->scene, offset);
     m_world->send(OriginShifted{offset});
 }
@@ -405,6 +415,9 @@ void Engine::update(f64 deltaSeconds) {
     }
     if (!m_editing) m_scripts->update(delta, m_levels->standsStill() ? 0.0 : deltaSeconds);
     frameSystems.run(*m_world, delta);
+    m_smashing.update(static_cast<f32>(delta));
+    updateFlickers(*m_world, static_cast<f32>(m_time.elapsed), static_cast<f32>(delta));
+    m_overlay.update(*m_world, static_cast<f32>(delta));
     m_subtitles.update(static_cast<f32>(delta));
     m_cutsceneSync->update(static_cast<f32>(delta), !m_editing);
     m_world->read(m_spoken, [&](const SubtitleEvent& e) { m_subtitles.show(translated(e.speaker.view()).view(), translated(e.text.view()).view(), e.seconds, e.player.bits()); });
@@ -416,6 +429,7 @@ void Engine::update(f64 deltaSeconds) {
     m_physicsSync->showInterpolated(static_cast<f32>(m_timestep.alpha()));
     m_navigationSync->showInterpolated(static_cast<f32>(m_timestep.alpha()));
     m_breakableSync->show(static_cast<f32>(m_timestep.alpha()));
+    m_vehicleSync->show();
     m_softSync->show(static_cast<f32>(m_timestep.alpha()));
     m_waterSync->show(static_cast<f32>(m_timestep.alpha()), static_cast<f32>(m_time.fixedStep));
     ecs::propagateTransforms(*m_world);
@@ -462,6 +476,7 @@ void Engine::render(rhi::CommandList* commands, rhi::Texture* target, rhi::Resou
 void Engine::finishUi() {
     if (m_uiOpen) {
         m_panelSync->endFrames();
+        if (!m_editing) m_overlay.draw(*this, m_ui->background(), *m_ui->fontFamily(), m_screen);
         m_screenSync->draw(m_ui->background(), -0x7FFFFFFF, kOverCover);
         if (m_levels->cover() > 0.0f) m_ui->background().fill({{0, 0}, m_screen}, m_levels->coverColor().faded(m_levels->cover()));
         m_screenSync->draw(m_ui->background(), kOverCover, 0x7FFFFFFF);
@@ -527,6 +542,19 @@ Entity Engine::pointedPanel() const { return m_panelSync ? m_panelSync->pointedA
 bool Engine::rayThrough(Vec2 pixel, Ray& ray) const {
     ecs::Query cameras = m_world->query(ecs::QueryDesc().read<CameraView>().read<WorldTransform>());
     return cameraRay(*m_world, cameras, m_screen, pixel, ray);
+}
+bool Engine::pixelOf(Vec3 at, Vec2& pixel) const {
+    ecs::Query cameras = m_world->query(ecs::QueryDesc().read<CameraView>().read<WorldTransform>());
+    return cameraPixel(*m_world, cameras, m_screen, at, pixel);
+}
+Vec3 Engine::screenRight() const {
+    Ray left, right;
+    if (!rayThrough(m_screen * Vec2{0.25f, 0.5f}, left) || !rayThrough(m_screen * Vec2{0.75f, 0.5f}, right)) return {1, 0, 0};
+    const Vec3 across = (right.origin + right.direction) - (left.origin + left.direction);
+    return across / max(length(across), 1e-6f);
+}
+audio::VoiceId Engine::playAt(Vec3 at, const audio::Sound& sound, f32 volume, f32 pitch, f32 minDistance) {
+    return m_audio->play(sound, {.volume = volume, .pitch = pitch, .spatial = true, .position = at, .minDistance = minDistance});
 }
 gameplay::CameraHit Engine::cameraTouches(Vec3 from, Vec3 to, f32 radius, Entity ignore) const {
     physics::QueryFilter filter;
@@ -608,6 +636,7 @@ physics::BodyId Engine::body2DOf(Entity entity) const { return m_physicsSync->bo
 physics::JointId Engine::jointOf(Entity entity) const { return m_physicsSync->jointOf(entity); }
 physics::CharacterController* Engine::characterOf(Entity entity) const { return m_physicsSync->characterOf(entity); }
 physics::Destructible* Engine::destructibleOf(Entity entity) const { return m_breakableSync->find(entity); }
+physics::Vehicle* Engine::vehicleOf(Entity entity) const { return m_vehicleSync->find(entity); }
 physics::ForceFields& Engine::forceFields() { return m_physicsSync->fields(); }
 Entity Engine::entityOf(physics::BodyId body) const {
     const Entity entity = m_physicsSync->entityOf(body);

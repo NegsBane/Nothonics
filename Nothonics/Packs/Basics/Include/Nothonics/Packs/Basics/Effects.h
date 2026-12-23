@@ -1,0 +1,42 @@
+#pragma once
+
+#include <Nothonics/Render/Effects.h>
+
+// Particle effects for all kinds of games. Play them with Engine::effects(), or give them to an EffectPlayer; those that
+// loop burn until they are stopped. nits: how bright, to fit the light around them; things in daylight need more.
+namespace nt::packs::basics {
+
+// --- Fire
+struct FlameLook {
+    f32 wide = 0.16f;   // radius of what burns, meters
+    f32 size = 0.4f;    // of the flames
+    f32 speed = 1.5f;   // m/s
+    f32 rate = 34.0f;   // flames per second
+    f32 nits = 900.0f;
+    bool embers = true; // sparks that rise now and then
+};
+render::EffectDesc makeFlames(const FlameLook& look = {});
+render::EffectDesc makeCandle();      // goes along with what carries it
+render::EffectDesc makeCampfire();    // with smoke that the sky lights, and sparks that swirl
+render::EffectDesc makeBrazierFire(); // a large one for the daylight
+
+// --- Blows
+render::EffectDesc makeSparks(u32 count = 26, f32 speed = 5.0f, f32 seconds = 0.45f, bool bounce = false, f32 nits = 9000.0f);
+render::EffectDesc makeClash();      // steel on steel in the daylight: sparks and a glint
+render::EffectDesc makeHit();        // somebody is hit
+render::EffectDesc makeSparkBurst(); // a lot of sparks that bounce around, and a flash
+// Something breaks: chips that bounce, and dust. nits: of the light that falls on them, since nothing else lights them.
+render::EffectDesc makeSplinters(LinearColor color, u32 count, f32 size, f32 speed, f32 nits = 26.0f);
+void addDust(render::EffectDesc& effect, LinearColor color, u32 count, f32 size, f32 wide, f32 seconds, f32 opacity, f32 nits = 9.0f);
+render::EffectDesc makeFootDust();   // lit by the sky
+render::EffectDesc makeExplosion(render::MeshId piece, render::MaterialId material); // pieces fly out of it, bounce and spark
+
+// --- Magic and prizes
+render::EffectDesc makeGlitter();    // gold that jumps out of a chest
+render::EffectDesc makeSparkle();    // something is found
+render::EffectDesc makeRedBurst();   // somebody is hurt
+render::EffectDesc makeSwirl();      // a portal that is open; loops
+render::EffectDesc makeMagicRing();  // loops
+render::EffectDesc makeFireworks();  // a rocket that bursts
+
+} // namespace nt::packs::basics

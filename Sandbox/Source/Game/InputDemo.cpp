@@ -1,6 +1,6 @@
 #include <Game/InputDemo.h>
-#include <Game/Storage.h>
 
+#include <Nothonics/Gameplay/UserText.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Render/ShapeRenderer2D.h>
 #include <Nothonics/UI/Context.h>
@@ -65,11 +65,11 @@ void InputDemo::bindUsual() {
 void InputDemo::save() {
     String text;
     m_input.saveBindings(text);
-    m_note = saveText("Sandbox.bindings", text) ? "Saved for the next time." : "Could not be saved.";
+    m_note = gameplay::saveText("Sandbox.bindings", text) ? "Saved for the next time." : "Could not be saved.";
 }
 
 bool InputDemo::load() {
-    const String text = loadText("Sandbox.bindings");
+    const String text = gameplay::loadText("Sandbox.bindings");
     return !text.empty() && m_input.loadBindings(text) > 0;
 }
 

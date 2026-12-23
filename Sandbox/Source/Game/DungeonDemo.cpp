@@ -1,16 +1,20 @@
 #include <Game/DungeonDemo.h>
-#include <Game/Sounds.h>
-#include <Game/Textures.h>
 
 #include <Nothonics/Core/CVar.h>
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Packs/Basics/Effects.h>
+#include <Nothonics/Packs/Basics/Sounds.h>
+#include <Nothonics/Packs/Basics/Surfaces.h>
+#include <Nothonics/Packs/Medieval/Arms.h>
 
 namespace sandbox {
 
 using namespace nt;
 using namespace nt::runtime;
+using namespace nt::packs::basics;
+using namespace nt::packs::medieval;
 using input::Control;
 using physics::Shape;
 using platform::GamepadAxis;
@@ -24,7 +28,6 @@ CVar<String> gFirst("sandbox.dungeonFirst", "", "Unattended runs of the Dungeon 
 
 constexpr f32 kHigh = 4.4f, kLow = 3.4f; // ceilings
 constexpr f32 kWall = 0.5f;
-constexpr u32 kDebris = 2; // the layer of pieces that do not stop anybody
 constexpr f32 kGateHigh = 3.0f;
 constexpr Vec3 kLamp{0, 4.3f, -1.6f}, kWinchAt{-4.2f, 1.3f, -2.2f};
 constexpr Vec3 kWeightAt{6.75f, 2.75f, -5.15f};
@@ -53,54 +56,31 @@ bool DungeonDemo::build() {
     panel = {16, 60};
     setSun(0.5f, 0.0f, 0.0f);
     // No sky in here: a little light from everywhere, that has found its way around many corners
-    asset::Image dim;
-    dim.width = 64, dim.height = 32, dim.channels = 3, dim.type = asset::SampleType::F32;
-    dim.pixels.resize(64 * 32 * 12);
-    for (u32 y = 0; y < dim.height; ++y) {
-        const f32 up = 1.0f - static_cast<f32>(y) / 31.0f;
-        const Vec3 color = Vec3{5.5f, 5.5f, 6.4f} * (0.6f + 0.5f * up);
-        for (u32 x = 0; x < dim.width; ++x) *reinterpret_cast<Vec3*>(dim.at(x, y)) = color;
-    }
-    engine().scene().setSkybox(dim);
+    dimSky({6.05f, 6.05f, 7.04f}, {3.3f, 3.3f, 3.84f});
     render::RenderSettings& settings = engine().renderer().settings;
     settings.autoExposure = false;
     settings.manualEv100 = 6.1f;
     settings.exposureCompensation = 0.0f;
     settings.maxShadowedLights = 6;
 
-    if (!m_models.make(engine())) return false;
-    const auto textured = [&](const SurfaceTextures& textures) {
-        render::MaterialDesc desc;
-        desc.roughness = 1.0f;
-        desc.baseColorTexture = engine().scene().addTexture(textures.color, true);
-        desc.normalTexture = engine().scene().addTexture(textures.normal, false);
-        desc.metalRoughTexture = engine().scene().addTexture(textures.metalRough, false);
-        return engine().scene().addMaterial(desc);
-    };
-    m_walls = textured(makeStones(1024, 4, 7, colorFromHex(0x9C9384), colorFromHex(0x5E574D)));
-    m_floor = textured(makeStones(512, 3, 3, colorFromHex(0x857D70), colorFromHex(0x4A443C)));
+    if (!m_medieval.make(engine())) return false;
+    m_walls = addMaterial(engine().scene(), makeStones(1024, 4, 7, colorFromHex(0x9C9384), colorFromHex(0x5E574D)));
+    m_floor = addMaterial(engine().scene(), makeStones(512, 3, 3, colorFromHex(0x857D70), colorFromHex(0x4A443C)));
     buildRooms();
     buildMechanism();
-    describeEffects();
+    m_glitter = makeGlitter();
 
-    const u32 colors[] = {0, 0x2A1B12, 0, 0x3C3A46, 0x34373E, 0, 0xC4C8CE, 0x7A1F22};
-    m_kit.make(engine(), {.armor = true, .fists = true, .build = 1.03f}, colors);
-    m_gear = Fighter::makeGear(engine());
-    m_colors = paint(0x7A1F22, 0.55f);
+    makeKnight(engine(), Knight::Crimson, m_kit);
+    m_gear = makeSwordAndShield(engine());
+    m_colors = paint(knightColor(Knight::Crimson), 0.55f);
 
-    for (u32 i = 0; i < 3; ++i) {
-        m_crack[i] = makeCrack(0.85f + 0.17f * static_cast<f32>(i), 40 + i);
-        m_shatter[i] = makeShatter(0.8f + 0.2f * static_cast<f32>(i), 50 + i);
-    }
-    m_crumble[0] = makeCrumble(0.9f, 60), m_crumble[1] = makeCrumble(2.2f, 61);
-    m_clang[0] = makeClang(0.6f, 70), m_clang[1] = makeClang(1.15f, 71);
     m_coins = makeCoins(72);
-    m_knock = makeKnock(0.8f, 4);
     m_tick = makeKnock(1.9f, 12);
     m_whoosh[0] = makeWhoosh(0.24f, 8), m_whoosh[1] = makeWhoosh(0.34f, 9);
     m_thud = makeThud(6);
     m_steps[0] = makeStep(1), m_steps[1] = makeStep(2);
-    m_burning = makeFire();
+    m_noises.swing = &m_whoosh[0], m_noises.greatSwing = &m_whoosh[1];
+    m_noises.steps[0] = &m_steps[0], m_noises.steps[1] = &m_steps[1];
 
     input::InputContext& c = controls();
     m_move = &c.addAction("walk", input::ActionType::Vector2);
@@ -131,10 +111,6 @@ ecs::Entity DungeonDemo::slab(Vec3 low, Vec3 high, render::MaterialId material, 
     return e;
 }
 
-ecs::Entity DungeonDemo::beam(Vec3 from, Vec3 to, f32 radius, render::MaterialId material) {
-    return decor((from + to) * 0.5f, cylinder(radius, distance(from, to)), material, Quat::fromTo({0, 1, 0}, unit(to - from)));
-}
-
 void DungeonDemo::buildRooms() {
     const auto wall = [&](f32 x0, f32 x1, f32 z0, f32 z1, f32 y0, f32 y1) { slab({x0, y0, z0}, {x1, y1, z1}, m_walls, 0.5f); };
     // The hall, with openings to the north (the gate), the west (behind bricks) and the east (a door)
@@ -149,7 +125,7 @@ void DungeonDemo::buildRooms() {
         wall(a, b, -4.0f - kWall, -4.0f, 0, kLow), wall(a, b, 4.0f, 4.0f + kWall, 0, kLow);
         wall(min(end, end + side * kWall), max(end, end + side * kWall), -4.5f, 4.5f, 0, kLow);
         slab({a - 0.01f, kLow, -4.5f}, {b + 0.01f, kLow + 0.3f, 4.5f}, m_floor, 0.5f);
-        for (u32 i = 0; i < 2; ++i) slab({a, kLow - 0.24f, -1.6f + 3.0f * static_cast<f32>(i)}, {b, kLow, -1.4f + 3.0f * static_cast<f32>(i)}, m_models.wood, 1.0f, false, {1, 0, 0});
+        for (u32 i = 0; i < 2; ++i) slab({a, kLow - 0.24f, -1.6f + 3.0f * static_cast<f32>(i)}, {b, kLow, -1.4f + 3.0f * static_cast<f32>(i)}, m_medieval.models.wood, 1.0f, false, {1, 0, 0});
     }
     // The crypt to the north
     wall(-6.0f, -5.5f, -14.5f, -6.5f, 0, kHigh), wall(5.5f, 6.0f, -14.5f, -6.5f, 0, kHigh), wall(-6.0f, 6.0f, -15.0f, -14.5f, 0, kHigh);
@@ -162,15 +138,15 @@ void DungeonDemo::buildRooms() {
         for (const f32 z : kSides) {
             const Vec3 at{x * 4.2f, 0, z * 2.6f};
             slab(at + Vec3{-0.36f, 0, -0.36f}, at + Vec3{0.36f, kHigh, 0.36f}, m_walls, 0.7f);
-            slab(at + Vec3{-0.47f, 0, -0.47f}, at + Vec3{0.47f, 0.28f, 0.47f}, m_models.stone, 1.0f);
-            slab(at + Vec3{-0.47f, 3.5f, -0.47f}, at + Vec3{0.47f, 3.8f, 0.47f}, m_models.stone, 1.0f, false);
+            slab(at + Vec3{-0.47f, 0, -0.47f}, at + Vec3{0.47f, 0.28f, 0.47f}, m_medieval.models.stone, 1.0f);
+            slab(at + Vec3{-0.47f, 3.5f, -0.47f}, at + Vec3{0.47f, 3.8f, 0.47f}, m_medieval.models.stone, 1.0f, false);
         }
-        slab({-8.0f, 3.8f, x * 2.6f - 0.17f}, {8.0f, kHigh - 0.25f, x * 2.6f + 0.17f}, m_models.wood, 1.0f, false, {1, 0, 0});
+        slab({-8.0f, 3.8f, x * 2.6f - 0.17f}, {8.0f, kHigh - 0.25f, x * 2.6f + 0.17f}, m_medieval.models.wood, 1.0f, false, {1, 0, 0});
     }
     for (u32 i = 0; i < 6; ++i) {
         const f32 x = -6.6f + 2.64f * static_cast<f32>(i);
-        slab({x - 0.12f, kHigh - 0.25f, -6.0f}, {x + 0.12f, kHigh, 6.0f}, m_models.wood, 1.0f, false, {0, 0, 1});
-        if (abs(x) < 5.0f) slab({x - 0.12f, kHigh - 0.25f, -14.5f}, {x + 0.12f, kHigh, -6.5f}, m_models.wood, 1.0f, false, {0, 0, 1});
+        slab({x - 0.12f, kHigh - 0.25f, -6.0f}, {x + 0.12f, kHigh, 6.0f}, m_medieval.models.wood, 1.0f, false, {0, 0, 1});
+        if (abs(x) < 5.0f) slab({x - 0.12f, kHigh - 0.25f, -14.5f}, {x + 0.12f, kHigh, -6.5f}, m_medieval.models.wood, 1.0f, false, {0, 0, 1});
     }
     // A carpet, and stones to put something on
     decor({0, 0.006f, 0.1f}, cube({2.1f, 0.012f, 11.4f}), paint(0x5C1A1C, 0.95f));
@@ -179,74 +155,17 @@ void DungeonDemo::buildRooms() {
 }
 
 void DungeonDemo::buildMechanism() {
-    const render::MaterialId iron = m_models.iron;
+    const render::MaterialId iron = m_medieval.models.iron;
     // What the gears turn on
-    slab({2.2f, 0.35f, -6.0f}, {5.7f, 0.55f, -5.95f}, m_models.wood, 1.0f, false, {1, 0, 0});
-    slab({2.2f, 2.5f, -6.0f}, {5.7f, 2.7f, -5.95f}, m_models.wood, 1.0f, false, {1, 0, 0});
+    slab({2.2f, 0.35f, -6.0f}, {5.7f, 0.55f, -5.95f}, m_medieval.models.wood, 1.0f, false, {1, 0, 0});
+    slab({2.2f, 2.5f, -6.0f}, {5.7f, 2.7f, -5.95f}, m_medieval.models.wood, 1.0f, false, {1, 0, 0});
     for (const GearPlace& gear : kGears) {
         beam(gear.at - Vec3{0, 0, 0.16f}, gear.at + Vec3{0, 0, 0.11f}, 0.05f, iron);
-        slab({gear.at.x - 0.1f, 0.5f, -6.0f}, {gear.at.x + 0.1f, 2.55f, -5.945f}, m_models.wood, 1.0f, false);
+        slab({gear.at.x - 0.1f, 0.5f, -6.0f}, {gear.at.x + 0.1f, 2.55f, -5.945f}, m_medieval.models.wood, 1.0f, false);
     }
     // Pulleys, and the chain from the last gear to the weight
     beam({kGears[2].at.x, kPulley, -5.95f}, {kGears[2].at.x, kPulley, -5.7f}, 0.11f, iron);
     beam({kWeightAt.x, kPulley, -5.35f}, {kWeightAt.x, kPulley, -4.95f}, 0.11f, iron);
-}
-
-void DungeonDemo::describeEffects() {
-    using namespace render;
-    using Colors = LifeCurve<LinearColor>::Key;
-    using Sizes = LifeCurve<f32>::Key;
-    m_flame = m_fire = m_candle = m_sparks = m_burst = m_splinters = m_shards = m_dust = m_cloud = m_glitter = {};
-    const Colors burning[] = {{0, {1, 0.62f, 0.22f, 0}}, {0.12f, {1, 0.5f, 0.12f, 0.75f}}, {0.55f, {1, 0.2f, 0.02f, 0.45f}}, {1, {0.4f, 0.03f, 0, 0}}};
-    const auto fire = [&](EffectDesc& effect, f32 wide, f32 size, f32 speed, f32 rate) {
-        effect.loops = true;
-        EffectEmitter& flame = effect.emitters.emplace();
-        flame.rate = rate, flame.duration = 4.0f, flame.capacity = 64, flame.extent = {wide, 0, 0}, flame.spread = 0.18f, flame.lifetime = {0.35f, 0.7f}, flame.speed = {speed * 0.6f, speed}, flame.spin = {-1.5f, 1.5f}, flame.gravity = {0, 0.9f, 0}, flame.turbulence = 1.2f;
-        const Sizes flames[] = {{0, size * 0.5f}, {0.25f, size}, {1, size * 0.2f}};
-        flame.size.set(flames);
-        flame.color.set(burning), flame.intensity = 900.0f;
-        if (size < 0.1f) return;
-        EffectEmitter& glow = effect.emitters.emplace(); // sparks that rise now and then
-        glow.rate = rate * 0.12f, glow.duration = 4.0f, glow.capacity = 24, glow.extent = {wide, 0, 0}, glow.spread = 0.4f, glow.lifetime = {0.6f, 1.6f}, glow.speed = {0.6f, 1.5f}, glow.gravity = {0, 0.6f, 0}, glow.turbulence = 3.0f, glow.size = {0.012f, 0.004f};
-        glow.color = {LinearColor{1, 0.6f, 0.2f, 1}, LinearColor{1, 0.2f, 0.03f, 0}}, glow.intensity = 2500.0f;
-    };
-    fire(m_flame, 0.045f, 0.21f, 1.0f, 30.0f);
-    fire(m_fire, 0.16f, 0.4f, 1.5f, 34.0f);
-    fire(m_candle, 0.004f, 0.045f, 0.16f, 14.0f);
-    m_candle.emitters[0].turbulence = 0.1f, m_candle.emitters[0].attached = true, m_candle.emitters[0].gravity = {0, 0.1f, 0};
-
-    const auto sparks = [&](EffectDesc& effect, u32 count, f32 fast, f32 life, bool bounce) {
-        EffectEmitter& spark = effect.emitters.emplace();
-        spark.bursts.push({0.0f, count}), spark.capacity = count, spark.shape = EffectShape::Sphere, spark.extent = {0.04f, 0, 0}, spark.speed = {fast * 0.25f, fast}, spark.lifetime = {life * 0.35f, life}, spark.size = {0.013f, 0.004f}, spark.drag = 0.8f;
-        spark.draw = EffectDraw::Streaks, spark.stretch = 0.035f, spark.color = {LinearColor{1, 0.72f, 0.3f, 1}, LinearColor{1, 0.2f, 0.03f, 0}}, spark.intensity = 9000.0f;
-        if (bounce) spark.collision = EffectCollision::World, spark.bounce = 0.45f, spark.friction = 0.3f;
-    };
-    sparks(m_sparks, 26, 5.0f, 0.45f, false);
-    sparks(m_burst, 150, 6.0f, 1.6f, true);
-    EffectEmitter& flash = m_burst.emitters.emplace();
-    flash.bursts.push({0.0f, 7}), flash.capacity = 8, flash.shape = EffectShape::Sphere, flash.extent = {0.08f, 0, 0}, flash.speed = {0.3f, 1.4f}, flash.gravity = {0, 1.2f, 0}, flash.lifetime = {0.1f, 0.28f}, flash.size = {0.3f, 0.12f}, flash.color.set(burning), flash.intensity = 1100.0f;
-
-    // Chips and dust do not glow. Nothing in here lights particles, so they bring what light they need.
-    const auto chips = [&](EffectDesc& effect, LinearColor color, u32 count, f32 size, f32 fast) {
-        EffectEmitter& chip = effect.emitters.emplace();
-        chip.bursts.push({0.0f, count}), chip.capacity = count, chip.shape = EffectShape::Sphere, chip.extent = {0.07f, 0, 0}, chip.speed = {fast * 0.2f, fast}, chip.lifetime = {0.35f, 0.9f}, chip.size = {size, size * 0.6f}, chip.scale = {0.4f, 1.4f};
-        chip.draw = EffectDraw::Streaks, chip.stretch = 0.012f, chip.additive = false, chip.intensity = 26.0f;
-        chip.color = {color, LinearColor{color.r, color.g, color.b, 0}};
-        chip.collision = EffectCollision::World, chip.bounce = 0.3f, chip.friction = 0.5f;
-    };
-    const auto puff = [&](EffectDesc& effect, LinearColor color, u32 count, f32 size, f32 wide, f32 life, f32 opacity) {
-        EffectEmitter& dust = effect.emitters.emplace();
-        dust.bursts.push({0.0f, count}), dust.capacity = count, dust.shape = EffectShape::Sphere, dust.extent = {wide, 0, 0}, dust.speed = {0.2f, 1.1f}, dust.lifetime = {life * 0.5f, life}, dust.size = {size * 0.4f, size}, dust.drag = 2.2f, dust.gravity = {0, 0.05f, 0}, dust.spin = {-0.8f, 0.8f};
-        const Colors dusty[] = {{0, {color.r, color.g, color.b, 0}}, {0.12f, {color.r, color.g, color.b, opacity}}, {1, {color.r, color.g, color.b, 0}}};
-        dust.color.set(dusty), dust.additive = false, dust.intensity = 9.0f;
-    };
-    const LinearColor wood{0.62f, 0.42f, 0.22f, 1}, clay{0.6f, 0.36f, 0.24f, 1}, stone{0.55f, 0.5f, 0.43f, 1};
-    chips(m_splinters, wood, 34, 0.017f, 4.5f), puff(m_splinters, wood, 5, 0.4f, 0.12f, 0.9f, 0.13f);
-    chips(m_shards, clay, 30, 0.013f, 4.0f), puff(m_shards, clay, 5, 0.4f, 0.12f, 0.9f, 0.14f);
-    chips(m_dust, stone, 26, 0.018f, 3.5f), puff(m_dust, stone, 9, 0.8f, 0.2f, 1.6f, 0.2f);
-    puff(m_cloud, stone, 26, 1.9f, 0.9f, 3.2f, 0.24f);
-    EffectEmitter& glitter = m_glitter.emitters.emplace();
-    glitter.bursts.push({0.0f, 60}), glitter.capacity = 60, glitter.extent = {0.2f, 0, 0}, glitter.spread = 0.8f, glitter.speed = {1.0f, 3.6f}, glitter.lifetime = {0.4f, 1.1f}, glitter.size = {0.02f, 0.006f}, glitter.color = {LinearColor{1, 0.8f, 0.3f, 1}, LinearColor{1, 0.6f, 0.1f, 0}}, glitter.intensity = 1500.0f;
 }
 
 void DungeonDemo::clear() {
@@ -254,48 +173,25 @@ void DungeonDemo::clear() {
     m_things.clear();
     m_loose.clear();
     m_links.clear();
-    m_notes.clear();
-    m_blows.clear();
-    m_struck.clear();
     m_bars = m_weight = {};
 }
 
 u32 DungeonDemo::roomOf(Vec3 at) { return at.x < -8.6f ? 2 : at.x > 8.6f ? 1 : at.z < -6.5f ? 3 : 0; }
 
 u32 DungeonDemo::place(Kind kind, Vec3 at, f32 yaw, Aabb anchors) {
-    const KindInfo& info = infoOf(kind);
-    Breakable breakable;
-    breakable.model = &m_models.model(kind);
-    breakable.desc.density = info.density;
-    breakable.desc.toughness = info.toughness;
-    breakable.desc.anchors = anchors;
-    breakable.desc.crackRadius = max(0.5f, 0.45f * length(m_models.bounds(kind).max - m_models.bounds(kind).min));
-    breakable.desc.debrisMass = info.debrisMass;
-    breakable.desc.debrisFilter.layers = kDebris;
-    breakable.desc.material.friction = 0.6f;
-    breakable.desc.material.restitution = info.stuff == Stuff::Metal ? 0.25f : 0.12f;
     Thing thing;
     thing.kind = kind;
     thing.home = at;
     thing.room = roomOf(at);
-    thing.phase = static_cast<f32>(m_things.size()) * 1.7f;
-    const Transform where{at, about({0, 1, 0}, yaw), Vec3{1.0f}};
-    thing.entity = world().create(LocalTransform{where}, breakable);
-    if (kind == Kind::Torch || kind == Kind::Brazier) {
-        const bool torch = kind == Kind::Torch;
-        const Vec3 fire = where.transformPoint(torch ? Vec3{0, 0.36f, 0.3f} : Vec3{0, 0.88f, 0});
-        LightSource light;
-        light.light.color = {1, 0.64f, 0.36f, 1};
-        light.light.range = torch ? 8.5f : 10.0f;
-        light.light.castShadows = !torch;
-        thing.bright = torch ? 330.0f : 560.0f;
-        light.light.intensity = thing.bright;
-        AudioSource sound(m_burning, true);
-        sound.voice.volume = torch ? 0.25f : 0.5f, sound.voice.pitch = 0.9f + 0.03f * static_cast<f32>(m_things.size() % 8), sound.voice.minDistance = 1.0f;
-        // The light is a little off the wall, so that it does not burn a hole into it
-        thing.light = world().create(LocalTransform{Transform::fromTranslation(fire)}, EffectPlayer{torch ? &m_flame : &m_fire}, light, move(sound));
-        m_loose.push(thing.light);
-    }
+    thing.entity = m_medieval.place(kind, at, yaw, anchors);
+    // What has been hit shows for a moment how much of it is left
+    const f32 blows = static_cast<f32>(infoOf(kind).blows);
+    HealthBar bar;
+    bar.offset = {0, max(m_medieval.models.bounds(kind).max.y, 0.2f) + 0.25f, 0};
+    bar.width = 0.6f, bar.seconds = 1.8f, bar.whenHurt = true;
+    world().add(thing.entity, Health{blows, blows});
+    world().add(thing.entity, move(bar));
+    if (const Entity light = world().get<Smashable>(thing.entity)->light; !light.isNull()) m_loose.push(light);
     m_things.push(thing);
     return m_things.size() - 1;
 }
@@ -306,13 +202,14 @@ void DungeonDemo::newGame() {
         if (world().alive(e)) world().destroyRecursive(e);
     }
     m_knight.destroy();
-    m_things.clear(), m_loose.clear(), m_links.clear(), m_notes.clear(), m_blows.clear(), m_struck.clear();
+    m_things.clear(), m_loose.clear(), m_links.clear();
+    engine().overlay().clear();
     m_random = Pcg32(7);
-    m_broken = m_pieces = 0;
-    m_target = m_aimed = kNobody;
+    m_broken = 0;
+    m_target = kNobody;
     m_won = 0.0f;
     m_gate = Gate::Shut;
-    m_gearBlows = 0, m_turn = m_ticks = m_lift = m_fallen = 0.0f, m_spin = 0.55f;
+    m_turn = m_ticks = m_lift = m_fallen = 0.0f, m_spin = 0.55f;
     m_lampFalls = false;
 
     // --- The hall
@@ -349,7 +246,7 @@ void DungeonDemo::newGame() {
         LightSource light;
         light.light.color = {1, 0.7f, 0.45f, 1}, light.light.intensity = 620.0f, light.light.range = 11.0f, light.light.castShadows = true;
         const LocalTransform at{Transform::fromTranslation(kLamp + candleAt(i))};
-        m_flames[i] = i == 0 ? world().create(LocalTransform{Transform::fromTranslation(kLamp - Vec3{0, 1.0f, 0})}, light) : world().create(at, EffectPlayer{&m_candle});
+        m_flames[i] = i == 0 ? world().create(LocalTransform{Transform::fromTranslation(kLamp - Vec3{0, 1.0f, 0})}, light) : world().create(at, EffectPlayer{&m_medieval.candle});
         m_loose.push(m_flames[i]);
     }
 
@@ -358,16 +255,16 @@ void DungeonDemo::newGame() {
     geometry::Mesh bars;
     for (u32 i = 0; i < 9; ++i) bars.append(geometry::makeCylinder(0.032f, kGateHigh, 10).toMesh(0.6f), Mat4::translation({-1.32f + 0.33f * static_cast<f32>(i), 0, 0}));
     for (u32 i = 0; i < 5; ++i) bars.append(geometry::makeCube({3.0f, 0.07f, 0.035f}).toMesh(0.6f), Mat4::translation({0, -1.2f + 0.6f * static_cast<f32>(i), 0}));
-    m_bars = decor({0, kGateHigh * 0.5f, -6.25f}, engine().scene().addMesh(bars), m_models.iron);
+    m_bars = decor({0, kGateHigh * 0.5f, -6.25f}, engine().scene().addMesh(bars), m_medieval.models.iron);
     world().add(m_bars, Collider{Shape::makeBox({1.5f, kGateHigh * 0.5f, 0.05f}), {}, {}, false});
     RigidBody lifted;
     lifted.type = physics::BodyType::Kinematic;
     world().add(m_bars, lifted);
-    m_weight = decor(kWeightAt, engine().scene().addMesh(makeSlab({0.78f, 0.7f, 0.78f}, 0.9f)), m_models.stone);
+    m_weight = decor(kWeightAt, engine().scene().addMesh(makeSlab({0.78f, 0.7f, 0.78f}, 0.9f)), m_medieval.models.stone);
     world().add(m_weight, Collider{Shape::makeBox({0.39f, 0.35f, 0.39f}), {}, {}, false});
     m_loose.pushAll(m_bars, m_weight);
     const render::MeshId link = engine().scene().addMesh(geometry::makeTorus(0.036f, 0.01f, 12, 6).toMesh());
-    for (u32 i = 0; i < 130; ++i) m_links.push(decor({0, -5, 0}, link, m_models.iron)), m_loose.push(m_links.back());
+    for (u32 i = 0; i < 130; ++i) m_links.push(decor({0, -5, 0}, link, m_medieval.models.iron)), m_loose.push(m_links.back());
     place(Kind::Crate, {kWeightAt.x, 0, kWeightAt.z}, 0.1f), place(Kind::Barrel, {5.75f, 0, -5.4f}, 0.4f);
 
     // --- Behind the door
@@ -393,181 +290,37 @@ void DungeonDemo::newGame() {
 
     m_knight.create(engine(), m_kit, m_gear, m_colors, {0, 0.02f, 4.6f}, 0.0f);
     Character& character = *world().getMut<Character>(m_knight.person.entity);
-    character.desc.kickLayers = kDebris;
-    m_knight.meets = &DungeonDemo::meets;
-    m_knight.meetsUser = this;
-    m_attacksSeen = m_knight.attacks();
-    m_stepsHeard = m_knight.person.gait.steps();
+    character.desc.kickLayers = MedievalKit::kDebrisLayer;
+    m_blade.hold(engine(), m_knight);
+    m_blade.masonry = &m_medieval.masonry;
     m_follow.angles.yaw = 0.0f;
     m_follow.angles.pitch = -0.2f;
     m_follow.jump(m_knight.person.feet());
 }
 
-// --- What the blade meets -----------------------------------------------------------------------------------------------------------
+// --- What comes of a blow -----------------------------------------------------------------------------------------------------------
 
-namespace {
-u32 largestOf(const physics::Destructible& parts) {
-    u32 best = 0;
-    for (u32 g = 1; g < parts.groupCount(); ++g) {
-        if (parts.group(g).pieces.size() > parts.group(best).pieces.size()) best = g;
-    }
-    return best;
-}
-} // namespace
-
-u32 DungeonDemo::thingOf(physics::BodyId body) const {
-    if (!const_cast<DungeonDemo*>(this)->physics().alive(body)) return kNobody;
-    const u64 owner = const_cast<DungeonDemo*>(this)->physics().body(body).userData;
-    for (u32 i = 0; i < m_things.size(); ++i) {
-        if (m_things[i].entity.bits() == owner) return i;
-    }
-    return kNobody;
-}
-
-void DungeonDemo::meets(void* user, const BladeHit& hit, BladePasses& passes) {
-    DungeonDemo& demo = *static_cast<DungeonDemo*>(user);
-    Blow blow;
-    blow.hit = hit;
-    blow.heavy = demo.m_knight.attack() == Attack::Overhead;
-    blow.thing = demo.thingOf(hit.body);
-    if (blow.thing == kNobody && demo.m_aimed != kNobody && !demo.m_things[demo.m_aimed].gone) {
-        // The wall beside a torch: that was meant for the torch
-        const Vec3 near = demo.nearestOn(demo.m_things[demo.m_aimed], hit.at);
-        bool struck = distance(near, hit.at) > 1.3f;
-        for (const u32 other : demo.m_struck) struck = struck || other == demo.m_aimed;
-        if (!struck) {
-            demo.m_struck.push(demo.m_aimed);
-            const Thing& thing = demo.m_things[demo.m_aimed];
-            blow.thing = demo.m_aimed;
-            blow.hit.at = near;
-            blow.last = demo.m_oneBlow || thing.blows + (blow.heavy ? 2 : 1) >= infoOf(thing.kind).blows;
-            passes = BladePasses::Stops;
-            demo.m_blows.push(blow);
+void DungeonDemo::hearSmashes() {
+    world().read(m_smashes, [&](const SmashEvent& event) {
+        for (u32 i = 0; i < m_things.size(); ++i) {
+            if (m_things[i].entity != event.entity) continue;
+            for (const u32 gear : m_gears) {
+                if (gear != i || !event.struck) continue;
+                engine().effects().play(m_medieval.burst, event.at);
+                m_spin *= 0.4f; // it grinds
+            }
+            if (event.ruined) ruined(i, event.at);
             return;
         }
-    }
-    if (blow.thing == kNobody) {
-        // Masonry throws the blade back, except where it stood in it already
-        const physics::Body& body = demo.physics().body(hit.body);
-        if (hit.first || (body.type == physics::BodyType::Dynamic && body.mass() < 100.0f)) return;
-        passes = BladePasses::Stops;
-        demo.m_blows.push(blow);
-        return;
-    }
-    const Thing& thing = demo.m_things[blow.thing];
-    const physics::Destructible* const parts = demo.engine().destructibleOf(thing.entity);
-    if (!parts) return;
-    // What came off lies in the way, but does not stop anything
-    u32 group = 0;
-    for (u32 g = 0; g < parts->groupCount(); ++g) {
-        if (parts->group(g).body == hit.body) group = g;
-    }
-    blow.debris = thing.gone || (group != largestOf(*parts) && !parts->group(group).anchored);
-    if (!blow.debris) {
-        for (const u32 struck : demo.m_struck) {
-            if (struck == blow.thing) return;
-        }
-        demo.m_struck.push(blow.thing);
-        blow.last = demo.m_oneBlow || thing.blows + (blow.heavy ? 2 : 1) >= infoOf(thing.kind).blows;
-        if (!blow.last) passes = BladePasses::Stops; // it takes another one
-    }
-    demo.m_blows.push(blow);
+    });
 }
 
-void DungeonDemo::resolve(const Blow& blow) {
-    const Vec3 ahead = m_knight.facing(), at = blow.hit.at;
-    const Vec3 way = unit(unit(blow.hit.velocity, ahead) + ahead * 0.9f + Vec3{0, 0.55f, 0}, ahead);
-    if (blow.thing == kNobody) {
-        engine().effects().play(m_sparks, at);
-        playAt(at, m_clang[1], 0.4f, vary());
-        m_shake.add(0.2f);
-        return;
-    }
-    Thing& thing = m_things[blow.thing];
-    physics::Destructible* const parts = engine().destructibleOf(thing.entity);
-    if (!parts) return;
-    const KindInfo& info = infoOf(thing.kind);
-    physics::StrikeDesc strike;
-    strike.point = at;
-    strike.maxSpeed = info.speed * (blow.heavy ? 1.35f : 1.0f);
-    strike.scatter = 0.8f;
-    if (blow.debris) { // swept aside
-        strike.radius = 0.35f;
-        strike.impulse = way * 4.0f;
-        parts->strike(strike);
-        return;
-    }
-    thing.blows += blow.heavy ? 2 : 1;
-    thing.sinceBlow = 0.0f;
-    const u32 largest = parts->group(largestOf(*parts)).pieces.size();
-    // As much comes off with each blow as is left for the ones to come. The harder it is thrown the more there is of it.
-    const u32 left = blow.last ? 0 : info.blows - thing.blows;
-    strike.pieces = blow.last ? 0 : max(largest * 7 / (10 * (left + 1)), 2u);
-    strike.radius = blow.last ? 1.1f : 0.45f;
-    strike.impulse = way * (60.0f + 1.2f * parts->data().volume() * info.density * (blow.last ? 2.0f : 1.0f));
-    const u32 before = parts->groupCount();
-    if (blow.last) {
-        if (thing.kind == Kind::Wall || thing.kind == Kind::Door) parts->release();
-        parts->shatter();
-        // Bricks would stay on top of each other
-        if (thing.kind == Kind::Wall) strike.radius = 3.2f, strike.point = nt::lerp(at, middleOf(thing), 0.6f);
-    }
-    parts->strike(strike);
-    m_pieces += parts->groupCount() - before;
-    m_shake.add(blow.last ? 0.42f : 0.3f);
-
-    switch (info.stuff) {
-    case Stuff::Wood:
-        engine().effects().play(m_splinters, at);
-        playAt(at, m_crack[m_random.nextU32() % 3], blow.last ? 0.95f : 0.7f, vary() * (blow.last ? 0.85f : 1.0f));
-        playAt(at, m_knock, 0.5f, 0.7f * vary());
-        break;
-    case Stuff::Clay:
-        engine().effects().play(m_shards, at);
-        playAt(at, m_shatter[m_random.nextU32() % 3], blow.last ? 0.8f : 0.5f, vary() * (thing.kind == Kind::Urn ? 0.75f : thing.kind == Kind::Jug ? 1.25f : 1.0f));
-        break;
-    case Stuff::Stone:
-        engine().effects().play(m_dust, at);
-        engine().effects().play(m_sparks, at);
-        playAt(at, m_crumble[blow.last ? 1 : 0], 0.9f, vary());
-        playAt(at, m_clang[1], 0.25f, 0.8f * vary());
-        if (blow.last) engine().effects().play(m_cloud, middleOf(thing));
-        break;
-    case Stuff::Metal:
-        engine().effects().play(m_sparks, at);
-        playAt(at, m_clang[0], 0.7f, vary() * (thing.kind == Kind::GearLarge ? 0.75f : 1.0f));
-        break;
-    }
-    for (const u32 gear : m_gears) {
-        if (gear != blow.thing) continue;
-        engine().effects().play(m_burst, at);
-        m_gearBlows += blow.heavy ? 2 : 1;
-        m_spin *= 0.4f; // it grinds
-    }
-    if (blow.last) ruin(blow.thing, at);
-}
-
-void DungeonDemo::darken(Thing& thing, bool sparks) {
-    if (thing.bright <= 0.0f) return;
-    thing.bright = 0.0f;
-    const Vec3 at = world().get<LocalTransform>(thing.light)->value.translation;
-    if (sparks) engine().effects().play(m_burst, at);
-    world().getMut<EffectPlayer>(thing.light)->playing = false;
-    world().getMut<AudioSource>(thing.light)->playing = false;
-}
-
-void DungeonDemo::ruin(u32 index, Vec3 at) {
-    Thing& thing = m_things[index];
-    if (thing.gone) return;
-    thing.gone = true;
+void DungeonDemo::ruined(u32 index, Vec3 at) {
+    const Thing& thing = m_things[index];
     ++m_broken;
-    if (thing.bright > 0.0f) {
-        darken(thing, true);
-        playAt(at, m_clang[1], 0.4f, 1.4f);
-    }
     if (thing.kind == Kind::Chest) {
         engine().effects().play(m_glitter, at);
-        playAt(at, m_coins, 0.8f);
+        engine().playAt(at, m_coins, 0.8f);
         note(at + Vec3{0, 0.5f, 0}, "Gold!");
     }
     if (thing.kind == Kind::Wall) m_shake.add(0.8f), note({-8.2f, 1.9f, 0}, "A hidden room");
@@ -578,51 +331,25 @@ void DungeonDemo::ruin(u32 index, Vec3 at) {
         if (physics::Destructible* const lamp = engine().destructibleOf(m_things[m_chandelier].entity)) lamp->release();
     }
     if (m_broken == m_all) m_won = 6.0f;
-    if (unattended()) NT_LOG_INFO("Dungeon", "%u of %u: the %s after %u blows, at %.1f s", m_broken, m_all, infoOf(thing.kind).name, thing.blows, static_cast<f64>(seconds()));
-}
-
-// Things also break by themselves: when they fall, or when something falls on them.
-void DungeonDemo::hearBreaks() {
-    world().read(m_breaks, [&](const BreakEvent& event) {
-        for (u32 i = 0; i < m_things.size(); ++i) {
-            Thing& thing = m_things[i];
-            if (thing.entity != event.entity) continue;
-            const physics::Destructible* const parts = engine().destructibleOf(thing.entity);
-            if (!parts) return;
-            const Stuff stuff = infoOf(thing.kind).stuff;
-            const Vec3 at = middleOf(thing);
-            if (thing.sinceBlow > 0.15f) {
-                const f32 loud = event.first ? 0.7f : 0.35f;
-                if (thing.sinceBlow > 0.3f || event.first) {
-                    if (stuff == Stuff::Wood) playAt(at, m_crack[m_random.nextU32() % 3], loud, vary()), engine().effects().play(m_splinters, at);
-                    if (stuff == Stuff::Clay) playAt(at, m_shatter[m_random.nextU32() % 3], loud, vary()), engine().effects().play(m_shards, at);
-                    if (stuff == Stuff::Stone) playAt(at, m_crumble[0], loud, vary()), engine().effects().play(m_dust, at);
-                    if (stuff == Stuff::Metal) playAt(at, m_clang[0], loud, 0.8f * vary()), engine().effects().play(m_sparks, at);
-                }
-                thing.sinceBlow = 0.16f;
-            }
-            if (parts->largestPart() < 0.75f) darken(thing, !thing.gone);
-            if (!thing.gone && parts->largestPart() < 0.25f) ruin(i, at);
-            return;
-        }
-    });
+    if (unattended()) NT_LOG_INFO("Dungeon", "%u of %u: the %s after %u blows, at %.1f s", m_broken, m_all, infoOf(thing.kind).name, smashable(index).taken, static_cast<f64>(seconds()));
 }
 
 // --- The gate -----------------------------------------------------------------------------------------------------------------------
 
 void DungeonDemo::mechanism(f32 dt) {
     bool whole = true;
-    for (const u32 gear : m_gears) whole = whole && !m_things[gear].gone;
-    if (m_gate == Gate::Shut && (!whole || m_gearBlows >= 3)) {
+    u32 blows = 0;
+    for (const u32 gear : m_gears) whole = whole && !gone(gear), blows += smashable(gear).taken;
+    if (m_gate == Gate::Shut && (!whole || blows >= 3)) {
         m_gate = Gate::Falling;
         RigidBody body;
         body.mass = 520.0f;
         body.continuous = true;
         world().add(m_weight, body);
-        playAt(kGears[1].at, m_clang[0], 1.0f, 0.55f);
+        engine().playAt(kGears[1].at, m_medieval.clang[0], 1.0f, 0.55f);
         note(kGears[1].at + Vec3{0, 1.3f, 0.3f}, "It gives way!");
         m_slow = max(m_slow, 0.35f);
-        if (unattended()) NT_LOG_INFO("Dungeon", "The gears have given way after %u blows", m_gearBlows);
+        if (unattended()) NT_LOG_INFO("Dungeon", "The gears have given way after %u blows", blows);
     }
     // The falling weight drives what is left of the gears, then they run down
     const f32 fallen = max(kWeightAt.y - world().get<LocalTransform>(m_weight)->value.translation.y, 0.0f);
@@ -632,8 +359,8 @@ void DungeonDemo::mechanism(f32 dt) {
     if (m_gate == Gate::Falling && fallen > 0.6f && falls < 0.2f && m_fallen > 0.6f) {
         m_gate = Gate::Open;
         const Vec3 at = level(kWeightAt) + Vec3{0, 0.4f, 0};
-        engine().effects().play(m_cloud, at);
-        playAt(at, m_crumble[1], 1.0f, 0.7f), playAt(at, m_thud, 1.0f, 0.6f);
+        engine().effects().play(m_medieval.cloud, at);
+        engine().playAt(at, m_medieval.crumble[1], 1.0f, 0.7f), engine().playAt(at, m_thud, 1.0f, 0.6f);
         m_shake.add(1.0f);
         note({0, 2.2f, -5.8f}, "The gate is open");
     }
@@ -646,12 +373,12 @@ void DungeonDemo::mechanism(f32 dt) {
     m_ticks += abs(m_spin) * dt * static_cast<f32>(gearOf(Kind::GearLarge).teeth) / kTwoPi;
     if (m_ticks > 1.0f) {
         m_ticks = fract(m_ticks);
-        playAt(kGears[0].at, m_tick, 0.16f, 0.9f + 0.2f * m_random.nextFloat());
+        engine().playAt(kGears[0].at, m_tick, 0.16f, 0.9f + 0.2f * m_random.nextFloat());
     }
     f32 angle = m_turn;
     for (u32 i = 0; i < 3; ++i) {
         const Thing& gear = m_things[m_gears[i]];
-        if (gear.blows == 0 && !gear.gone) world().getMut<LocalTransform>(gear.entity)->value.rotation = about({0, 0, 1}, angle);
+        if (smashable(m_gears[i]).taken == 0 && !gone(m_gears[i])) world().getMut<LocalTransform>(gear.entity)->value.rotation = about({0, 0, 1}, angle);
         if (i == 2) break;
         // A tooth of this one is where the next has a gap
         const f32 mine = kTwoPi / static_cast<f32>(gearOf(kGears[i].kind).teeth), its = kTwoPi / static_cast<f32>(gearOf(kGears[i + 1].kind).teeth);
@@ -681,55 +408,6 @@ void DungeonDemo::mechanism(f32 dt) {
 
 // --- What the knight does -----------------------------------------------------------------------------------------------------------
 
-Vec3 DungeonDemo::nearestOn(const Thing& thing, Vec3 to) const {
-    const physics::Destructible* const parts = const_cast<DungeonDemo*>(this)->engine().destructibleOf(thing.entity);
-    if (parts && !parts->intact()) {
-        // On what is left of it
-        Vec3 best = middleOf(thing);
-        f32 least = 1e9f;
-        for (const u32 piece : parts->group(largestOf(*parts)).pieces) {
-            const physics::DestructibleData::Piece& data = parts->data().pieces()[piece];
-            const physics::Pose pose = parts->piecePose(piece);
-            const Vec3 near = pose.position + pose.rotation.rotate(min(max(conjugate(pose.rotation).rotate(to - pose.position), data.bounds.min - data.center), data.bounds.max - data.center));
-            if (const f32 away = distance(near, to); away < least) least = away, best = near;
-        }
-        return best;
-    }
-    const Transform at = const_cast<DungeonDemo*>(this)->world().get<LocalTransform>(thing.entity)->value;
-    const Aabb& box = m_models.bounds(thing.kind);
-    return at.transformPoint(min(max(inverse(at).transformPoint(to), box.min), box.max));
-}
-Vec3 DungeonDemo::middleOf(const Thing& thing) const {
-    const physics::Destructible* const parts = const_cast<DungeonDemo*>(this)->engine().destructibleOf(thing.entity);
-    if (parts && !parts->intact()) return const_cast<DungeonDemo*>(this)->physics().body(parts->group(largestOf(*parts)).body).bounds.center();
-    const Aabb& box = m_models.bounds(thing.kind);
-    return const_cast<DungeonDemo*>(this)->world().get<LocalTransform>(thing.entity)->value.transformPoint(box.center());
-}
-
-u32 DungeonDemo::targetFor(Vec3 from, Vec3 ahead, f32 reach) const {
-    u32 best = kNobody;
-    f32 least = 1e9f;
-    for (u32 i = 0; i < m_things.size(); ++i) {
-        const Thing& thing = m_things[i];
-        if (thing.gone) continue;
-        const Vec3 near = nearestOn(thing, from + Vec3{0, 1.1f, 0}), to = level(near - from);
-        const f32 away = length(to), with = away > 0.05f ? dot(to / away, ahead) : 1.0f;
-        if (away > reach || near.y > 2.15f || with < 0.35f) continue;
-        const f32 cost = away - 1.1f * with + 0.25f * max(near.y - 1.4f, 0.0f);
-        if (cost < least) least = cost, best = i;
-    }
-    return best;
-}
-
-void DungeonDemo::aimAt(Command& command, u32 index) const {
-    const Vec3 feet = m_knight.person.feet(), near = nearestOn(m_things[index], feet + Vec3{0, 1.1f, 0});
-    Vec3 to = level(near - feet);
-    if (length(to) < 0.1f) to = level(middleOf(m_things[index]) - feet);
-    command.face = unit(to, m_knight.facing());
-    // A blade at the height of the chest goes over a box
-    command.aim = clamp((near.y - 0.06f - 1.1f) * 2.2f, -1.45f, 1.0f);
-}
-
 Command DungeonDemo::player() {
     Command command;
     const Vec2 stick = m_move->vector();
@@ -740,14 +418,10 @@ Command DungeonDemo::player() {
     command.heavy = m_heavy->pressed();
     command.thrust = m_thrust->pressed();
     command.dodge = m_dodge->pressed();
-    // Toward what is near where the camera looks, or where the knight goes
-    const Vec3 ahead = m_follow.ahead();
-    command.face = ahead;
-    u32 target = targetFor(m_knight.person.feet(), length(command.move) > 0.3f ? unit(command.move) : ahead, 1.9f);
-    if (target == kNobody) target = targetFor(m_knight.person.feet(), ahead, 1.9f);
-    m_aimed = target;
-    if (target != kNobody) aimAt(command, target);
-    else command.aim = clamp((m_follow.angles.pitch + 0.2f) * 2.4f, -1.0f, 1.0f);
+    // Toward what is near where the knight goes, or where the camera looks
+    command.face = m_follow.ahead();
+    command.aim = clamp((m_follow.angles.pitch + 0.2f) * 2.4f, -1.0f, 1.0f);
+    m_blade.aim(command, m_follow.ahead());
     return command;
 }
 
@@ -756,17 +430,17 @@ Command DungeonDemo::wander(f32 dt) {
     const Vec3 feet = m_knight.person.feet();
     const u32 room = roomOf(feet);
     for (Thing& thing : m_things) thing.skipped = max(thing.skipped - dt, 0.0f);
-    if (m_target != kNobody && (m_things[m_target].gone || (m_patience -= dt) < 0.0f)) {
-        if (!m_things[m_target].gone) m_things[m_target].skipped = 25.0f;
+    if (m_target != kNobody && (gone(m_target) || (m_patience -= dt) < 0.0f)) {
+        if (!gone(m_target)) m_things[m_target].skipped = 25.0f;
         m_target = kNobody;
     }
     if (m_target == kNobody) {
         f32 least = 1e9f;
         for (u32 i = 0; i < m_things.size(); ++i) {
             const Thing& thing = m_things[i];
-            if (thing.gone || thing.skipped > 0.0f || (thing.room == 3 && m_gate != Gate::Open)) continue;
-            if (thing.room != 0 && thing.room != 3 && !m_things[thing.room == 1 ? m_door : m_wall].gone) continue;
-            const Vec3 near = nearestOn(thing, feet + Vec3{0, 1.1f, 0});
+            if (gone(i) || thing.skipped > 0.0f || (thing.room == 3 && m_gate != Gate::Open)) continue;
+            if (thing.room != 0 && thing.room != 3 && !gone(thing.room == 1 ? m_door : m_wall)) continue;
+            const Vec3 near = engine().smashing().nearestOn(thing.entity, feet + Vec3{0, 1.1f, 0});
             if (near.y > 2.1f) continue;
             // First of all what is in this room, and the things that hold others early on
             const bool early = i == m_winch || i == m_gears[1] || thing.kind == Kind::Wall || thing.kind == Kind::Door;
@@ -778,7 +452,7 @@ Command DungeonDemo::wander(f32 dt) {
     }
     const Thing& thing = m_things[m_target];
     const bool wide = thing.kind == Kind::Wall || thing.kind == Kind::Door || thing.kind == Kind::Shelf;
-    Vec3 goal = wide ? thing.home : nearestOn(thing, feet + Vec3{0, 1.1f, 0});
+    Vec3 goal = wide ? thing.home : engine().smashing().nearestOn(thing.entity, feet + Vec3{0, 1.1f, 0});
     if (thing.room != room) {
         // Through the openings, straight
         constexpr Vec3 kInside[] = {{0, 0, 0}, {9.6f, 0, 0}, {-9.6f, 0, 0}, {0, 0, -7.6f}}, kOutside[] = {{0, 0, 0}, {6.9f, 0, 0}, {-6.9f, 0, 0}, {0, 0, -4.6f}};
@@ -791,8 +465,7 @@ Command DungeonDemo::wander(f32 dt) {
     const Vec3 to = level(goal - feet);
     const f32 away = length(to);
     if (thing.room == room && away < 1.15f) {
-        aimAt(command, m_target);
-        m_aimed = m_target;
+        m_blade.aimAt(command, thing.entity);
         m_rest -= dt;
         if (m_knight.act() == Fighter::Act::Ready && m_rest <= 0.0f) {
             const f32 which = m_random.nextFloat();
@@ -805,14 +478,14 @@ Command DungeonDemo::wander(f32 dt) {
     // Around what stands in the way
     constexpr f32 kTries[] = {0.0f, 0.5f, -0.5f, 1.0f, -1.0f, 1.5f, -1.5f, 2.1f, -2.1f};
     physics::QueryFilter filter;
-    filter.layers = ~kDebris;
+    filter.layers = ~MedievalKit::kDebrisLayer;
     filter.ignore = engine().bodyOf(m_knight.person.entity);
     f32 widest = 0.0f;
     for (const f32 turn : kTries) {
         const Vec3 way = about({0, 1, 0}, turn).rotate(unit(to));
         physics::ShapeHit hit;
         const f32 far = min(1.1f, away);
-        if (physics().shapeCast(Shape::makeCapsule(0.3f, 0.27f), physics::Pose{feet + Vec3{0, 1.0f, 0}, {}}, way * far, hit, filter) && thingOf(hit.body) != m_target) {
+        if (physics().shapeCast(Shape::makeCapsule(0.3f, 0.27f), physics::Pose{feet + Vec3{0, 1.0f, 0}, {}}, way * far, hit, filter) && engine().entityOf(hit.body) != thing.entity) {
             if (hit.fraction > widest) widest = hit.fraction, command.move = way;
             continue;
         }
@@ -824,15 +497,7 @@ Command DungeonDemo::wander(f32 dt) {
     return command;
 }
 
-void DungeonDemo::playAt(Vec3 at, const audio::Sound& sound, f32 volume, f32 pitch) {
-    engine().audio().play(sound, {.volume = volume, .pitch = pitch, .spatial = true, .position = at, .minDistance = 2.5f});
-}
-
-void DungeonDemo::note(Vec3 at, StringView text) {
-    Note n;
-    n.at = at, n.text = String(text);
-    m_notes.push(move(n));
-}
+void DungeonDemo::note(Vec3 at, StringView text) { engine().overlay().note(at, text, {.color = ui::Color::hex(0xFFD98A), .size = 36.0f, .seconds = 2.2f, .rise = 0.25f}); }
 
 void DungeonDemo::frame(f32 dt) {
     m_slow = max(m_slow - dt, 0.0f);
@@ -847,25 +512,7 @@ void DungeonDemo::frame(f32 dt) {
     const Command command = unattended() ? wander(scaled) : player();
     m_knight.update(scaled, command, m_knight.person.feet() + m_knight.facing() * 3.0f, false);
     if (m_knight.stamina < 60.0f) m_knight.stamina = 60.0f; // nobody hits back: no need to rest
-    if (m_knight.attacks() != m_attacksSeen && m_knight.striking()) {
-        m_attacksSeen = m_knight.attacks();
-        m_struck.clear();
-        playAt(m_knight.chest(), m_whoosh[m_knight.attack() == Attack::Overhead ? 1 : 0], 0.45f, vary());
-    }
-    if (const u32 steps = m_knight.person.gait.steps(); steps != m_stepsHeard) {
-        m_stepsHeard = steps;
-        const f32 speed = length(m_knight.person.velocity());
-        if (speed > 0.3f) playAt(m_knight.person.feet(), m_steps[steps % 2], min(0.12f + speed * 0.07f, 0.5f), vary());
-    }
-
-    for (Thing& thing : m_things) {
-        thing.sinceBlow += scaled;
-        if (thing.light.isNull()) continue;
-        const f32 flicker = 1.0f + 0.13f * sin(seconds() * 11.0f + thing.phase) * sin(seconds() * 6.3f + thing.phase * 2.0f) + 0.05f * sin(seconds() * 23.0f + thing.phase);
-        f32& intensity = world().getMut<LightSource>(thing.light)->light.intensity;
-        const f32 goal = thing.bright * flicker;
-        intensity = goal > 0.0f ? goal : max(intensity - intensity * 9.0f * scaled - 1.0f * scaled, 0.0f); // it takes a moment to die
-    }
+    m_noises.play(engine(), m_knight);
     if (m_lampFalls) {
         // The flames go along until the crown breaks
         const physics::Destructible* const lamp = engine().destructibleOf(m_things[m_chandelier].entity);
@@ -878,8 +525,8 @@ void DungeonDemo::frame(f32 dt) {
         f32& intensity = world().getMut<LightSource>(m_flames[0])->light.intensity;
         if (!burns) intensity = max(intensity - intensity * 9.0f * scaled - 1.0f * scaled, 0.0f);
     }
-    hearBreaks();
-    m_notes.removeIf([&](Note& n) { return (n.age += dt) > 2.4f; });
+    m_blade.ruins = m_oneBlow;
+    hearSmashes();
 }
 
 void DungeonDemo::step(f32 dt) {
@@ -889,8 +536,9 @@ void DungeonDemo::step(f32 dt) {
 
 void DungeonDemo::follow(f32 dt) {
     m_knight.place(nullptr);
-    for (const Blow& blow : m_blows) resolve(blow);
-    m_blows.clear();
+    for (const SmashingBlade::Landed& landed : m_blade.land()) {
+        if (!landed.debris) m_shake.add(landed.entity.isNull() ? 0.2f : landed.ruined ? 0.42f : 0.3f);
+    }
     const Vec3 feet = m_knight.person.shownFeet();
     if (unattended()) {
         const f32 off = wrapAngle(m_knight.person.yaw + gYaw.get() - m_follow.angles.yaw);
@@ -904,7 +552,6 @@ void DungeonDemo::follow(f32 dt) {
 
 void DungeonDemo::overlay(ui::Context& ui) {
     const Vec2 screen = screenSize();
-    for (const Note& n : m_notes) writeAt(ui, n.at + Vec3{0, n.age * 0.25f, 0}, 36.0f, n.text, ui::Color::hex(0xFFD98A).faded(saturate(2.6f - n.age * 1.2f)));
     write(ui, {screen.x * 0.5f, screen.y * 0.05f}, 34.0f, String::format("%u of %u smashed", m_broken, m_all), ui::Color::hex(0xF1DDB4));
     if (m_won > 0.0f) write(ui, screen * Vec2{0.5f, 0.3f}, 80.0f, "Nothing is left standing", ui::Color::hex(0xFFD23F));
     if (seconds() < 16.0f && !unattended()) write(ui, {screen.x * 0.5f, screen.y * 0.93f}, 28.0f, "Left mouse: strike, again for more    Right mouse: heavy blow    F: thrust    Shift: run    Space: dodge    R: put everything back");
@@ -920,6 +567,7 @@ void DungeonDemo::widgets(ui::Context& ui) {
     ui.checkbox("Slow motion", m_slowMotion);
     ui.checkbox("One blow is enough", m_oneBlow);
     ui.checkbox("Show the bodies", m_bodies);
+    ui.checkbox("Bars over what is hit", engine().overlay().bars);
     ui.label(String::format("%u loose bodies, %u of them moving", bodies, awake));
     if (ui.button("Put everything back (R)")) newGame();
     ui.paragraph("Most things take two or three blows, and lose parts with each. Try the winch on the pillar, the gears beside the gate, and the bricks across from the door. WASD: move. Mouse: look around. Tab or left Alt: free the mouse.");

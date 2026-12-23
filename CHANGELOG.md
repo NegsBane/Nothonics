@@ -2,6 +2,24 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-23: From the Sandbox into the engine
+
+What the demos had made for themselves is now part of the engine or of asset packs, for all games. The demos look and play as before.
+
+### Added
+- **Asset packs** (`Nothonics/Packs`): Basics, Medieval, Nature, Vehicles and Pixels. Games name them with `nt_add_game(... PACKS Medieval)`; see the [README](README.md#asset-packs).
+- **Characters**, a new module: `Person`, `Fighter` and their kits, `Moves` (clips for walking, running, jumping, waving, bowing), `LimpBody` and `FallenFighter` (ragdolls that show a person), `settle` (the rules of a blow), `FighterMind` (an opponent), `SmashingBlade`, `Guards`.
+- **Runtime:** `Health` and `HealthBar`, bars that hover over anything, with a name and a second bar; `Engine::overlay().note`, words and numbers that rise where something happened.
+- **Runtime:** `Smashable` and `Engine::smashing()`: things that break blow by blow, with the sounds and dust of their material.
+- **Runtime:** `WheeledVehicle` and `Driver` (cars as components), `Mover` (ferries, lifts, turntables), `LightFlicker` and `putOut` (flames). Scene files know `Health`, `HealthBar`, `Mover` and `Flicker`. `WorldBuilder` (simple levels in a few lines), `Engine::pixelOf` and `playAt`.
+- **Physics:** `Grab` (holds and pulls a body), `blast` (an explosion), `Platformer2D` (the hero of a jump and run game, who forgives late and early keys).
+- **UI:** `drawLabel` and `drawHearts`. **Gameplay:** `saveText` and `loadText`.
+- **Sandbox:** bars over what is hit in the Dungeon, and over the heads in the Duel if wanted.
+
+### Changed
+- **Runtime:** the camera to fly around with is `runtime::FlyCamera` (was `FreeCamera` of the Sandbox).
+- **Sandbox, Lantern:** when it plays by itself, it no longer steers onto spikes.
+
 ## 2026-12-23: A dungeon to smash
 
 ### Added

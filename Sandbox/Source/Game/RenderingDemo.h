@@ -1,11 +1,11 @@
 #pragma once
 
 #include <Game/Demo.h>
-#include <Game/FreeCamera.h>
 
 #include <Nothonics/Core/UniquePtr.h>
 #include <Nothonics/Runtime/AudioPanel.h>
 #include <Nothonics/Runtime/Engine.h>
+#include <Nothonics/Runtime/FlyCamera.h>
 
 namespace sandbox {
 
@@ -13,7 +13,7 @@ namespace sandbox {
 // relief, glass, glowing things, sun and lamps with shadows, a reflection probe, sparks, and falling crates.
 //
 // 1 to 4 (gamepad D-pad left and right): quality; T: time of day; L: lamps; F: forward or deferred; G: drops the
-// crates again; Space: pause; N: single step; H: hides the panel. See FreeCamera for moving around.
+// crates again; Space: pause; N: single step; H: hides the panel. See nt::runtime::FlyCamera for moving around.
 class RenderingDemo final : public Demo {
 public:
     bool onStart(DemoContext& context) override;
@@ -41,7 +41,7 @@ private:
     nt::runtime::Entity add(nt::Vec3 position, nt::render::MeshId mesh, nt::render::MaterialId material);
 
     nt::UniquePtr<nt::runtime::Engine> m_engine;
-    FreeCamera m_camera;
+    nt::runtime::FlyCamera m_camera;
     nt::audio::SoundEvent m_knocks; // of the crates
     nt::runtime::AudioPanel m_audioPanel;
     nt::ecs::EventCursor<nt::runtime::CollisionEvent> m_collisions;

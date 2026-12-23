@@ -1,6 +1,7 @@
 #include <Game/CharacterDemo.h>
 
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Runtime/Mover.h>
 
 namespace sandbox {
 
@@ -61,7 +62,7 @@ void CharacterDemo::buildCourse() {
     const auto platform = [&](Vec3 from, Vec3 to, Vec3 size, f32 seconds, f32 turn) {
         const Entity e = block(from, size, blue, 1.0f);
         world().getMut<RigidBody>(e)->type = physics::BodyType::Kinematic;
-        m_platforms.push(Platform{e, from, to, seconds, turn});
+        world().add(e, Mover{.from = from, .to = to, .seconds = seconds, .rest = 0.08f, .turn = turn});
     };
     platform({0, 1.52f, -5.7f}, {0, 1.52f, -11.5f}, {2.2f, 0.2f, 2.2f}, 6.0f, 0.0f);
     block({0, 0.81f, -14.7f}, {4.0f, 1.62f, 4.0f}, stone);
@@ -112,13 +113,6 @@ void CharacterDemo::frame(f32 dt) {
 }
 
 void CharacterDemo::step(f32 dt) {
-    for (const Platform& p : m_platforms) {
-        const f32 t = 0.5f - 0.5f * cos(seconds() * kTwoPi / p.seconds);
-        Transform& at = world().getMut<LocalTransform>(p.entity)->value;
-        at.translation = lerp(p.from, p.to, saturate(t * 1.2f - 0.1f));
-        if (p.turn != 0.0f) at.rotation = about({0, 1, 0}, seconds() * p.turn);
-    }
-
     const Vec2 stick = m_move->vector();
     Vec3 wanted = (m_follow.ahead() * stick.y + m_follow.right() * stick.x) * (m_person.crouches() ? 1.3f : m_run->down() ? 5.6f : 3.0f);
     if (unattended()) {

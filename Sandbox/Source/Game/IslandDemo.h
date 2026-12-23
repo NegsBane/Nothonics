@@ -1,10 +1,10 @@
 #pragma once
 
 #include <Game/Demo.h>
-#include <Game/FreeCamera.h>
 
 #include <Nothonics/Core/UniquePtr.h>
 #include <Nothonics/Runtime/Engine.h>
+#include <Nothonics/Runtime/FlyCamera.h>
 
 namespace sandbox {
 
@@ -31,7 +31,7 @@ private:
     void throwCrate();
 
     nt::UniquePtr<nt::runtime::Engine> m_engine;
-    FreeCamera m_camera;
+    nt::runtime::FlyCamera m_camera;
     nt::input::Action* m_throw = nullptr;
     nt::input::Action* m_restart = nullptr;
     nt::asset::AssetHandle<nt::runtime::SceneData> m_level, m_crate;

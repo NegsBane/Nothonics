@@ -1,15 +1,18 @@
 #include <Game/LanternGame.h>
-#include <Game/Sounds.h>
-#include <Game/Storage.h>
 
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Core/Number.h>
 #include <Nothonics/Core/Random.h>
+#include <Nothonics/Gameplay/UserText.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Packs/Basics/Sounds.h>
+#include <Nothonics/Runtime/Mover.h>
 
 namespace sandbox {
 
 using namespace nt;
+using namespace nt::packs::basics;
+using namespace nt::packs::pixels;
 using namespace nt::runtime;
 using input::Control;
 using physics::Shape2D;
@@ -69,7 +72,7 @@ bool LanternGame::build() {
     m_jump->bind(Control::key(platform::Key::Up));
     m_pause = button("pause", platform::Key::P, platform::GamepadButton::Start);
 
-    const String best = loadText("Lantern.best");
+    const String best = gameplay::loadText("Lantern.best");
     m_best = 0.0f;
     if (!parseF32(best, m_best)) m_best = 0.0f; // nothing saved yet
     viewHeight = 13.0f;
@@ -180,7 +183,8 @@ void LanternGame::start(u32 level) {
                 const f32 middle = static_cast<f32>(column - i) + static_cast<f32>(piece.width) * 0.5f, reach = static_cast<f32>(piece.width) * 0.5f - 1.4f;
                 const Entity plank = sprite(m_pictures[pictureOf(Picture::Plank)], {middle, at.y - 0.2f}, {2.6f, 0.4f}, 1.0f);
                 blocks(plank, Shape2D::makeBox({1.3f, 0.18f}), physics::BodyType::Kinematic);
-                m_movers.push({plank, {middle - reach, at.y - 0.2f}, {middle + reach, at.y - 0.2f}, 4.0f});
+                world().add(plank, Mover{.from = {middle - reach, at.y - 0.2f, 0}, .to = {middle + reach, at.y - 0.2f, 0}, .seconds = 4.0f, .time = seconds()});
+                m_movers.push(plank);
             }
         }
         if (height) before = height;
@@ -226,7 +230,9 @@ void LanternGame::start(u32 level) {
         world().add(m_heroLight, move(light));
     }
     m_heroBody = {};
-    m_safe = 0.0f, m_walked = 0.0f, m_facing = 1.0f, m_since = m_wanted = 1.0f, m_grounded = false;
+    m_safe = 0.0f, m_walked = 0.0f, m_facing = 1.0f;
+    m_hops.settings.speed = kRunSpeed, m_hops.settings.jump = kJumpSpeed;
+    m_hops.reset();
     m_total += m_coins.size();
     m_follow.lowest = {0.0f, 0.0f};
     m_follow.highest = {static_cast<f32>(m_columns), static_cast<f32>(kRows)};
@@ -240,7 +246,7 @@ void LanternGame::spawn(Vec2 at) {
     world().getMut<LocalTransform>(m_hero)->value.translation = {at.x, at.y, 0};
     if (m_heroBody.valid()) engine().physics2D().setPose(m_heroBody, at, 0.0f), engine().physics2D().setVelocity(m_heroBody, {}, 0.0f);
     m_safe = 1.5f;
-    m_since = m_wanted = 1.0f;
+    m_hops.reset();
 }
 
 void LanternGame::puffs(Vec2 at, u32 count, LinearColor color, f32 speed) {
@@ -263,26 +269,20 @@ void LanternGame::hurt() {
     engine().physics2D().setVelocity(m_heroBody, {0, 9.0f}, 0.0f);
 }
 
-bool LanternGame::standsOn(Vec2 at, f32 depth) const {
-    physics::RayHit2D hit;
-    physics::QueryFilter filter;
-    filter.ignore = m_heroBody;
-    return const_cast<LanternGame*>(this)->engine().physics2D().shapeCast(Shape2D::makeCircle(0.29f, {0, -0.34f}), physics::Pose2D{at, {1, 0}}, {0, -depth}, hit, filter) && hit.normal.y > 0.6f;
-}
-
 // Plays by itself, for demonstrations and tests: runs to the right, and jumps over what is in the way.
 void LanternGame::bot(f32& run, bool& jump) {
     const Vec2 at = engine().physics2D().position(m_heroBody);
     const u32 here = groundAt(at.x);
     run = 1.0f;
     jump = false;
-    if (m_grounded) {
+    if (m_hops.grounded()) {
         const u32 next = groundAt(at.x + 0.9f);
         jump = next > here || (next == 0 && here != 0);
         for (const Vec2 spike : m_spikes) jump = jump || (spike.x > at.x && spike.x - at.x < 1.5f && abs(spike.y - at.y) < 1.5f);
         for (const Slime& slime : m_slimes) jump = jump || (slime.flat < 0.0f && slime.at.x > at.x - 0.3f && slime.at.x - at.x < 2.4f && abs(slime.at.y - at.y) < 1.2f);
-        for (const Mover& mover : m_movers) {
-            const Vec3 plank = world().get<LocalTransform>(mover.entity)->value.translation;
+        for (const Entity entity : m_movers) {
+            const Mover& mover = *world().get<Mover>(entity);
+            const Vec3 plank = world().get<LocalTransform>(entity)->value.translation;
             const bool ahead = mover.from.x > at.x && mover.from.x - at.x < 5.0f, on = abs(plank.x - at.x) < 1.5f && here == 0;
             if (ahead && groundAt(at.x + 1.2f) == 0) { // waits for it
                 run = plank.x - at.x < 3.2f && groundAt(at.x + 0.6f) != 0 ? 1.0f : groundAt(at.x + 0.7f) == 0 ? 0.0f : 0.4f;
@@ -296,14 +296,14 @@ void LanternGame::bot(f32& run, bool& jump) {
             }
         }
     }
-    if (m_grounded && groundAt(at.x + 0.9f) > here + 3) m_botBack = true; // too high: back to the spring
+    if (m_hops.grounded() && groundAt(at.x + 0.9f) > here + 3) m_botBack = true; // too high: back to the spring
     if (m_botBack) {
         run = -1.0f, jump = false;
         for (const Vec2 spring : m_springs) {
             if (abs(spring.x - at.x) < 1.0f) run = 0.0f, m_botBack = at.y - spring.y < 1.5f;
         }
     }
-    if (!m_grounded) { // not down into a gap
+    if (!m_hops.grounded()) { // not down into a gap
         const Vec2 v = engine().physics2D().velocity(m_heroBody);
         const u32 floorAhead = max(groundAt(at.x + 1.0f), max(groundAt(at.x - 1.0f), here));
         const f32 drop = max(at.y - kFeet - topOf(floorAhead), 0.0f);
@@ -313,58 +313,40 @@ void LanternGame::bot(f32& run, bool& jump) {
             const bool back = groundAt(at.x) != 0 && v.y < 6.0f && groundAt(lands + 1.2f) == 0;
             run = back ? clamp(-v.x, -1.0f, 1.0f) : 1.0f;
         }
-        for (const Mover& mover : m_movers) { // onto the plank, or from it to the other side
-            const Vec3 plank = world().get<LocalTransform>(mover.entity)->value.translation;
+        for (const Vec2 spike : m_spikes) { // nor onto a spike: before it, and over it with the next jump
+            if (abs(spike.x - lands) < 0.9f && spike.x - at.x > 0.8f && spike.y < at.y) run = spike.x - at.x < 1.6f ? -1.0f : 0.0f;
+        }
+        for (const Entity entity : m_movers) { // onto the plank, or from it to the other side
+            const Mover& mover = *world().get<Mover>(entity);
+            const Vec3 plank = world().get<LocalTransform>(entity)->value.translation;
             if (at.x > mover.from.x - 2.5f && at.x < mover.to.x + 1.5f && groundAt(at.x + 3.2f) == 0) run = clamp((plank.x - at.x) * 1.2f, -1.0f, 1.0f);
         }
     }
-    m_botJump = jump || (m_botJump && !m_grounded); // holds it for the whole jump
+    m_botJump = jump || (m_botJump && !m_hops.grounded()); // holds it for the whole jump
 }
 
 void LanternGame::step(f32 dt) {
-    for (const Mover& mover : m_movers) {
-        const Vec2 at = lerp(mover.from, mover.to, 0.5f - 0.5f * cos(seconds() * kTwoPi / mover.seconds));
-        world().getMut<LocalTransform>(mover.entity)->value.translation = {at.x, at.y, 0};
-    }
     m_heroBody = engine().body2DOf(m_hero);
     if (!m_heroBody.valid()) return;
     physics::World2D& physics = engine().physics2D();
     const Vec2 at = physics.position(m_heroBody);
-    Vec2 v = physics.velocity(m_heroBody);
     if (m_state == State::Dying) return;
-    if (m_state != State::Playing) return physics.setVelocity(m_heroBody, {0, v.y}, 0.0f);
+    if (m_state != State::Playing) return physics.setVelocity(m_heroBody, {0, physics.velocity(m_heroBody).y}, 0.0f);
 
     f32 run = m_move->value();
-    bool jump = m_wanted < 0.12f, held = m_jump->down();
-    if (unattended()) bot(run, jump), held = m_botJump;
+    bool jump = false, held = m_jump->down();
+    if (unattended()) {
+        bot(run, jump);
+        held = m_botJump;
+        if (jump) m_hops.wantJump();
+    }
     m_run = run;
-
-    const bool before = m_grounded;
-    m_grounded = v.y < 3.0f && standsOn(at, 0.12f);
-    m_since = m_grounded ? 0.0f : m_since + dt;
-    m_wanted += dt;
-    if (m_grounded && !before) m_squash = 0.72f, puffs(at - Vec2{0, kFeet}, 4, {0.8f, 0.75f, 0.65f, 0.8f}, 2.0f);
-    // The plank below takes along
-    f32 carried = 0.0f;
-    for (const Mover& mover : m_movers) {
-        const physics::BodyId plank = engine().body2DOf(mover.entity);
-        const Vec2 middle = physics.position(plank);
-        if (m_grounded && abs(middle.x - at.x) < 1.6f && at.y - kFeet - middle.y < 0.6f && at.y > middle.y) carried = physics.velocity(plank).x;
-    }
-    const f32 goal = run * kRunSpeed + carried, change = (m_since < 0.05f ? 70.0f : 42.0f) * dt;
-    v.x += clamp(goal - v.x, -change, change);
-    if (jump && m_since < 0.09f) { // also a moment after the edge
-        v.y = kJumpSpeed;
-        m_since = m_wanted = 1.0f;
-        m_rising = true;
-        m_squash = 1.3f;
-        play(m_jumpSound, 0.35f);
-    }
-    if (m_rising && !held && v.y > 5.0f) v.y = 5.0f; // a short press is a small jump
-    if (v.y <= 5.0f) m_rising = false;
-    v.y = max(v.y, -18.0f);
+    const physics::Platformer2D::Happened now = m_hops.update(physics, m_heroBody, run, held, dt);
+    if (now.landed) m_squash = 0.72f, puffs(at - Vec2{0, kFeet}, 4, {0.8f, 0.75f, 0.65f, 0.8f}, 2.0f);
+    if (now.jumped) m_squash = 1.3f, play(m_jumpSound, 0.35f);
+    Vec2 v = physics.velocity(m_heroBody);
     for (const Vec2 spring : m_springs) {
-        if (abs(at.x - spring.x) < 0.75f && at.y - kFeet - spring.y < 0.65f && at.y > spring.y && v.y <= 0.5f) v.y = 20.0f, m_rising = false, m_squash = 1.4f, play(m_springSound, 0.5f);
+        if (abs(at.x - spring.x) < 0.75f && at.y - kFeet - spring.y < 0.65f && at.y > spring.y && v.y <= 0.5f) v.y = 20.0f, m_hops.bounce(physics, m_heroBody, v.y), m_squash = 1.4f, play(m_springSound, 0.5f);
     }
     // Slimes: from above they are flat, from the side they hurt
     for (Slime& slime : m_slimes) {
@@ -372,6 +354,7 @@ void LanternGame::step(f32 dt) {
         if (v.y < 0.5f && at.y - kFeet > slime.at.y - 0.1f) {
             slime.flat = 0.0f;
             v.y = held ? 13.0f : 9.0f;
+            m_hops.bounce(physics, m_heroBody, v.y);
             play(m_stompSound);
             puffs(slime.at, 10, colorFromHex(0x5AA843), 4.0f);
         } else {
@@ -379,7 +362,6 @@ void LanternGame::step(f32 dt) {
             return;
         }
     }
-    physics.setVelocity(m_heroBody, v, 0.0f);
     for (const Vec2 spike : m_spikes) {
         if (abs(spike.x - at.x) < 0.62f && abs(spike.y - (at.y - 0.35f)) < 0.62f) return hurt();
     }
@@ -387,7 +369,7 @@ void LanternGame::step(f32 dt) {
 }
 
 void LanternGame::frame(f32 dt) {
-    m_wanted = m_jump->pressed() ? 0.0f : m_wanted;
+    if (m_jump->pressed()) m_hops.wantJump();
     if (m_pause->pressed() && (m_state == State::Playing || m_state == State::Paused)) m_state = m_state == State::Playing ? State::Paused : State::Playing;
     engine().setPaused(m_state == State::Paused);
     if (unattended() && m_state == State::Title && frames() > 40) m_state = State::Playing;
@@ -412,7 +394,7 @@ void LanternGame::frame(f32 dt) {
             m_state = m_level + 1 < kLevels ? State::Cleared : State::Won;
             m_wait = 1.2f;
             if (m_state == State::Won) NT_LOG_INFO("Lantern", "Played through in %s, hurt %u times", timeText(m_time).cStr(), m_hurts);
-            if (m_state == State::Won && !unattended() && (m_best <= 0.0f || m_time < m_best)) m_best = m_time, saveText("Lantern.best", String::format("%.2f", static_cast<f64>(m_time)));
+            if (m_state == State::Won && !unattended() && (m_best <= 0.0f || m_time < m_best)) m_best = m_time, gameplay::saveText("Lantern.best", String::format("%.2f", static_cast<f64>(m_time)));
         }
     } else if (m_state == State::Dying) {
         m_wait -= dt;
@@ -481,7 +463,7 @@ void LanternGame::follow(f32 dt) {
     m_walked += abs(v.x) * dt;
     m_squash += (1.0f - m_squash) * (1.0f - exp(-11.0f * dt));
     const Picture steps[] = {Picture::HeroStep, Picture::HeroPass, Picture::HeroStep, Picture::HeroStand};
-    const Picture picture = m_state == State::Dying || !m_grounded ? Picture::HeroJump : abs(v.x) > 0.6f ? steps[static_cast<u32>(m_walked * 1.7f) % 4] : Picture::HeroStand;
+    const Picture picture = m_state == State::Dying || !m_hops.grounded() ? Picture::HeroJump : abs(v.x) > 0.6f ? steps[static_cast<u32>(m_walked * 1.7f) % 4] : Picture::HeroStand;
     SpriteRenderer& look = *world().getMut<SpriteRenderer>(m_hero);
     look.texture = m_pictures[pictureOf(picture)];
     look.sprite.size = {kHeroSize.x / m_squash, kHeroSize.y * m_squash};
@@ -515,7 +497,7 @@ void LanternGame::overlay(ui::Context& ui) {
         m_lives = 3, m_collected = m_total = 0, m_time = 0.0f;
         start(0);
         m_state = State::Playing;
-        m_wanted = 1.0f;
+        m_hops.forgetJump();
     };
     const String best = m_best > 0.0f ? String::format("Best time: %s.", timeText(m_best).cStr()) : String();
     if (m_state == State::Title) {
@@ -525,7 +507,7 @@ void LanternGame::overlay(ui::Context& ui) {
     } else if (m_state == State::Paused) {
         const char* const choices[] = {"Go on", "From the beginning", "Back to the Sandbox"};
         if (menu(ui, "Pause", kNames[m_level], choices, chosen, m_jump->pressed())) {
-            if (chosen == 0) m_state = State::Playing, m_wanted = 1.0f;
+            if (chosen == 0) m_state = State::Playing, m_hops.forgetJump();
             else if (chosen == 1) again();
             else leaveDemo();
         }

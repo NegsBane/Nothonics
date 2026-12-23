@@ -1,18 +1,23 @@
 #include <Game/SkywardGame.h>
-#include <Game/Sounds.h>
-#include <Game/Storage.h>
-#include <Game/TerrainDemo.h>
 
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Core/Number.h>
-#include <Nothonics/Core/Random.h>
+#include <Nothonics/Gameplay/UserText.h>
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Packs/Basics/Effects.h>
+#include <Nothonics/Packs/Basics/Sounds.h>
+#include <Nothonics/Packs/Medieval/Arms.h>
+#include <Nothonics/Packs/Nature/Plants.h>
+#include <Nothonics/Packs/Nature/Rocks.h>
+#include <Nothonics/Runtime/Mover.h>
 
 namespace sandbox {
 
 using namespace nt;
 using namespace nt::runtime;
+using namespace nt::packs::basics;
+using namespace nt::packs::nature;
 using input::Control;
 using physics::Shape;
 using platform::GamepadAxis;
@@ -25,44 +30,6 @@ constexpr const char* kNames[] = {"The Low Islands", "The Windward Chain", "The 
 Vec3 ahead(f32 heading) { return {-sin(heading), 0, -cos(heading)}; }
 Vec3 aside(f32 heading) { return {cos(heading), 0, -sin(heading)}; } // to the right
 Quat about(Vec3 axis, f32 angle) { return Quat::fromAxisAngle(axis, angle); }
-
-void triangle(geometry::Mesh& mesh, Vec3 a, Vec3 b, Vec3 c) {
-    const u32 first = mesh.positions.size();
-    mesh.positions.pushAll(a, b, c);
-    mesh.indices.pushAll(first, first + 1, first + 2);
-}
-// Pointed in all directions, around a ball
-geometry::Mesh makeSpiked(f32 radius) {
-    geometry::Mesh mesh = geometry::makeIcoSphere(radius * 0.78f, 2).toMesh();
-    const geometry::Mesh ends = geometry::makeIcoSphere(1.0f, 1).toMesh();
-    Array<Vec3> done;
-    geometry::Mesh spikes;
-    for (const Vec3 at : ends.positions) {
-        const Vec3 d = normalize(at);
-        bool twice = false;
-        for (const Vec3 other : done) twice = twice || dot(other, d) > 0.99f;
-        if (twice) continue;
-        done.push(d);
-        const Vec3 u = normalize(abs(d.y) < 0.9f ? cross(d, Vec3{0, 1, 0}) : cross(d, Vec3{1, 0, 0})) * (radius * 0.17f), v = cross(d, u);
-        const Vec3 base = d * (radius * 0.7f), tip = d * (radius * 1.12f);
-        const Vec3 corners[] = {base + u, base + v, base - u, base - v};
-        for (u32 i = 0; i < 4; ++i) triangle(spikes, corners[i], corners[(i + 1) % 4], tip);
-    }
-    geometry::generateFlatNormals(spikes);
-    mesh.append(spikes, Mat4::identity());
-    return mesh;
-}
-geometry::Mesh makeCrystal() {
-    geometry::Mesh mesh;
-    for (u32 i = 0; i < 6; ++i) {
-        const f32 a = kTwoPi * static_cast<f32>(i) / 6.0f, b = kTwoPi * static_cast<f32>(i + 1) / 6.0f;
-        const Vec3 p{cos(a) * 0.2f, 0.1f, sin(a) * 0.2f}, q{cos(b) * 0.2f, 0.1f, sin(b) * 0.2f};
-        triangle(mesh, q, p, {0, 0.42f, 0});
-        triangle(mesh, p, q, {0, -0.42f, 0});
-    }
-    geometry::generateFlatNormals(mesh);
-    return mesh;
-}
 } // namespace
 
 Span<const SkywardGame::Plan> SkywardGame::planOf(u32 level) {
@@ -87,10 +54,10 @@ bool SkywardGame::build() {
     free = false;
     render::Scene& scene = engine().scene();
     m_crystalMesh = scene.addMesh(makeCrystal());
-    m_ballMesh = scene.addMesh(makeSpiked(kBall));
+    m_ballMesh = scene.addMesh(packs::medieval::makeSpikedBall(kBall));
     m_portalMesh = scene.addMesh(geometry::makeTorus(1.25f, 0.16f, 48, 16).toMesh());
-    m_pine = scene.addMesh(makeTree(true));
-    m_oak = scene.addMesh(makeTree(false));
+    m_pine = scene.addMesh(makeTree(Tree::Pine));
+    m_oak = scene.addMesh(makeTree(Tree::Oak));
     scene.fog.enabled = true; // a sea of mist below
     scene.fog.density = 0.09f, scene.fog.heightFalloff = 0.45f, scene.fog.baseHeight = -11.0f;
     scene.fog.color = {5000.0f, 6000.0f, 7600.0f, 1};
@@ -98,17 +65,7 @@ bool SkywardGame::build() {
     const u32 colors[] = {0, 0x5A3018, 0, 0x2E7D86, 0x4A4238, 0, 0, 0xD9A441};
     m_kit.make(engine(), {}, colors);
 
-    using namespace render;
-    EffectEmitter& sparkle = m_sparkle.emitters.emplace();
-    sparkle.bursts.push({0.0f, 36}), sparkle.shape = EffectShape::Sphere, sparkle.extent = {0.15f, 0, 0}, sparkle.speed = {1.5f, 4.0f}, sparkle.lifetime = {0.4f, 0.9f}, sparkle.size = {0.05f, 0.01f}, sparkle.drag = 2.0f, sparkle.gravity = {0, -2.0f, 0};
-    sparkle.color = {LinearColor{0.35f, 0.9f, 1, 1}, LinearColor{0.8f, 0.4f, 1, 0}}, sparkle.intensity = 60000.0f, sparkle.draw = EffectDraw::Streaks, sparkle.stretch = 0.05f;
-    EffectEmitter& burst = m_burst.emitters.emplace();
-    burst.bursts.push({0.0f, 46}), burst.shape = EffectShape::Sphere, burst.extent = {0.3f, 0, 0}, burst.speed = {1.0f, 5.0f}, burst.lifetime = {0.4f, 1.0f}, burst.size = {0.09f, 0.02f}, burst.drag = 1.5f;
-    burst.color = {LinearColor{1, 0.3f, 0.1f, 1}, LinearColor{0.6f, 0.02f, 0.02f, 0}}, burst.intensity = 40000.0f;
-    m_swirl.loops = true;
-    EffectEmitter& swirl = m_swirl.emitters.emplace();
-    swirl.rate = 60.0f, swirl.duration = 3.0f, swirl.shape = EffectShape::Sphere, swirl.extent = {1.0f, 0, 0}, swirl.speed = {-0.8f, -0.2f}, swirl.lifetime = {0.6f, 1.2f}, swirl.size = {0.06f, 0.0f}, swirl.gravity = {}, swirl.turbulence = 5.0f;
-    swirl.color = {LinearColor{0.4f, 0.8f, 1, 0.9f}, LinearColor{0.7f, 0.3f, 1, 0}}, swirl.intensity = 50000.0f;
+    m_sparkle = makeSparkle(), m_burst = makeRedBurst(), m_swirl = makeSwirl();
 
     m_jumpSound = makeWhoosh(0.22f, 5);
     m_crystalSound = makePing(1180.0f);
@@ -129,7 +86,7 @@ bool SkywardGame::build() {
     m_follow.pivot = {0, 1.5f, 0};
     m_follow.shoulder = {};
     m_follow.alignAfter = 1.2f;
-    if (!parseF32(loadText("Skyward.best"), m_best)) m_best = 0.0f;
+    if (!parseF32(gameplay::loadText("Skyward.best"), m_best)) m_best = 0.0f;
     m_state = State::Title;
     m_lives = 3, m_hurts = 0, m_time = 0.0f;
     start(0);
@@ -140,7 +97,7 @@ void SkywardGame::play(const audio::Sound& sound, f32 volume, f32 pitch) { engin
 
 void SkywardGame::clear() {
     m_person.destroy();
-    m_all.clear(), m_ground.clear(), m_groundBefore.clear(), m_islands.clear(), m_crystals.clear(), m_rollers.clear(), m_towers.clear(), m_shots.clear(), m_ferries.clear();
+    m_all.clear(), m_ground.clear(), m_groundBefore.clear(), m_islands.clear(), m_crystals.clear(), m_rollers.clear(), m_towers.clear(), m_shots.clear();
     m_sparkle = m_burst = m_swirl = {};
 }
 
@@ -152,46 +109,18 @@ void SkywardGame::leave() {
     for (const Shot& shot : m_shots) world().destroyRecursive(shot.entity);
     m_groundBefore = move(m_ground); // until its bodies are gone, after the next step
     m_ground.clear();
-    m_all.clear(), m_islands.clear(), m_crystals.clear(), m_rollers.clear(), m_towers.clear(), m_shots.clear(), m_ferries.clear();
+    m_all.clear(), m_islands.clear(), m_crystals.clear(), m_rollers.clear(), m_towers.clear(), m_shots.clear();
 }
 
 void SkywardGame::addIsland(u32 index, f32 radius, Vec3 at) {
-    constexpr u32 kSides = 30, kRings = 6;
-    Pcg32 random(index * 77 + m_level * 1000 + 5);
-    f32 wave[4];
-    for (f32& w : wave) w = random.nextFloat() * kTwoPi;
-    const auto rim = [&](u32 side, f32 rough) {
-        const f32 a = kTwoPi * static_cast<f32>(side % kSides) / static_cast<f32>(kSides);
-        return 1.0f + rough * (0.5f * sin(a * 2.0f + wave[0]) + 0.35f * sin(a * 3.0f + wave[1]) + 0.3f * sin(a * 5.0f + wave[2]) + 0.25f * sin(a * 7.0f + wave[3]));
-    };
-    // How wide and how deep the rings are, as parts of the radius; the first two are grass
-    const f32 wide[kRings] = {1.0f, 1.02f, 0.9f, 0.66f, 0.36f, 0.12f}, deep[kRings] = {0.0f, 0.07f, 0.22f, 0.55f, 0.95f, 1.35f};
-    Vec3 points[kRings][kSides];
-    for (u32 r = 0; r < kRings; ++r) {
-        for (u32 s = 0; s < kSides; ++s) {
-            const f32 a = kTwoPi * static_cast<f32>(s) / static_cast<f32>(kSides), w = radius * wide[r] * rim(s, r < 2 ? 0.05f : 0.05f + 0.06f * static_cast<f32>(r)) * (r < 2 ? 1.0f : 0.9f + 0.2f * random.nextFloat());
-            points[r][s] = {cos(a) * w, -radius * deep[r] * (r < 2 ? 1.0f : 0.88f + 0.24f * random.nextFloat()), sin(a) * w};
-        }
-    }
-    geometry::Mesh grass, rock;
-    for (u32 s = 0; s < kSides; ++s) {
-        const u32 t = (s + 1) % kSides;
-        triangle(grass, {0, 0, 0}, points[0][t], points[0][s]);
-        for (u32 r = 0; r + 1 < kRings; ++r) {
-            geometry::Mesh& mesh = r == 0 ? grass : rock;
-            triangle(mesh, points[r][s], points[r][t], points[r + 1][t]);
-            triangle(mesh, points[r][s], points[r + 1][t], points[r + 1][s]);
-        }
-        triangle(rock, points[kRings - 1][s], points[kRings - 1][t], {0, -radius * 1.5f, 0});
-    }
-    geometry::generateFlatNormals(grass);
-    geometry::generateFlatNormals(rock);
+    FloatingIsland island;
+    makeFloatingIsland(radius, index * 77 + m_level * 1000 + 5, island);
     const u32 greens[] = {0x6DAA45, 0x7FA64A, 0x5E9A5A};
-    const Entity top = keep(decor(at, engine().scene().addMesh(grass), paint(greens[m_level], 0.95f)));
-    keep(decor(at, engine().scene().addMesh(rock), paint(0x8A7D70, 0.95f)));
-    grass.append(rock, Mat4::identity());
+    const Entity top = keep(decor(at, engine().scene().addMesh(island.grass), paint(greens[m_level], 0.95f)));
+    keep(decor(at, engine().scene().addMesh(island.rock), paint(0x8A7D70, 0.95f)));
+    island.grass.append(island.rock, Mat4::identity());
     UniquePtr<physics::TriangleMeshData>& data = m_ground.emplace(makeUnique<physics::TriangleMeshData>());
-    data->build(grass.positions, grass.indices);
+    data->build(island.grass.positions, island.grass.indices);
     world().add(top, Collider{Shape::makeTriangleMesh(*data), {}, {}, false});
 }
 
@@ -214,7 +143,7 @@ void SkywardGame::start(u32 level) {
             heading += plan.turn * kDegreesToRadians;
             at += ahead(heading) * (m_islands[i - 1].radius + plan.gap + plan.radius) + Vec3{0, plan.rise, 0};
         }
-        Island& island = m_islands.push(Island{at, plan.radius, heading, plan.way, 0});
+        Island& island = m_islands.push(Island{at, plan.radius, heading, plan.way, {}});
         addIsland(i, plan.radius, at);
         const Vec3 f = ahead(heading), s = aside(heading);
         if (i > 0 && plan.way == Way::Bridge) {
@@ -234,8 +163,8 @@ void SkywardGame::start(u32 level) {
             const Vec3 a = before + f * (m_islands[i - 1].radius + 1.35f) - Vec3{0, 0.12f, 0}, b = at - f * (plan.radius + 1.35f) - Vec3{0, 0.12f, 0};
             const Entity raft = keep(block(a, {2.4f, 0.24f, 2.4f}, gold, 1.0f, about({0, 1, 0}, heading)));
             world().getMut<RigidBody>(raft)->type = physics::BodyType::Kinematic;
-            m_ferries.push(Ferry{raft, a, b, 9.0f});
-            island.ferry = m_ferries.size() - 1;
+            world().add(raft, Mover{.from = a, .to = b, .seconds = 9.0f, .rest = 0.12f});
+            island.ferry = raft;
         }
 
         u32 crystals = 0, trees = 0, towers = 0, balls = 0;
@@ -305,12 +234,6 @@ void SkywardGame::hurt() {
     setState(State::Dying);
 }
 
-Vec3 SkywardGame::ferryAt(const Ferry& ferry, f32 time) const {
-    // Rests at both ends
-    const f32 t = 0.5f - 0.5f * cos(time * kTwoPi / ferry.seconds);
-    return lerp(ferry.from, ferry.to, smoothstep(0.12f, 0.88f, t));
-}
-
 bool SkywardGame::overIsland(Vec3 at, u32& island) const {
     for (u32 i = 0; i < m_islands.size(); ++i) {
         const Vec3 d = at - m_islands[i].at;
@@ -361,8 +284,8 @@ Vec3 SkywardGame::bot(bool& jump) {
         else if (grounded) m_leaping = false;
         return towards(grounded || m_leaping ? entry : edge - f * 0.4f, 0.1f);
     }
-    const Ferry& ferry = m_ferries[to.ferry];
-    const Vec3 raft = world().get<LocalTransform>(ferry.entity)->value.translation;
+    const Mover& ferry = *world().get<Mover>(to.ferry);
+    const Vec3 raft = world().get<LocalTransform>(to.ferry)->value.translation;
     const bool aboard = length(Vec3{raft.x - feet.x, 0, raft.z - feet.z}) < 1.6f && along > from.radius;
     if (aboard && length(raft - ferry.to) < 0.6f) return towards(entry, 0.1f);
     if (aboard || length(raft - ferry.from) < 0.4f) return towards(raft, 0.15f);
@@ -372,7 +295,6 @@ Vec3 SkywardGame::bot(bool& jump) {
 
 void SkywardGame::step(f32 dt) {
     m_levelTime += dt;
-    for (const Ferry& ferry : m_ferries) world().getMut<LocalTransform>(ferry.entity)->value.translation = ferryAt(ferry, m_levelTime);
     if (!m_person.exists() || !m_person.controller()) return;
     if (m_state != State::Playing) return m_person.walk({}, dt);
 
@@ -427,7 +349,7 @@ void SkywardGame::step(f32 dt) {
         light.light.color = {1, 0.4f, 0.15f, 1}, light.light.intensity = 9000.0f, light.light.range = 5.0f;
         world().add(ball, light);
         m_shots.push(Shot{ball, tower.at, normalize(to) * 6.5f, 3.2f});
-        engine().audio().play(m_shotSound, {.volume = 0.8f, .spatial = true, .position = tower.at, .minDistance = 3.0f});
+        engine().playAt(tower.at, m_shotSound, 0.8f, 1.0f, 3.0f);
     }
     bool hit = false;
     m_shots.removeIf([&](Shot& shot) {
@@ -480,7 +402,7 @@ void SkywardGame::frame(f32 dt) {
             play(m_winSound, 0.9f);
             const bool won = m_level + 1 == kLevels;
             NT_LOG_INFO("Skyward", "Level %u is done after %s, hurt %u times", m_level + 1, timeText(m_time).cStr(), m_hurts);
-            if (won && !unattended() && (m_best <= 0.0f || m_time < m_best)) m_best = m_time, saveText("Skyward.best", String::format("%.2f", static_cast<f64>(m_time)));
+            if (won && !unattended() && (m_best <= 0.0f || m_time < m_best)) m_best = m_time, gameplay::saveText("Skyward.best", String::format("%.2f", static_cast<f64>(m_time)));
             m_wait = 1.4f;
             setState(won ? State::Won : State::Cleared);
         }

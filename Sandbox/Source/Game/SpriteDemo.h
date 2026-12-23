@@ -1,11 +1,13 @@
 #pragma once
 
-#include <Game/Pixels.h>
 #include <Game/WorldDemo.h>
 
+#include <Nothonics/Packs/Pixels/Pictures.h>
 #include <Nothonics/Render/TileMap.h>
 
 namespace sandbox {
+
+using nt::packs::pixels::Picture;
 
 // Physics in 2D: things to throw around, a cart, a bridge and a wheel that turns, drawn with sprites and tiles, by day or
 // by the light of lamps.

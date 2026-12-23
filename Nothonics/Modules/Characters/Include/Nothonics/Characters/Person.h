@@ -1,0 +1,77 @@
+#pragma once
+
+#include <Nothonics/Animation/RagdollBinding.h>
+#include <Nothonics/Characters/Humanoid.h>
+#include <Nothonics/Runtime/Engine.h>
+
+namespace nt::characters {
+
+// What people look like: shared by all that look the same. Must outlive them.
+struct PersonKit {
+    animation::Skeleton skeleton;
+    geometry::Mesh mesh;
+    Array<render::MaterialId> materials;
+    HumanoidLook look;
+    // For ragdolls: LimpBody.h
+    Array<physics::RagdollBone> bones;
+    Array<physics::Pose> restBones;
+    animation::RagdollBinding binding;
+
+    // Colors by part, sRGB; 0: the usual one.
+    void make(runtime::Engine& engine, const HumanoidLook& how, Span<const u32> colors = {});
+};
+
+// Somebody who walks around: a Character with a body that moves its legs. Not to be moved in memory.
+class Person {
+public:
+    static constexpr f32 kRadius = 0.28f;
+
+    Person() = default;
+    Person(const Person&) = delete;
+    Person& operator=(const Person&) = delete;
+
+    void create(runtime::Engine& engine, const PersonKit& kit, Vec3 feet, f32 yaw);
+    void destroy();
+    bool exists() const { return m_engine != nullptr; }
+
+    // Each fixed step: the velocity that is wanted, along the ground. Speeds up and slows down as people can.
+    void walk(Vec3 wanted, f32 dt);
+    void turn(f32 toYaw, f32 radiansPerSecond, f32 dt);
+    void jump(f32 speed = 4.6f);
+    bool crouch(bool down); // false: no room to get up
+    bool crouches() const { return m_crouches; }
+    void teleport(Vec3 feet, f32 yaw);
+
+    Vec3 feet() const;      // after the last step
+    Vec3 shownFeet() const; // as drawn
+    Transform shownPlace() const; // the feet and which way they face, as drawn
+    Vec3 velocity() const { return m_velocity; }
+    Vec3 facing() const { return Quat::fromAxisAngle({0, 1, 0}, yaw).rotate({0, 0, -1}); }
+    bool grounded() const;
+    physics::CharacterController* controller() const { return m_engine->characterOf(entity); }
+
+    ecs::Entity entity; // the Character
+    ecs::Entity body;   // the mesh, below it
+    Gait gait;
+    f32 yaw = 0.0f;
+    f32 agility = 22.0f; // m/s^2
+    bool led = false;        // something else moves and turns the Character, such as a NavAgent
+    // Changes the pose after the walking: local transforms of the joints, which adjust() may read and write.
+    void (*adjust)(Person& person, animation::Pose& pose, Span<Transform> model, f32 dt, void* user) = nullptr;
+    void* user = nullptr;
+
+private:
+    static void posed(ecs::World& world, ecs::Entity entity, const animation::Skeleton& skeleton, Span<Transform> local, void* user);
+
+    runtime::Engine* m_engine = nullptr;
+    const PersonKit* m_kit = nullptr;
+    animation::Pose m_pose;
+    Array<Transform> m_model;
+    Vec3 m_velocity{};
+    f32 m_halfHeight = 0.0f, m_crouch = 0.0f;
+    bool m_crouches = false;
+    ecs::Entity m_ground; // that it stood on in the last frame, and where that was
+    Transform m_groundPlace;
+};
+
+} // namespace nt::characters

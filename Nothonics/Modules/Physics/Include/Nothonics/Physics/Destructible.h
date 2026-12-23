@@ -44,11 +44,13 @@ public:
     Span<const Piece> pieces() const { return m_pieces.span(); }
     Span<const Bond> bonds() const { return m_bonds.span(); }
     f32 volume() const { return m_volume; }
+    const Aabb& bounds() const { return m_bounds; } // of the whole
 
 private:
     Array<Piece> m_pieces;
     Array<Bond> m_bonds;
     f32 m_smallestBond = 0.0f, m_volume = 0.0f;
+    Aabb m_bounds = Aabb::empty();
     friend class Destructible;
 };
 

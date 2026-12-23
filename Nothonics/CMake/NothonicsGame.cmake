@@ -12,7 +12,8 @@
 #     [ICON <picture.png>]     the engine's if missing
 #     [REFLECT <header>...]    types marked with NT_REFLECT in them are described in <name of the header>.reflect.h
 #     [ASSETS <folder>]        cooked into <name>.ntpak next to the program
-#     [MODULES <module>...])   besides Runtime
+#     [MODULES <module>...]    besides Runtime
+#     [PACKS <pack>...])       asset packs: see Packs/CMakeLists.txt
 #   Targets: <name>, <name>Code with HOST, and <name>_package for players: on Windows <name>Setup.exe, on the Web a folder for the server.
 #   For the Web, <name>_serve shows the game in a browser on this computer.
 #   With EDITOR also <name>Editor: Docs/Editor.md.
@@ -243,7 +244,7 @@ function(nt_game_code NAME PROGRAM)
 endfunction()
 
 function(nt_add_game NAME)
-    cmake_parse_arguments(ARG "EDITOR" "TITLE;VERSION;COMPANY;COPYRIGHT;ICON;ASSETS" "SOURCES;HOST;SERVER;MODULES;REFLECT" ${ARGN})
+    cmake_parse_arguments(ARG "EDITOR" "TITLE;VERSION;COMPANY;COPYRIGHT;ICON;ASSETS" "SOURCES;HOST;SERVER;MODULES;PACKS;REFLECT" ${ARGN})
     # As in a GLOB, so that they are found among the sources however they are written
     foreach(files SOURCES HOST SERVER)
         set(whole)
@@ -262,6 +263,8 @@ function(nt_add_game NAME)
     if(NOT ARG_VERSION)
         set(ARG_VERSION 1.0.0)
     endif()
+    list(TRANSFORM ARG_PACKS APPEND Pack)
+    list(APPEND ARG_MODULES ${ARG_PACKS})
     set(modules ${ARG_MODULES})
     list(TRANSFORM ARG_MODULES PREPEND Nothonics::)
     set(programs ${NAME})

@@ -40,7 +40,7 @@ void describe(Fields& f, Door& d) {
     f("marks", d.marks);
     f.group("state", [&](Fields& in) { in("open", d.open); });
 }
-struct Health {
+struct Hitpoints {
     f32 points = 100.0f;
     Vec3 weakSpot{};
     Entity healer;
@@ -48,7 +48,7 @@ struct Health {
 struct Marked {};
 } // namespace
 
-NT_REFLECT_STRUCT_BEGIN(Health)
+NT_REFLECT_STRUCT_BEGIN(Hitpoints)
     NT_REFLECT_FIELD(points)
     NT_REFLECT_FIELD(weakSpot)
     NT_REFLECT_FIELD(healer)
@@ -62,7 +62,7 @@ ComponentTypes gameTypes() {
     addEngineComponents(types);
     types.add<Door>("Door", &describe, 2);
     types.rename("Gate", "Door");
-    types.add<Health>("Health");
+    types.add<Hitpoints>("Hitpoints");
     types.add<Marked>("Marked", &describeMarked);
     return types;
 }
@@ -85,7 +85,7 @@ NT_TEST(Scenes, EntitiesAndComponents) {
         {"name": "House", "position": [1, 2, 3], "rotation": [0, 90, 0], "scale": 2, "children": [
             {"name": "Front", "id": "front", "position": [1, 0, 0],
              "components": {"Door": {"angle": 0.5, "key": "gold", "frame": 7, "marks": [[1, 2], [3, 4]], "state": {"open": true}}, "Marked": {}}}]},
-        {"id": 7, "name": "Frame", "components": {"Health": {"points": 5, "weakSpot": [0, 1, 0], "healer": "front"},
+        {"id": 7, "name": "Frame", "components": {"Hitpoints": {"points": 5, "weakSpot": [0, 1, 0], "healer": "front"},
              "RigidBody": {"type": "Kinematic", "mass": 3}, "Collider": {"shape": "Box", "halfExtents": [1, 2, 3], "filter": {"layers": 4}}}}
     ]})";
     if (!NT_EXPECT(scene.read(bytesOf(text), types, &noFiles, nullptr, &error, &warnings))) NT_LOG_ERROR("RuntimeTests", "%s", error.cStr());
@@ -98,9 +98,9 @@ NT_TEST(Scenes, EntitiesAndComponents) {
     NT_EXPECT(made.size() == 4 && made[0] == first && world.entityCount() == 8); // two at the top: one above them
     const Entity frame = findByName(world, first, "Frame"), front = findByName(world, first, "Front");
     const Door* door = world.get<Door>(front);
-    NT_REQUIRE(door && world.get<Health>(frame));
+    NT_REQUIRE(door && world.get<Hitpoints>(frame));
     NT_EXPECT(door->angle == 0.5f && door->locks == 1 && door->key == "gold" && door->open && door->marks.size() == 2 && door->marks[1].y == 4.0f && world.has<Marked>(front));
-    NT_EXPECT(door->frame == frame && world.get<Health>(frame)->healer == front && doorOf(world, second, "Front")->frame == findByName(world, second, "Frame"));
+    NT_EXPECT(door->frame == frame && world.get<Hitpoints>(frame)->healer == front && doorOf(world, second, "Front")->frame == findByName(world, second, "Frame"));
     NT_EXPECT(world.get<RigidBody>(frame)->type == physics::BodyType::Kinematic && world.get<RigidBody>(frame)->mass == 3.0f && world.get<Collider>(frame)->filter.layers == 4 &&
               world.get<Collider>(frame)->shape.box.halfExtents.z == 3.0f);
     ecs::propagateTransforms(world);
@@ -173,7 +173,7 @@ NT_TEST(Scenes, Prefabs) {
     Array<String> warnings;
     const char* const text = R"({"entities": [
         {"id": 1, "name": "Main", "prefab": "@Wing.prefab", "rotation": [0, 180, 0], "remove": ["Marked"], "components": {"Marked": {}},
-         "changes": {"Lower": {"position": [0, -1, 0], "components": {"Door": {"key": "silver"}, "Health": {}}}, "Upper": {"remove": ["Door"]}, "Middle": {}}},
+         "changes": {"Lower": {"position": [0, -1, 0], "components": {"Door": {"key": "silver"}, "Hitpoints": {}}}, "Upper": {"remove": ["Door"]}, "Middle": {}}},
         {"name": "Second", "prefab": "@Wing.prefab"},
         {"name": "Both", "prefab": "@Pair.prefab", "components": {"Door": {"frame": "1/Lower"}}}]})";
     if (!NT_EXPECT(scene.read(bytesOf(text), types, load, nullptr, &error, &warnings))) NT_LOG_ERROR("RuntimeTests", "%s", error.cStr());
@@ -183,7 +183,7 @@ NT_TEST(Scenes, Prefabs) {
     NT_REQUIRE(!main.isNull() && !second.isNull() && !both.isNull());
     const Entity lower = findByName(world, main, "Lower"), upper = findByName(world, main, "Upper");
     NT_EXPECT(world.get<LocalTransform>(main)->value.translation.y == 1.0f && abs(abs(world.get<LocalTransform>(main)->value.rotation.y) - 1.0f) < 1e-5f && world.has<Marked>(main));
-    NT_EXPECT(world.get<Door>(lower)->key == "silver" && world.get<Door>(lower)->locks == 3 && world.has<Health>(lower) && !world.has<Door>(upper) && world.get<Door>(main)->frame == upper);
+    NT_EXPECT(world.get<Door>(lower)->key == "silver" && world.get<Door>(lower)->locks == 3 && world.has<Hitpoints>(lower) && !world.has<Door>(upper) && world.get<Door>(main)->frame == upper);
     NT_EXPECT(doorOf(world, second, "Upper")->locks == 4 && doorOf(world, second, "Upper")->key == "iron" && world.get<Door>(second)->frame == findByName(world, second, "Upper"));
     NT_EXPECT(ecs::childrenOf(world, both).size() == 2 && world.get<Door>(both)->frame == lower);
 
@@ -337,7 +337,7 @@ NT_TEST(Scenes, AssetsInTheWorld) {
     for (u32 i = 0; i < 120; ++i) engine.update(1.0 / 60.0);
     NT_EXPECT(find("Weight") == kept && abs(world.get<LocalTransform>(find("Falling"))->value.translation.y - 0.5f) < 0.05f);
     // A changed prefab: the scene is.
-    folder.write("Crate.prefab", R"({"entities": [{"name": "Crate", "components": {"Health": {}}}]})");
+    folder.write("Crate.prefab", R"({"entities": [{"name": "Crate", "components": {"Hitpoints": {}}}]})");
     engine.assets().reload("Crate.prefab");
     engine.assets().reload("Level.scene");
     NT_REQUIRE(engine.assets().finishLoading());

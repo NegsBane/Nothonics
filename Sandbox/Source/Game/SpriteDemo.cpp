@@ -6,6 +6,7 @@
 namespace sandbox {
 
 using namespace nt;
+using namespace nt::packs::pixels;
 using namespace nt::runtime;
 using input::Control;
 using physics::Joint2DDesc;

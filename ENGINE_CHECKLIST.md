@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[100% Complete] [769 of 769 Items Complete]
+[100% Complete] [786 of 786 Items Complete]
 
 ## Build & Infrastructure
 
@@ -763,6 +763,28 @@
 - [x] Gameplay module hot reload
 - [x] Timers and scheduled callbacks
 - [x] Scripting
+- [x] Health, bars over the heads, rising words
+- [x] Things to smash blow by blow
+- [x] Platforms that go back and forth
+- [x] Hero for 2D jump and run games
+
+## Characters
+
+- [x] People with look, build, clothes and armor, who take their own steps
+- [x] Clips for people (walk, run, jump, gestures)
+- [x] Fighters with sword and shield (hit boxes, attack, block, parry, dodge)
+- [x] Opponents that fight by themselves
+- [x] Guards that patrol, see, hear, chase and search
+- [x] Bodies that fall
+
+## Asset Packs
+
+- [x] Packs that games name one by one (`nt_add_game(... PACKS ...)`)
+- [x] Basics (surfaces, sounds, effects)
+- [x] Medieval
+- [x] Nature
+- [x] Vehicles
+- [x] Pixels (2D pictures)
 
 ## Editor
 
@@ -840,5 +862,6 @@
   - [x] Navigation and AI
   - [x] Networking
   - [x] Sword and shield duel (hit boxes per body part, attack, block, parry, dodge)
+  - [x] Dungeon to smash
 - [x] Complete small 3D game
 - [x] Complete small 2D game

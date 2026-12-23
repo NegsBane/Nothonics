@@ -1,4 +1,3 @@
-#include <Game/Sounds.h>
 #include <Game/VehicleDemo.h>
 
 #include <Nothonics/Geometry/ConvexHull.h>
@@ -23,7 +22,7 @@ constexpr f32 kFence = 73.0f; // meters from the middle
 bool VehicleDemo::build() {
     free = false;
     buildGround();
-    buildCar();
+    m_car.create(engine(), *this, Transform::fromTranslation(kStart), {.allWheels = m_allWheels});
     input::InputContext& c = controls();
     m_steer = &c.addAction("steer", input::ActionType::Axis);
     m_steer->bindComposite1D(Control::key(Key::A), Control::key(Key::D));
@@ -97,89 +96,11 @@ void VehicleDemo::buildGround() {
     world().create(LocalTransform{}, move(axle));
 }
 
-void VehicleDemo::buildCar() {
-    const render::MaterialId body = paint(0xC1272D, 0.25f, 0.3f), glass = paint(0x11161C, 0.08f), tire = paint(0x17181A, 0.9f), rim = paint(0xB9BEC6, 0.3f, 1.0f);
-    m_dark = paint(0x5A1010, 0.4f);
-    m_red = glow(0xFF1A10, 6000.0f);
-    m_shape = {};
-    m_shape.add(Shape::makeBox({0.86f, 0.26f, 2.05f}), {{0, -0.06f, 0}, {}});
-    // Windows and roof: solid, but light
-    const Vec3 cabin[] = {{-0.71f, 0.18f, -0.93f}, {0.71f, 0.18f, -0.93f}, {-0.71f, 0.18f, 1.48f}, {0.71f, 0.18f, 1.48f}, {-0.69f, 0.63f, -0.4f}, {0.69f, 0.63f, -0.4f}, {-0.69f, 0.63f, 1.0f}, {0.69f, 0.63f, 1.0f}};
-    m_cabin.build(cabin);
-    m_shape.add(Shape::makeConvexHull(m_cabin), {}, 0.05f);
-    m_shape.finish();
-    m_chassis = world().create(LocalTransform{Transform::fromTranslation(kStart)}, Collider{Shape::makeCompound(m_shape), {}, {}, false});
-    world().getMut<Collider>(m_chassis)->material.friction = 0.3f;
-    RigidBody rigid;
-    rigid.mass = 1250.0f;
-    rigid.angularDamping = 0.15f;
-    rigid.allowSleeping = false;
-    world().add(m_chassis, move(rigid));
-    const auto part = [&](Vec3 at, Vec3 size, render::MaterialId material, f32 pitch = 0.0f) {
-        const Entity e = decor(at, cube(size), material, about({1, 0, 0}, pitch));
-        ecs::setParent(world(), e, m_chassis);
-        return e;
-    };
-    part({0, -0.1f, 0}, {1.72f, 0.4f, 4.1f}, body);
-    part({0, 0.13f, -1.25f}, {1.6f, 0.12f, 1.5f}, body, 0.05f);
-    part({0, 0.12f, 1.55f}, {1.62f, 0.16f, 0.9f}, body);
-    part({0, 0.36f, 0.3f}, {1.42f, 0.46f, 1.6f}, glass);
-    part({0, 0.33f, -0.6f}, {1.4f, 0.04f, 0.66f}, glass, -0.62f);
-    part({0, 0.32f, 1.2f}, {1.4f, 0.04f, 0.6f}, glass, 0.7f);
-    part({0, 0.6f, 0.3f}, {1.36f, 0.06f, 1.35f}, body);
-    part({0, -0.24f, -2.08f}, {1.7f, 0.16f, 0.12f}, tire);
-    part({0, -0.24f, 2.08f}, {1.7f, 0.16f, 0.12f}, tire);
-    for (u32 i = 0; i < 2; ++i) {
-        const f32 x = i ? 0.62f : -0.62f;
-        part({x, 0.0f, -2.05f}, {0.3f, 0.12f, 0.06f}, glow(0xFFF6E0, 9000.0f));
-        m_brakeLights[i] = part({x, 0.02f, 2.05f}, {0.34f, 0.1f, 0.06f}, m_dark);
-    }
-    m_desc = {};
-    m_desc.engineTorque = 340.0f;
-    m_desc.antiRoll = 9000.0f;
-    for (u32 i = 0; i < kWheels; ++i) {
-        const bool front = i < 2, right = i % 2 != 0;
-        physics::WheelDesc& wheel = m_wheelDescs[i];
-        wheel = {};
-        wheel.mount = {right ? 0.8f : -0.8f, 0.0f, front ? -1.32f : 1.32f};
-        wheel.radius = 0.34f;
-        wheel.suspensionLength = 0.38f;
-        wheel.grip = front ? 1.0f : 1.05f;
-        wheel.steered = front;
-        wheel.driven = !front || m_allWheels;
-        wheel.handbraked = !front;
-        m_wheels[i] = world().create(LocalTransform{});
-        ecs::setParent(world(), m_wheels[i], m_chassis);
-        const Quat across = about({0, 0, 1}, kPi * 0.5f);
-        ecs::setParent(world(), decor({}, cylinder(0.34f, 0.24f), tire, across), m_wheels[i]);
-        ecs::setParent(world(), decor({}, cylinder(0.21f, 0.26f), rim, across), m_wheels[i]);
-        for (u32 s = 0; s < 3; ++s) ecs::setParent(world(), decor({}, cube({0.27f, 0.4f, 0.05f}), rim, about({1, 0, 0}, kPi / 3.0f * static_cast<f32>(s))), m_wheels[i]);
-        ParticleEmitter smoke;
-        smoke.emitter = {.radius = 0.12f, .spread = 1.0f, .speedMin = 0.2f, .speedMax = 0.9f, .drag = 1.0f, .rate = 45.0f, .lifetimeMin = 0.6f, .lifetimeMax = 1.6f, .sizeStart = 0.25f, .sizeEnd = 1.4f,
-                         .colorStart = {0.7f, 0.7f, 0.72f, 0.28f}, .colorEnd = {0.7f, 0.7f, 0.72f, 0.0f}, .intensity = 1.0f, .gravity = {0, 0.4f, 0}, .additive = false, .lit = true, .enabled = false, .capacity = 256};
-        m_smoke[i] = world().create(LocalTransform{}, move(smoke));
-    }
-    AudioSource hum(makeEngine(), true);
-    hum.voice.volume = 0.35f;
-    world().add(m_chassis, move(hum));
-}
-
 static bool outside(Vec3 at) { return at.y < -2.0f || max(abs(at.x), abs(at.z)) > kFence + 1.0f; }
 
-void VehicleDemo::moveCar(const Transform& at) {
-    const physics::BodyId body = engine().bodyOf(m_chassis);
-    if (!body.valid() || !m_vehicle) return;
-    world().getMut<LocalTransform>(m_chassis)->value = at;
-    physics().setVelocity(body, {});
-    physics().setAngularVelocity(body, {});
-    m_vehicle->reset();
-    m_steering = m_lain = 0.0f;
-}
-
 void VehicleDemo::putUpright() {
-    physics::Pose pose;
-    const bool found = m_vehicle && !outside(world().get<LocalTransform>(m_chassis)->value.translation) && m_vehicle->findUpright(pose);
-    moveCar(found ? Transform{pose.position, pose.rotation, Vec3{1.0f}} : Transform::fromTranslation(kStart));
+    m_lain = 0.0f;
+    if (outside(world().get<LocalTransform>(m_car.chassis)->value.translation) || !m_car.putUpright()) m_car.move(Transform::fromTranslation(kStart));
 }
 
 void VehicleDemo::startOver() {
@@ -190,70 +111,35 @@ void VehicleDemo::startOver() {
         physics().setVelocity(body, {});
         physics().setAngularVelocity(body, {});
     }
-    moveCar(Transform::fromTranslation(kStart));
+    m_car.move(Transform::fromTranslation(kStart));
+    m_lain = 0.0f;
     m_follow.jump(kStart);
 }
 
 void VehicleDemo::frame(f32 dt) {
     if (m_again->pressed()) startOver();
-    else if (m_upright->pressed() || outside(world().get<LocalTransform>(m_chassis)->value.translation)) putUpright();
-    m_lain = m_vehicle && m_vehicle->overturned() && length(physics().velocity(engine().bodyOf(m_chassis))) < 2.0f ? m_lain + dt : 0.0f;
+    else if (m_upright->pressed() || outside(world().get<LocalTransform>(m_car.chassis)->value.translation)) putUpright();
+    const physics::Vehicle* const wheels = m_car.vehicle();
+    m_lain = wheels && wheels->overturned() && length(physics().velocity(engine().bodyOf(m_car.chassis))) < 2.0f ? m_lain + dt : 0.0f;
     engine().drawPhysics = m_drawing;
     m_follow.rotate(lookInput(dt));
-    const f32 speed = m_vehicle ? m_vehicle->forwardSpeed() : 0.0f;
-    f32 pedal = m_pedals->value(), steer = m_steer->value();
+    Driver::Controls controls{m_pedals->value(), m_steer->value(), m_handbrake->down()};
     if (unattended()) {
-        const Transform& at = world().get<LocalTransform>(m_chassis)->value;
-        pedal = speed < 14.0f ? 1.0f : 0.0f;
-        steer = at.translation.z > 0.0f ? clamp(at.translation.x * 0.05f, -0.3f, 0.3f) : 0.5f;
-        m_drive.handbrake = seconds() > 3.0f && modulo(seconds(), 4.0f) < 0.6f;
-    } else {
-        m_drive.handbrake = m_handbrake->down();
+        const Vec3 at = world().get<LocalTransform>(m_car.chassis)->value.translation;
+        controls.pedal = m_car.speed() < 14.0f ? 1.0f : 0.0f;
+        controls.steer = at.z > 0.0f ? clamp(at.x * 0.05f, -0.3f, 0.3f) : 0.5f;
+        controls.handbrake = seconds() > 3.0f && modulo(seconds(), 4.0f) < 0.6f;
     }
-    // The pedal that points the other way brakes until the car stands.
-    const bool back = pedal < 0.0f ? speed < 0.8f : speed < -0.8f && pedal <= 0.0f;
-    m_drive.reverse = back;
-    m_drive.throttle = back ? max(-pedal, 0.0f) : max(pedal, 0.0f);
-    m_drive.brake = back ? max(pedal, 0.0f) : max(-pedal, 0.0f);
-    // Fast cars turn their wheels less, and nobody turns them at once.
-    const f32 most = 1.0f / (1.0f + abs(speed) * 0.045f);
-    m_steering += clamp(steer * most - m_steering, -dt * 3.5f, dt * 3.5f);
-    m_drive.steer = m_steering;
-
-    AudioSource& hum = *world().getMut<AudioSource>(m_chassis);
-    hum.voice.pitch = 0.6f + (m_vehicle ? m_vehicle->rpm() : 900.0f) / 3500.0f;
-    hum.voice.volume = 0.22f + 0.25f * m_drive.throttle;
-    for (const Entity light : m_brakeLights) world().getMut<MeshRenderer>(light)->materials[0] = m_drive.brake > 0.05f || m_drive.handbrake ? m_red : m_dark;
-}
-
-void VehicleDemo::step(f32 dt) {
-    const physics::BodyId body = engine().bodyOf(m_chassis);
-    if (!body.valid()) return;
-    if (!m_vehicle) {
-        m_desc.chassis = body;
-        m_vehicle.emplace(physics(), m_desc, Span<const physics::WheelDesc>(m_wheelDescs, kWheels));
-    }
-    m_vehicle->update(m_drive, dt);
+    m_car.drive(controls, dt);
 }
 
 void VehicleDemo::follow(f32 dt) {
-    if (!m_vehicle) return;
-    const physics::Pose pose = physics().pose(engine().bodyOf(m_chassis));
-    m_slip = 0.0f;
-    for (u32 i = 0; i < kWheels; ++i) {
-        const physics::Vehicle::Wheel& wheel = m_vehicle->wheels()[i];
-        const physics::Pose at = m_vehicle->wheelPose(i);
-        const Quat back = conjugate(pose.rotation);
-        world().getMut<LocalTransform>(m_wheels[i])->value = Transform{back.rotate(at.position - pose.position), back * at.rotation, Vec3{1.0f}};
-        m_slip = max(m_slip, wheel.grounded ? wheel.slip : 0.0f);
-        world().getMut<ParticleEmitter>(m_smoke[i])->emitter.enabled = wheel.grounded && wheel.slip > 2.5f;
-        world().getMut<LocalTransform>(m_smoke[i])->value.translation = wheel.contact;
-    }
-    const Vec3 shown = world().get<WorldTransform>(m_chassis)->matrix.translation();
-    m_follow.distance = 6.0f + min(abs(m_vehicle->forwardSpeed()) * 0.04f, 2.0f);
-    m_follow.update(dt, shown, [&](Vec3 from, Vec3 to, f32 radius) { return engine().cameraBlocked(from, to, radius, m_chassis); });
+    m_car.follow();
+    const Vec3 shown = world().get<WorldTransform>(m_car.chassis)->matrix.translation();
+    m_follow.distance = 6.0f + min(abs(m_car.speed()) * 0.04f, 2.0f);
+    m_follow.update(dt, shown, [&](Vec3 from, Vec3 to, f32 radius) { return engine().cameraBlocked(from, to, radius, m_car.chassis); });
     look = m_follow.pose().transform();
-    lens().fovY = 1.0f + min(abs(m_vehicle->forwardSpeed()) * 0.006f, 0.25f);
+    lens().fovY = 1.0f + min(abs(m_car.speed()) * 0.006f, 0.25f);
 }
 
 void VehicleDemo::overlay(ui::Context& ui) {
@@ -261,18 +147,16 @@ void VehicleDemo::overlay(ui::Context& ui) {
 }
 
 void VehicleDemo::widgets(ui::Context& ui) {
-    if (!m_vehicle) return ui.label("...");
-    const i32 gear = m_vehicle->gear();
-    ui.labelFormat("%.0f km/h, %s%d, %.0f turns a minute", abs(m_vehicle->forwardSpeed()) * 3.6f, gear < 0 ? "reverse " : "gear ", abs(gear), m_vehicle->rpm());
-    ui.progress(m_vehicle->rpm() / m_desc.maxRpm);
+    const physics::Vehicle* const wheels = m_car.vehicle();
+    if (!wheels) return ui.label("...");
+    const i32 gear = wheels->gear();
+    ui.labelFormat("%.0f km/h, %s%d, %.0f turns a minute", abs(m_car.speed()) * 3.6f, gear < 0 ? "reverse " : "gear ", abs(gear), wheels->rpm());
+    ui.progress(wheels->rpm() / m_car.maxRpm());
     u32 grounded = 0;
     f32 load = 0.0f;
-    for (const physics::Vehicle::Wheel& wheel : m_vehicle->wheels()) grounded += wheel.grounded, load += wheel.grounded ? wheel.load : 0.0f;
-    ui.labelFormat("%u wheels on the ground, %.0f kN, sliding %.1f m/s", grounded, load / 1000.0f, m_slip);
-    if (ui.checkbox("All wheels drive", m_allWheels)) {
-        for (u32 i = 0; i < 2; ++i) m_wheelDescs[i].driven = m_allWheels;
-        m_vehicle.reset();
-    }
+    for (const physics::Vehicle::Wheel& wheel : wheels->wheels()) grounded += wheel.grounded, load += wheel.grounded ? wheel.load : 0.0f;
+    ui.labelFormat("%u wheels on the ground, %.0f kN, sliding %.1f m/s", grounded, load / 1000.0f, m_car.sliding());
+    if (ui.checkbox("All wheels drive", m_allWheels)) m_car.setAllWheels(m_allWheels);
     ui.checkbox("Colliders", m_drawing);
     if (ui.button("Back on its wheels")) putUpright();
     ui.sameLine();

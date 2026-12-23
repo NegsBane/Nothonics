@@ -4,6 +4,7 @@
 #include <Nothonics/Core/Time.h>
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Packs/Nature/Plants.h>
 #include <Nothonics/Terrain/Brushes.h>
 #include <Nothonics/Terrain/Generation.h>
 
@@ -16,26 +17,6 @@ namespace {
 constexpr StringView kTools[] = {"Raise (Shift: lower)", "Smooth", "Flatten", "Roughen"};
 
 } // namespace
-
-geometry::Mesh makeTree(bool pine) {
-    geometry::Mesh tree;
-    geometry::Mesh trunk = geometry::makeCone(pine ? 0.22f : 0.32f, pine ? 7.0f : 4.5f, 8).toMesh();
-    trunk.submeshes.push(geometry::Submesh{0, trunk.indices.size(), 0});
-    tree.append(trunk, Mat4::translation({0, pine ? 3.4f : 2.1f, 0}));
-    const auto leaves = [&](geometry::Mesh part, Vec3 at, Vec3 scale) {
-        part.submeshes.clear();
-        part.submeshes.push(geometry::Submesh{0, part.indices.size(), 1});
-        tree.append(part, Mat4::translation(at) * Mat4::scale(scale));
-    };
-    if (pine) {
-        for (u32 i = 0; i < 4; ++i) leaves(geometry::makeCone(1.0f, 1.0f, 9).toMesh(), {0, 2.4f + 1.45f * static_cast<f32>(i), 0}, Vec3{1.75f - 0.38f * static_cast<f32>(i), 2.4f, 1.75f - 0.38f * static_cast<f32>(i)});
-    } else {
-        const Vec3 at[] = {{0, 4.4f, 0}, {1.1f, 3.7f, 0.4f}, {-0.9f, 3.8f, 0.8f}, {-0.2f, 3.6f, -1.2f}};
-        const f32 size[] = {1.7f, 1.2f, 1.25f, 1.2f};
-        for (u32 i = 0; i < 4; ++i) leaves(geometry::makeUvSphere(1.0f, 10, 7).toMesh(), at[i], Vec3{size[i], size[i] * 0.8f, size[i]});
-    }
-    return tree;
-}
 
 bool TerrainDemo::build() {
     camera.place({90.0f, 42.0f, 150.0f}, {0.0f, 12.0f, 0.0f});
@@ -83,8 +64,8 @@ bool TerrainDemo::build() {
     m_grass.desc.baseColor = colorFromHex(0x3F5A22);
     m_grass.desc.tipColor = colorFromHex(0x93AE4E);
 
-    m_pine = engine().scene().addMesh(makeTree(true));
-    m_oak = engine().scene().addMesh(makeTree(false));
+    m_pine = engine().scene().addMesh(packs::nature::makeTree(packs::nature::Tree::Pine));
+    m_oak = engine().scene().addMesh(packs::nature::makeTree(packs::nature::Tree::Oak));
     m_treeMaterials.clear();
     m_treeMaterials.pushAll(paint(0x5B4330, 0.9f), paint(0x2F5130, 0.9f), paint(0x557A33, 0.9f));
     plant();

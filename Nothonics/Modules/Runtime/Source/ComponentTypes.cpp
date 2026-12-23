@@ -1,6 +1,9 @@
 #include <Nothonics/Runtime/Assets.h>
+#include <Nothonics/Runtime/Mover.h>
 #include <Nothonics/Runtime/CutsceneFile.h>
+#include <Nothonics/Runtime/Overlay.h>
 #include <Nothonics/Runtime/SceneFile.h>
+#include <Nothonics/Runtime/Smashing.h>
 
 // The engine's components in scenes: their names, and the names of their members. Values that are missing keep the defaults of
 // the structures in Components.h and Assets.h.
@@ -396,6 +399,51 @@ void forceZone(Fields& f, ForceZone& z) {
     f("lift", d.lift);
 }
 
+void health(Fields& f, Health& h) {
+    f("now", h.now);
+    f("most", h.most);
+}
+
+void healthBar(Fields& f, HealthBar& b) {
+    const auto color = [&](const char* name, ui::Color& c) {
+        LinearColor value = c.toLinear();
+        f(name, value);
+        if (f.reading()) c = ui::Color::fromLinear(value);
+    };
+    f("offset", b.offset);
+    f("width", b.width);
+    f("name", b.name);
+    color("full", b.full);
+    color("low", b.low);
+    color("lost", b.lost);
+    color("back", b.back);
+    f("second", b.second);
+    color("secondColor", b.secondColor);
+    f("whenHurt", b.whenHurt);
+    f("seconds", b.seconds);
+    f("farthest", b.farthest);
+    f("behindWalls", b.behindWalls);
+    f("visible", b.visible);
+}
+
+void flicker(Fields& f, LightFlicker& l) {
+    f("intensity", l.intensity);
+    f("amount", l.amount);
+    f("speed", l.speed);
+    f("phase", l.phase);
+    f("burns", l.burns);
+}
+
+void mover(Fields& f, Mover& m) {
+    f("from", m.from);
+    f("to", m.to);
+    f("seconds", m.seconds);
+    f("rest", m.rest);
+    f("turn", m.turn);
+    f("time", m.time);
+    f("moves", m.moves);
+}
+
 void waterSurface(Fields& f, WaterSurface& w) {
     f("size", w.look.size);
     f("depth", w.depth);
@@ -554,6 +602,10 @@ void addEngineComponents(ComponentTypes& types) {
     types.add<ForceZone>("ForceZone", &forceZone);
     types.add<WaterSurface>("Water", &waterSurface);
     types.add<Character>("Character", &character);
+    types.add<Health>("Health", &health);
+    types.add<HealthBar>("HealthBar", &healthBar);
+    types.add<LightFlicker>("Flicker", &flicker);
+    types.add<Mover>("Mover", &mover);
     types.add<Collider2D>("Collider2D", &collider2D);
     types.add<RigidBody2D>("RigidBody2D", &rigidBody2D);
     types.add<AnimationAsset>("Animation", &animation);

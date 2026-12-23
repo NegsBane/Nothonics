@@ -1,13 +1,15 @@
 #pragma once
 
-#include <Game/Person.h>
 #include <Game/WorldDemo.h>
 
 #include <Nothonics/Audio/Sound.h>
+#include <Nothonics/Characters/Person.h>
 #include <Nothonics/Gameplay/Cameras.h>
 #include <Nothonics/Render/Effects.h>
 
 namespace sandbox {
+
+using namespace nt::characters;
 
 // A small 3D game from the title to the end: three groups of floating islands. The portal at the end of each opens when
 // all of its crystals are found; spiked balls roll around, and towers shoot at those who come near.
@@ -29,7 +31,7 @@ private:
         nt::Vec3 at;
         nt::f32 radius, heading;
         Way way; // to here
-        nt::u32 ferry;
+        Entity ferry;
     };
     struct Crystal {
         Entity entity;
@@ -54,11 +56,6 @@ private:
         nt::Vec3 at, velocity;
         nt::f32 left;
     };
-    struct Ferry {
-        Entity entity;
-        nt::Vec3 from, to;
-        nt::f32 seconds;
-    };
 
     bool build() override;
     void frame(nt::f32 dt) override;
@@ -80,7 +77,6 @@ private:
     void play(const nt::audio::Sound& sound, nt::f32 volume = 0.6f, nt::f32 pitch = 1.0f);
     nt::Vec3 bot(bool& jump); // plays by itself
     Entity keep(Entity entity) { return m_all.push(entity); }
-    nt::Vec3 ferryAt(const Ferry& ferry, nt::f32 time) const;
     bool overIsland(nt::Vec3 at, nt::u32& island) const;
 
     PersonKit m_kit;
@@ -98,7 +94,6 @@ private:
     nt::Array<Roller> m_rollers;
     nt::Array<Tower> m_towers;
     nt::Array<Shot> m_shots;
-    nt::Array<Ferry> m_ferries;
     Entity m_portal, m_portalLight;
     nt::Vec3 m_portalAt{};
     nt::u32 m_level = 0, m_taken = 0, m_here = 0; // here: the island where the player stood last

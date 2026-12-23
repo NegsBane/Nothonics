@@ -11,7 +11,7 @@ using namespace nt::runtime;
 using physics::Shape;
 
 namespace {
-constexpr u32 kMostDolls = 12;
+constexpr u32 kMost = 12;
 Quat about(Vec3 axis, f32 angle) { return Quat::fromAxisAngle(axis, angle); }
 } // namespace
 
@@ -26,9 +26,6 @@ bool RagdollDemo::build() {
     m_kits[0].make(engine(), {});
     static constexpr u32 kOther[] = {0x8A5A3B, 0x111111, 0, 0xB5483A, 0x2F4A3A};
     m_kits[1].make(engine(), {.build = 1.08f}, kOther);
-    makeHumanBones(m_kits[0].skeleton, m_bones, m_rest, m_joints);
-    m_binding.setup(m_kits[0].skeleton, m_joints.span(), m_rest.span());
-    m_stance = m_rest;
     buildCloth();
 
     const render::MaterialId stone = paint(0x8D99A6, 0.8f);
@@ -40,7 +37,7 @@ bool RagdollDemo::build() {
 }
 
 void RagdollDemo::clear() {
-    m_dolls.clear(); // before the world that their bones are in
+    m_people.clear(); // before the world that their bones are in
 }
 
 void RagdollDemo::buildCloth() {
@@ -103,67 +100,18 @@ void RagdollDemo::buildCloth() {
 }
 
 void RagdollDemo::drop(Vec3 feet, Quat turned, Vec3 velocity) {
-    if (m_dolls.size() >= kMostDolls) remove(0);
-    m_dolls.push(makeUnique<Doll>(*this));
-    Doll& doll = *m_dolls.back();
-    physics::CollisionFilter filter;
-    filter.group = 100 + m_dropped;
-    doll.ragdoll.create(m_bones.span(), m_rest.span(), {}, filter);
-    Array<physics::Pose> poses;
-    for (const physics::Pose& rest : m_rest) poses.push({feet + turned.rotate(rest.position), turned * rest.rotation});
-    doll.ragdoll.setPoses(poses.span());
-    for (u32 i = 0; i < doll.ragdoll.boneCount(); ++i) physics().setVelocity(doll.ragdoll.body(i), velocity);
-    doll.before = move(poses);
-
-    const PersonKit& kit = m_kits[m_dropped++ % 2];
-    SkinnedMeshRenderer renderer;
-    renderer.mesh = &kit.mesh;
-    renderer.materials = kit.materials;
-    AnimationPlayer player;
-    player.skeleton = &kit.skeleton;
-    doll.entity = world().create(LocalTransform{}, move(renderer), move(player), PoseModifier{&RagdollDemo::posed, &doll});
-}
-
-void RagdollDemo::remove(u32 doll) {
-    world().destroy(m_dolls[doll]->entity);
-    m_dolls.removeAt(doll);
-}
-
-void RagdollDemo::posed(ecs::World& world, Entity entity, const animation::Skeleton& skeleton, Span<Transform> local, void* user) {
-    Doll& doll = *static_cast<Doll*>(user);
-    const f32 part = doll.demo->engine().stepFraction();
-    Array<physics::Pose> bones;
-    bones.resize(doll.ragdoll.boneCount());
-    doll.ragdoll.bonePoses(bones.span());
-    for (u32 i = 0; i < bones.size(); ++i) bones[i] = {lerp(doll.before[i].position, bones[i].position, part), slerp(doll.before[i].rotation, bones[i].rotation, part)};
-    // Where the hips are, so that the renderer knows where to look for it
-    const Transform at = Transform::fromTranslation(bones[0].position - Vec3{0, 0.96f, 0});
-    world.getMut<LocalTransform>(entity)->value = at;
-    animation::Pose pose = skeleton.restPose();
-    // Hands that hang loosely, not like boards
-    pose.joints[kNeck].rotation = {};
-    Array<Transform> model;
-    model.resize(kJointCount);
-    doll.demo->m_binding.toPose(skeleton, bones.span(), at, pose, model.span());
-    for (u32 i = 0; i < local.size(); ++i) local[i] = pose.joints[i];
+    if (m_people.size() >= kMost) m_people.removeAt(0);
+    m_people.push(makeUnique<LimpBody>());
+    m_people.back()->create(engine(), m_kits[m_dropped++ % 2], feet, turned, velocity);
 }
 
 void RagdollDemo::step(f32) {
-    for (UniquePtr<Doll>& doll : m_dolls) {
-        doll->ragdoll.bonePoses(doll->before.span());
-        if (m_strength > 0.01f) {
-            // Tries to stay straight, as strong as the muscles are
-            for (u32 i = 0; i < m_stance.size(); ++i) m_stance[i] = m_rest[i];
-            doll->ragdoll.drive(m_stance.span(), 4.0f, 1.0f, 260.0f * m_strength);
-        } else {
-            doll->ragdoll.goLimp();
-        }
-    }
+    for (UniquePtr<LimpBody>& person : m_people) person->step(m_strength);
 }
 
 void RagdollDemo::frame(f32 dt) {
     if (m_again->pressed()) {
-        while (!m_dolls.empty()) remove(0);
+        m_people.clear();
         forgetShots();
     }
     m_waited += dt;
@@ -183,7 +131,7 @@ void RagdollDemo::frame(f32 dt) {
 }
 
 void RagdollDemo::widgets(ui::Context& ui) {
-    ui.labelFormat("%u people, %u bodies, %u joints", m_dolls.size(), physics().bodyCount(), physics().jointCount());
+    ui.labelFormat("%u people, %u bodies, %u joints", m_people.size(), physics().bodyCount(), physics().jointCount());
     ui.labelFormat("%u particles of cloth and soft things", m_flag.particleCount() + m_net.particleCount() + m_curtain.particleCount() + m_jelly.particleCount() + m_pillow.particleCount());
     ui.slider("Muscles", m_strength, 0.0f, 1.0f);
     ui.slider("Wind", m_wind, 0.0f, 20.0f, "%.0f m/s");

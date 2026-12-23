@@ -38,9 +38,12 @@
 #include <Nothonics/Runtime/Breakable.h>
 #include <Nothonics/Runtime/Components.h>
 #include <Nothonics/Runtime/Cutscene.h>
+#include <Nothonics/Runtime/Driving.h>
 #include <Nothonics/Runtime/Levels.h>
+#include <Nothonics/Runtime/Overlay.h>
 #include <Nothonics/Runtime/SceneFile.h>
 #include <Nothonics/Runtime/Scripts.h>
+#include <Nothonics/Runtime/Smashing.h>
 #include <Nothonics/UI/Context.h>
 #include <Nothonics/UI/Subtitles.h>
 #include <Nothonics/UI/UiRenderer.h>
@@ -193,6 +196,15 @@ public:
     void updateWindow(platform::Window* window);
     // From the camera of the screen through a pixel. False where none draws.
     bool rayThrough(Vec2 pixel, Ray& ray) const;
+    // The other way: where a place is on the screen. False if it is behind the camera.
+    bool pixelOf(Vec3 at, Vec2& pixel) const;
+    Vec3 screenRight() const; // of that camera, in the world
+    // Bars over the heads of those with a HealthBar, and words that rise.
+    Overlay& overlay() { return m_overlay; }
+    // Blows on things with Smashable.
+    Smashing& smashing() { return m_smashing; }
+    // A sound at a place, with everything else as usual.
+    audio::VoiceId playAt(Vec3 at, const audio::Sound& sound, f32 volume = 1.0f, f32 pitch = 1.0f, f32 minDistance = 2.5f);
     // What is in the way of a camera, for those in Cameras.h: bodies, Characters and terrain. `ignore`: whom it follows.
     // Cameras that fly are kept out of everything, those that follow somebody only by what stays: loose things may pass.
     gameplay::CameraHit cameraTouches(Vec3 from, Vec3 to, f32 radius, Entity ignore = {}) const;
@@ -217,6 +229,7 @@ public:
     physics::JointId jointOf(Entity entity) const;
     physics::CharacterController* characterOf(Entity entity) const;
     physics::Destructible* destructibleOf(Entity entity) const; // of a Breakable
+    physics::Vehicle* vehicleOf(Entity entity) const; // of a WheeledVehicle, from its second step on
     Entity entityOf(physics::BodyId body) const;   // for ray casts
     Entity entityOf2D(physics::BodyId body) const;
     navigation::AgentId agentOf(Entity entity) const; // of a NavAgent
@@ -302,6 +315,7 @@ private:
     UniquePtr<class PhysicsSync> m_physicsSync;
     UniquePtr<class NavigationSync> m_navigationSync;
     UniquePtr<class BreakableSync> m_breakableSync;
+    UniquePtr<class VehicleSync> m_vehicleSync;
     UniquePtr<class SoftSync> m_softSync;
     UniquePtr<class WaterSync> m_waterSync;
     UniquePtr<class TerrainSync> m_terrainSync;
@@ -313,6 +327,8 @@ private:
     UniquePtr<class PanelSync> m_panelSync;
     UniquePtr<class ScreenSync> m_screenSync;
     ui::Subtitles m_subtitles;
+    Overlay m_overlay;
+    Smashing m_smashing{*this};
     ecs::EventCursor<SubtitleEvent> m_spoken;
     ecs::EventCursor<CutsceneEvent> m_cutsceneEvents;
 

@@ -1,10 +1,10 @@
-#include <Game/Textures.h>
 #include <Game/WorldDemo.h>
 
 #include <Nothonics/Core/Log.h>
-#include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Packs/Basics/Surfaces.h>
 #include <Nothonics/UI/Crosshair.h>
+#include <Nothonics/UI/Label.h>
 
 namespace sandbox {
 
@@ -53,7 +53,7 @@ bool WorldDemo::onStart(DemoContext& context) {
         ecs::SystemDesc("demo step", [](ecs::SystemContext& c) {
                                                 WorldDemo& demo = *static_cast<WorldDemo*>(c.user);
                                                 demo.step(static_cast<f32>(c.deltaSeconds));
-                                                demo.pull();
+                                                if (demo.takes) demo.m_hand.pull(demo.physics());
                                             }, this).setExclusive().onMainThread());
     m_engine->lateSystems.add(ecs::SystemDesc(
                                   "demo camera",
@@ -70,8 +70,10 @@ bool WorldDemo::onStart(DemoContext& context) {
                                   this)
                                   .setExclusive()
                                   .onMainThread());
+    start(*m_engine);
     if (build()) return true;
     clear();
+    stop();
     m_engine.reset();
     return false;
 }
@@ -79,11 +81,10 @@ bool WorldDemo::onStart(DemoContext& context) {
 void WorldDemo::onStop(DemoContext&) {
     m_wantsCapture = false;
     captureMouse(false);
-    m_held = {};
+    m_hand.release();
     m_shots.clear();
-    m_meshes.clear();
-    m_paints.clear();
     clear();
+    stop();
     m_engine.reset();
 }
 
@@ -124,19 +125,7 @@ Vec2 WorldDemo::screenSize() const {
     return {max(static_cast<f32>(size.width), 1.0f), max(static_cast<f32>(size.height), 1.0f)};
 }
 
-void WorldDemo::write(ui::Context& ui, Vec2 at, f32 size, StringView text, ui::Color color, ui::TextAlign align) {
-    ui::TextStyle style;
-    style.family = ui.fontFamily();
-    style.size = max(size * screenSize().y / 1080.0f, 9.0f);
-    ui::TextLayout layout;
-    layout.build(style, text);
-    const Vec2 extent = layout.size();
-    const f32 edge = max(style.size * 0.05f, 1.0f);
-    at.x -= align == ui::TextAlign::Center ? extent.x * 0.5f : align == ui::TextAlign::Right ? extent.x : 0.0f;
-    at.y -= extent.y * 0.5f;
-    ui.background().text(at + Vec2{edge}, layout, ui::Color::hex(0x000000).faded(0.6f * static_cast<f32>(color.a) / 255.0f));
-    ui.background().text(at, layout, color);
-}
+void WorldDemo::write(ui::Context& ui, Vec2 at, f32 size, StringView text, ui::Color color, ui::TextAlign align) { ui::drawLabel(ui.background(), *ui.fontFamily(), at, size * screenSize().y / 1080.0f, text, color, align); }
 
 bool WorldDemo::onScreen(Vec3 at, Vec2& pixel) {
     const Vec2 screen = screenSize();
@@ -144,13 +133,7 @@ bool WorldDemo::onScreen(Vec3 at, Vec2& pixel) {
         pixel = screen * 0.5f + Vec2{at.x - center.x, center.y - at.y} * (screen.y / viewHeight);
         return true;
     }
-    render::Camera seen = lens();
-    const Transform eye = free ? camera.transform() : look;
-    seen.position = eye.translation, seen.rotation = eye.rotation;
-    const Vec4 clip = seen.projectionMatrix(screen.x / screen.y) * seen.view() * Vec4{at, 1.0f};
-    if (clip.w <= 0.1f) return false;
-    pixel = {(clip.x / clip.w * 0.5f + 0.5f) * screen.x, (0.5f - clip.y / clip.w * 0.5f) * screen.y};
-    return true;
+    return m_engine->pixelOf(at, pixel);
 }
 
 void WorldDemo::reticle(ui::Context& ui) { ui::Crosshair{}.draw(ui.background(), screenSize() * 0.5f, max(screenSize().y / 900.0f, 1.0f)); }
@@ -177,13 +160,7 @@ bool WorldDemo::menu(ui::Context& ui, StringView title, StringView text, Span<co
 
 void WorldDemo::hearts(ui::Context& ui, u32 left, u32 all) {
     const f32 unit = screenSize().y / 1080.0f;
-    for (u32 i = 0; i < all; ++i) {
-        const Vec2 at = Vec2{50.0f + 48.0f * static_cast<f32>(i), 46.0f} * unit;
-        const ui::Color color = i < left ? ui::Color::hex(0xE4483A) : ui::Color::hex(0x55333A);
-        constexpr f32 kSides[] = {-7.5f, 7.5f};
-        for (const f32 side : kSides) ui.background().circle(at + Vec2{side, -4.0f} * unit, 9.5f * unit, color);
-        for (u32 k = 0; k < 9; ++k) ui.background().circle(at + Vec2{0, 1.0f + 1.6f * static_cast<f32>(k)} * unit, (13.0f - 1.4f * static_cast<f32>(k)) * unit, color);
-    }
+    ui::drawHearts(ui.background(), Vec2{50.0f, 46.0f} * unit, left, all, unit);
 }
 
 String WorldDemo::timeText(f32 seconds) { return String::format("%u:%04.1f", static_cast<u32>(seconds) / 60, static_cast<f64>(modulo(seconds, 60.0f))); }
@@ -206,6 +183,7 @@ void WorldDemo::onUi(DemoContext& context, ui::Context& ui) {
         if (ui.beginWindow(m_title, {.position = panel, .size = {330, 0}})) widgets(ui);
         ui.endWindow();
     }
+    m_engine->overlay().draw(*m_engine, ui.background(), *ui.fontFamily(), screenSize());
     overlay(ui);
     if (m_leaves) context.requestExit();
 }
@@ -231,28 +209,10 @@ void WorldDemo::setSun(f32 elevation, f32 azimuth, f32 lux, u32 srgb) {
 void WorldDemo::drag() {
     Ray ray;
     points = rayFromMouse(ray) && physics().raycast(ray.origin, ray.direction, 100.0f, pointed);
-    if (m_take->pressed() && points && physics().body(pointed.body).type == physics::BodyType::Dynamic) {
-        m_held = pointed.body;
-        m_reach = pointed.distance;
-        const physics::Pose pose = physics().pose(m_held);
-        m_grip = conjugate(pose.rotation).rotate(pointed.position - pose.position);
-    }
-    if (!m_take->down() || !physics().alive(m_held)) m_held = {};
-    if (!m_held.valid()) return;
-    m_goal = ray.origin + ray.direction * m_reach;
-    const physics::Pose pose = physics().pose(m_held);
-    m_engine->debugDraw().line(pose.position + pose.rotation.rotate(m_grip), m_goal, {1.0f, 0.9f, 0.2f, 1}, 0.0f, false);
-}
-
-void WorldDemo::pull() {
-    if (!m_held.valid() || !physics().alive(m_held)) return;
-    // A spring with a damper, as strong as the thing is heavy
-    const physics::Pose pose = physics().pose(m_held);
-    const Vec3 arm = pose.rotation.rotate(m_grip), at = pose.position + arm;
-    const Vec3 speed = physics().velocity(m_held) + cross(physics().angularVelocity(m_held), arm);
-    const f32 mass = physics().body(m_held).mass();
-    const Vec3 force = (m_goal - at) * 90.0f - speed * 14.0f - physics().gravity();
-    physics().applyForceAt(m_held, force * mass, at);
+    if (m_take->pressed() && points && m_hand.take(physics(), pointed.body, pointed.position)) m_reach = pointed.distance;
+    if (!m_take->down() || !m_hand.holds(physics())) return m_hand.release();
+    m_hand.goal = ray.origin + ray.direction * m_reach;
+    m_engine->debugDraw().line(m_hand.place(physics()), m_hand.goal, {1.0f, 0.9f, 0.2f, 1}, 0.0f, false);
 }
 
 ecs::Entity WorldDemo::fire(f32 radius, f32 mass, f32 speed) {
@@ -276,89 +236,8 @@ void WorldDemo::forgetShots() {
     m_shots.clear();
 }
 
-void WorldDemo::blast(Vec3 at, f32 radius, f32 speed) {
-    physics::QueryFilter filter;
-    filter.statics = filter.kinematics = false;
-    physics().overlap(
-        physics::Shape::makeSphere(radius), physics::Pose{at, {}},
-        [&](const physics::OverlapHit& hit) {
-            const Vec3 away = physics().position(hit.body) - at + Vec3{0, 0.8f, 0};
-            const f32 strength = saturate(1.0f - length(away) / (radius + 1.0f)) * speed;
-            physics().applyImpulseAt(hit.body, normalize(away) * (strength * physics().body(hit.body).mass()), hit.position);
-        },
-        filter);
-}
+void WorldDemo::blast(Vec3 at, f32 radius, f32 speed) { physics::blast(physics(), at, {.radius = radius, .speed = speed}); }
 
-// --- Things to build with ---------------------------------------------------------------------------------------------------------
-
-render::MaterialId WorldDemo::paint(u32 srgb, f32 roughness, f32 metallic) {
-    for (const PaintKey& p : m_paints) {
-        if (p.color == srgb && p.roughness == roughness && p.metallic == metallic && p.nits == 0.0f) return p.id;
-    }
-    render::MaterialDesc desc;
-    desc.baseColor = colorFromHex(srgb);
-    desc.roughness = roughness;
-    desc.metallic = metallic;
-    m_paints.push(PaintKey{srgb, roughness, metallic, 0.0f, m_engine->scene().addMaterial(desc)});
-    return m_paints.back().id;
-}
-
-render::MaterialId WorldDemo::glow(u32 srgb, f32 nits) {
-    for (const PaintKey& p : m_paints) {
-        if (p.color == srgb && p.nits == nits) return p.id;
-    }
-    render::MaterialDesc desc;
-    desc.baseColor = {0, 0, 0, 1};
-    desc.emissive = colorFromHex(srgb);
-    desc.emissiveIntensity = nits;
-    m_paints.push(PaintKey{srgb, 0.0f, 0.0f, nits, m_engine->scene().addMaterial(desc)});
-    return m_paints.back().id;
-}
-
-render::MeshId WorldDemo::mesh(u32 kind, Vec3 size) {
-    for (const MeshKey& m : m_meshes) {
-        if (m.kind == kind && m.size == size) return m.id;
-    }
-    const geometry::Mesh made = kind == 0   ? geometry::makeCube(size).toMesh(0.6f)
-                                : kind == 1 ? geometry::makeUvSphere(size.x, 32, 16).toMesh()
-                                : kind == 2 ? geometry::makeCapsule(size.x, (size.y + size.x) * 2.0f, 24, 8).toMesh()
-                                            : geometry::makeCylinder(size.x, size.y, 32).toMesh(0.6f);
-    m_meshes.push(MeshKey{kind, size, m_engine->scene().addMesh(made)});
-    return m_meshes.back().id;
-}
-
-ecs::Entity WorldDemo::decor(Vec3 at, render::MeshId mesh, render::MaterialId material, Quat turned) {
-    return world().create(LocalTransform{Transform{at, turned, Vec3{1.0f}}}, MeshRenderer(mesh, material));
-}
-
-ecs::Entity WorldDemo::thing(Vec3 at, Shape shape, render::MeshId mesh, render::MaterialId material, f32 mass, Quat turned) {
-    const Entity entity = decor(at, mesh, material, turned);
-    world().add(entity, Collider{move(shape), {}, {}, false});
-    if (mass > 0.0f) {
-        RigidBody body;
-        body.mass = mass;
-        world().add(entity, move(body));
-    }
-    return entity;
-}
-ecs::Entity WorldDemo::block(Vec3 at, Vec3 size, render::MaterialId material, f32 mass, Quat turned) { return thing(at, Shape::makeBox(size * 0.5f), cube(size), material, mass, turned); }
-ecs::Entity WorldDemo::ball(Vec3 at, f32 radius, render::MaterialId material, f32 mass) { return thing(at, Shape::makeSphere(radius), sphere(radius), material, mass); }
-ecs::Entity WorldDemo::pill(Vec3 at, f32 radius, f32 halfHeight, render::MaterialId material, f32 mass, Quat turned) {
-    return thing(at, Shape::makeCapsule(halfHeight, radius), capsule(radius, halfHeight), material, mass, turned);
-}
-
-ecs::Entity WorldDemo::ground(f32 size, u32 light, u32 dark) {
-    const SurfaceTextures tiles = makeTiles(512, 4, colorFromHex(light), colorFromHex(dark));
-    render::Scene& scene = m_engine->scene();
-    render::MaterialDesc desc;
-    desc.roughness = 1.0f;
-    desc.uvScale = size / 4.0f;
-    desc.baseColorTexture = scene.addTexture(tiles.color, true);
-    desc.normalTexture = scene.addTexture(tiles.normal, false);
-    desc.metalRoughTexture = scene.addTexture(tiles.metalRough, false);
-    const Entity floor = decor({}, scene.addMesh(geometry::makePlane({size, size}, 4, 4).toMesh()), scene.addMaterial(desc));
-    world().create(LocalTransform{Transform::fromTranslation({0, -1, 0})}, Collider{Shape::makeBox({size * 0.5f, 1, size * 0.5f}), {}, {}, false});
-    return floor;
-}
+ecs::Entity WorldDemo::ground(f32 size, u32 light, u32 dark) { return packs::basics::addGround(engine(), size, light, dark); }
 
 } // namespace sandbox

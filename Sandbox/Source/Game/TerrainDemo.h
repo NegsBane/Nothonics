@@ -9,8 +9,6 @@
 namespace sandbox {
 
 // An island made of noise and worn by rain, with grass, trees and the sea around it. The mouse shapes it.
-nt::geometry::Mesh makeTree(bool pine); // trunk and leaves
-
 class TerrainDemo final : public WorldDemo {
 public:
     TerrainDemo() : WorldDemo("Terrain") {}

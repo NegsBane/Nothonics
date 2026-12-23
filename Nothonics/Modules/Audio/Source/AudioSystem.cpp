@@ -4,6 +4,7 @@
 #include <Nothonics/Core/Memory.h>
 #include <Nothonics/Core/Random.h>
 #include <Nothonics/Platform/Audio.h>
+#include <Nothonics/Platform/Time.h>
 
 namespace nt::audio {
 
@@ -68,6 +69,7 @@ struct AudioSystem::Impl {
     platform::Thread thread;
     platform::Semaphore wake;
     Atomic<u32> stopThread{0};
+    Atomic<u32> rounds{0}; // through all streams
     SpscQueue<Stream*, 1024> newStreams;
     Array<Stream*> streams; // the thread's
 
@@ -147,6 +149,7 @@ struct AudioSystem::Impl {
         Impl& self = *static_cast<Impl*>(user);
         while (!self.stopThread.load(MemoryOrder::Acquire)) {
             self.readStreams();
+            self.rounds.fetchAdd(1, MemoryOrder::Release);
             self.wake.acquireFor(0.02);
         }
     }
@@ -575,6 +578,16 @@ void AudioSystem::render(f32* samples, u32 frames) {
     m->flush();
     m->mixer.render(samples, frames);
     m->collect();
+}
+
+void AudioSystem::waitForStreams() {
+    if (!m || !m->thread.joinable()) return;
+    // The round that goes on now may have begun before the last samples were taken; the next one has not.
+    const u32 before = m->rounds.load(MemoryOrder::Acquire);
+    while (m->rounds.load(MemoryOrder::Acquire) - before < 2) {
+        m->wake.release();
+        platform::sleepSeconds(0.0005);
+    }
 }
 
 } // namespace nt::audio

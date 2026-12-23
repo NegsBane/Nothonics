@@ -149,11 +149,11 @@ NT_TEST(Mixer, PackedAndStreamed) {
     c.play(Sound::fromSamples(Span<const i16>(samples.data(), samples.size()), 1, 48000).withLoop(7000, 60000), loop);
     const VoiceId voice = d.play(stream.withLoop(7000, 60000), loop);
     Recording rc, rd;
-    // Ten times as fast as in reality; the file has to keep up
+    // As fast as the file can be read
     for (u32 i = 0; i < 60; ++i) {
         record(c, rc, 0.05f);
         record(d, rd, 0.05f);
-        platform::sleepSeconds(0.005);
+        d.waitForStreams();
     }
     NT_EXPECT_EQ(d.stats().streamGaps, 0u);
     worst = 0.0f;
@@ -162,7 +162,7 @@ NT_TEST(Mixer, PackedAndStreamed) {
     d.seek(voice, 0.5);
     for (u32 i = 0; i < 10; ++i) {
         record(d, 0.02f);
-        platform::sleepSeconds(0.01);
+        d.waitForStreams();
     }
     NT_EXPECT_NEAR(static_cast<f32>(d.position(voice)), 0.5f + 0.2f * 1.01f, 0.02f);
     NT_EXPECT(record(d, 0.02f).rms(0, 0, 900) > 0.1f);

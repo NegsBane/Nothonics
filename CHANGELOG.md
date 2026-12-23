@@ -15,6 +15,7 @@ All notable changes to Nothonics are recorded here, newest first.
 ### Fixed
 - **Geometry:** cubes with a number of segments such as 3 or 5 had open seams, since opposite sides were rounded differently.
 - **Geometry:** some damaged cooked models could make the reader write past the end of the texture coordinates.
+- **Audio:** `waitForStreams` lets recordings that are faster than reality wait for sounds that are read from files. A test failed on busy computers without it.
 
 ## 2026-12-22: The editor
 

@@ -200,6 +200,9 @@ public:
     void listVoices(Array<VoiceInfo>& voices) const;
     // Without a device: the next samples, interleaved, as a device would get them. For tests and for recording.
     void render(f32* samples, u32 frames);
+    // Between calls of render() that are faster than reality: waits until sounds that are read from files are ahead again, so
+    // that none has gaps.
+    void waitForStreams();
 
 private:
     struct Impl;

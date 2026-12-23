@@ -343,7 +343,7 @@ float4 heightFog(float3 position) {
     const float g = gFrame.fogColor.w;
     const float cosTheta = dot(V, gFrame.sunDirection.xyz);
     const float phase = (1.0 - g * g) / (4.0 * kPi * pow(1.0 + g * g - 2.0 * g * cosTheta, 1.5));
-    const float3 color = gFrame.fogColor.rgb + gFrame.sunColor.rgb * gFrame.sunDirection.w * phase * 0.0001;
+    const float3 color = gFrame.fogColor.rgb + gFrame.sunColor.rgb * gFrame.sunDirection.w * phase;
     return float4(color * (1.0 - transmittance), transmittance);
 }
 

@@ -1,22 +1,24 @@
 #include <Game/AnimationDemo.h>
+
 #include <Game/AudioDemo.h>
-#include <Game/Demo.h>
 #include <Game/BroadsideDemo.h>
 #include <Game/CapesDemo.h>
 #include <Game/CharacterDemo.h>
+#include <Game/Demo.h>
 #include <Game/DuelDemo.h>
 #include <Game/DungeonDemo.h>
 #include <Game/GravityDemo.h>
 #include <Game/InputDemo.h>
-#include <Game/LanternGame.h>
 #include <Game/InterfaceDemo.h>
 #include <Game/IslandDemo.h>
+#include <Game/LanternGame.h>
 #include <Game/NavigationDemo.h>
 #include <Game/NetworkDemo.h>
 #include <Game/ParticleDemo.h>
 #include <Game/PhysicsDemo.h>
 #include <Game/PlatformDemo.h>
 #include <Game/RagdollDemo.h>
+#include <Game/RangerDemo.h>
 #include <Game/RenderingDemo.h>
 #include <Game/SkywardGame.h>
 #include <Game/SpriteDemo.h>
@@ -36,13 +38,14 @@ nt::Span<const DemoInfo> demos() {
     static constexpr const char* kSystem = "Interface, sound and system";
     static const DemoInfo kDemos[] = {
         makeDemoInfo<DuelDemo>(kGames, "Duel", "A fight with sword and shield, with hit boxes for every part of the body"),
-        makeDemoInfo<DungeonDemo>(kGames, "Dungeon", "A knight smashes a dungeon to pieces: crates, vases, torches, walls and machines"),
-        makeDemoInfo<BroadsideDemo>(kGames, "Broadside", "Pirates: sail a ship by the wind, aim its cannons, and send another one to the bottom of the sea"),
+        makeDemoInfo<DungeonDemo>(kGames, "Dungeon", "A knight smashes a dungeon to pieces: crates, vases, walls and machines"),
+        makeDemoInfo<BroadsideDemo>(kGames, "Broadside", "Pirates: sail by the wind, aim the cannons, and sink the other ship"),
+        makeDemoInfo<RangerDemo>(kGames, "Ranger", "An archer in an old forest: hit what stands, what swings and what slides"),
         makeDemoInfo<SkywardGame>(kGames, "Skyward", "A small 3D game: collect the crystals of three groups of floating islands"),
         makeDemoInfo<LanternGame>(kGames, "Lantern", "A small 2D game: through hills, dusk and a dark cave, with slimes in the way"),
         makeDemoInfo<PhysicsDemo>(kMotion, "Physics", "Shapes, joints, stacks and rays: take things with the mouse, and knock them over"),
         makeDemoInfo<CharacterDemo>(kMotion, "Character", "Walk, run, jump and crouch over stairs, slopes and moving platforms"),
-        makeDemoInfo<CapesDemo>(kMotion, "Capes", "Capes that trail, fly and stir in the wind: many cuts and designs, or a picture of your own"),
+        makeDemoInfo<CapesDemo>(kMotion, "Capes", "Capes that fly and stir in the wind: many cuts and designs, or your own"),
         makeDemoInfo<VehicleDemo>(kMotion, "Vehicle", "Two cars with springs, gears and tires that slide, over ramps and through boxes"),
         makeDemoInfo<RagdollDemo>(kMotion, "Ragdoll", "People who fall, cloth that catches them, a flag in the wind, and jelly"),
         makeDemoInfo<GravityDemo>(kMotion, "Gravity", "Free fall on the Moon, Mars, Earth and Jupiter, timed against theory"),

@@ -11,6 +11,7 @@ namespace {
 // Symmetric 4x4 quadric (10 coefficients), in double precision.
 struct Quadric {
     f64 a2 = 0, ab = 0, ac = 0, ad = 0, b2 = 0, bc = 0, bd = 0, c2 = 0, cd = 0, d2 = 0;
+    f64 total = 0; // of the weights
     static Quadric plane(Vec3 n, f32 d, f64 weight) {
         Quadric q;
         const f64 a = n.x, b = n.y, c = n.z, e = d;
@@ -24,6 +25,7 @@ struct Quadric {
         q.c2 = c * c * weight;
         q.cd = c * e * weight;
         q.d2 = e * e * weight;
+        q.total = weight;
         return q;
     }
     void add(const Quadric& o) {
@@ -37,6 +39,7 @@ struct Quadric {
         c2 += o.c2;
         cd += o.cd;
         d2 += o.d2;
+        total += o.total;
     }
     f64 error(Vec3 p) const {
         const f64 x = p.x, y = p.y, z = p.z;
@@ -47,7 +50,8 @@ struct Quadric {
 enum class Kind : u8 { Manifold, Border, Locked };
 
 struct Collapse {
-    f64 cost;
+    f64 cost;     // how much surface moves how far: what costs least goes first
+    f64 distance; // squared, how far on average
     u32 from, to;
     u32 fromVersion, toVersion;
 };
@@ -101,7 +105,7 @@ SimplifyResult simplify(Mesh& mesh, const SimplifySettings& settings) {
     if (triangleCount == 0 || triangleCount <= settings.targetTriangles) return result;
     const Aabb box = mesh.bounds();
     const f32 extent = max(length(box.max - box.min), 1e-12f);
-    const f64 maxCost = static_cast<f64>(settings.maxError * extent) * (settings.maxError * extent);
+    const f64 maxDistance = static_cast<f64>(settings.maxError * extent) * (settings.maxError * extent);
 
     // Triangles with their submesh.
     Array<u32> tris = mesh.indices;
@@ -195,10 +199,11 @@ SimplifyResult simplify(Mesh& mesh, const SimplifySettings& settings) {
         if (kind[from] == Kind::Border) return kind[to] != Kind::Manifold && isBorderEdge(from, to);
         return true;
     };
-    auto cost = [&](u32 from, u32 to) {
+    auto collapse = [&](u32 from, u32 to) {
         Quadric q = quadric[from];
         q.add(quadric[to]);
-        return max(q.error(mesh.positions[to]), 0.0);
+        const f64 cost = max(q.error(mesh.positions[to]), 0.0);
+        return Collapse{cost, q.total > 0.0 ? cost / q.total : 0.0, from, to, version[from], version[to]};
     };
     MinHeap heap;
     auto pushEdges = [&](u32 v) {
@@ -207,16 +212,16 @@ SimplifyResult simplify(Mesh& mesh, const SimplifySettings& settings) {
             for (u32 k = 0; k < 3; ++k) {
                 const u32 w = tris[t * 3 + k];
                 if (w == v) continue;
-                if (allowed(v, w)) heap.push(Collapse{cost(v, w), v, w, version[v], version[w]});
-                if (allowed(w, v)) heap.push(Collapse{cost(w, v), w, v, version[w], version[v]});
+                if (allowed(v, w)) heap.push(collapse(v, w));
+                if (allowed(w, v)) heap.push(collapse(w, v));
             }
         }
     };
     for (u32 t = 0; t < triangleCount; ++t) {
         for (u32 k = 0; k < 3; ++k) {
             const u32 a = tris[t * 3 + k], b = tris[t * 3 + (k + 1) % 3];
-            if (allowed(a, b)) heap.push(Collapse{cost(a, b), a, b, 0, 0});
-            if (allowed(b, a)) heap.push(Collapse{cost(b, a), b, a, 0, 0});
+            if (allowed(a, b)) heap.push(collapse(a, b));
+            if (allowed(b, a)) heap.push(collapse(b, a));
         }
     }
 
@@ -227,10 +232,10 @@ SimplifyResult simplify(Mesh& mesh, const SimplifySettings& settings) {
         const Collapse c = heap.pop();
         if (!allowed(c.from, c.to)) continue;
         if (c.fromVersion != version[c.from] || c.toVersion != version[c.to]) {
-            heap.push(Collapse{cost(c.from, c.to), c.from, c.to, version[c.from], version[c.to]});
+            heap.push(collapse(c.from, c.to));
             continue;
         }
-        if (c.cost > maxCost) break;
+        if (c.distance > maxDistance) continue; // others may still be small enough
         // Still neighbors, and no triangle may flip or collapse to a sliver.
         bool adjacent = false, flips = false;
         const Vec3 target = mesh.positions[c.to];
@@ -302,7 +307,7 @@ SimplifyResult simplify(Mesh& mesh, const SimplifySettings& settings) {
         removed[c.from] = 1;
         quadric[c.to].add(quadric[c.from]);
         ++version[c.to];
-        worst = max(worst, c.cost);
+        worst = max(worst, c.distance);
         pushEdges(c.to);
     }
 

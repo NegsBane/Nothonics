@@ -1,6 +1,7 @@
 // Models on the command line. NtCook converts those of games; this is for looking into files, for other programs, and for models
 // that come with far more triangles than a game can use, as those of CAD programs do.
 
+#include <Nothonics/Characters/Figure.h>
 #include <Nothonics/Core/CommandLine.h>
 #include <Nothonics/Core/Console.h>
 #include <Nothonics/Core/HashMap.h>
@@ -92,7 +93,13 @@ struct Options {
     f32 crease = 0.6f; // radians
 };
 
-void simplifyModel(ModelData& model, const Options& options) {
+void simplifyModel(ModelData& model, const Options& options, Span<const characters::FigurePart> figure) {
+    Array<f32> errors;
+    for (u32 i = 0; i < model.meshes.size(); ++i) errors.push(options.error);
+    for (const NodeInfo& node : model.nodes) {
+        const characters::FigurePart* const part = characters::findFigurePart(figure, node.name);
+        if (part && node.mesh >= 0) errors[static_cast<u32>(node.mesh)] = options.error * part->coarse;
+    }
     jobs::parallelFor(model.meshes.size(), 1, [&](u32 begin, u32 end) {
         for (u32 i = begin; i < end; ++i) {
             Mesh& mesh = model.meshes[i];
@@ -101,7 +108,7 @@ void simplifyModel(ModelData& model, const Options& options) {
             const Aabb box = mesh.bounds();
             const f32 size = length(box.max - box.min);
             if (size <= 0.0f || mesh.indices.empty()) continue;
-            simplify(mesh, {.targetTriangles = 4, .maxError = options.error / size});
+            simplify(mesh, {.targetTriangles = 4, .maxError = errors[i] / size});
             generateNormals(mesh, options.crease);
             removeUnusedVertices(mesh);
         }
@@ -123,9 +130,31 @@ bool convert(const CommandLine& arguments) {
         if (!parseF32(arguments.valueOr("crease", ""), number) || !(number >= 0.0f)) return failed(from, "--crease needs degrees");
         options.crease = number * kDegreesToRadians;
     }
+    Array<u8> text;
+    Array<characters::FigurePart> parts;
+    if (arguments.has("rig")) {
+        const StringView rules = arguments.valueOr("rig", "");
+        if (platform::readFile(String(rules).cStr(), text) != platform::FileError::None) return failed(rules, "cannot be read");
+        String problem;
+        if (!characters::parseFigureParts({reinterpret_cast<const char*>(text.data()), text.size()}, parts, &problem)) return failed(rules, problem);
+    }
     if (options.error > 0.0f) {
         if (!model.textures.empty()) return failed(from, "models with pictures cannot be simplified: NtCook makes levels of detail for them");
-        simplifyModel(model, options);
+        simplifyModel(model, options, parts.span());
+    }
+    if (arguments.has("rig")) {
+        String problem;
+        // Files show their models from the front, looking along +z
+        geometry::NodeInfo turned;
+        turned.name = "turned", turned.local = Quat::fromAxisAngle({0, 1, 0}, kPi).toMat4();
+        turned.children = model.roots;
+        const i32 root = static_cast<i32>(model.nodes.size());
+        for (const i32 child : model.roots) model.nodes[static_cast<u32>(child)].parent = root;
+        model.nodes.push(move(turned));
+        model.roots.clear(), model.roots.push(root);
+        ModelData figure;
+        if (!characters::bindFigure(model, parts.span(), figure, &problem)) return failed(from, problem);
+        model = move(figure);
     }
     Array<u8> file;
     if (to.endsWith(".glb") || to.endsWith(".gltf")) {
@@ -173,6 +202,18 @@ int selfTest() {
     ModelData simple;
     if (!load(c, simple) || simple.meshes.size() != 1 || simple.materials.size() != 1) ++failures;
     else if (const Mesh& mesh = simple.meshes[0]; mesh.triangleCount() * 4 > model.meshes[0].triangleCount() || abs(mesh.volume() - 4.189f) > 0.25f || !mesh.validate()) ++failures;
+    // A figure needs a rule for each of its parts
+    const String good = at("good.rig"), bad = at("bad.rig"), d = at("d.glb");
+    const StringView rules = "Ball piece head", others = "Hat piece head";
+    failures += platform::writeFile(good.cStr(), rules.data(), rules.size()) != platform::FileError::None || platform::writeFile(bad.cStr(), others.data(), others.size()) != platform::FileError::None;
+    model.nodes.emplace().name = "Ball", model.nodes[0].mesh = 0, model.roots.push(0);
+    file.clear();
+    failures += !exportGltf(model, GltfFormat::Binary, file) || platform::writeFile(a.cStr(), file.data(), file.size()) != platform::FileError::None;
+    const String withGood = String::format("--rig=%s", good.cStr()), withBad = String::format("--rig=%s", bad.cStr());
+    expect(0, {a.cStr(), d.cStr(), withGood.cStr()});
+    expect(1, {a.cStr(), d.cStr(), withBad.cStr()});
+    ModelData figure;
+    if (!load(d, figure) || figure.skins.size() != 1 || figure.meshes.size() != 1 || figure.meshes[0].joints.size() != figure.meshes[0].positions.size()) ++failures;
     platform::deleteDirectory(folder.cStr(), true);
     consolePrint(ConsoleStream::Output, failures == 0 ? "The tool works.\n" : "The tool does not work.\n");
     return failures == 0 ? 0 : 1;
@@ -182,7 +223,7 @@ int run(int argc, const char* const* argv) {
     const CommandLine arguments(argc, argv);
     const u32 count = arguments.positional().size();
     bool good = count > 0;
-    constexpr StringView kKnown[] = {"simplify", "crease", "info"};
+    constexpr StringView kKnown[] = {"simplify", "crease", "rig", "info"};
     for (const CommandLine::Option& option : arguments.options()) {
         bool known = false;
         for (const StringView name : kKnown) known |= option.name == name;
@@ -199,9 +240,14 @@ int run(int argc, const char* const* argv) {
     }
     consolePrint(ConsoleStream::Output, "NtModel <file>, or --info <files>\n"
                   "Says what is in models (.glb .gltf .obj .3mf .model).\n\n"
-                  "NtModel <from> <to.glb|to.gltf> [--simplify=<millimeters>] [--crease=<degrees, 34>]\n"
+                  "NtModel <from> <to.glb|to.gltf> [--simplify=<millimeters>] [--crease=<degrees, 34>] [--rig=<file>]\n"
                   "Converts. --simplify takes away triangles as long as the surface moves no farther than that, and makes new normals: smooth\n"
-                  "ones, except at edges that are sharper than --crease.\n");
+                  "ones, except at edges that are sharper than --crease.\n\n"
+                  "--rig=<file> ties a figure of separate parts to the skeleton of the engine's people, see Characters/Figure.h. The file says what\n"
+                  "moves each part, a line each: how its name begins, limb, skirt, piece, plain or head, the joints, and by how much coarser than\n"
+                  "the others it may be simplified, as in\n"
+                  "  sleeve_left limb chest,shoulder.l,elbow.l\n"
+                  "  face head head 0.3\n");
     return 2;
 }
 

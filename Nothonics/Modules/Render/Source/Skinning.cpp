@@ -92,7 +92,7 @@ DeformableId SkinningSystem::add(const geometry::Mesh& mesh, Span<const geometry
     if (skin) {
         item.skin = m_skinRanges.allocate(vertices);
         if (!item.skin.valid()) {
-            NT_LOG_ERROR("Render", "Skinning: out of skin weight space");
+            NT_LOG_ERROR("Render", "Skinning: no room for the weights of %u more vertices, see SkinningSystem::Desc", vertices);
             return kInvalidDeformable;
         }
         // Pack: joints as 4 x 16 bits, weights normalized to 4 x unorm16.

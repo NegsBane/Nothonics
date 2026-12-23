@@ -2,6 +2,26 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-23: A ranger with a bow
+
+### Added
+- **Sandbox, Ranger:** a sculpted archer in an old forest, with a quilted coat, an arm of roots, and mushrooms that glow. Walk about, draw the bow, and shoot at targets that stand, swing and slide, and at pots, barrels and crates.
+- **Characters:** `Archer`: takes an arrow out of the quiver, draws, aims, shoots and walks at the same time. `Arrows` fly in an arc, are moved by the wind, and stay in what they hit. `bendBow` bends a bow whose string keeps its length.
+- **Characters:** `bindFigure` ties a model of separate parts, from any modeling program, to the skeleton of the engine's people. A text file says what moves each part.
+- **Tools:** `NtModel --rig` does the same with files.
+- **Asset pack Medieval:** the ranger, a bow and arrows, and targets of straw.
+- **Asset pack Nature:** an old forest: trees with roots and single leaves, logs, ferns, mushrooms and boulders.
+- **Asset pack Basics:** tooled leather, quilted cloth, bark, hammered metal, skin and hair; the sounds of a bow and of an arrow that hits.
+- **Geometry:** `makeTube`: a tube along any line, of changing thickness.
+- **Runtime:** `Model::materialName` and `forEachSkinnedPart`.
+
+### Changed
+- **Render:** `FogDesc::color` is the brightness of thick fog in nits at every quality. Before, High and above multiplied it by the sun, some 160 times by day, and lower qualities hardly showed the sun in the fog.
+- **Geometry:** `simplify` measures how far the surface moves. Before, small parts of a model could vanish although little was allowed.
+
+### Fixed
+- **Geometry:** glTF files whose parts share their vertices are read once, not once for each part, and exported ones are smaller.
+
 ## 2026-12-23: Capes, painted ships, patched holes and a coupe
 
 ### Added

@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[100% Complete] [802 of 802 Items Complete]
+[100% Complete] [805 of 805 Items Complete]
 
 ## Build & Infrastructure
 
@@ -786,6 +786,8 @@
 - [x] Guards that patrol, see, hear, chase and search
 - [x] Bodies that fall
 - [x] Capes
+- [x] Archers (bow that bends, quiver, aiming while walking, arrows that stick)
+- [x] Sculpted figures of separate parts tied to the skeleton
 
 ## Asset Packs
 
@@ -879,5 +881,6 @@
   - [x] Dungeon to smash
   - [x] Sea battle (sailing, cannons, damage, sinking, patching, looks of the ships)
   - [x] Capes (cuts, designs, own pictures)
+  - [x] Ranger with a bow
 - [x] Complete small 3D game
 - [x] Complete small 2D game

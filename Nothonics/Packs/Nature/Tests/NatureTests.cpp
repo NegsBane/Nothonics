@@ -1,6 +1,7 @@
 #include <Nothonics/Geometry/EditableMesh.h>
 
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Packs/Nature/Forest.h>
 #include <Nothonics/Packs/Nature/Plants.h>
 #include <Nothonics/Packs/Nature/Rocks.h>
 #include <Nothonics/Test/Test.h>
@@ -51,4 +52,29 @@ NT_TEST(Nature, CrystalsAreAsLargeAsAsked) {
     NT_EXPECT_NEAR(box.min.y, -2.0f, 1e-5f);
     NT_EXPECT_NEAR(box.max.x, 1.0f, 1e-4f);
     NT_EXPECT(volumeOf(crystal) > 1.0f);
+}
+
+NT_TEST(Nature, TheForestIsRootedAndEveryPlantIsAnother) {
+    struct Kind {
+        geometry::Mesh (*make)(u32);
+        f32 low, high; // how tall
+        u32 materials;
+    };
+    const Kind kinds[] = {{&makeOldTree, 10.0f, 18.0f, 2}, {&makeLog, 0.4f, 1.2f, 3}, {&makeFern, 0.3f, 0.9f, 1}, {&makeMushrooms, 0.05f, 0.4f, 2}, {[](u32 seed) { return makeBoulder(0.8f, seed); }, 0.5f, 1.8f, 1}};
+    for (const Kind& kind : kinds) {
+        const geometry::Mesh one = kind.make(1), same = kind.make(1), other = kind.make(2);
+        NT_EXPECT(one.validate() && other.validate());
+        Aabb box = Aabb::empty();
+        for (const Vec3 p : one.positions) box.expand(p);
+        NT_EXPECT(box.min.y <= 0.02f && box.min.y > -1.0f);
+        NT_EXPECT(box.max.y > kind.low && box.max.y < kind.high);
+        for (const geometry::Submesh& part : one.submeshes) NT_EXPECT(part.material < kind.materials);
+        NT_REQUIRE(one.positions.size() == same.positions.size());
+        bool differs = one.positions.size() != other.positions.size();
+        for (u32 i = 0; i < one.positions.size(); ++i) {
+            NT_EXPECT(one.positions[i] == same.positions[i]);
+            differs = differs || !(one.positions[i] == other.positions[i]);
+        }
+        NT_EXPECT(differs);
+    }
 }

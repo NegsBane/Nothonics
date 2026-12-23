@@ -103,7 +103,7 @@ struct FogDesc {
     f32 heightFalloff = 0.2f;
     f32 baseHeight = 0.0f;
     f32 maxOpacity = 1.0f;
-    LinearColor color{0.5f, 0.6f, 0.7f, 1};
+    LinearColor color{0.5f, 0.6f, 0.7f, 1}; // radiance (nits) of thick fog without the sun, which adds its own light: some 1000 by day
     f32 anisotropy = 0.6f;
     bool volumetric = false; // froxel volumetric fog with light shafts
 };

@@ -292,4 +292,44 @@ EditableMesh makeCapsule(f32 radius, f32 height, u32 segments, u32 hemisphereRin
     return revolve(profile.span(), segments, false, false);
 }
 
+Mesh makeTube(Span<const Vec3> points, FunctionRef<f32(f32 part)> radius, u32 sides, f32 uvAround) {
+    const auto across = [](Vec3 along) { return normalize(abs(along.y) < 0.9f ? cross(along, Vec3{0, 1, 0}) : cross(along, Vec3{1, 0, 0})); };
+    Mesh mesh;
+    const u32 count = static_cast<u32>(points.size());
+    if (count < 2 || sides < 3) return mesh;
+    Vec3 u = across(normalize(points[1] - points[0]));
+    f32 along = 0.0f;
+    for (u32 i = 0; i < count; ++i) {
+        const Vec3 way = normalize(points[min(i + 1, count - 1)] - points[i ? i - 1 : 0]);
+        u = normalize(u - way * dot(u, way));
+        const Vec3 v = cross(way, u);
+        if (i) along += length(points[i] - points[i - 1]);
+        const f32 r = radius(static_cast<f32>(i) / static_cast<f32>(count - 1));
+        for (u32 k = 0; k <= sides; ++k) {
+            const f32 a = kTwoPi * static_cast<f32>(k) / static_cast<f32>(sides);
+            const Vec3 out = u * cos(a) + v * sin(a);
+            mesh.positions.push(points[i] + out * r), mesh.normals.push(out), mesh.uvs.push({static_cast<f32>(k) / static_cast<f32>(sides) * uvAround, along});
+        }
+    }
+    const u32 ring = sides + 1;
+    for (u32 i = 0; i + 1 < count; ++i) {
+        for (u32 k = 0; k < sides; ++k) {
+            const u32 a = i * ring + k;
+            mesh.indices.pushAll(a, a + 1, a + ring);
+            mesh.indices.pushAll(a + 1, a + ring + 1, a + ring);
+        }
+    }
+    for (u32 end = 0; end < 2; ++end) {
+        const u32 from = end ? (count - 1) * ring : 0;
+        const Vec3 way = normalize(end ? points[count - 1] - points[count - 2] : points[0] - points[1]);
+        const u32 middle = mesh.positions.size();
+        mesh.positions.push(points[end ? count - 1 : 0]), mesh.normals.push(way), mesh.uvs.push({0, 0});
+        for (u32 k = 0; k < sides; ++k) {
+            if (end) mesh.indices.pushAll(middle, from + k, from + k + 1);
+            else mesh.indices.pushAll(middle, from + k + 1, from + k);
+        }
+    }
+    return mesh;
+}
+
 } // namespace nt::geometry

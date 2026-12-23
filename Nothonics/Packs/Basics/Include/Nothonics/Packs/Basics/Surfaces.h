@@ -28,6 +28,18 @@ SurfaceTextures makePlanks(u32 size, u32 rows, LinearColor light, LinearColor da
 SurfaceTextures makeCanvas(u32 size, u32 strips, LinearColor cloth);
 // Painted pottery: bands around the outside of a vase, whose outline runs down the texture.
 SurfaceTextures makeGlaze(u32 size, LinearColor clay, LinearColor paint);
+// Leather with scrolls pressed into it, `scrolls` by `scrolls` of them, rubbed bright where they stand out. Repeats.
+SurfaceTextures makeTooledLeather(u32 size, u32 scrolls, LinearColor leather, LinearColor rubbed);
+// Two layers of cloth sewn together in lozenges, with scrolls woven into them and a stud at each crossing. Repeats.
+SurfaceTextures makeQuilt(u32 size, u32 lozenges, LinearColor cloth, LinearColor thread);
+// Bark and roots: fibers upwards that twist around each other. Repeats.
+SurfaceTextures makeBark(u32 size, LinearColor light, LinearColor dark);
+// Metal under many small blows of a hammer, dark in its dents. Repeats.
+SurfaceTextures makeHammered(u32 size, u32 dents, LinearColor metal, LinearColor tarnish);
+// Skin, with pores and veins. Repeats.
+SurfaceTextures makeSkin(u32 size, LinearColor skin);
+// Strands of hair upwards, in locks. Repeats.
+SurfaceTextures makeHair(u32 size, LinearColor hair);
 
 // uvScale: how often it repeats on a mesh whose texture coordinates go from 0 to 1.
 render::MaterialId addMaterial(render::Scene& scene, const SurfaceTextures& textures, f32 uvScale = 1.0f);

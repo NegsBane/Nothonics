@@ -32,6 +32,28 @@ void PersonKit::make(Engine& engine, const HumanoidLook& how, Span<const u32> co
     }
 }
 
+bool PersonKit::wear(const Model& model, FunctionRef<render::MaterialId(StringView part, render::MaterialId own)> finish) {
+    if (model.skinCount() == 0 || model.skeleton(0).jointCount() != kJointCount) return false;
+    if (skeleton.jointCount() == 0) skeleton = makeHumanSkeleton();
+    for (u32 i = 0; i < kJointCount; ++i) {
+        if (model.skeleton(0).names[i] != skeleton.names[i]) return false;
+    }
+    figure = nullptr;
+    model.forEachSkinnedPart([&](u32 skin, const geometry::Mesh& shape, Span<const render::MaterialId> own) {
+        if (skin != 0 || figure) return;
+        figure = &shape;
+        materials.clear();
+        for (u32 i = 0; i < own.size(); ++i) materials.push(finish(model.materialName(i), own[i]));
+    });
+    if (!figure) return false;
+    if (bones.empty()) {
+        Array<u32> joints;
+        makeHumanBones(skeleton, bones, restBones, joints);
+        binding.setup(skeleton, joints.span(), restBones.span());
+    }
+    return true;
+}
+
 void PersonKit::dress(ecs::World& world, ecs::Entity wearer) const {
     for (const Extra& extra : extras) {
         MeshRenderer shown;
@@ -56,7 +78,7 @@ void Person::create(Engine& engine, const PersonKit& kit, Vec3 feet, f32 facingY
     ecs::World& world = engine.world();
     entity = world.create(LocalTransform{Transform{feet + Vec3{0, kStanding + kRadius, 0}, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}}}, move(character));
     SkinnedMeshRenderer renderer;
-    renderer.mesh = &kit.mesh;
+    renderer.mesh = kit.figure ? kit.figure : &kit.mesh;
     renderer.materials = kit.materials;
     AnimationPlayer player;
     player.skeleton = &kit.skeleton;

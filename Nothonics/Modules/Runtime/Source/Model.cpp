@@ -162,6 +162,8 @@ bool Model::create(const ModelData& data, render::Scene* scene, const ModelPrepa
         if (m_materials.empty()) m_materials.push(scene->addMaterial({}));
     }
 
+    for (const MaterialInfo& info : data.materials) m_materialNames.push(Name(info.name.view()));
+
     // --- Skins ---
     for (const AnimationInfo& a : data.animations) m_animations.push(a.name);
     Array<Array<u32>> jointsOfSkins;
@@ -302,6 +304,7 @@ void Model::destroy() {
     m_morphs.clear();
     m_meshes.clear();
     m_materials.clear();
+    m_materialNames.clear();
     m_textures.clear();
     m_bounds = Aabb::empty();
 }
@@ -361,6 +364,12 @@ void Model::forEachNode(FunctionRef<void(StringView, const Transform&)> each) co
     for (const Node& node : m_nodes) {
         places.push(node.parent < 0 ? node.local : places[static_cast<u32>(node.parent)] * node.local);
         each(node.name.view(), places.back());
+    }
+}
+
+void Model::forEachSkinnedPart(FunctionRef<void(u32, const geometry::Mesh&, Span<const render::MaterialId>)> each) const {
+    for (const Part& part : m_parts) {
+        if (part.skinned && part.deformed) each(static_cast<u32>(part.rig), *part.deformed, part.materials.span());
     }
 }
 

@@ -415,9 +415,50 @@ bool importGltf(Span<const u8> data, ResourceLoader load, ModelData& out, String
         Mesh mesh;
         MeshMorphs morphs;
         const JsonValue& primitives = meshes[m]["primitives"];
+        // Primitives often share their vertices, one for each material: these are read once
+        struct Shared {
+            Array<i64> streams;
+            u32 first = 0, count = 0;
+        };
+        Array<Shared> read;
         for (u32 p = 0; p < primitives.size(); ++p) {
             const JsonValue& prim = primitives[p];
             const JsonValue& attributes = prim["attributes"];
+            const auto readIndices = [&](Array<u32>& indices, u32 vertices) {
+                if (prim.find("indices")) {
+                    if (!reader.indices(prim["indices"].asInt(), indices)) return false;
+                } else {
+                    indices.resize(vertices);
+                    for (u32 i = 0; i < vertices; ++i) indices[i] = i;
+                }
+                for (const u32 i : indices) {
+                    if (i >= vertices) return false;
+                }
+                return true;
+            };
+            const i64 material = prim["material"].asInt(-1);
+            const u32 materialIndex = material >= 0 && static_cast<u64>(material) < out.materials.size() ? static_cast<u32>(material) : 0;
+            Shared source;
+            static constexpr const char* kStreams[] = {"POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "TEXCOORD_1", "COLOR_0", "JOINTS_0", "WEIGHTS_0"};
+            for (const char* const name : kStreams) source.streams.push(attributes[name].asInt(-1));
+            const JsonValue& targets = prim["targets"];
+            for (u32 t = 0; t < targets.size(); ++t) {
+                for (u32 s = 0; s < 3; ++s) source.streams.push(targets[t][kStreams[s]].asInt(-1));
+            }
+            const Shared* same = nullptr;
+            for (const Shared& other : read) {
+                bool equal = other.streams.size() == source.streams.size();
+                for (u32 i = 0; equal && i < other.streams.size(); ++i) equal = other.streams[i] == source.streams[i];
+                if (equal) same = &other;
+            }
+            if (same) {
+                Array<u32> indices;
+                if (!readIndices(indices, same->count)) return fail("gltf: unreadable indices");
+                if (!triangleList(static_cast<u32>(prim["mode"].asInt(4)), indices)) continue;
+                mesh.submeshes.push(Submesh{mesh.indices.size(), indices.size(), materialIndex});
+                for (const u32 v : indices) mesh.indices.push(same->first + v);
+                continue;
+            }
             Mesh part;
             u32 components = 0, count = 0;
             if (!attributes.find("POSITION") || !reader.floats(attributes["POSITION"].asInt(), values, components, count) || components != 3) {
@@ -458,21 +499,13 @@ bool importGltf(Span<const u8> data, ResourceLoader load, ModelData& out, String
                 part.weights.resize(count);
                 for (u32 i = 0; i < count; ++i) part.weights[i] = Vec4{values[i * 4], values[i * 4 + 1], values[i * 4 + 2], values[i * 4 + 3]};
             }
-            if (prim.find("indices")) {
-                if (!reader.indices(prim["indices"].asInt(), part.indices)) return fail("gltf: unreadable indices");
-            } else {
-                part.indices.resize(count);
-                for (u32 i = 0; i < count; ++i) part.indices[i] = i;
-            }
-            for (u32 i : part.indices) {
-                if (i >= count) return fail("gltf: index out of range");
-            }
+            if (!readIndices(part.indices, count)) return fail("gltf: unreadable indices");
             if (!triangleList(static_cast<u32>(prim["mode"].asInt(4)), part.indices)) continue;
-            const i64 material = prim["material"].asInt(-1);
-            part.submeshes.push(Submesh{0, part.indices.size(), material >= 0 && static_cast<u64>(material) < out.materials.size() ? static_cast<u32>(material) : 0});
+            part.submeshes.push(Submesh{0, part.indices.size(), materialIndex});
             // Morph targets: vertices of primitives without them do not move.
-            const JsonValue& targets = prim["targets"];
             const u32 before = mesh.vertexCount();
+            source.first = before, source.count = count;
+            read.push(static_cast<Shared&&>(source));
             while (morphs.shapes.size() < targets.size()) {
                 MorphShape shape;
                 shape.name = String(meshes[m]["extras"]["targetNames"][morphs.shapes.size()].asString());
@@ -728,8 +761,33 @@ bool exportGltf(const ModelData& model, GltfFormat format, Array<u8>& out) {
         base.uv = mesh.uvs.empty() ? -1 : static_cast<i32>(accessor(mesh.uvs.data(), n, 2, "VEC2", 5126, 34962, false));
         base.uv2 = mesh.uvs2.empty() ? -1 : static_cast<i32>(accessor(mesh.uvs2.data(), n, 2, "VEC2", 5126, 34962, false));
         base.color = mesh.colors.empty() ? -1 : static_cast<i32>(accessor(mesh.colors.data(), n, 4, "VEC4", 5126, 34962, false));
-        base.joints = mesh.joints.empty() ? -1 : static_cast<i32>(accessor(mesh.joints.data(), n, 4, "VEC4", 5123, 34962, false));
-        base.weights = mesh.weights.empty() ? -1 : static_cast<i32>(accessor(mesh.weights.data(), n, 4, "VEC4", 5126, 34962, false));
+        base.joints = base.weights = -1;
+        if (!mesh.joints.empty()) {
+            // A byte for each joint is enough for most skeletons
+            u32 last = 0;
+            for (const JointIndices& joints : mesh.joints) last = max(last, static_cast<u32>(max(max(joints.index[0], joints.index[1]), max(joints.index[2], joints.index[3]))));
+            Array<u8> bytes;
+            for (u32 i = 0; last < 256 && i < n * 4; ++i) bytes.push(static_cast<u8>(mesh.joints[i / 4].index[i % 4]));
+            base.joints = static_cast<i32>(last < 256 ? accessor(bytes.data(), n, 4, "VEC4", 5121, 34962, false) : accessor(mesh.joints.data(), n, 4, "VEC4", 5123, 34962, false));
+        }
+        if (!mesh.weights.empty()) {
+            // Whole parts of 65535, which must be their sum
+            Array<u16> parts;
+            for (const Vec4& weights : mesh.weights) {
+                const f32 sum = weights.x + weights.y + weights.z + weights.w;
+                i32 left = 65535;
+                u32 most = 0;
+                i32 part[4];
+                for (u32 k = 0; k < 4; ++k) {
+                    part[k] = sum > 0.0f ? static_cast<i32>(saturate(weights[k] / sum) * 65535.0f + 0.5f) : 0;
+                    left -= part[k], most = part[k] > part[most] ? k : most;
+                }
+                part[most] += left;
+                for (const i32 each : part) parts.push(static_cast<u16>(each));
+            }
+            base.weights = static_cast<i32>(accessor(parts.data(), n, 4, "VEC4", 5123, 34962, false));
+            accessors.back().normalized = true;
+        }
         for (const Submesh& s : mesh.resolvedSubmeshes()) {
             PrimitiveRefs p = base;
             p.indices = static_cast<i32>(accessor(mesh.indices.data() + s.firstIndex, s.indexCount, 1, "SCALAR", 5125, 34963, false));

@@ -13,6 +13,8 @@ audio::Sound makeClang(f32 pitch, u32 seed);  // metal on metal
 audio::Sound makeWhoosh(f32 seconds, u32 seed); // something fast through the air
 audio::Sound makeThud(u32 seed);                  // something soft that is hit
 audio::Sound makeStep(u32 seed);                  // a boot on stone
+audio::Sound makeTwang(f32 pitch, u32 seed);  // a bow that lets go
+audio::Sound makeStuck(u32 seed);                 // an arrow that hits wood or straw, and trembles
 audio::Sound makeCrack(f32 pitch, u32 seed);  // wood that breaks
 audio::Sound makeShatter(f32 pitch, u32 seed); // pottery in pieces
 audio::Sound makeCrumble(f32 seconds, u32 seed); // stones that come down

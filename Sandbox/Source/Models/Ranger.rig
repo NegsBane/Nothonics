@@ -1,0 +1,74 @@
+# What moves each part of the ranger (NtModel --rig). A line: how the name of the part begins, how it gives way, the joints, and how
+# much coarser than the others it may be simplified.
+skin_head            head   head                        0.35
+eyes                 plain  head                        0.35
+irises               plain  head                        0.3
+pupils               plain  head                        0.3
+skin_neck            limb   chest,neck,head             0.6
+hair_base            limb   head                        3
+hair                 limb   head                 4.5
+beard_base           limb   head                 1.1
+beard                limb   head                 0.65
+brows                plain  head                        0.9
+lashes               plain  head
+skin_forearm_left    limb   elbow.l,wrist.l             0.7
+skin_hand_left       limb   wrist.l                     0.7
+nails_left           limb   wrist.l
+
+# What grows on them
+vines_head           piece  head
+flowers_head         plain  head                        1.8
+mushrooms_head       plain  head                        1.4
+mushroom_stems_head  plain  head
+vines_neck           piece  chest
+flowers_neck         plain  chest                       1.8
+mushrooms_neck       plain  chest                       1.4
+mushroom_stems_neck  plain  chest
+vines_forearm        piece  elbow.r
+flowers_forearm      plain  elbow.r                     1.8
+mushrooms_forearm    plain  elbow.r                     1.4
+mushroom_stems_forearm plain elbow.r
+vines_arm            piece  shoulder.r
+flowers_arm          plain  shoulder.r                  1.8
+mushrooms_arm        plain  shoulder.r                  1.4
+mushroom_stems_arm   plain  shoulder.r
+root_arm_upper       limb   chest,shoulder.r,elbow.r    2
+root_forearm         limb   shoulder.r,elbow.r,wrist.r  1.3
+root_hand            limb   wrist.r
+
+# Clothes
+coat_sleeve_left     limb   chest,shoulder.l,elbow.l    1.5
+coat_cuff_left       limb   shoulder.l,elbow.l
+coat_sleeve_right    limb   chest,shoulder.r,elbow.r    1.5
+coat                 limb   hips,spine,chest,shoulder.l,shoulder.r 1.5
+hood                 limb   chest,neck
+pauldron             piece  chest,shoulder.l
+trousers_left        limb   hips,thigh.l,knee.l         1.6
+trousers_right       limb   hips,thigh.r,knee.r         1.6
+boot_left            limb   knee.l,ankle.l
+boot_right           limb   knee.r,ankle.r
+boot_straps_left     limb   knee.l,ankle.l              1.4
+boot_straps_right    limb   knee.r,ankle.r              1.4
+boot_buckles_left    piece  knee.l,ankle.l
+boot_buckles_right   piece  knee.r,ankle.r
+soles_left           plain  ankle.l
+soles_right          plain  ankle.r
+skirt_stitches       skirt  hips,thigh.l,thigh.r        2.5
+skirt                skirt  hips,thigh.l,thigh.r
+
+# What they carry
+chest_strap          limb   spine,chest
+strap_buckles        piece  chest
+quiver               piece  chest                       1.5
+backpack             piece  chest
+bedroll              piece  spine                       1.5
+belts                limb   hips,spine
+belt_buckles         piece  hips
+bottles_glass        plain  hips                        1.8
+bottle_corks         plain  hips                        2
+bottle               piece  hips                        1.8
+herb                 plain  hips                        3.5
+rope                 piece  hips                        3.5
+horn                 piece  hips
+mortar               piece  hips
+pouch                piece  hips

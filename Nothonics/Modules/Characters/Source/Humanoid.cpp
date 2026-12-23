@@ -1,6 +1,7 @@
 #include <Nothonics/Characters/Humanoid.h>
 
 #include <Nothonics/Animation/IK.h>
+#include <Nothonics/Characters/Figure.h>
 #include <Nothonics/Core/Utility.h>
 #include <Nothonics/Jobs/Jobs.h>
 #include <Nothonics/Math/Scalar.h>
@@ -79,6 +80,7 @@ struct Layer {
 struct Sculptor {
     Transform bind[kJointCount];
     Transform unbind[kJointCount];
+    Span<const Mat4> inverseBind;
 
     f32 distanceTo(const Blob& blob, Vec3 p) const {
         const Vec3 q = unbind[blob.joint].transformPoint(p);
@@ -115,37 +117,7 @@ struct Sculptor {
     void weigh(const Layer& layer, Vec3 p, geometry::JointIndices& joints, Vec4& weights) const {
         weights = {1, 0, 0, 0};
         if (layer.rigid >= 0) return void(joints.index[0] = static_cast<u16>(layer.rigid));
-        // Each bone holds what is near it, compared with how thick the body is there.
-        static constexpr struct {
-            u32 joint;
-            Vec3 end;
-            f32 radius;
-        } kBones[] = {
-            {kHips, {0, 0.1f, 0}, 0.14f}, {kSpine, {0, 0.17f, 0}, 0.14f}, {kChest, {0, 0.2f, 0}, 0.16f}, {kNeck, {0, 0.08f, 0}, 0.06f}, {kHead, {0, 0.2f, 0}, 0.075f},
-            {kShoulderL, {0, -0.285f, 0}, 0.052f}, {kElbowL, {0, -0.255f, 0}, 0.042f}, {kWristL, {0, -0.12f, 0}, 0.034f},
-            {kShoulderR, {0, -0.285f, 0}, 0.052f}, {kElbowR, {0, -0.255f, 0}, 0.042f}, {kWristR, {0, -0.12f, 0}, 0.034f},
-            {kThighL, {0, -0.42f, 0}, 0.082f}, {kKneeL, {0, -0.415f, 0}, 0.052f}, {kAnkleL, {0, -0.05f, -0.08f}, 0.05f},
-            {kThighR, {0, -0.42f, 0}, 0.082f}, {kKneeR, {0, -0.415f, 0}, 0.052f}, {kAnkleR, {0, -0.05f, -0.08f}, 0.05f},
-        };
-        f32 best[4] = {};
-        u16 which[4] = {};
-        for (const auto& bone : kBones) {
-            const Vec3 q = unbind[bone.joint].transformPoint(p);
-            const f32 t = saturate(dot(q, bone.end) / lengthSquared(bone.end)), d = length(q - bone.end * t) / bone.radius;
-            const f32 d2 = d * d, d4 = d2 * d2;
-            f32 w = 1.0f / (0.05f + d4 * d4);
-            if (bone.joint >= kThighL) w *= smoothstep(-0.02f, 0.02f, bone.joint >= kThighR ? p.x : -p.x);
-            else if (bone.joint >= kShoulderL) w *= smoothstep(0.05f, 0.12f, bone.joint >= kShoulderR ? p.x : -p.x);
-            for (u32 i = 0; i < 4; ++i) {
-                if (w <= best[i]) continue;
-                for (u32 j = 3; j > i; --j) best[j] = best[j - 1], which[j] = which[j - 1];
-                best[i] = w, which[i] = static_cast<u16>(bone.joint);
-                break;
-            }
-        }
-        const f32 sum = best[0] + best[1] + best[2] + best[3];
-        for (u32 i = 0; i < 4; ++i) joints.index[i] = which[i];
-        weights = Vec4{best[0], best[1], best[2], best[3]} / sum;
+        weighHuman(inverseBind, p, 0, joints, weights);
     }
 
     // Surface nets: a vertex in each cell of a grid that the surface goes through, pulled onto the surface.
@@ -309,6 +281,7 @@ void addHead(Layer& layer) {
 
 void makeHumanMesh(const Skeleton& skeleton, const HumanoidLook& look, geometry::Mesh& mesh) {
     Sculptor sculptor;
+    sculptor.inverseBind = skeleton.inverseBind.span();
     for (u32 i = 0; i < kJointCount; ++i) {
         const Mat4 bind = inverse(skeleton.inverseBind[i]);
         sculptor.bind[i] = Transform{bind.transformPoint({}), Quat::fromMat3(bind.upperLeft()), Vec3{1.0f}};

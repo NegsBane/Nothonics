@@ -1240,3 +1240,56 @@ NT_TEST(Clay, ShapesMeltIntoEachOtherAndAreClosed) {
     NT_EXPECT(hollow.volume() < arms.volume() - 0.01f);
     NT_EXPECT(Clay{}.toMesh(0.1f).positions.empty());
 }
+
+NT_TEST(GeometrySimplify, SmallThingsKeepTheirShape) {
+    // The tolerance is a distance: a thin twig loses as little of its shape as a large trunk
+    const f32 sizes[] = {1.0f, 0.001f};
+    for (const f32 size : sizes) {
+        Mesh twig = makeIcoSphere(1.0f, 5).toMesh();
+        for (Vec3& p : twig.positions) p = p * Vec3{size, 12.0f * size, size};
+        const f32 before = twig.volume();
+        const u32 triangles = twig.triangleCount();
+        const SimplifyResult result = simplify(twig, {.targetTriangles = 4, .maxError = 0.001f});
+        NT_EXPECT(result.triangles < triangles * 3 / 4);
+        NT_EXPECT_NEAR(twig.volume() / before, 1.0f, 0.06f);
+    }
+}
+
+NT_TEST(Gltf, SharedVerticesAreReadOnce) {
+    // Many materials on one mesh: each is a primitive, and all have the same vertices
+    ModelData model;
+    Mesh cube = makeCube({1, 1, 1}).toMesh();
+    const u32 vertices = cube.vertexCount(), indices = cube.indices.size();
+    cube.submeshes.clear();
+    for (u32 i = 0; i < 6; ++i) {
+        MaterialInfo material;
+        material.name = String::format("side %u", i);
+        model.materials.push(material);
+        cube.submeshes.push(Submesh{i * 6, 6, i});
+    }
+    model.meshes.push(cube);
+    NodeInfo node;
+    node.mesh = 0;
+    model.nodes.push(node);
+    model.roots.push(0);
+    Array<u8> bytes;
+    NT_REQUIRE(exportGltf(model, GltfFormat::Binary, bytes));
+    ModelData back;
+    NT_REQUIRE(importGltf(bytes.span(), [](StringView, Array<u8>&) { return false; }, back, nullptr));
+    NT_REQUIRE(back.meshes.size() == 1 && back.meshes[0].submeshes.size() == 6);
+    NT_EXPECT_EQ(back.meshes[0].vertexCount(), vertices);
+    NT_EXPECT_EQ(back.meshes[0].indices.size(), indices);
+    NT_EXPECT_EQ(back.meshes[0].submeshes[5].material, 5u);
+    NT_EXPECT_EQ(back.meshes[0].submeshes[5].firstIndex, 30u);
+    NT_EXPECT_NEAR(back.meshes[0].volume(), 1.0f, 1e-4f);
+}
+
+NT_TEST(Primitives, TubesAreClosedAndLookOutward) {
+    const Vec3 line[] = {{0, 0, 0}, {0, 1, 0}, {0.5f, 2, 0}, {1.5f, 2.5f, 0}};
+    const Mesh tube = makeTube(line, [](f32) { return 0.1f; }, 32);
+    f32 long_ = 0.0f;
+    for (u32 i = 0; i < 3; ++i) long_ += length(line[i + 1] - line[i]);
+    NT_EXPECT(tube.validate());
+    NT_EXPECT_NEAR(tube.volume(), kPi * 0.01f * long_, 0.05f * kPi * 0.01f * long_);
+    NT_EXPECT(makeTube(Span<const Vec3>(line, 1), [](f32) { return 0.1f; }).positions.empty());
+}

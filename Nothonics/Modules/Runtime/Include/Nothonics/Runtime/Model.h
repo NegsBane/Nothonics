@@ -69,11 +69,14 @@ public:
 
     u32 materialCount() const { return m_materials.size(); }
     render::MaterialId material(u32 index) const { return m_materials[index]; }
+    StringView materialName(u32 index) const { return index < m_materialNames.size() ? m_materialNames[index].view() : StringView(); }
     // Materials in files of their own (geometry::MaterialInfo::file), which ModelAsset uses; others are empty.
     asset::AssetHandle<RenderMaterial> materialFile(u32 index) const;
     Aabb bounds() const { return m_bounds; } // of the rest pose
     // Every node with its name and its place in the model, in the rest pose.
     void forEachNode(FunctionRef<void(StringView name, const Transform& place)> each) const;
+    // The meshes that a skin deforms, with their materials by Submesh::material.
+    void forEachSkinnedPart(FunctionRef<void(u32 skin, const geometry::Mesh& mesh, Span<const render::MaterialId> materials)> each) const;
     // The parts that are not deformed, for showing the model without entities: many times, for example. `place` is where the
     // part stands in the model.
     void forEachRigidPart(FunctionRef<void(render::MeshId mesh, Span<const render::MaterialId> materials, const Mat4& place)> each) const;
@@ -113,6 +116,7 @@ private:
     Array<geometry::MeshMorphs*> m_morphs;
     Array<render::MeshId> m_meshes;
     Array<render::MaterialId> m_materials;
+    Array<Name> m_materialNames;
     Array<asset::AssetHandle<RenderMaterial>> m_materialFiles;
     Array<render::TextureId> m_textures;
     Aabb m_bounds = Aabb::empty();

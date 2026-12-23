@@ -3,6 +3,7 @@
 #include <Nothonics/Animation/RagdollBinding.h>
 #include <Nothonics/Characters/Humanoid.h>
 #include <Nothonics/Runtime/Engine.h>
+#include <Nothonics/Runtime/Model.h>
 
 namespace nt::characters {
 
@@ -29,6 +30,12 @@ struct PersonKit {
 
     // Colors by part, sRGB; 0: the usual one.
     void make(runtime::Engine& engine, const HumanoidLook& how, Span<const u32> colors = {});
+
+    // Instead of a grown body: a figure that somebody has modeled and NtModel --rig has tied to the skeleton (Figure.h). The model
+    // must outlive the people. finish: the material of each part, by its name; `own` is the one in the file. False: it is
+    // tied to something else.
+    bool wear(const runtime::Model& figure, FunctionRef<render::MaterialId(StringView part, render::MaterialId own)> finish);
+    const geometry::Mesh* figure = nullptr;
 };
 
 // Somebody who walks around: a Character with a body that moves its legs. Not to be moved in memory.
@@ -61,6 +68,7 @@ public:
     physics::CharacterController* controller() const { return m_engine->characterOf(entity); }
     Span<const Transform> joints() const { return m_model.span(); } // of the last frame, from the feet: by Joint
     const HumanoidLook& look() const { return m_kit->look; }
+    const PersonKit& kit() const { return *m_kit; }
     f32 height() const { return m_halfHeight + kRadius; }          // of the entity above the feet
 
     ecs::Entity entity; // the Character

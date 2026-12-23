@@ -178,6 +178,138 @@ SurfaceTextures makeCanvas(u32 size, u32 strips, LinearColor cloth) {
     });
 }
 
+namespace {
+
+// Vines that roll up into spirals, one in each of cells x cells, every one turned another way: 1 on them, 0 beside them.
+f32 scrollwork(f32 u, f32 v, u32 cells, u32 seed) {
+    // None is quite round
+    const f32 x = u * static_cast<f32>(cells) + 0.45f * (noise(u, v, cells * 2, cells * 2, seed + 40) - 0.5f), y = v * static_cast<f32>(cells) + 0.45f * (noise(u, v, cells * 2, cells * 2, seed + 41) - 0.5f);
+    const i32 i = static_cast<i32>(floor(x)), k = static_cast<i32>(floor(y));
+    f32 most = 0.0f;
+    for (i32 dy = -1; dy <= 1; ++dy) {
+        for (i32 dx = -1; dx <= 1; ++dx) {
+            const u32 a = static_cast<u32>(i + dx + static_cast<i32>(cells)) % cells, b = static_cast<u32>(k + dy + static_cast<i32>(cells)) % cells;
+            const f32 own = random(a + seed, b + seed * 3);
+            const Vec2 from{x - static_cast<f32>(i + dx) - 0.5f - 0.24f * (own - 0.5f), y - static_cast<f32>(k + dy) - 0.5f - 0.24f * (random(b + seed, a + 9) - 0.5f)};
+            const f32 r = length(from), turn = (a + b) % 2 ? 1.0f : -1.0f, angle = atan2(from.y, from.x) * turn / kTwoPi + own;
+            // The line of the spiral, thick outside and thin within
+            const f32 part = fract(r * 4.2f - angle), line = 1.0f - smoothstep(0.1f, 0.22f, abs(part - 0.5f) * lerp(1.25f, 0.85f, saturate(r * 1.6f)));
+            // Leaves that stand off from its outer turn
+            const f32 leaf = 1.0f - smoothstep(0.0f, 0.09f, abs(r - 0.56f - 0.1f * sin(angle * kTwoPi * 5.0f)) - 0.02f);
+            const f32 inside = 1.0f - smoothstep(0.48f, 0.56f, r);
+            most = max(most, max(line * inside, leaf * 0.85f * (1.0f - smoothstep(0.62f, 0.72f, r))));
+        }
+    }
+    return most;
+}
+
+} // namespace
+
+SurfaceTextures makeTooledLeather(u32 size, u32 scrolls, LinearColor leather, LinearColor rubbed) {
+    return bake(size, [&](u32 x, u32 y) {
+        const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);
+        const f32 raised = scrollwork(u, v, scrolls, 5), grain = noise(u, v, 90, 90, 31), stain = clouds(u, v, 4, 33), crease = 1.0f - smoothstep(0.0f, 0.05f, abs(noise(u, v, 11, 9, 35) - 0.5f));
+        const f32 bright = raised * smoothstep(0.35f, 0.8f, stain * 0.7f + grain * 0.4f);
+        Texel t;
+        t.color = shade(mix(leather, rubbed, 0.75f * bright), (0.5f + 0.5f * raised) * (0.7f + 0.5f * stain) * (0.88f + 0.2f * grain) * (1.0f - 0.25f * crease));
+        t.height = static_cast<f32>(size) / static_cast<f32>(scrolls) * 0.028f * raised + 0.8f * grain - 0.8f * crease;
+        t.roughness = lerp(0.82f, 0.48f, bright) - 0.06f * grain;
+        t.occlusion = 0.55f + 0.45f * raised;
+        return t;
+    });
+}
+
+SurfaceTextures makeQuilt(u32 size, u32 lozenges, LinearColor cloth, LinearColor thread) {
+    return bake(size, [&](u32 x, u32 y) {
+        const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);
+        const f32 n = static_cast<f32>(lozenges), wave_ = 0.03f * sin(v * kTwoPi * 2.0f);
+        const f32 a = fract((u + wave_) * n + v * n * 0.5f), b = fract((u + wave_) * n - v * n * 0.5f);
+        const f32 toA = min(a, 1.0f - a), toB = min(b, 1.0f - b), seam = min(toA, toB), cross_ = sqrt(toA * toA + toB * toB);
+        const f32 puffed = smoothstep(0.0f, 0.3f, seam), sewn = 1.0f - smoothstep(0.016f, 0.034f, seam), stitch = sewn * (fract((toA < toB ? b : a) * 7.0f) < 0.6f ? 1.0f : 0.0f);
+        const f32 pattern = scrollwork(u, v, lozenges, 11), weave = 0.5f + 0.25f * (wrapAngle(static_cast<f32>(x) * 1.57f) + wrapAngle(static_cast<f32>(y) * 1.57f)) * 0.3f;
+        const f32 stain = clouds(u, v, 4, 51), stud = 1.0f - smoothstep(0.055f, 0.075f, cross_);
+        Texel t;
+        t.color = shade(mix(cloth, thread, 0.5f * pattern * puffed), (0.55f + 0.45f * puffed) * (0.7f + 0.5f * stain) * (0.9f + 0.18f * weave));
+        t.color = mix(t.color, shade(thread, 1.25f), max(stitch * 0.7f, stud * 0.8f));
+        t.height = static_cast<f32>(size) / n * (0.075f * puffed + 0.016f * pattern * puffed + 0.05f * stud * (1.0f - square(cross_ / 0.075f))) + 0.5f * weave + 0.9f * stitch;
+        t.roughness = lerp(0.93f, 0.7f, max(pattern * puffed * 0.7f, stud));
+        t.occlusion = 0.5f + 0.5f * smoothstep(0.0f, 0.14f, seam + 0.1f * stud);
+        return t;
+    });
+}
+
+SurfaceTextures makeBark(u32 size, LinearColor light, LinearColor dark) {
+    return bake(size, [&](u32 x, u32 y) {
+        const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);
+        const f32 bend = 0.1f * noise(u, v, 4, 3, 61) + 0.035f * noise(u, v, 9, 7, 62);
+        // Strands of two sizes, with furrows between them
+        const f32 a = fract((u + bend) * 9.0f), b = fract((u - bend * 0.7f + 0.3f) * 23.0f);
+        const f32 round = sqrt(saturate(4.0f * a * (1.0f - a))), fine = sqrt(saturate(4.0f * b * (1.0f - b)));
+        const f32 fibers = noise(u, v, 120, 10, 63), stain = clouds(u, v, 5, 64), crack = smoothstep(0.62f, 0.75f, noise(u, v, 24, 14, 65)) * (1.0f - round);
+        const f32 high = 0.65f * round + 0.25f * fine + 0.1f * fibers;
+        Texel t;
+        t.color = shade(mix(dark, light, saturate(high * 1.1f - 0.25f + 0.3f * (stain - 0.5f))), (0.75f + 0.4f * stain) * (0.85f + 0.25f * fibers) * (1.0f - 0.4f * crack));
+        t.height = static_cast<f32>(size) * 0.018f * high - 2.0f * crack;
+        t.roughness = 0.88f - 0.14f * high;
+        t.occlusion = 0.4f + 0.6f * smoothstep(0.1f, 0.7f, high);
+        return t;
+    });
+}
+
+SurfaceTextures makeHammered(u32 size, u32 dents, LinearColor metal, LinearColor tarnish) {
+    SurfaceTextures out = bake(size, [&](u32 x, u32 y) {
+        const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);
+        const f32 fx = u * static_cast<f32>(dents), fy = v * static_cast<f32>(dents);
+        const i32 i = static_cast<i32>(floor(fx)), k = static_cast<i32>(floor(fy));
+        f32 nearest = 9.0f;
+        for (i32 dy = -1; dy <= 1; ++dy) {
+            for (i32 dx = -1; dx <= 1; ++dx) {
+                const u32 a = static_cast<u32>(i + dx + static_cast<i32>(dents)) % dents, b = static_cast<u32>(k + dy + static_cast<i32>(dents)) % dents;
+                const Vec2 from{fx - static_cast<f32>(i + dx) - random(a, b + 71), fy - static_cast<f32>(k + dy) - random(b + 73, a)};
+                nearest = min(nearest, length(from));
+            }
+        }
+        const f32 stain = clouds(u, v, 4, 75), high = saturate(nearest), old = saturate(0.8f * smoothstep(0.35f, 0.75f, stain) + 0.4f * (1.0f - high) - 0.1f);
+        Texel t;
+        t.color = mix(metal, tarnish, old);
+        t.height = static_cast<f32>(size) / static_cast<f32>(dents) * 0.09f * high * high;
+        t.roughness = lerp(0.28f, 0.62f, old);
+        t.occlusion = 0.75f + 0.25f * high;
+        return t;
+    });
+    for (u32 i = 2; i < out.metalRough.pixels.size(); i += 4) out.metalRough.pixels[i] = 235;
+    return out;
+}
+
+SurfaceTextures makeSkin(u32 size, LinearColor skin) {
+    return bake(size, [&](u32 x, u32 y) {
+        const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);
+        const f32 blotch = clouds(u, v, 5, 81), pores = noise(u, v, 110, 110, 83), lines = noise(u, v, 60, 34, 85);
+        const f32 vein = (1.0f - smoothstep(0.0f, 0.035f, abs(noise(u, v, 5, 3, 87) - 0.5f))) * smoothstep(0.45f, 0.7f, blotch);
+        Texel t;
+        t.color = {skin.r * (0.86f + 0.24f * blotch), skin.g * (0.8f + 0.3f * blotch - 0.02f * vein), skin.b * (0.78f + 0.32f * blotch + 0.03f * vein), 1};
+        t.color = shade(t.color, 0.95f + 0.07f * pores);
+        t.height = 0.3f * pores + 0.2f * lines + 0.9f * vein;
+        t.roughness = 0.56f + 0.12f * pores - 0.06f * blotch;
+        t.occlusion = 1.0f;
+        return t;
+    });
+}
+
+SurfaceTextures makeHair(u32 size, LinearColor hair) {
+    return bake(size, [&](u32 x, u32 y) {
+        const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);
+        const f32 bend = 0.05f * noise(u, v, 4, 3, 91), lock = noise(u + bend, v, 14, 2, 93), strand = noise(fract(u + bend), v, 90, 3, 95), fine = noise(fract(u + bend), v, 200, 5, 97);
+        const f32 high = 0.5f * lock + 0.3f * strand + 0.2f * fine;
+        Texel t;
+        t.color = shade(hair, 0.35f + 1.3f * high);
+        t.height = 9.0f * lock + 3.5f * strand + 1.5f * fine;
+        t.roughness = 0.62f - 0.18f * fine;
+        t.occlusion = 0.4f + 0.6f * smoothstep(0.15f, 0.6f, high);
+        return t;
+    });
+}
+
 SurfaceTextures makeGlaze(u32 size, LinearColor clay, LinearColor paint) {
     return bake(size, [&](u32 x, u32 y) {
         const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);

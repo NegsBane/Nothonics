@@ -9,7 +9,7 @@ using namespace nt;
 using namespace nt::packs::basics;
 
 NT_TEST(Basics, SoundsCanBeHeardAndDoNotClip) {
-    const audio::Sound sounds[] = {makeKnock(0.8f, 4), makePing(880.0f), makeSlide(260.0f, 560.0f, 0.16f), makeClang(1.0f, 31), makeWhoosh(0.24f, 8), makeThud(6), makeStep(1), makeCrack(1.0f, 40), makeShatter(1.0f, 50), makeCrumble(0.9f, 60), makeCoins(72), makeFire(), makeEngine()};
+    const audio::Sound sounds[] = {makeKnock(0.8f, 4), makePing(880.0f), makeSlide(260.0f, 560.0f, 0.16f), makeClang(1.0f, 31), makeTwang(1.0f, 3), makeStuck(20), makeWhoosh(0.24f, 8), makeThud(6), makeStep(1), makeCrack(1.0f, 40), makeShatter(1.0f, 50), makeCrumble(0.9f, 60), makeCoins(72), makeFire(), makeEngine()};
     for (const audio::Sound& sound : sounds) {
         Array<i16> samples;
         NT_REQUIRE(sound.valid() && sound.decode(samples) && samples.size() > 1000u);
@@ -23,7 +23,8 @@ NT_TEST(Basics, SoundsCanBeHeardAndDoNotClip) {
 
 NT_TEST(Basics, SurfacesHaveAllTheirPictures) {
     const LinearColor light{0.5f, 0.4f, 0.3f, 1}, dark{0.2f, 0.15f, 0.1f, 1};
-    const SurfaceTextures all[] = {makeBricks(64, 4, 4, light, dark), makeTiles(64, 2, light, dark), makeStones(64, 2, 2, light, dark), makeWood(64, light, dark), makeGlaze(64, light, dark)};
+    const SurfaceTextures all[] = {makeBricks(64, 4, 4, light, dark), makeTiles(64, 2, light, dark), makeStones(64, 2, 2, light, dark), makeWood(64, light, dark), makeGlaze(64, light, dark),
+                                   makeTooledLeather(64, 3, light, dark), makeQuilt(64, 2, light, dark), makeBark(64, light, dark), makeHammered(64, 5, light, dark), makeSkin(64, light), makeHair(64, dark)};
     for (const SurfaceTextures& textures : all) {
         const asset::Image* const images[] = {&textures.color, &textures.normal, &textures.metalRough};
         for (const asset::Image* const image : images) NT_EXPECT(image->width == 64u && image->height == 64u && image->pixels.size() == 64u * 64u * 4u);

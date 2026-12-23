@@ -59,8 +59,8 @@ bool SkywardGame::build() {
     m_pine = scene.addMesh(makeTree(Tree::Pine));
     m_oak = scene.addMesh(makeTree(Tree::Oak));
     scene.fog.enabled = true; // a sea of mist below
-    scene.fog.density = 0.09f, scene.fog.heightFalloff = 0.45f, scene.fog.baseHeight = -11.0f;
-    scene.fog.color = {5000.0f, 6000.0f, 7600.0f, 1};
+    scene.fog.density = 0.25f, scene.fog.heightFalloff = 0.35f, scene.fog.baseHeight = -11.0f;
+    scene.fog.color = {12000.0f, 14500.0f, 18000.0f, 1};
 
     const u32 colors[] = {0, 0x5A3018, 0, 0x2E7D86, 0x4A4238, 0, 0, 0xD9A441};
     m_kit.make(engine(), {}, colors);

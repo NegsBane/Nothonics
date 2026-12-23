@@ -105,6 +105,38 @@ audio::Sound makeThud(u32 seed) {
     return tape.sound(0.85f);
 }
 
+audio::Sound makeTwang(f32 pitch, u32 seed) {
+    Pcg32 rng{seed};
+    Tape tape(0.45f);
+    f32 low = 0.0f, band = 0.0f;
+    // The string, the limbs that stop, and the air
+    tape.add(0.0f, 0.4f, [&](f32 t) { return (0.6f * wave(98.0f * pitch, t) + 0.35f * wave(197.0f * pitch, t) + 0.18f * wave(331.0f * pitch, t)) * exp(-14.0f * t) * min(t * 1500.0f, 1.0f); });
+    tape.add(0.0f, 0.06f, [&](f32 t) {
+        low += 0.35f * (random(rng) - low);
+        return 2.2f * low * exp(-90.0f * t);
+    });
+    tape.add(0.01f, 0.3f, [&](f32 t) {
+        const f32 open = 0.35f * exp(-7.0f * t);
+        low += open * band;
+        band += open * (random(rng) - low - 0.6f * band);
+        return 0.7f * band * exp(-11.0f * t);
+    });
+    return tape.sound(0.6f);
+}
+
+audio::Sound makeStuck(u32 seed) {
+    Pcg32 rng{seed};
+    Tape tape(0.4f);
+    const f32 pitch = 0.9f + 0.2f * random(rng);
+    f32 low = 0.0f;
+    tape.add(0.0f, 0.1f, [&](f32 t) {
+        low += 0.3f * (random(rng) - low);
+        return (3.0f * low + 0.9f * wave(170.0f * pitch, t)) * exp(-48.0f * t);
+    });
+    tape.add(0.01f, 0.36f, [&](f32 t) { return 0.3f * wave(74.0f * pitch, t) * (0.6f + 0.4f * wave(15.0f, t)) * exp(-9.0f * t); });
+    return tape.sound(0.7f);
+}
+
 audio::Sound makeStep(u32 seed) {
     Pcg32 rng{seed};
     Tape tape(0.13f);

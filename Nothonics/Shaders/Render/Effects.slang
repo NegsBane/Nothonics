@@ -201,7 +201,7 @@ void injectFog(uint3 id : SV_DispatchThreadID) {
     const float phase = (1.0 - g * g) / (4.0 * kPi * pow(1.0 + g * g - 2.0 * g * dot(V, gFrame.sunDirection.xyz), 1.5));
     float sun = (gFrame.flags & kFrameShadows) != 0 ? cascadeShadow(s, z, float2(id.xy)) : 1.0;
     float3 light = gFrame.sunColor.rgb * gFrame.sunDirection.w * sun * phase;
-    light += gFrame.fogColor.rgb * gFrame.sunDirection.w * 0.02 / (4.0 * kPi); // ambient sky
+    light += gFrame.fogColor.rgb; // the sky from all around, as in heightFog
     const uint cluster = clusterIndex(uv * gFrame.viewport.xy, z);
     const uint4 cell = gClusterGrid[cluster];
     for (uint i = 0; i < cell.y; ++i) {

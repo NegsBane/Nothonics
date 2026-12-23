@@ -8,6 +8,8 @@
 //   glTF 2.0 export: .glb, or .gltf with the buffer embedded as a data URI.
 //   OBJ import: positions (with optional vertex colors), UVs, normals, polygons (triangulated),
 //     groups and materials from MTL libraries.
+//   3MF import, as programs for 3D printing and CAD write it: parts with their names, places and colors. Turned to have y
+//     up, in meters, with normals made for it.
 
 #include <Nothonics/Core/Span.h>
 #include <Nothonics/Core/StringView.h>
@@ -17,6 +19,8 @@ namespace nt::geometry {
 
 bool importGltf(Span<const u8> data, ResourceLoader load, ModelData& out, String* error = nullptr);
 bool importObj(StringView text, ResourceLoader load, ModelData& out, String* error = nullptr);
+
+bool import3mf(Span<const u8> data, ModelData& out, String* error = nullptr);
 
 enum class GltfFormat : u8 { Binary, Embedded };
 // Writes every mesh, material, embedded texture, node and skin; models without nodes get one

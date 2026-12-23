@@ -792,7 +792,7 @@ void EffectEditor::lookPanel(ui::Context& ui, Emitter& emitter, bool& changed) {
     changed |= choice(ui, "Drawn as", e.draw, kinds);
     if (e.draw == EffectDraw::None) return ui.label("Only to start other emitters", ui.style().textDim);
     if (e.draw == EffectDraw::Meshes) {
-        changed |= pickFile(ui, "Model", emitter.mesh, ".glb .gltf .model .obj");
+        changed |= pickFile(ui, "Model", emitter.mesh, ".glb .gltf .model .obj .3mf");
         changed |= pickFile(ui, "Material", emitter.material, ".material");
         changed |= ui.checkbox("Casts shadows", e.castShadows);
         return;

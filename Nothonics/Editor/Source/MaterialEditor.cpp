@@ -432,7 +432,7 @@ void MaterialEditor::stagePanel(ui::Context& ui) {
     ui.tooltip("1 to 6");
     if (m_shape == MaterialShape::Model) {
         String reference = m_model.empty() ? String() : String("@") + m_model.view();
-        if (pickFile(ui, "Model", reference, ".glb .gltf .model .obj")) {
+        if (pickFile(ui, "Model", reference, ".glb .gltf .model .obj .3mf")) {
             m_model = reference.empty() ? String() : assetOf(reference);
             showOn(MaterialShape::Model);
         }

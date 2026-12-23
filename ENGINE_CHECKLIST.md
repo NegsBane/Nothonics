@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[100% Complete] [798 of 798 Items Complete]
+[100% Complete] [802 of 802 Items Complete]
 
 ## Build & Infrastructure
 
@@ -441,6 +441,7 @@
 - [x] BVH construction
 - [x] Mesh import: glTF
 - [x] Mesh import: OBJ
+- [x] Mesh import: 3MF
 - [x] Mesh export: glTF
 - [x] One mesh, skin and morph format shared with Render
 - [x] Import robust against damaged files
@@ -794,6 +795,7 @@
 - [x] Seafaring
 - [x] Nature
 - [x] Vehicles
+  - [x] Cars from model files
 - [x] Pixels (2D pictures)
 
 ## Editor
@@ -844,6 +846,7 @@
 - [x] Shader compiler driver (Slang, permutations, SPIR-V and WGSL)
 - [x] Local web dev server (cross-origin isolation headers)
 - [x] Texture tool CLI
+- [x] Model tool CLI
 - [x] Package builder
 - [x] Reflection code generator
 
@@ -860,6 +863,7 @@
   - [x] Physics playground (shapes, joints, stacks, queries)
   - [x] Character controller and camera
   - [x] Vehicle
+    - [x] Choice of cars and paints
   - [x] Ragdoll, cloth and soft bodies
   - [x] 2D physics and sprites
   - [x] Animation (blending, state machine, inverse kinematics)

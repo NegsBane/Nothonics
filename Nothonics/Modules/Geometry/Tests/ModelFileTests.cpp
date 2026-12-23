@@ -1,8 +1,9 @@
 #include <Nothonics/Core/Compression.h>
+
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Core/VersionedFile.h>
-#include <Nothonics/Geometry/Formats.h>
 #include <Nothonics/Geometry/EditableModel.h>
+#include <Nothonics/Geometry/Formats.h>
 #include <Nothonics/Geometry/ModelFile.h>
 #include <Nothonics/Geometry/Optimize.h>
 #include <Nothonics/Geometry/Primitives.h>
@@ -224,4 +225,80 @@ NT_TEST(ModelFile, OlderVersion) {
     ModelData back;
     NT_REQUIRE(decodeModel(old.span(), back));
     NT_EXPECT(back.materials.size() == model.materials.size() && back.meshes.size() == model.meshes.size());
+}
+
+namespace {
+// A ZIP file with one file in it
+void zipped(StringView name, StringView text, Array<u8>& out) {
+    Array<u8> packed;
+    deflate(Span<const u8>(reinterpret_cast<const u8*>(text.data()), text.size()), packed);
+    out.clear();
+    const auto put = [&](u32 value, u32 bytes) {
+        for (u32 i = 0; i < bytes; ++i) out.push(static_cast<u8>(value >> 8 * i));
+    };
+    const auto put2 = [&](u32 value) { put(value, 2); };
+    const auto entry = [&](u32 sign, bool central) {
+        put(sign, 4);
+        if (central) put2(20);
+        put2(20), put2(0), put2(8), put(0, 4), put(0, 4); // version, flags, method, time, checksum
+        put(packed.size(), 4), put(static_cast<u32>(text.size()), 4), put2(static_cast<u32>(name.size())), put2(0);
+        if (central) put2(0), put2(0), put2(0), put(0, 4), put(0, 4);
+        for (usize i = 0; i < name.size(); ++i) out.push(static_cast<u8>(name[i]));
+    };
+    entry(0x04034B50, false);
+    for (const u8 b : packed) out.push(b);
+    const u32 list = out.size();
+    entry(0x02014B50, true);
+    const u32 size = out.size() - list;
+    put(0x06054B50, 4), put2(0), put2(0), put2(1), put2(1), put(size, 4), put(list, 4), put2(0);
+}
+
+constexpr StringView k3mf = R"(<?xml version="1.0" encoding="UTF-8"?>
+<!-- a <comment> -->
+<model unit="millimeter" xmlns="x" xmlns:m="y"><resources>
+<basematerials id="1"><base name="Blue &amp; shiny" displaycolor="#0000FF"/><base name="Glass" displaycolor="#FFFFFF80"/></basematerials>
+<m:colorgroup id="5"><m:color color="#FF0000FF"/></m:colorgroup>
+<object id="2" name="Wedge" type="model" pid="1" pindex="0"><mesh><vertices>
+<vertex x="0" y="0" z="0"/><vertex x="1000" y="0" z="0"/><vertex x="0" y="2000" z="0"/><vertex x="0" y="0" z="3000"/><vertex x="0" y="0" z="0"/>
+</vertices><triangles><triangle v1="0" v2="2" v3="1"/><triangle v1="4" v2="1" v3="3" pid="1" p1="1"/><triangle v1="0" v2="3" v3="2" pid="5" p1="0"/><triangle v1="1" v2="2" v3="3"/></triangles></mesh></object>
+<object id="3" name="Both"><components><component objectid="2"/><component objectid="2" transform="0 1 0 -1 0 0 0 0 1 5000 0 0"/></components></object>
+</resources><build><item objectid="3" transform="1 0 0 0 1 0 0 0 1 0 0 1000"/></build></model>)";
+} // namespace
+
+NT_TEST(ThreeMf, PartsColorsAndPlaces) {
+    Array<u8> file;
+    zipped("3D/3dmodel.model", k3mf, file);
+    ModelData model;
+    String error;
+    NT_REQUIRE(readModel("Car.3mf", file.span(), noResources, model, &error));
+    NT_REQUIRE(model.meshes.size() == 1 && model.nodes.size() == 3 && model.roots.size() == 1 && model.materials.size() == 3);
+    NT_EXPECT(model.materials[0].name == "Blue & shiny" && model.materials[0].baseColor.b > 0.99f && model.materials[0].baseColor.r < 0.01f);
+    NT_EXPECT(model.materials[1].alphaMode == AlphaMode::Blend);
+    const Mesh& mesh = model.meshes[0];
+    NT_EXPECT(mesh.validate() && mesh.submeshes.size() == 3 && mesh.triangleCount() == 4);
+    // In meters, y up, and still the right way round
+    NT_EXPECT_NEAR(mesh.volume(), 1.0f, 1e-4f);
+    NT_EXPECT_NEAR(mesh.bounds().max.y, 3.0f, 1e-5f);
+    NT_EXPECT_NEAR(mesh.bounds().min.z, -2.0f, 1e-5f);
+    NT_EXPECT(model.nodes[0].name == "Both" && model.nodes[1].name == "Wedge" && model.nodes[1].parent == 0);
+    // The second one is turned by a quarter around the vertical, and all of it lifted by a meter
+    const Vec3 tip = model.worldMatrix(2).transformPoint({1, 0, 0}), top = model.worldMatrix(2).transformPoint({0, 3, 0});
+    NT_EXPECT(length(tip - Vec3{5, 1, -1}) < 1e-4f && length(top - Vec3{5, 4, 0}) < 1e-4f);
+}
+
+NT_TEST(ThreeMf, DamagedFilesAreRefused) {
+    Array<u8> file;
+    zipped("3D/3dmodel.model", k3mf, file);
+    ModelData model;
+    for (u32 size = 0; size < file.size(); size += 7) NT_EXPECT(!import3mf(file.span().first(size), model));
+    // Whatever is changed, it only must not crash.
+    for (u32 i = 0; i < file.size(); ++i) {
+        Array<u8> bad = file;
+        bad[i] ^= static_cast<u8>(1 + i * 37 % 255);
+        static_cast<void>(import3mf(bad.span(), model));
+    }
+    zipped("3D/3dmodel.model", "<model><resources><object id=\"1\"><components><component objectid=\"1\"/></components></object></resources><build><item objectid=\"1\"/></build></model>", file);
+    NT_EXPECT(!import3mf(file.span(), model));
+    zipped("3D/3dmodel.model", "<model><resources><object id=\"1\"><mesh><vertices/><triangles><triangle v1=\"0\" v2=\"1\" v3=\"2\"/></triangles></mesh></object></resources></model>", file);
+    NT_EXPECT(!import3mf(file.span(), model));
 }

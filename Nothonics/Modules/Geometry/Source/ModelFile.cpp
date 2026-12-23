@@ -548,6 +548,7 @@ bool readModel(StringView path, Span<const u8> file, ResourceLoader load, ModelD
         return true;
     }
     if (path.endsWith(".obj") || path.endsWith(".OBJ")) return importObj({reinterpret_cast<const char*>(file.data()), file.size()}, load, out, error);
+    if (path.endsWith(".3mf") || path.endsWith(".3MF")) return import3mf(file, out, error);
     return importGltf(file, load, out, error);
 }
 

@@ -16,7 +16,7 @@
 //   if (!cookAssets(settings, report)) for (const String& m : report.problems) print(m);
 //
 // - Sounds (.wav, .ogg, .mp3) become QOA files, a fifth of the size of the first.
-// - Models (.gltf, .glb, .obj) become the engine's own files: ordered for the GPU, with levels of detail, half the size.
+// - Models (.gltf, .glb, .obj, .3mf) become the engine's own files: ordered for the GPU, with levels of detail, half the size.
 // - Texts that describe how to make something from other files become the result: .collider, .skeleton, .clip, .terrain,
 //   .navmesh, .font, and .shader, for which the compiler of the Vulkan SDK is needed.
 // - Scenes, prefabs, materials, layouts (.ui) and particle effects are checked and lose their blanks.

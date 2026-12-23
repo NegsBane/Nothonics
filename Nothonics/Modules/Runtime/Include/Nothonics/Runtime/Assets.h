@@ -5,7 +5,7 @@
 //   engine.assets().mountDirectory("Assets");
 //   world.create(LocalTransform{}, ModelAsset{engine.assets().load<Model>("Robot.glb"), Name("Walk")});
 //
-//   Model               .glb .gltf .obj .model    ModelAsset
+//   Model               .glb .gltf .obj .3mf .model  ModelAsset
 //   RenderMaterial      .material                 Primitive, ModelAsset
 //   ColorTexture, DataTexture  images .dds .ktx2  (materials)
 //   SpriteImage, PixelImage    images             SpriteAsset
@@ -43,7 +43,7 @@ namespace nt::runtime {
 struct RenderMaterial;
 
 
-// Shows a model: .glb, .gltf or .obj. Its entities appear below this one when it is ready, and are made anew when it
+// Shows a model: .glb, .gltf, .obj or .3mf. Its entities appear below this one when it is ready, and are made anew when it
 // is loaded again.
 struct ModelAsset {
     asset::AssetHandle<Model> model;

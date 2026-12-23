@@ -42,7 +42,7 @@ static bool endsWithOne(StringView path, StringView endings) {
 }
 
 static constexpr StringView kPictures = ".png .jpg .jpeg .tga .bmp .hdr .dds .ktx2";
-static constexpr StringView kModels = ".glb .gltf .obj .model";
+static constexpr StringView kModels = ".glb .gltf .obj .3mf .model";
 static constexpr StringView kSounds = ".wav .ogg .mp3 .flac .opus";
 
 StringView endingsOf(StringView assetType) {

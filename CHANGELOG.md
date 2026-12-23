@@ -2,11 +2,15 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
-## 2026-12-23: Capes, painted ships and patched holes
+## 2026-12-23: Capes, painted ships, patched holes and a coupe
 
 ### Added
 - **Sandbox, Capes:** a demo of flowing capes in eight cuts and ten designs, worn by a traveler, a knight or a swordswoman. Change the colors, or drop a picture onto the window to wear it.
 - **Sandbox, Broadside:** the window changes the look of both ships: sails, side paint, wood, cannons, figurehead and flag. Hold `G` near a hole to patch it.
+- **Sandbox, Vehicle:** a second car, a detailed blue coupe. Key `C` or the window changes cars, also while driving, and the window has seven paints.
+- **Asset pack Vehicles:** `CarLook::model` makes a car of a model file: the names of its parts say what is paint, glass, a lamp or a wheel. Also `grip`, `Car::repaint` and `Car::destroy`.
+- **Tools:** `NtModel` describes model files, turns 3MF, OBJ and glTF into glTF, and simplifies them.
+- **Geometry:** 3MF files, with names, places and colors, from programs that design parts. The cooker and the editor take them too.
 - **Characters:** `Cape`: a cape of any cut that hangs from the shoulders, folds, flows in the wind and slides over the body.
 - **Asset pack Medieval:** `WornCape`, with cuts, painted designs, collars and clasps.
 - **Asset pack Seafaring:** `ShipLook`: 11 sail designs, 9 side paints, 6 kinds of wood, 6 cannon finishes, 7 figureheads in 5 finishes, and 7 flags. `Ship::dress` changes them at any time.

@@ -41,7 +41,7 @@ CookedKind kindByName(StringView path) {
     constexpr Kind kKinds[] = {
         {".png", CookedKind::Texture},   {".jpg", CookedKind::Texture},   {".jpeg", CookedKind::Texture},     {".tga", CookedKind::Texture},       {".bmp", CookedKind::Texture},
         {".hdr", CookedKind::Texture},   {".wav", CookedKind::Sound},     {".ogg", CookedKind::Sound},        {".mp3", CookedKind::Sound},         {".glb", CookedKind::Model},
-        {".gltf", CookedKind::Model},    {".model", CookedKind::Model},   {".obj", CookedKind::Model},     {".font", CookedKind::Font},        {".material", CookedKind::Material}, {".shader", CookedKind::Shader},
+        {".gltf", CookedKind::Model},    {".model", CookedKind::Model},   {".obj", CookedKind::Model}, {".3mf", CookedKind::Model},     {".font", CookedKind::Font},        {".material", CookedKind::Material}, {".shader", CookedKind::Shader},
         {".scene", CookedKind::Scene},   {".prefab", CookedKind::Scene}, {".cutscene", CookedKind::Scene},  {".collider", CookedKind::Collider}, {".skeleton", CookedKind::Skeleton}, {".clip", CookedKind::Clip},
         {".terrain", CookedKind::Terrain}, {".navmesh", CookedKind::NavMesh},     {".ui", CookedKind::Layout},  {".strings", CookedKind::Strings},
         {".effect", CookedKind::Effect}, {".script", CookedKind::Script}, {".settings", CookedKind::Scene}, // (of the project: names its first scene)

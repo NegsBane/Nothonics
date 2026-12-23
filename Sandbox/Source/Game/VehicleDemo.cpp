@@ -1,7 +1,10 @@
 #include <Game/VehicleDemo.h>
 
+#include <Nothonics/Core/CVar.h>
+#include <Nothonics/Core/Number.h>
 #include <Nothonics/Geometry/ConvexHull.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Runtime/Game.h>
 
 namespace sandbox {
 
@@ -17,12 +20,26 @@ namespace {
 Quat about(Vec3 axis, f32 angle) { return Quat::fromAxisAngle(axis, angle); }
 constexpr Vec3 kStart{0, 0.9f, 20};
 constexpr f32 kFence = 73.0f; // meters from the middle
+#ifdef NT_SANDBOX_ASSETS
+constexpr const char* kFolder = NT_SANDBOX_ASSETS;
+#else
+constexpr const char* kFolder = nullptr;
+#endif
+constexpr StringView kCars[] = {"Classic", "Coupe"};
+constexpr StringView kPaints[] = {"Blue", "Red", "Yellow", "Green", "White", "Silver", "Black"};
+constexpr u32 kColors[] = {0x1F5FD0, 0xC1272D, 0xF0B400, 0x1E7A46, 0xEDEFF2, 0xA9B0B8, 0x101216};
+
+CVar<i32> gCar("sandbox.car", 0, "Vehicle demo: the car at the start. 0: classic, 1: coupe");
+CVar<String> gCarView("sandbox.carView", "", "Unattended runs of the Vehicle demo: the car stands still, seen as \"yaw distance height\", with a height of the middle and a place along the car after that");
 } // namespace
 
 bool VehicleDemo::build() {
     free = false;
     buildGround();
-    m_car.create(engine(), *this, Transform::fromTranslation(kStart), {.allWheels = m_allWheels});
+    m_paint = 1; // the classic car is red
+    m_car.create(engine(), *this, Transform::fromTranslation(kStart), {.color = kColors[m_paint], .allWheels = m_allWheels});
+    if (mountGameAssets(engine().assets(), "Sandbox.ntpak", kFolder)) m_coupe = engine().assets().load<Model>("Models/Coupe.glb");
+    if (gCar.get() == 1) m_choice = 1, m_paint = 0;
     input::InputContext& c = controls();
     m_steer = &c.addAction("steer", input::ActionType::Axis);
     m_steer->bindComposite1D(Control::key(Key::A), Control::key(Key::D));
@@ -35,6 +52,7 @@ bool VehicleDemo::build() {
     m_handbrake = button("handbrake", Key::Space, GamepadButton::A);
     m_upright = button("upright", Key::R, GamepadButton::Y);
     m_again = button("again", Key::Backspace, GamepadButton::X);
+    m_other = button("other", Key::C, GamepadButton::RightShoulder);
     m_follow.pivot = {0, 1.3f, 0};
     m_follow.shoulder = {};
     m_follow.distance = 6.5f;
@@ -116,7 +134,25 @@ void VehicleDemo::startOver() {
     m_follow.jump(kStart);
 }
 
+void VehicleDemo::swapCar() {
+    const Model* const coupe = m_coupe.get();
+    if (m_choice == 1 && !coupe) return;
+    if (m_choice == m_shown && (m_choice == 0 || m_version == m_coupe.version())) return;
+    // Where the other one is, but level, and higher if that one lies on its side or roof
+    Transform at = world().get<LocalTransform>(m_car.chassis)->value;
+    const Vec3 ahead = at.rotation.rotate({0, 0, -1});
+    const f32 lift = at.rotation.rotate({0, 1, 0}).y > 0.9f ? 0.08f : 0.6f;
+    at = {at.translation + Vec3{0, lift, 0}, about({0, 1, 0}, atan2(-ahead.x, -ahead.z)), Vec3{1.0f}};
+    packs::vehicles::CarLook dress{.color = kColors[m_paint], .allWheels = m_allWheels};
+    if (m_choice == 1) dress.model = coupe, dress.torque = 400.0f, dress.grip = 1.3f, m_version = m_coupe.version();
+    m_car.create(engine(), *this, at, dress);
+    m_shown = m_choice;
+    m_lain = 0.0f;
+}
+
 void VehicleDemo::frame(f32 dt) {
+    if (m_other->pressed()) m_choice = 1 - m_choice, m_paint = m_choice ? 0 : 1;
+    swapCar();
     if (m_again->pressed()) startOver();
     else if (m_upright->pressed() || outside(world().get<LocalTransform>(m_car.chassis)->value.translation)) putUpright();
     const physics::Vehicle* const wheels = m_car.vehicle();
@@ -129,6 +165,7 @@ void VehicleDemo::frame(f32 dt) {
         controls.pedal = m_car.speed() < 14.0f ? 1.0f : 0.0f;
         controls.steer = at.z > 0.0f ? clamp(at.x * 0.05f, -0.3f, 0.3f) : 0.5f;
         controls.handbrake = seconds() > 3.0f && modulo(seconds(), 4.0f) < 0.6f;
+        if (!gCarView.get().empty()) controls = {0.0f, 0.0f, true};
     }
     m_car.drive(controls, dt);
 }
@@ -140,6 +177,22 @@ void VehicleDemo::follow(f32 dt) {
     m_follow.update(dt, shown, [&](Vec3 from, Vec3 to, f32 radius) { return engine().cameraBlocked(from, to, radius, m_car.chassis); });
     look = m_follow.pose().transform();
     lens().fovY = 1.0f + min(abs(m_car.speed()) * 0.006f, 0.25f);
+    if (unattended() && !gCarView.get().empty()) view(shown);
+}
+
+void VehicleDemo::view(Vec3 shown) {
+    f32 numbers[5] = {0, 6, 1.5f, 0, 0};
+    const StringView text = gCarView.get();
+    usize at = 0;
+    for (u32 i = 0; i < 5 && at < text.size(); ++i, ++at) {
+        const usize from = at;
+        while (at < text.size() && text[at] != ' ') ++at;
+        static_cast<void>(parseF32(StringView(text.data() + from, at - from), numbers[i]));
+    }
+    const Vec3 middle = shown + Vec3{0, numbers[3], numbers[4]};
+    look.translation = middle + about({0, 1, 0}, numbers[0]).rotate({0, 0, numbers[1]}) + Vec3{0, numbers[2], 0};
+    look.rotation = Quat::lookRotation(middle - look.translation);
+    lens().fovY = 0.7f;
 }
 
 void VehicleDemo::overlay(ui::Context& ui) {
@@ -149,6 +202,10 @@ void VehicleDemo::overlay(ui::Context& ui) {
 void VehicleDemo::widgets(ui::Context& ui) {
     const physics::Vehicle* const wheels = m_car.vehicle();
     if (!wheels) return ui.label("...");
+    if (ui.combo("Car", m_choice, kCars)) m_paint = m_choice ? 0 : 1;
+    if (ui.combo("Paint", m_paint, kPaints)) m_car.repaint(kColors[m_paint]);
+    if (m_coupe.state() == asset::AssetState::Failed || !m_coupe) ui.label("The coupe's file cannot be loaded: see the log.", ui.style().warning);
+    else if (m_choice == 1 && m_shown == 0) ui.label("Loading the coupe...");
     const i32 gear = wheels->gear();
     ui.labelFormat("%.0f km/h, %s%d, %.0f turns a minute", abs(m_car.speed()) * 3.6f, gear < 0 ? "reverse " : "gear ", abs(gear), wheels->rpm());
     ui.progress(wheels->rpm() / m_car.maxRpm());
@@ -161,7 +218,7 @@ void VehicleDemo::widgets(ui::Context& ui) {
     if (ui.button("Back on its wheels")) putUpright();
     ui.sameLine();
     if (ui.button("Start over")) startOver();
-    ui.paragraph("W and S: go and brake, or back. A and D: steer. Space: handbrake. R: back on the wheels. Backspace: start over. Right mouse button: look around.");
+    ui.paragraph("W and S: go and brake, or back. A and D: steer. Space: handbrake. C: the other car. R: back on the wheels. Backspace: start over. Right mouse button: look around.");
 }
 
 } // namespace sandbox

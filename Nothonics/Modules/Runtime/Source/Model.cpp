@@ -356,6 +356,14 @@ Entity Model::spawn(ecs::World& world, const Transform& at) const {
     return root;
 }
 
+void Model::forEachNode(FunctionRef<void(StringView, const Transform&)> each) const {
+    Array<Transform> places;
+    for (const Node& node : m_nodes) {
+        places.push(node.parent < 0 ? node.local : places[static_cast<u32>(node.parent)] * node.local);
+        each(node.name.view(), places.back());
+    }
+}
+
 void Model::forEachRigidPart(FunctionRef<void(render::MeshId, Span<const render::MaterialId>, const Mat4&)> each) const {
     Array<Mat4> places;
     for (const Node& node : m_nodes) {

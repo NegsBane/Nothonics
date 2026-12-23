@@ -847,3 +847,173 @@ NT_ASYNC_TEST(RuntimeRendered, LevelsOfFiles) {
     deleteObject(heapAllocator(), files);
     return true;
 }
+
+namespace {
+
+// Land with trees (boxes), grass, a road and a river, from files.
+struct Meadow {
+    rhi::Device* device = nullptr;
+    rhi::Texture* target = nullptr;
+    TextureCapture capture;
+    Image image;
+    Engine engine;
+    Entity camera;
+    u32 frame = 0, ready = 0, near = 0, far = 0;
+
+    u32 shown() {
+        u32 count = 0;
+        for (u32 i = 0; i < engine.scene().instanceHighWater(); ++i) count += engine.scene().instanceAlive(i);
+        return count;
+    }
+
+    static void write(const char* name, StringView text) { platform::writeFile(platform::pathJoin(assetFolder(), name).cStr(), text.data(), text.size()); }
+
+    bool build() {
+        rhi::DeviceDesc deviceDesc;
+        deviceDesc.applicationName = "RuntimeTests";
+        deviceDesc.enableValidation = true;
+        Result<rhi::Device*> created = rhi::createDevice(deviceDesc);
+        if (!created) return false;
+        device = created.value();
+        rhi::TextureDesc texture;
+        texture.format = rhi::Format::RGBA8Srgb;
+        texture.width = kWidth * 2;
+        texture.height = kHeight * 2;
+        texture.usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::CopySource | rhi::TextureUsage::Sampled;
+        target = rhi::createTexture(device, texture);
+        EngineDesc desc;
+        desc.renderer.outputFormat = rhi::Format::RGBA8Srgb;
+        desc.scene.maxInstances = 4096;
+        desc.maxParticles = 1024;
+        if (!target || !engine.initialize(device, desc)) return false;
+        RenderSettings& s = engine.renderer().settings;
+        s = qualitySettings(QualityPreset::Low, rhi::deviceInfo(device));
+        s.taa = s.bloom = s.autoExposure = false;
+        s.renderScale = 1.0f;
+        s.manualEv100 = 14.5f;
+
+        geometry::ModelData tree;
+        tree.meshes.push(geometry::makeCube(Vec3{0.3f, 1.5f, 0.3f}).toMesh());
+        tree.meshes.push(geometry::makeCube(Vec3{1.4f, 1.6f, 1.4f}).toMesh());
+        tree.materials.emplace().baseColor = {0.2f, 0.1f, 0.05f, 1};
+        tree.materials.emplace().baseColor = {0.05f, 0.25f, 0.05f, 1};
+        for (geometry::Submesh& part : tree.meshes[1].submeshes) part.material = 1;
+        if (tree.meshes[1].submeshes.empty()) tree.meshes[1].submeshes.push({0, tree.meshes[1].indices.size(), 1});
+        for (u32 i = 0; i < 2; ++i) {
+            geometry::NodeInfo& node = tree.nodes.emplace();
+            node.mesh = static_cast<i32>(i);
+            node.parent = static_cast<i32>(i) - 1; // the crown is part of the trunk
+            node.local = Mat4::translation({0, i ? 1.8f : 0.75f, 0});
+        }
+        tree.nodes[0].children.push(1);
+        tree.roots.push(0);
+        Array<u8> file;
+        geometry::exportGltf(tree, geometry::GltfFormat::Embedded, file);
+        write("Tree.gltf", {reinterpret_cast<const char*>(file.data()), file.size()});
+        write("Tree.collider", R"({"parts": [{"shape": "capsule", "radius": 0.4, "halfHeight": 1, "position": [0, 1.4, 0]}]})");
+        write("Asphalt.material", R"({"baseColor": [0.4, 0.05, 0.05], "roughness": 0.9})");
+        Array<f32> heights;
+        for (u32 z = 0; z < 129; ++z) {
+            for (u32 x = 0; x < 129; ++x) heights.push(2.0f * sin(static_cast<f32>(x) * 0.09f) + 0.03f * static_cast<f32>(128 - z));
+        }
+        write("Meadow.r32", {reinterpret_cast<const char*>(heights.data()), heights.size() * sizeof(f32)});
+        write("Meadow.terrain", R"({"heights": "@Meadow.r32", "lowest": -10, "highest": 20,
+            "layers": [{"name": "Grass", "color": [0.12, 0.2, 0.05, 1]}, {"name": "Dirt", "color": [0.3, 0.2, 0.12, 1], "strength": 0}],
+            "plants": [
+                {"name": "Tree", "model": "@Tree.gltf", "collider": "@Tree.collider", "rule": {"density": 0.03, "minSpacing": 4, "layer": 0}, "distance": 60},
+                {"name": "Grass", "rule": {"density": 12, "minSpacing": 0.1, "layer": 0}, "grass": {"height": 0.5, "wind": 0}, "distance": 40}
+            ],
+            "paths": [
+                {"kind": "Road", "width": 4, "side": 4, "layer": 1, "material": "@Asphalt.material", "points": [[45, 0, 128], [58, 0, 100], [52, 0, 70], [70, 0, 30]]},
+                {"kind": "River", "width": 6, "side": 5, "layer": 1, "points": [[110, 0, 20], [90, 0, 70], [80, 0, 128]]}
+            ]})");
+        write("Meadow.scene", R"({"entities": [
+            {"name": "Sun", "rotation": [-0.45, 0.35, 0.15, 0.8], "components": {"Sun": {"illuminance": 60000}}},
+            {"name": "Land", "position": [0, 0, 0], "components": {"Terrain": {"terrain": "@Meadow.terrain", "castShadows": false}}}]})");
+        ecs::World& world = engine.world();
+        engine.assets().mountDirectory(assetFolder().cStr());
+        world.create(LocalTransform{}, SceneAsset{engine.assets().load<SceneData>("Meadow.scene")});
+        CameraView view;
+        view.lens.farPlane = 500.0f;
+        Transform at;
+        at.translation = {4, 9, 58};
+        at.rotation = Quat::fromAxisAngle({1, 0, 0}, -0.25f);
+        camera = world.create(LocalTransform{at}, move(view));
+        return true;
+    }
+
+    bool step() {
+        if (image.width == 0 && ready == 12) {
+#if !defined(__wasm__)
+            rhi::waitIdle(device);
+#endif
+            if (!capture.poll(image)) return false;
+            near = shown();
+            engine.world().getMut<LocalTransform>(camera)->value.translation = {2000, 9, 0};
+        }
+        rhi::CommandList* commands = rhi::beginFrame(device);
+        if (!commands) return false;
+        if (frame == 0) rhi::cmdBarrier(commands, rhi::TextureBarrier{target, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment});
+        engine.update(1.0 / 60.0);
+        engine.render(commands, target);
+        ++frame;
+        if (ready > 0 || shown() > 0) ++ready;
+        if (ready == 12) capture.start(device, commands, target, rhi::ResourceState::ColorAttachment);
+        rhi::endFrame(device);
+        far = shown();
+        return ready == 16;
+    }
+
+    void finish() {
+        engine.shutdown();
+        if (target) rhi::destroyTexture(device, target);
+        if (device) rhi::destroyDevice(device);
+    }
+};
+
+} // namespace
+
+NT_ASYNC_TEST(RuntimeRendered, PlantsRoadsAndRivers) {
+    static Meadow* meadow = nullptr;
+    if (step == 0) {
+        meadow = newObject<Meadow>(heapAllocator());
+        const bool built = meadow->build();
+        if (!meadow->device) {
+            test::skipTest("no GPU");
+            deleteObject(heapAllocator(), meadow);
+            return true;
+        }
+        NT_REQUIRE_ASYNC(built);
+        return false;
+    }
+    if (!meadow->step()) {
+        if (test::hasPatience()) return false;
+        NT_EXPECT(!"the picture did not arrive");
+        return true;
+    }
+#if !defined(__wasm__)
+    platform::createDirectory("RenderTestOutput");
+    writePng("RenderTestOutput/meadow.png", meadow->image);
+#endif
+    NT_EXPECT_GOLDEN(meadow->image, "meadow");
+    // Two parts for each tree, the road and the water; only the last two are left when the camera is far.
+    NT_EXPECT(meadow->near > 100 && meadow->near % 2 == 0);
+    NT_EXPECT_EQ(meadow->far, 2u);
+    // One can run into the trees, near and far, and they belong to the land.
+    const physics::World& physics = meadow->engine.physics();
+    NT_EXPECT(physics.bodyCount() > 200 && physics.bodyCount() * 2 > meadow->near);
+    u32 trees = 0;
+    for (i32 z = -64; z < 64; ++z) {
+        for (i32 x = -64; x < 64; ++x) {
+            physics::RayHit hit;
+            if (!physics.raycast({static_cast<f32>(x), 100.0f, static_cast<f32>(z)}, {0, -1, 0}, 200.0f, hit)) continue;
+            NT_EXPECT(meadow->engine.world().has<TerrainDetails>(meadow->engine.entityOf(hit.body)));
+            trees += hit.position.y > meadow->engine.world().get<TerrainSurface>(meadow->engine.entityOf(hit.body))->field->sample(static_cast<f32>(x), static_cast<f32>(z)) + 1.0f;
+        }
+    }
+    NT_EXPECT(trees > 50);
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(meadow->device), 0u);
+    meadow->finish();
+    deleteObject(heapAllocator(), meadow);
+    return true;
+}

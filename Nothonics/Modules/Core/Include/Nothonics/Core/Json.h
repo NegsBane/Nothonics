@@ -140,6 +140,12 @@ void writeJson(JsonWriter& writer, const JsonValue& value);
 // structs to objects (recursively).
 void writeJson(JsonWriter& writer, const void* object, const TypeInfo& type);
 
+// An object with only the members that differ from those of `other`: for files whose missing members have defaults. Small
+// structs of numbers, such as vectors, become arrays.
+void writeJsonChanges(JsonWriter& writer, const void* object, const void* other, const TypeInfo& type);
+// Only the members of a struct, into an object that the caller begins and ends.
+void writeJsonMembers(JsonWriter& writer, const void* object, const void* other, const TypeInfo& type);
+
 // Applies a JSON value onto an object; missing members keep their current values. An array with one value for each field
 // does too: [1, 2, 3] for a vector. Returns false
 // if any value had the wrong type (the rest are still applied).
@@ -148,6 +154,15 @@ bool readJson(const JsonValue& json, void* object, const TypeInfo& type);
 template <typename T>
 void writeJson(JsonWriter& writer, const T& value) {
     writeJson(writer, &value, typeOf<T>());
+}
+
+template <typename T>
+void writeJsonChanges(JsonWriter& writer, const T& value, const T& other = T{}) {
+    writeJsonChanges(writer, &value, &other, typeOf<T>());
+}
+template <typename T>
+void writeJsonMembers(JsonWriter& writer, const T& value, const T& other = T{}) {
+    writeJsonMembers(writer, &value, &other, typeOf<T>());
 }
 
 template <typename T>

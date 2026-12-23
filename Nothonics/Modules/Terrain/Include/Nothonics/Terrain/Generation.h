@@ -39,7 +39,7 @@ f32 evaluateLayer(const NoiseLayer& layer, Vec2 world);
 void radialFalloff(Heightfield& field, Vec2 center, f32 radius, f32 falloff, f32 floor = 0.0f);
 
 struct HydraulicErosion {
-    u32 droplets = 50000;
+    u32 droplets = 50000;       // about one for each sample
     u32 maxSteps = 64;          // droplet lifetime
     f32 inertia = 0.05f;        // how much a droplet keeps its direction
     f32 capacity = 4.0f;        // sediment capacity factor

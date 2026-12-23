@@ -52,6 +52,20 @@ void TerrainSync::setShape(Record& record, const TerrainSurface& terrain) {
 }
 
 void TerrainSync::rebuild(Record& record, const TerrainSurface& terrain) {
+    // Often only the look of the layers is new.
+    const TerrainSurface& made = record.made;
+    if (terrain.field && terrain.field == made.field && record.surface && record.surface->valid() && terrain.field->columns() == record.columns && terrain.field->rows() == record.rows &&
+        terrain.field->spacing() == record.spacing && terrain.splat == made.splat && terrain.lowest == made.lowest && terrain.highest == made.highest && terrain.look.lodDistance == made.look.lodDistance &&
+        terrain.look.castShadows == made.look.castShadows && !terrain.collides && !made.collides) {
+        record.surface->setLayers(terrain.look.layers);
+        record.made = terrain;
+        return;
+    }
+    record.made = terrain;
+    record.columns = terrain.field ? terrain.field->columns() : 0;
+    record.rows = terrain.field ? terrain.field->rows() : 0;
+    record.spacing = terrain.field ? terrain.field->spacing() : 0.0f;
+    record.weights = terrain.splat ? terrain.splat->version() : 0;
     if (m_physics.alive(record.body)) m_physics.destroyBody(record.body);
     record.body = {};
     if (!terrain.field || !terrain.field->valid()) return;
@@ -90,6 +104,12 @@ void TerrainSync::rebuild(Record& record, const TerrainSurface& terrain) {
 
 // Sculpted since the last time
 void TerrainSync::refresh(Record& record, const TerrainSurface& terrain) {
+    if (terrain.splat && terrain.splat->version() != record.weights && record.surface && record.surface->valid()) {
+        record.weights = terrain.splat->version();
+        Array<u8> weights;
+        terrain.splat->packRgba(weights);
+        if (weights.size() == static_cast<u64>(record.columns) * record.columns * 4) record.surface->setSplat(weights.data());
+    }
     if (!terrain.field || terrain.field->dirty().empty()) return;
     Heightfield& field = *terrain.field;
     const Rect rect = field.dirty();

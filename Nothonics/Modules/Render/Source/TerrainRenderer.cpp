@@ -8,6 +8,8 @@
 #include "Terrain.terrainForwardFragment.h"
 #include "Terrain.terrainShadowFragment.h"
 #include "Terrain.terrainVertex.h"
+#include "TerrainBindless.terrainDepthNormalFragment.h"
+#include "TerrainBindless.terrainForwardFragment.h"
 
 namespace nt::render {
 
@@ -27,6 +29,7 @@ struct alignas(16) TerrainParams { // must match Terrain.slang
     Vec4 snow;
     Vec4 material;
     Vec4 layers[4];
+    u32 layerTextures[4][4];
 };
 
 struct TerrainPush {
@@ -57,12 +60,20 @@ bool TerrainRenderer::initialize(Renderer& renderer) {
     const BindGroupLayoutEntry entries[] = {bufferBinding(0, BindingType::UniformBuffer), textureBinding(1, TextureSampleType::UnfilterableFloat),
                                             bufferBinding(2, BindingType::ReadOnlyStorageBuffer), textureBinding(3), textureBinding(4)};
     m_layout = createBindGroupLayout(m_device, {entries, "Terrain"});
-    BindGroupLayout* groups[] = {renderer.frameLayout(), renderer.sceneLayout(), m_layout};
+    // Without bindless, only the color textures: with the normal maps there would be more textures than a stage may have.
+    BindGroupLayout* textures = bindlessLayout(m_device);
+    const bool bindless = textures != nullptr;
+    if (!bindless) {
+        BindGroupLayoutEntry arrays[TexturePool::kSizes];
+        for (u32 i = 0; i < TexturePool::kSizes; ++i) arrays[i] = textureBinding(i, TextureSampleType::Float, TextureType::Texture2DArray);
+        textures = m_arrayLayout = createBindGroupLayout(m_device, {arrays, "Terrain textures"});
+    }
+    BindGroupLayout* groups[] = {renderer.frameLayout(), renderer.sceneLayout(), m_layout, textures};
     m_pipelineLayout = createPipelineLayout(m_device, {groups, sizeof(TerrainPush), "Terrain"});
     m_shaders[0] = createShaderModule(m_device, kTerrain_terrainVertex, "terrainVertex");
-    m_shaders[1] = createShaderModule(m_device, kTerrain_terrainDepthNormalFragment, "terrainDepthNormalFragment");
+    m_shaders[1] = createShaderModule(m_device, bindless ? kTerrainBindless_terrainDepthNormalFragment : kTerrain_terrainDepthNormalFragment, "terrainDepthNormalFragment");
     m_shaders[2] = createShaderModule(m_device, kTerrain_terrainShadowFragment, "terrainShadowFragment");
-    m_shaders[3] = createShaderModule(m_device, kTerrain_terrainForwardFragment, "terrainForwardFragment");
+    m_shaders[3] = createShaderModule(m_device, bindless ? kTerrainBindless_terrainForwardFragment : kTerrain_terrainForwardFragment, "terrainForwardFragment");
 
     GraphicsPipelineDesc desc;
     desc.layout = m_pipelineLayout;
@@ -94,6 +105,7 @@ void TerrainRenderer::shutdown() {
     if (!m_device) return;
     if (m_cameraGroup) destroyBindGroup(m_device, m_cameraGroup);
     if (m_shadowGroup) destroyBindGroup(m_device, m_shadowGroup);
+    if (m_arrayGroup) destroyBindGroup(m_device, m_arrayGroup);
     Pipeline* pipelines[] = {m_shadow};
     m_depthNormal.destroy(m_device);
     m_forward.destroy(m_device);
@@ -106,6 +118,7 @@ void TerrainRenderer::shutdown() {
     }
     if (m_pipelineLayout) destroyPipelineLayout(m_device, m_pipelineLayout);
     if (m_layout) destroyBindGroupLayout(m_device, m_layout);
+    if (m_arrayLayout) destroyBindGroupLayout(m_device, m_arrayLayout);
     if (m_heightmap) destroyTexture(m_device, m_heightmap);
     if (m_splat) destroyTexture(m_device, m_splat);
     if (m_holes) destroyTexture(m_device, m_holes);
@@ -186,6 +199,10 @@ void TerrainRenderer::setSplat(const u8* rgba) {
     const u8 none[4] = {255, 0, 0, 0};
     uploadTexture(m_device, m_splat, 0, 0, 1, rgba ? rgba : none);
     m_hasSplat = rgba != nullptr;
+}
+
+void TerrainRenderer::setLayers(const TerrainMaterial (&layers)[4]) {
+    for (u32 i = 0; i < 4; ++i) m_desc.layers[i] = layers[i];
 }
 
 void TerrainRenderer::setHoles(const u8* holes) {
@@ -335,7 +352,22 @@ void TerrainRenderer::prepare(FeatureContext& context) {
     p.material = Vec4{m_desc.snowHeight, m_desc.snowBlend, m_desc.rockSlopeStart, m_desc.rockSlopeEnd};
     p.heightmap.z = m_hasSplat ? 1.0f : 0.0f;
     p.heightmap.w = m_hasHoles ? 1.0f : 0.0f;
-    for (u32 i = 0; i < 4; ++i) p.layers[i] = material(m_desc.layers[i]);
+    // Textures are as fine as the ground below the camera needs them.
+    TexturePool& pool = context.scene->textures();
+    const f32 above = max(camera.y - heightAt(camera.x, camera.z), 1.5f);
+    const f32 pixelsPerMeter = static_cast<f32>(context.height) * 0.5f * abs(context.view->projection.columns[1].y) / above;
+    for (u32 i = 0; i < 4; ++i) {
+        const TerrainMaterial& layer = m_desc.layers[i];
+        const f32 tiling = max(layer.tiling, 0.01f);
+        p.layers[i] = material(layer);
+        p.layerTextures[i][0] = pool.gpuIndex(layer.colorTexture);
+        p.layerTextures[i][1] = pool.gpuIndex(layer.normalTexture);
+        p.layerTextures[i][2] = __builtin_bit_cast(u32, tiling);
+        const TextureId used[] = {layer.colorTexture, layer.normalTexture};
+        for (const TextureId id : used) {
+            if (m_hasSplat && pool.isStreamed(id)) pool.want(id, log2(static_cast<f32>(pool.fullSize(id)) / (tiling * max(pixelsPerMeter, 1e-3f))));
+        }
+    }
     m_params = allocateTransient(m_device, sizeof(p), 256);
     if (!m_params.cpu) return;
     __builtin_memcpy(m_params.cpu, &p, sizeof(p));
@@ -352,6 +384,12 @@ void TerrainRenderer::prepare(FeatureContext& context) {
                                           textureEntry(4, textureView(m_holes))};
         group = createBindGroup(m_device, {m_layout, entries, name});
     };
+    if (m_arrayLayout) {
+        if (m_arrayGroup) destroyBindGroup(m_device, m_arrayGroup);
+        BindGroupEntry arrays[TexturePool::kSizes];
+        for (u32 i = 0; i < TexturePool::kSizes; ++i) arrays[i] = textureEntry(i, pool.arrayView(true, i));
+        m_arrayGroup = createBindGroup(m_device, {m_arrayLayout, arrays, "Terrain textures"});
+    }
     upload(cameraNodes, m_cameraGroup, "Terrain nodes");
     if (m_desc.castShadows) upload(shadowNodes, m_shadowGroup, "Terrain nodes (shadows)");
 }
@@ -365,6 +403,7 @@ void TerrainRenderer::draw(FeatureContext& context, Pipeline* pipeline, bool sha
     cmdBindGroup(cmd, 0, context.frameGroup);
     cmdBindGroup(cmd, 1, context.sceneGroup);
     cmdBindGroup(cmd, 2, group);
+    cmdBindGroup(cmd, 3, m_arrayLayout ? m_arrayGroup : bindlessGroup(m_device));
     cmdPushConstants(cmd, TerrainPush{shadowLayer, mode, {}});
     const u32 n = m_desc.patchResolution;
     cmdDraw(cmd, n * n * 6, count);

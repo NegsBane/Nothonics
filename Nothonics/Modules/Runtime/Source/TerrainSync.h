@@ -22,6 +22,9 @@ private:
         Entity entity;
         physics::BodyId body;
         render::TerrainRenderer* surface = nullptr;
+        TerrainSurface made; // what it was built from
+        u32 columns = 0, rows = 0, weights = 0;
+        f32 spacing = 0.0f;
     };
     void rebuild(Record& record, const TerrainSurface& terrain);
     void refresh(Record& record, const TerrainSurface& terrain);

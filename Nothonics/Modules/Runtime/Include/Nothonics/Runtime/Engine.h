@@ -287,6 +287,7 @@ private:
     UniquePtr<class NavigationSync> m_navigationSync;
     UniquePtr<class BreakableSync> m_breakableSync;
     UniquePtr<class TerrainSync> m_terrainSync;
+    UniquePtr<class DetailSync> m_detailSync;
     UniquePtr<class AnimationSync> m_animationSync;
     UniquePtr<class CutsceneSync> m_cutsceneSync;
     UniquePtr<class RenderSync> m_renderSync;

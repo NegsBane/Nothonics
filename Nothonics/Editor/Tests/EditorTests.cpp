@@ -2,6 +2,7 @@
 
 #include <Nothonics/Editor/Editor.h>
 #include <Nothonics/Editor/ModelEditor.h>
+#include <Nothonics/Editor/TerrainEditor.h>
 #include <Nothonics/Render/Image.h>
 #include <Nothonics/Test/Test.h>
 
@@ -357,6 +358,190 @@ NT_TEST(Editor, ModelBuilder) {
         case 14:
             h.key(Key::W, platform::kModifierControl); // closes it
             NT_EXPECT(!h.editor.shownAsset());
+            return h.next(3);
+        default:
+            passed = true;
+            h.finished = true;
+            return;
+        }
+    });
+    hands.context = &ntTestContext;
+    if (!runHands(hands)) return test::skipTest("no GPU");
+    NT_EXPECT(passed);
+}
+
+NT_TEST(Editor, TerrainMaker) {
+    TestFolder folder("NothonicsEditorTerrainTests");
+    fill(folder);
+    folder.write("Terrain/Land.terrain", newTerrain());
+    EditorDesc desc;
+    desc.folder = folder.path;
+    desc.scene = "Levels/First.scene";
+    desc.remember = false;
+    static bool passed;
+    passed = false;
+    Hands hands(move(desc), [](Hands& h) {
+        ::nt::test::Context& ntTestContext = *h.context;
+        TerrainEditor* const editor = static_cast<TerrainEditor*>(h.editor.shownAsset());
+        const auto at = [&](f32 x, f32 z) {
+            Vec2 pixel{-1, -1};
+            editor->view.project({x, editor->work.ground.land.field.sample(x, z), z}, pixel);
+            return pixel;
+        };
+        // Once, and then on in the next frame: the picture is taken at the end of this one.
+        const auto look = [&](const char* name) {
+            static String last;
+            if (last == name) return false;
+            last = name;
+            h.take(name);
+            return true;
+        };
+        const auto click = [&](Vec2 p) {
+            h.move_(p);
+            h.button(p, true);
+            h.button(p, false);
+        };
+        switch (h.step) {
+        case 0:
+            NT_EXPECT(h.editor.openAsset("Terrain/Land.terrain") && h.editor.shownAsset() != nullptr);
+            return h.next(20);
+        case 1:
+            if (look("terrain_new")) return;
+            for (const LandPreset& preset : landPresets()) {
+                if (StringView(preset.name) == "Mountains") editor->work.make(preset.make(editor->work.size()));
+            }
+            NT_EXPECT(editor->work.working());
+            return h.next(5);
+        case 2:
+            if (editor->work.working()) return;
+            NT_EXPECT(editor->modified() && editor->work.land().field.range().y > 40.0f);
+            editor->view.focus = {0, 40, 0};
+            editor->view.distance = 330.0f;
+            editor->view.pitch = -0.6f;
+            return h.next(20);
+        case 3:
+            if (look("terrain_land")) return;
+            h.key(Key::Num2);
+            NT_EXPECT(editor->mode == TerrainMode::Shape);
+            editor->brush.tool = TerrainTool::Flatten;
+            editor->brush.radius = 45.0f;
+            editor->brush.strength = 1.0f;
+            h.move_(at(20, 20));
+            h.button(at(20, 20), true);
+            return h.next(40);
+        case 4:
+            NT_EXPECT(editor->work.stroking());
+            h.button(at(20, 20), false);
+            NT_EXPECT(!editor->work.stroking() && editor->undoLabel() == "Flatten");
+            NT_EXPECT_NEAR(editor->work.land().field.sample(10, 10), editor->work.land().field.sample(30, 30), 1.0f);
+            return h.next(10);
+        case 5:
+            if (look("terrain_shape")) return;
+            h.key(Key::Num3);
+            editor->layer = 1;
+            editor->brush.radius = 20.0f;
+            h.move_(at(20, 20));
+            h.button(at(20, 20), true);
+            return h.next(30);
+        case 6:
+            h.button(at(20, 20), false);
+            NT_EXPECT(editor->work.land().painted && editor->work.ground.land.splat.sample(editor->work.land().field.toGrid(20, 20), 1) > 0.9f);
+            return h.next(5);
+        case 7: {
+            if (look("terrain_ground")) return;
+            h.key(Key::Num4);
+            terrain::TerrainPlant stones;
+            stones.name = "Crates";
+            stones.model = "@Models/Crate.glb";
+            stones.rule.density = 0.004f;
+            stones.rule.minSpacing = 8.0f;
+            stones.rule.minScale = 0.8f;
+            stones.rule.maxScale = 1.6f;
+            stones.rule.maxSlope = 0.5f;
+            stones.rule.sink = 3.0f;
+            editor->work.addPlant(stones);
+            terrain::TerrainPlant grass;
+            grass.name = "Grass";
+            grass.rule.density = 25.0f;
+            grass.grass.height = 0.8f;
+            editor->work.addPlant(grass);
+            editor->plant = 1;
+            editor->work.growNowhere(1);
+            editor->view.focus = {20, editor->work.land().field.sample(20, 20), 20};
+            editor->view.distance = 60.0f;
+            return h.next(2);
+        }
+        case 8:
+            h.move_(at(20, 20));
+            h.button(at(20, 20), true);
+            return h.next(30);
+        case 9:
+            h.button(at(20, 20), false);
+            NT_EXPECT(editor->work.land().plants[1].growth[(256 + 20) * 513 + 256 + 20] > 250);
+            return h.next(20);
+        case 10:
+            if (look("terrain_plants")) return;
+            editor->view.distance = 16.0f;
+            return h.next(20);
+        case 11:
+            if (look("terrain_grass")) return;
+            h.key(Key::Num5);
+            editor->view.distance = 200.0f;
+            editor->work.addPath({});
+            editor->selectedPath = 0;
+            return h.next(2);
+        case 12:
+            click(at(-40, 10));
+            click(at(20, 20));
+            click(at(70, 0));
+            NT_REQUIRE(editor->work.land().paths[0].points.size() == 3);
+            NT_EXPECT_NEAR(editor->work.land().paths[0].points[1].x, 276.0f, 1.0f);
+            // The middle one is dragged somewhere else.
+            h.move_(at(20, 20));
+            h.button(at(20, 20), true);
+            NT_EXPECT_EQ(editor->selectedPoint, 1u);
+            return h.next(1);
+        case 13:
+            h.move_(at(20, 40));
+            return h.next(1);
+        case 14:
+            h.button(at(20, 40), false);
+            NT_EXPECT_NEAR(editor->work.land().paths[0].points[1].z, 296.0f, 2.0f);
+            // Between two: a new one
+            click(at(-12, 29));
+            return h.next(1);
+        case 15: {
+            const u32 points = editor->work.land().paths[0].points.size();
+            NT_EXPECT(points == 4 || points == 3);
+            terrain::TerrainPath river;
+            river.kind = terrain::TerrainPath::Kind::River;
+            river.points.push({200, 0, 180});
+            river.points.push({260, 0, 230});
+            river.points.push({330, 0, 210});
+            river.width = 9.0f;
+            river.depth = 3.0f;
+            editor->work.addPath(river);
+            terrain::TerrainPath road = editor->work.land().paths[0];
+            road.layer = 1;
+            editor->work.setPath(0, road, "Path");
+            return h.next(20);
+        }
+        case 16:
+            if (look("terrain_paths")) return;
+            return h.next(5);
+        case 17: {
+            h.key(Key::S, platform::kModifierControl);
+            NT_EXPECT(!editor->modified());
+            // A scene has the same land.
+            h.editor.showScene();
+            NT_EXPECT(h.editor.work().place("Terrain/Land.terrain", Transform::fromTranslation({0, -30, 0})) != kNoNode);
+            return h.next(60);
+        }
+        case 18:
+            h.key(Key::F);
+            return h.next(40);
+        case 19:
+            if (look("terrain_scene")) return;
             return h.next(3);
         default:
             passed = true;

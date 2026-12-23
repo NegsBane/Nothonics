@@ -1,5 +1,6 @@
 #include <Nothonics/Editor/AssetEditor.h>
 #include <Nothonics/Editor/ModelEditor.h>
+#include <Nothonics/Editor/TerrainEditor.h>
 #include <Nothonics/Platform/FileSystem.h>
 #include <Nothonics/Platform/Path.h>
 
@@ -11,14 +12,16 @@ bool AssetEditor::open(StringView path, String* error) {
         if (error) *error = "The file cannot be read";
         return false;
     }
-    if (!read(file.span(), error)) return false;
-    m_path = path;
-    return true;
+    const String before = move(m_path);
+    m_path = path; // which finds the files beside it
+    if (read(file.span(), error)) return true;
+    m_path = before;
+    return false;
 }
 
 bool AssetEditor::save(String* error) {
     Array<u8> file;
-    if (!write(file, error)) return false;
+    if (!writeOthers(error) || !write(file, error)) return false;
     if (platform::writeFileAtomic(platform::pathJoin(m_work.folder(), m_path).cStr(), file.data(), file.size()) != platform::FileError::None) {
         if (error) *error = String::format("%s cannot be written", m_path.cStr());
         return false;
@@ -51,12 +54,14 @@ void AssetEditor::readAgain() {
 
 AssetEditor* makeAssetEditor(StringView path, Workspace& work, Stage& stage) {
     if (path.endsWith(".model")) return newObject<ModelEditor>(heapAllocator(), work, stage);
+    if (path.endsWith(".terrain")) return newObject<TerrainEditor>(heapAllocator(), work, stage);
     return nullptr;
 }
 
 Span<const NewFile> newFiles() {
     static constexpr NewFile files[] = {
         {"Model", "Models/Model.model", &newModel},
+        {"Terrain", "Terrain/Land.terrain", &newTerrain},
     };
     return files;
 }

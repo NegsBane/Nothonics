@@ -631,6 +631,50 @@ void writeJson(JsonWriter& writer, const void* object, const TypeInfo& type) {
     }
 }
 
+namespace {
+
+bool sameValue(const void* a, const void* b, const TypeInfo& type) {
+    if (type.kind == TypeKind::String) return static_cast<const String*>(a)->view() == static_cast<const String*>(b)->view();
+    if (type.kind != TypeKind::Struct) return __builtin_memcmp(a, b, type.size) == 0;
+    for (const FieldInfo& field : type.fields) {
+        if (!sameValue(field.pointer(a), field.pointer(b), *field.type)) return false;
+    }
+    return true;
+}
+
+bool isVector(const TypeInfo& type) {
+    if (type.kind != TypeKind::Struct || type.fields.size() < 2 || type.fields.size() > 4) return false;
+    for (const FieldInfo& field : type.fields) {
+        if (field.type->kind != TypeKind::Float) return false;
+    }
+    return true;
+}
+
+} // namespace
+
+void writeJsonChanges(JsonWriter& writer, const void* object, const void* other, const TypeInfo& type) {
+    if (isVector(type)) {
+        writer.beginArray(true);
+        for (const FieldInfo& field : type.fields) writeJson(writer, field.pointer(object), *field.type);
+        writer.endArray();
+        return;
+    }
+    if (type.kind != TypeKind::Struct) return writeJson(writer, object, type);
+    writer.beginObject();
+    writeJsonMembers(writer, object, other, type);
+    writer.endObject();
+}
+
+void writeJsonMembers(JsonWriter& writer, const void* object, const void* other, const TypeInfo& type) {
+    for (const FieldInfo& field : type.fields) {
+        const void* const value = field.pointer(object);
+        const void* const before = field.pointer(other);
+        if (sameValue(value, before, *field.type)) continue;
+        writer.key(field.name);
+        writeJsonChanges(writer, value, before, *field.type);
+    }
+}
+
 bool readJson(const JsonValue& json, void* object, const TypeInfo& type) {
     switch (type.kind) {
     case TypeKind::Bool:

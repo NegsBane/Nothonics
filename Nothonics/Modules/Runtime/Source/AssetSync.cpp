@@ -43,6 +43,7 @@ void AssetSync::stop() {
     m_terrains = {};
     m_navMeshes = {};
     m_layouts = {};
+    for (Retired& r : m_retired) r.terrain.reset(); // it holds assets
     m_world = nullptr;
 }
 
@@ -198,8 +199,8 @@ void AssetSync::update(u64 fixedSteps) {
          },
          [&](Entity entity, const TerrainAsset& t, Record& record) {
              retireTerrain(record);
-             record.terrain = makeUnique<terrain::TerrainData>(*t.terrain.get());
-             terrain::TerrainData& data = *record.terrain;
+             record.terrain = makeUnique<GroundAsset>(*t.terrain.get());
+             terrain::TerrainData& data = record.terrain->land;
              const Vec3 origin = data.field.origin();
              TerrainSurface surface;
              surface.field = &data.field;
@@ -207,7 +208,7 @@ void AssetSync::update(u64 fixedSteps) {
              surface.highest = data.highest;
              if (!data.splat.data().empty()) {
                  surface.splat = &data.splat;
-                 for (u32 l = 0; l < 4 && l < data.layers.size(); ++l) surface.look.layers[l] = {data.layers[l].color, data.layers[l].roughness};
+                 groundLayers(*record.terrain, surface.look.layers);
              }
              surface.look.lodDistance = t.lodDistance;
              surface.look.castShadows = t.castShadows;
@@ -218,10 +219,14 @@ void AssetSync::update(u64 fixedSteps) {
              data.field.setOrigin(origin + currentWorldTransform(*m_world, entity).translation);
              data.field.clearDirty();
              m_world->add(entity, move(surface));
+             if (!data.plants.empty() || !data.paths.empty()) m_world->add(entity, TerrainDetails{record.terrain.get(), t.collides, t.material, t.filter});
+             else m_world->remove<TerrainDetails>(entity);
          },
          [&](Record& record) {
              retireTerrain(record);
-             if (m_world->alive(record.entity)) m_world->remove<TerrainSurface>(record.entity);
+             if (!m_world->alive(record.entity)) return;
+             m_world->remove<TerrainSurface>(record.entity);
+             m_world->remove<TerrainDetails>(record.entity);
          });
     sync(m_navMeshes, [](const NavMeshAsset& n, Record& now) {
              now.asset = n.mesh.get();
@@ -488,7 +493,39 @@ bool finishMaterial(RenderMaterial& material, void* user) {
     return material.id != render::kInvalidId;
 }
 
+bool loadGround(GroundAsset& ground, LoadContext& context) {
+    if (!loadWith<terrain::TerrainData, &terrain::loadTerrain>(ground.land, context)) return false;
+    const bool drawn = syncOf(context.user()).scene() != nullptr;
+    for (const terrain::MaterialLayer& layer : ground.land.layers) {
+        GroundAsset::Layer& l = ground.layers.emplace();
+        if (drawn && !layer.colorTexture.empty()) l.color = context.require<ColorTexture>(context.besides(layer.colorTexture.view()).view());
+        if (drawn && !layer.normalTexture.empty()) l.normal = context.require<DataTexture>(context.besides(layer.normalTexture.view()).view());
+    }
+    for (const terrain::TerrainPlant& plant : ground.land.plants) {
+        GroundAsset::Plant& p = ground.plants.emplace();
+        if (drawn && !plant.model.empty()) p.model = context.require<Model>(context.besides(plant.model.view()).view());
+        if (!plant.collider.empty()) p.collider = context.require<physics::ShapeData>(context.besides(plant.collider.view()).view());
+    }
+    for (const terrain::TerrainPath& path : ground.land.paths) {
+        AssetHandle<RenderMaterial>& material = ground.paths.emplace();
+        if (drawn && !path.material.empty()) material = context.require<RenderMaterial>(context.besides(path.material.view()).view());
+    }
+    return true;
+}
+
 } // namespace
+
+void groundLayers(const GroundAsset& ground, render::TerrainMaterial (&layers)[4]) {
+    for (u32 l = 0; l < 4 && l < ground.land.layers.size(); ++l) {
+        const terrain::MaterialLayer& from = ground.land.layers[l];
+        render::TerrainMaterial& to = layers[l];
+        to = {from.color, from.roughness};
+        to.tiling = from.tiling;
+        if (l >= ground.layers.size()) continue;
+        if (const ColorTexture* color = ground.layers[l].color.get()) to.colorTexture = color->id;
+        if (const DataTexture* normal = ground.layers[l].normal.get()) to.normalTexture = normal->id;
+    }
+}
 
 void registerLoaders(AssetManager& assets, AssetSync& sync) {
     registerSprite<SpriteImage, false>(assets, sync);
@@ -529,10 +566,15 @@ void registerLoaders(AssetManager& assets, AssetSync& sync) {
     clip.memoryUse = [](const animation::CompressedClip& c) -> u64 { return c.sizeInBytes(); };
     assets.registerLoader<animation::CompressedClip>(clip);
 
-    AssetLoader<terrain::TerrainData> land;
-    land.load = &loadWith<terrain::TerrainData, &terrain::loadTerrain>;
-    land.memoryUse = [](const terrain::TerrainData& t) -> u64 { return static_cast<u64>(t.field.columns()) * t.field.rows() * 4 + t.splat.data().size(); };
-    assets.registerLoader<terrain::TerrainData>(land);
+    AssetLoader<GroundAsset> land;
+    land.load = &loadGround;
+    land.memoryUse = [](const GroundAsset& g) -> u64 {
+        u64 bytes = static_cast<u64>(g.land.field.columns()) * g.land.field.rows() * 4 + g.land.splat.data().size() + g.land.bare.size();
+        for (const terrain::TerrainPlant& plant : g.land.plants) bytes += plant.growth.size();
+        return bytes;
+    };
+    land.user = &sync;
+    assets.registerLoader<GroundAsset>(land);
 
     AssetLoader<navigation::NavMesh> paths;
     paths.load = &loadWith<navigation::NavMesh, &navigation::loadNavMesh>;

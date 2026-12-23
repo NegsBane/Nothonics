@@ -34,6 +34,7 @@ void ModelSync::removeRoot(Record& record) {
 }
 
 void ModelSync::forget(const Model& model) {
+    if (forgotten) forgotten(model);
     if (!m_world) return;
     Array<Entity> roots;
     m_instances.each<const ModelInstance>([&](Entity entity, const ModelInstance& instance) {

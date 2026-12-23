@@ -556,6 +556,85 @@ NT_TEST(RenderFeatures, TerrainSplatLayersAndHoles) {
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
 }
 
+// Painted layers with textures: in tiles on flat ground, from the side on a cliff, with bumps from normal maps.
+NT_TEST(RenderFeatures, TerrainLayerTextures) {
+    Gpu gpu;
+    if (!gpu) return;
+    TestScene t;
+    NT_REQUIRE(t.build(gpu.device, 0));
+    for (u32 i = 0; i < t.scene.instanceHighWater(); ++i) t.scene.removeInstance(i);
+    Renderer renderer;
+    NT_REQUIRE(static_cast<bool>(renderer.initialize(gpu.device, {rhi::Format::RGBA8Srgb})));
+    renderer.settings = qualitySettings(QualityPreset::Low, rhi::deviceInfo(gpu.device));
+    renderer.settings.autoExposure = false;
+    renderer.settings.manualEv100 = 14.0f;
+    renderer.settings.renderScale = 1.0f;
+    renderer.settings.taa = false;
+    renderer.settings.shadows = ShadowMode::Off;
+    // A checkerboard in white and dark red, and round bumps
+    asset::Image checks, bumps;
+    checks.width = checks.height = bumps.width = bumps.height = 256;
+    checks.pixels.resize(256 * 256 * 4);
+    bumps.pixels.resize(256 * 256 * 4);
+    for (u32 y = 0; y < 256; ++y) {
+        for (u32 x = 0; x < 256; ++x) {
+            const bool light = (x / 128 + y / 128) % 2 == 0;
+            const u8 color[] = {255, static_cast<u8>(light ? 255 : 40), static_cast<u8>(light ? 255 : 40), 255};
+            __builtin_memcpy(&checks.pixels[(y * 256 + x) * 4], color, 4);
+            const f32 u = static_cast<f32>(x) / 127.5f - 1.0f, v = 1.0f - static_cast<f32>(y) / 127.5f, d = sqrt(u * u + v * v);
+            const Vec3 n = d < 0.8f ? normalize(Vec3{u, v, 0.8f}) : Vec3{0, 0, 1};
+            const u8 normal[] = {static_cast<u8>(n.x * 127.0f + 128.0f), static_cast<u8>(n.y * 127.0f + 128.0f), static_cast<u8>(n.z * 127.0f + 128.0f), 255};
+            __builtin_memcpy(&bumps.pixels[(y * 256 + x) * 4], normal, 4);
+        }
+    }
+    const TextureId color = t.scene.textures().add(checks, true, "Checks"), normal = t.scene.textures().add(bumps, false, "Bumps");
+    TerrainRenderer terrain;
+    NT_REQUIRE(terrain.initialize(renderer));
+    const u32 n = 65;
+    Array<f32> heights;
+    Array<u8> splat;
+    for (u32 z = 0; z < n; ++z) {
+        for (u32 x = 0; x < n; ++x) {
+            heights.push(z < 20 ? 1.0f : z > 23 ? 0.0f : static_cast<f32>(23 - z) / 3.0f); // a cliff at the back
+            const bool left = x < n / 2;
+            splat.pushAll(static_cast<u8>(left ? 255 : 0), static_cast<u8>(left ? 0 : 255), static_cast<u8>(0), static_cast<u8>(0));
+        }
+    }
+    TerrainDesc td;
+    td.resolution = n;
+    td.heights = heights.data();
+    td.origin = {-16, 0, -16};
+    td.size = 32.0f;
+    td.heightScale = 8.0f;
+    td.patchResolution = 16;
+    td.splat = splat.data();
+    td.layers[0] = {{0.8f, 0.8f, 0.8f, 1}, 0.9f, color, kNoTexture, 4.0f};
+    td.layers[1] = {{0.5f, 0.5f, 0.5f, 1}, 0.9f, kNoTexture, normal, 2.0f};
+    NT_REQUIRE(terrain.setTerrain(td));
+    renderer.addFeature(&terrain);
+    t.camera.position = {0.0f, 9.0f, 14.0f};
+    t.camera.lookAt({0.0f, 1.0f, -4.0f}, {0, 1, 0});
+    rhi::Texture* target = makeTarget(gpu.device, 512, 320);
+    renderFrames(gpu.device, renderer, t.scene, t.camera, target, 3);
+    Image image;
+    NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image));
+    savePng(image, "features_terrain_textures");
+    NT_EXPECT_GOLDEN(image, "terrain_textures");
+    u32 red = 0, white = 0;
+    for (u32 y = 100; y < 320; ++y) {
+        for (u32 x = 0; x < 240; ++x) {
+            const u8* p = image.at(x, y);
+            red += p[0] > p[1] + 60;
+            white += p[1] > 120 && p[0] < p[1] + 40;
+        }
+    }
+    NT_EXPECT(red > 15000 && white > 15000);
+    rhi::destroyTexture(gpu.device, target);
+    terrain.shutdown();
+    renderer.shutdown();
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
+}
+
 NT_TEST(RenderFeatures, GlobalIlluminationFollowsTheLight) {
     // From noon to dusk at once: a few frames later it must look as if it had always been dusk.
     Gpu gpu;

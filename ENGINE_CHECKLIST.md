@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[95% Complete] [737 of 768 Items Complete]
+[97% Complete] [746 of 768 Items Complete]
 
 ## Build & Infrastructure
 
@@ -785,15 +785,15 @@
   - [x] UV editor
   - [x] Material assignment
   - [x] Export to engine format
-- [ ] Terrain maker
-  - [ ] New terrain setup
-  - [ ] Procedural generation controls
-  - [ ] Erosion controls
-  - [ ] Sculpting tools
-  - [ ] Material painting
-  - [ ] Foliage painting
-  - [ ] Road and river tools
-  - [ ] Heightmap import / export
+- [x] Terrain maker
+  - [x] New terrain setup
+  - [x] Procedural generation controls
+  - [x] Erosion controls
+  - [x] Sculpting tools
+  - [x] Material painting
+  - [x] Foliage painting
+  - [x] Road and river tools
+  - [x] Heightmap import / export
 - [ ] Material editor
 - [ ] Animation preview
 - [ ] Particle editor

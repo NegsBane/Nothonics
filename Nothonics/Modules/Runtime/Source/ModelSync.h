@@ -2,6 +2,7 @@
 
 #include "EntityTable.h"
 
+#include <Nothonics/Core/Function.h>
 #include <Nothonics/Runtime/Assets.h>
 
 namespace nt::runtime {
@@ -17,6 +18,7 @@ public:
     // The world is about to go.
     void stop();
     Entity rootOf(Entity entity) const;
+    Delegate<void(const Model&)> forgotten; // others that show models without entities
 
 private:
     struct Record {

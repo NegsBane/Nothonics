@@ -51,6 +51,7 @@ public:
     // given by height(x, z) (a terrain's heightAt, for example).
     void scatter(Vec2 min, Vec2 max, f32 density, FunctionRef<f32(f32, f32)> height, u32 seed = 1);
     u32 instanceCount() const { return m_count; }
+    u32 capacity() const { return m_capacity; }
 
     FoliageDesc desc;
 

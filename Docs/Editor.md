@@ -9,6 +9,8 @@ The editor shows and changes the scenes of a game, and plays them.
 - [Objects](#objects)
 - [The inspector](#the-inspector)
 - [Assets](#assets)
+- [Models](#models)
+- [Terrain](#terrain)
 - [Prefabs](#prefabs)
 - [Playing](#playing)
 - [The project](#the-project)
@@ -127,6 +129,36 @@ Each tool works with useful numbers at once. Its settings then appear at the top
 
 Saving changes the model in all scenes at once.
 
+## Terrain
+
+**File > Terrain** makes new land, flat to begin with. A double click on a `.terrain` file opens one. It gets a tab of its own, and its tools are in the inspector, in five groups. **1** to **5** change between them.
+
+**1 Land** is for all of it at once.
+
+- **Size:** how many samples there are along each side, and how long the sides are. More land is added all around, or what is there is stretched.
+- **Begin with** hills, mountains, an island, dunes or canyons. Then change the noise that they are made of, let the land fall into the sea, or let rain and slides wear it down. This runs in the background, and what was sculpted by hand stays on top of it.
+- **Heights from a picture** takes a heightmap from another program (`.png`, `.pgm`, or raw `.r16` and `.r32`), and writes one.
+
+**2 Shape** has the brushes. Hold the left button and drag. **[** and **]** change the size of a brush, **Shift+[** and **Shift+]** its strength. Any brush smooths while **Shift** is held.
+
+| Brush | Does | With **Ctrl** |
+|---|---|---|
+| Raise | Raises the ground | Lowers it |
+| Smooth | Evens it out | |
+| Flatten | Brings it to the height where one begins, or to a given one | |
+| Roughen | Adds bumps | The other way round |
+| Weather | Lets slide what is too steep | |
+| Stamp | Puts down a hill, crater, table mountain, ridge or picture, which moves until the button is released | Downward |
+| Hole | Takes the ground away, for caves | Closes the hole |
+
+**3 Ground** has up to four layers, such as grass, dirt and rock. Each has a color, pictures, and rules for where it is by itself: at some heights, or where it is steep. Drag on the land to paint the selected layer. From then on, the land keeps what is painted, and "By the rules again" forgets it.
+
+**4 Plants** are grass, or any model many times: trees, stones, fences. Rules say how many there are, on which ground and how steep. They grow everywhere that the rules allow. With "Nowhere" they grow only where you paint them; **Ctrl** takes them away. The game grows them around the camera, and gives those with a collider one everywhere.
+
+**5 Paths** are roads and rivers. Make a new one, then click on the land to set its points. Points can be dragged; a click on the line adds one between two, and **Delete** removes the selected one. The ground follows at once, and it comes back when the path moves on. Roads can be painted with a layer, or have a material as a surface. A river digs its bed and always flows down.
+
+Saving writes the `.terrain` file, which is text, and pictures beside it whose names begin with `_`: heights, painted layers, holes and plants. The cooker packs all of them into one. Pictures that you made yourself are never written over.
+
 ## Prefabs
 
 A prefab is an object with all that is in it, as a file, for things that are used many times. **Make a prefab** saves the selected object as one, and the object becomes the first use of it. Dragging the file into scenes makes more.
@@ -185,6 +217,17 @@ In models:
 | **Ctrl+I** | What is not selected |
 | **Z** | See through the model, and select what is behind |
 | **U** | Texture coordinates |
+
+In terrain:
+
+| Key | Does |
+|---|---|
+| **1** to **5** | Land, shape, ground, plants, paths |
+| **[**, **]** | A smaller brush, a larger one |
+| **Shift+[**, **Shift+]** | A weaker brush, a stronger one |
+| **Shift** and the left button | Smooths, with any brush |
+| **Ctrl** and the left button | Does the opposite: lowers, closes holes, takes plants away |
+| **Delete**, **Escape** | Removes the selected point or path; selects nothing |
 
 ## For the code of the game
 

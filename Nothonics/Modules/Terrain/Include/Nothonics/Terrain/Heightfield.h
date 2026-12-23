@@ -57,7 +57,8 @@ public:
     Vec3 smoothNormal(f32 worldX, f32 worldZ) const; // central differences (for shading, scattering)
     f32 slope(f32 worldX, f32 worldZ) const;        // radians from horizontal
     // Nearest hit of a ray with the terrain's triangles (holes are open).
-    bool raycast(Vec3 origin, Vec3 direction, f32 maxDistance, f32& t, Vec3& normal) const;
+    // `heights`: the lowest and the highest, if they are known; otherwise all samples are looked at for them.
+    bool raycast(Vec3 origin, Vec3 direction, f32 maxDistance, f32& t, Vec3& normal, const Vec2* heights = nullptr) const;
     // Samples covered by a world-space circle (expanded by one sample).
     Rect rectAround(Vec2 center, f32 radius) const;
 

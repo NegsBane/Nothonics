@@ -37,7 +37,7 @@ private:
         const void* second = nullptr;
         u32 version = 0;
         u32 tick = 0; // of the component's last change
-        UniquePtr<terrain::TerrainData> terrain;
+        UniquePtr<GroundAsset> terrain;
         UniquePtr<ui::View> view;
         const void* shownAsset = nullptr; // what the view was loaded from
         u32 shownVersion = 0;
@@ -49,7 +49,7 @@ private:
     };
     struct Retired {
         UniquePtr<physics::ShapeData> shape;
-        UniquePtr<terrain::TerrainData> terrain;
+        UniquePtr<GroundAsset> terrain;
         render::MaterialId material = render::kInvalidId;
         u32 updates = 0;
         u64 fixedSteps = 0;

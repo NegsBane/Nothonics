@@ -2,7 +2,9 @@
 // instanced grid patch whose vertices morph toward the next coarser level near the end of their
 // level's range, so levels meet without cracks or popping. Heights come from a heightmap; normals
 // and the slope/height material blend are computed per pixel.
+#define NT_MATERIAL_SET 3
 #include "Render/Lighting.slang"
+#include "Render/Materials.slang"
 
 struct TerrainParams {
     float4 origin;    // x, base height, z, world size
@@ -14,6 +16,7 @@ struct TerrainParams {
     float4 snow;
     float4 material;  // snow height (above base), snow blend (m), rock slope start (1 - normal.y), rock slope end
     float4 layers[4]; // splat layer colors (rgb) and roughness
+    uint4 layerTextures[4]; // their color and normal textures (kNoTexture: none); size of a repeat in meters (float bits)
 };
 [[vk::binding(0, 2)]] ConstantBuffer<TerrainParams> gTerrain;
 [[vk::binding(1, 2)]] Texture2D<float> gHeightmap;
@@ -104,6 +107,11 @@ float4 splatWeights(float2 xz) {
     return lerp(a, b, f.y);
 }
 
+struct UvGradients3 {
+    float3 dx;
+    float3 dy;
+};
+
 // Discards fragments over holes.
 void clipHoles(float3 world) {
     if (gTerrain.heightmap.w < 0.5) return;
@@ -113,8 +121,70 @@ void clipHoles(float3 world) {
     if (gHoles.Load(int3(c, 0)) > 0.5) discard;
 }
 
+static const uint kNoLayerTexture = 0xFFFFFFFF;
+
+// A layer's texture seen along one axis, larger in the distance, where its repetition would show.
+float3 layerColor(uint texture, float2 uv, UvGradients g, float far) {
+    float3 c = sampleColor(texture, uv, g).rgb;
+    if (far > 0.0) {
+        UvGradients wide;
+        wide.dx = g.dx * 0.17;
+        wide.dy = g.dy * 0.17;
+        c = lerp(c, sampleColor(texture, uv * 0.17, wide).rgb, far);
+    }
+    return c;
+}
+
+// The painted layers at a point: color and roughness; the normal gets the bumps of their normal maps. Textures lie on
+// the ground from above, and on steep ground from the sides.
+float4 paintedLayers(float3 world, UvGradients3 g, inout float3 normal) {
+    const float4 w = splatWeights(world.xz);
+    const float total = max(w.x + w.y + w.z + w.w, 1e-4);
+    float3 axes = pow(abs(normal), float3(4.0));
+    axes /= axes.x + axes.y + axes.z;
+    axes = max(axes - 0.05, 0.0);
+    axes /= axes.x + axes.y + axes.z;
+    const float far = 0.6 * smoothstep(20.0, 90.0, length(world - gFrame.cameraPosition.xyz));
+    const float3 flat = normal;
+    float3 bumped = float3(0.0);
+    float4 result = float4(0.0);
+    for (uint l = 0; l < 4; ++l) {
+        const float weight = w[l] / total;
+        if (weight < 0.004) continue;
+        float4 m = gTerrain.layers[l];
+        const uint4 t = gTerrain.layerTextures[l];
+        const float scale = 1.0 / asfloat(t.z);
+        float3 color = float3(0.0);
+        float3 bump = float3(0.0);
+        for (uint axis = 0; axis < 3; ++axis) {
+            if (axes[axis] <= 0.0 || (t.x == kNoLayerTexture && t.y == kNoLayerTexture)) continue;
+            // Along x: z to the right and y up; along y: x to the right and z down; along z: x to the right and y up.
+            const float2 uv = scale * (axis == 0 ? float2(world.z, -world.y) : axis == 1 ? world.xz : float2(world.x, -world.y));
+            UvGradients d;
+            d.dx = scale * (axis == 0 ? float2(g.dx.z, -g.dx.y) : axis == 1 ? g.dx.xz : float2(g.dx.x, -g.dx.y));
+            d.dy = scale * (axis == 0 ? float2(g.dy.z, -g.dy.y) : axis == 1 ? g.dy.xz : float2(g.dy.x, -g.dy.y));
+            if (t.x != kNoLayerTexture) color += axes[axis] * layerColor(t.x, uv, d, far);
+#if NT_BINDLESS
+            if (t.y != kNoLayerTexture) {
+                const float2 b = sampleData(t.y, uv, d).xy * 2.0 - 1.0;
+                bump += axes[axis] * (axis == 0 ? float3(0.0, b.y, b.x) : axis == 1 ? float3(b.x, 0.0, -b.y) : float3(b.x, b.y, 0.0));
+            }
+#endif
+        }
+        if (t.x != kNoLayerTexture) m.rgb *= color;
+        result += m * weight;
+        bumped += bump * weight;
+    }
+    bumped -= flat * dot(bumped, flat);
+    normal = normalize(flat + bumped);
+    return result;
+}
+
 Surface terrainSurface(float3 world) {
-    const float3 n = terrainNormal(world.xz);
+    UvGradients3 gradients;
+    gradients.dx = ddx(world);
+    gradients.dy = ddy(world);
+    float3 n = terrainNormal(world.xz);
     const float slope = 1.0 - n.y;
     const float rockBlend = smoothstep(gTerrain.material.z, gTerrain.material.w, slope);
     const float snowBlend = smoothstep(gTerrain.material.x - gTerrain.material.y, gTerrain.material.x + gTerrain.material.y,
@@ -125,9 +195,7 @@ Surface terrainSurface(float3 world) {
     m = lerp(m, gTerrain.snow, snowBlend);
     if (gTerrain.heightmap.z > 0.5) {
         // Painted layers replace the automatic blend.
-        const float4 w = splatWeights(world.xz);
-        const float total = max(w.x + w.y + w.z + w.w, 1e-4);
-        m = (gTerrain.layers[0] * w.x + gTerrain.layers[1] * w.y + gTerrain.layers[2] * w.z + gTerrain.layers[3] * w.w) / total;
+        m = paintedLayers(world, gradients, n);
     }
     Surface s;
     s.position = world;

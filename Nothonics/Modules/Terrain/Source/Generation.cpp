@@ -3,6 +3,8 @@
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Terrain/Generation.h>
 
+#include "Parallel.h"
+
 namespace nt::terrain {
 
 namespace {
@@ -122,10 +124,12 @@ Rect erodeHydraulic(Heightfield& field, const HydraulicErosion& s) {
         }
     }
     for (Tap& t : brush) t.w /= total;
-    Pcg32 random(s.seed);
-    Rect changed{cols, rows, 0, 0};
-    for (u32 d = 0; d < s.droplets; ++d) {
-        Vec2 pos{random.nextFloat(0.0f, static_cast<f32>(cols - 2)), random.nextFloat(0.0f, static_cast<f32>(rows - 2))};
+    // The settings suit heights of this many meters: what the water does depends on how steep it is, not on the distance
+    // between the samples.
+    const f32 unit = 128.0f * field.spacing(), perMeter = 1.0f / unit;
+    // One drop: from somewhere in a part of the land to where it ends
+    const auto fall = [&](Pcg32& random, const Rect& from, Rect& changed) {
+        Vec2 pos{random.nextFloat(static_cast<f32>(from.x0), static_cast<f32>(from.x1)), random.nextFloat(static_cast<f32>(from.z0), static_cast<f32>(from.z1))};
         Vec2 dir{};
         f32 speed = 1.0f, water = 1.0f, sediment = 0.0f;
         for (u32 step = 0; step < s.maxSteps; ++step) {
@@ -136,41 +140,78 @@ Rect erodeHydraulic(Heightfield& field, const HydraulicErosion& s) {
             heightAndGradient(field, pos, height, gradient);
             dir = dir * s.inertia - gradient * (1.0f - s.inertia);
             const f32 len = length(dir);
-            if (len < 1e-8f) break;
+            if (len < 1e-8f) return;
             dir = dir / len;
             pos += dir;
-            if (pos.x < 0.0f || pos.y < 0.0f || pos.x >= static_cast<f32>(cols - 2) || pos.y >= static_cast<f32>(rows - 2)) break;
+            if (pos.x < 0.0f || pos.y < 0.0f || pos.x >= static_cast<f32>(cols - 2) || pos.y >= static_cast<f32>(rows - 2)) return;
             f32 newHeight;
             Vec2 unused;
             heightAndGradient(field, pos, newHeight, unused);
-            const f32 deltaH = newHeight - height;
+            const f32 deltaH = (newHeight - height) * perMeter;
             const f32 capacity = max(-deltaH * speed * water * s.capacity, s.minCapacity);
             if (sediment > capacity || deltaH > 0.0f) {
                 // Deposit at the previous position (bilinear).
                 const f32 amount = deltaH > 0.0f ? min(deltaH, sediment) : (sediment - capacity) * s.deposition;
                 sediment -= amount;
+                const f32 meters = amount * unit;
                 const u32 i = static_cast<u32>(nz) * cols + static_cast<u32>(nx);
-                h[i] += amount * (1 - cellOffset.x) * (1 - cellOffset.y);
-                h[i + 1] += amount * cellOffset.x * (1 - cellOffset.y);
-                h[i + cols] += amount * (1 - cellOffset.x) * cellOffset.y;
-                h[i + cols + 1] += amount * cellOffset.x * cellOffset.y;
+                h[i] += meters * (1 - cellOffset.x) * (1 - cellOffset.y);
+                h[i + 1] += meters * cellOffset.x * (1 - cellOffset.y);
+                h[i + cols] += meters * (1 - cellOffset.x) * cellOffset.y;
+                h[i + cols + 1] += meters * cellOffset.x * cellOffset.y;
             } else {
                 const f32 amount = min((capacity - sediment) * s.erosion, -deltaH);
+                f32 taken = 0.0f;
+                const bool inside = nx >= r && nz >= r && nx + r < static_cast<i32>(cols) && nz + r < static_cast<i32>(rows);
                 for (const Tap& t : brush) {
                     const i32 x = nx + t.dx, z = nz + t.dz;
-                    if (x < 0 || z < 0 || x >= static_cast<i32>(cols) || z >= static_cast<i32>(rows)) continue;
-                    h[static_cast<u32>(z) * cols + static_cast<u32>(x)] -= amount * t.w;
+                    if (!inside && (x < 0 || z < 0 || x >= static_cast<i32>(cols) || z >= static_cast<i32>(rows))) continue;
+                    // Never deeper than where the water goes: holes would grow without end.
+                    f32& at = h[static_cast<u32>(z) * cols + static_cast<u32>(x)];
+                    const f32 meters = min(amount * unit * t.w, max(at - newHeight, 0.0f));
+                    at -= meters;
+                    taken += meters;
                 }
-                sediment += amount;
+                sediment += taken * perMeter;
             }
             changed.x0 = min(changed.x0, static_cast<u32>(max(nx - r, 0)));
             changed.z0 = min(changed.z0, static_cast<u32>(max(nz - r, 0)));
             changed.x1 = max(changed.x1, min(static_cast<u32>(nx + r + 2), cols));
             changed.z1 = max(changed.z1, min(static_cast<u32>(nz + r + 2), rows));
-            speed = sqrt(max(speed * speed + deltaH * s.gravity, 0.0f));
+            speed = sqrt(max(speed * speed - deltaH * s.gravity, 0.0f)); // faster on its way down
             water *= 1.0f - s.evaporation;
         }
+    };
+    // Many threads at a time, and always with the same result: a drop goes so far at most, so parts with others between them
+    // do not touch the same samples. All parts have some of their rain before any has more.
+    const u32 part = max(192u, 2 * (s.maxSteps + static_cast<u32>(r) + 3));
+    const u32 across = max(cols / part, 1u), down = max(rows / part, 1u);
+    constexpr u32 kRounds = 4;
+    Array<Rect> changes;
+    changes.resize(across * down);
+    for (Rect& change : changes) change = {cols, rows, 0, 0};
+    Array<u32> group;
+    for (u32 round = 0; round < kRounds; ++round) {
+        for (u32 color = 0; color < 4; ++color) {
+            group.clear();
+            for (u32 i = 0; i < across * down; ++i) {
+                if ((i % across % 2) + (i / across % 2) * 2 == color) group.push(i);
+            }
+            const auto rain = [&](u32 begin, u32 end) {
+                for (u32 g = begin; g < end; ++g) {
+                    const u32 x = group[g] % across, z = group[g] / across;
+                    const Rect from{x * (cols - 2) / across, z * (rows - 2) / down, (x + 1) * (cols - 2) / across, (z + 1) * (rows - 2) / down};
+                    const u64 drops = static_cast<u64>(s.droplets) * from.width() * from.depth() / (static_cast<u64>(cols - 2) * (rows - 2));
+                    Pcg32 random(s.seed * 0x9E3779B97F4A7C15ull + (static_cast<u64>(group[g]) << 8 | round));
+                    for (u64 d = drops * round / kRounds; d < drops * (round + 1) / kRounds; ++d) fall(random, from, changes[group[g]]);
+                }
+            };
+            if (group.size() > 1 && jobs::isInitialized()) jobs::parallelFor(group.size(), 1, rain, jobs::Priority::Normal, "Rain");
+            else rain(0, group.size());
+        }
     }
+    Rect changed;
+    for (const Rect& change : changes) changed.merge(change);
     if (changed.empty()) return {};
     field.markDirty(changed);
     return changed;
@@ -183,38 +224,52 @@ void erodeThermal(Heightfield& field, const ThermalErosion& s) {
     const i32 dx[8] = {1, -1, 0, 0, 1, -1, 1, -1};
     const i32 dz[8] = {0, 0, 1, -1, 1, 1, -1, -1};
     const f32 distance[8] = {1, 1, 1, 1, 1.41421356f, 1.41421356f, 1.41421356f, 1.41421356f};
-    Array<f32> delta;
-    delta.resize(cols * rows);
+    // First how much leaves each sample, per meter that a neighbor is too low; then each takes what comes to it.
+    Array<f32> before, leaves, share;
+    before.resize(cols * rows);
+    leaves.resize(cols * rows);
+    share.resize(cols * rows);
+    const auto next = [&](u32 x, u32 z, u32 k, u32& index) {
+        const i32 nx = static_cast<i32>(x) + dx[k], nz = static_cast<i32>(z) + dz[k];
+        if (nx < 0 || nz < 0 || nx >= static_cast<i32>(cols) || nz >= static_cast<i32>(rows)) return false;
+        index = static_cast<u32>(nz) * cols + static_cast<u32>(nx);
+        return true;
+    };
     for (u32 it = 0; it < s.iterations; ++it) {
-        for (f32& d : delta) d = 0.0f;
-        for (u32 z = 0; z < rows; ++z) {
-            for (u32 x = 0; x < cols; ++x) {
-                const f32 hc = h[z * cols + x];
-                f32 excess[8];
-                f32 totalExcess = 0.0f, maxExcess = 0.0f;
-                for (u32 k = 0; k < 8; ++k) {
-                    excess[k] = 0.0f;
-                    const i32 nx = static_cast<i32>(x) + dx[k], nz = static_cast<i32>(z) + dz[k];
-                    if (nx < 0 || nz < 0 || nx >= static_cast<i32>(cols) || nz >= static_cast<i32>(rows)) continue;
-                    const f32 diff = hc - h[static_cast<u32>(nz) * cols + static_cast<u32>(nx)] - talus * distance[k];
-                    if (diff > 0.0f) {
-                        excess[k] = diff;
-                        totalExcess += diff;
-                        maxExcess = max(maxExcess, diff);
+        __builtin_memcpy(before.data(), h, static_cast<usize>(cols) * rows * sizeof(f32));
+        forRows(rows, [&](u32 begin, u32 end) {
+            for (u32 z = begin; z < end; ++z) {
+                for (u32 x = 0; x < cols; ++x) {
+                    const u32 i = z * cols + x;
+                    f32 total = 0.0f, most = 0.0f;
+                    u32 n = 0;
+                    for (u32 k = 0; k < 8; ++k) {
+                        if (!next(x, z, k, n)) continue;
+                        const f32 over = before[i] - before[n] - talus * distance[k];
+                        if (over <= 0.0f) continue;
+                        total += over;
+                        most = max(most, over);
                     }
-                }
-                if (totalExcess <= 0.0f) continue;
-                // Move half the largest excess (so the slope settles at the talus angle), shared out.
-                const f32 moved = s.rate * maxExcess * 0.5f;
-                delta[z * cols + x] -= moved;
-                for (u32 k = 0; k < 8; ++k) {
-                    if (excess[k] <= 0.0f) continue;
-                    const u32 n = static_cast<u32>(static_cast<i32>(z) + dz[k]) * cols + static_cast<u32>(static_cast<i32>(x) + dx[k]);
-                    delta[n] += moved * excess[k] / totalExcess;
+                    // Half of the largest excess, so that the slope settles at the talus angle, shared out
+                    leaves[i] = s.rate * most * 0.5f;
+                    share[i] = total > 0.0f ? leaves[i] / total : 0.0f;
                 }
             }
-        }
-        for (u32 i = 0; i < cols * rows; ++i) h[i] += delta[i];
+        });
+        forRows(rows, [&](u32 begin, u32 end) {
+            for (u32 z = begin; z < end; ++z) {
+                for (u32 x = 0; x < cols; ++x) {
+                    const u32 i = z * cols + x;
+                    f32 change = -leaves[i];
+                    u32 n = 0;
+                    for (u32 k = 0; k < 8; ++k) {
+                        if (!next(x, z, k, n) || share[n] <= 0.0f) continue;
+                        change += share[n] * max(before[n] - before[i] - talus * distance[k], 0.0f);
+                    }
+                    h[i] += change;
+                }
+            }
+        });
     }
     field.markDirty(Rect{0, 0, cols, rows});
 }

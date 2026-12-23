@@ -62,7 +62,7 @@ StringView endingsOf(StringView assetType) {
         {"nt::physics::ShapeData", ".collider"},
         {"nt::animation::Skeleton", ".skeleton"},
         {"nt::animation::CompressedClip", ".clip"},
-        {"nt::terrain::TerrainData", ".terrain"},
+        {"nt::runtime::GroundAsset", ".terrain"},
         {"nt::navigation::NavMesh", ".navmesh"},
         {"nt::audio::Sound", kSounds},
     };

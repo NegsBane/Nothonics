@@ -260,12 +260,32 @@ void AssetGraph::connectText(u32 index, Array<String>& problems) {
             else if (kind == CookedKind::Material) problems.push(String::format("%s: '%.*s' is missing", m_files[index].path.cStr(), static_cast<int>(name.size()), name.data()));
         }
     }
+    // Of terrain, the pictures of the ground become part of it; its textures, models, colliders and materials stay files.
+    Array<StringView> ground;
+    if (kind == CookedKind::Terrain) {
+        const auto add = [&](const JsonValue& value) {
+            if (const StringView path = assetReference(value); !path.empty()) ground.push(path);
+        };
+        add(root["heights"]);
+        add(root["weights"]);
+        add(root["holes"]);
+        for (const JsonValue& plant : root["plants"].items()) add(plant["growth"]);
+        for (const JsonValue& layer : root["layers"].items()) {
+            if (const StringView path = assetReference(layer["colorTexture"]); !path.empty()) note(path, TextureUse::Color);
+            if (const StringView path = assetReference(layer["normalTexture"]); !path.empty()) note(path, TextureUse::Normal);
+        }
+    }
     for (const String& reference : references) {
-        const i32 found = use(index, (String("@") + reference.view()).view(), builtIn, problems);
+        bool partOf = builtIn;
+        if (kind == CookedKind::Terrain) {
+            partOf = false;
+            for (const StringView path : ground) partOf = partOf || assetPath(path) == assetPath(reference.view());
+        }
+        const i32 found = use(index, (String("@") + reference.view()).view(), partOf, problems);
         if (found < 0) continue;
         SourceFile& file = m_files[static_cast<u32>(found)];
         if (kind == CookedKind::Shader) file.packed = false;                                              // the source
-        if ((kind == CookedKind::Terrain || kind == CookedKind::Layout) && file.kind == CookedKind::Texture) file.keepImage = true; // heights and weights; sharp pictures
+        if (((kind == CookedKind::Terrain && partOf) || kind == CookedKind::Layout) && file.kind == CookedKind::Texture) file.keepImage = true; // heights and weights; sharp pictures
     }
     if (kind == CookedKind::Scene) noteTextures(root, true);
     if (kind != CookedKind::Material) return;

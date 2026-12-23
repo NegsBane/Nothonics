@@ -109,13 +109,13 @@ Vec3 Heightfield::smoothNormal(f32 worldX, f32 worldZ) const {
 
 f32 Heightfield::slope(f32 worldX, f32 worldZ) const { return acos(clamp(smoothNormal(worldX, worldZ).y, -1.0f, 1.0f)); }
 
-bool Heightfield::raycast(Vec3 origin, Vec3 direction, f32 maxDistance, f32& t, Vec3& hitNormal) const {
+bool Heightfield::raycast(Vec3 origin, Vec3 direction, f32 maxDistance, f32& t, Vec3& hitNormal, const Vec2* heights) const {
     if (!valid()) return false;
     const f32 len = length(direction);
     if (len <= 0.0f) return false;
     const Vec3 dir = direction / len;
     // Clip to the terrain's bounding box.
-    const Vec2 r = range();
+    const Vec2 r = heights ? *heights : range();
     const Vec3 lo = m_origin + Vec3{0, r.x, 0} - Vec3{1e-4f, 1e-4f, 1e-4f};
     const Vec3 hi = m_origin + Vec3{extent().x, r.y, extent().y} + Vec3{1e-4f, 1e-4f, 1e-4f};
     f32 t0 = 0.0f, t1 = maxDistance;

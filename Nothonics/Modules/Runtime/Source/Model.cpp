@@ -1,3 +1,4 @@
+#include <Nothonics/Runtime/Assets.h>
 #include <Nothonics/Runtime/Model.h>
 
 #include <Nothonics/Animation/Import.h>
@@ -353,6 +354,23 @@ Entity Model::spawn(ecs::World& world, const Transform& at) const {
     }
     world.add(root, move(instance));
     return root;
+}
+
+void Model::forEachRigidPart(FunctionRef<void(render::MeshId, Span<const render::MaterialId>, const Mat4&)> each) const {
+    Array<Mat4> places;
+    for (const Node& node : m_nodes) {
+        const Mat4 local = node.local.toMat4();
+        places.push(node.parent < 0 ? local : places[static_cast<u32>(node.parent)] * local);
+    }
+    for (const Part& part : m_parts) {
+        if (part.rig >= 0 || part.mesh == render::kInvalidMesh) continue;
+        Array<render::MaterialId> materials = part.materials;
+        for (u32 i = 0; i < materials.size() && i < m_materialFiles.size(); ++i) {
+            const RenderMaterial* const file = m_materialFiles[i].get();
+            if (file && file->id != render::kInvalidId) materials[i] = file->id;
+        }
+        each(part.mesh, materials.span(), places[static_cast<u32>(part.node)]);
+    }
 }
 
 void Model::play(ecs::World& world, Entity root, u32 animation, bool loops, f32 speed) const {

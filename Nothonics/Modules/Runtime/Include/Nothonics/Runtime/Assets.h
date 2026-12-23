@@ -11,7 +11,7 @@
 //   SpriteImage, PixelImage    images             SpriteAsset
 //   physics::ShapeData  .collider                 ColliderAsset      (Physics/ShapeFile.h)
 //   animation::Skeleton, CompressedClip  .skeleton .clip  AnimationAsset  (Animation/AnimationFile.h)
-//   terrain::TerrainData       .terrain           TerrainAsset       (Terrain/TerrainFile.h)
+//   GroundAsset         .terrain                  TerrainAsset       (Terrain/TerrainFile.h)
 //   navigation::NavMesh        .navmesh           NavMeshAsset       (Navigation/NavMeshFile.h)
 //   UiLayout                   .ui                UiLayoutAsset      (UI/View.h)
 //   UiImage, UiPixelImage      images             (layouts)
@@ -173,9 +173,27 @@ struct AnimationAsset {
     bool playing = true;
 };
 
-// Makes a TerrainSurface, with a copy of the terrain that can be changed.
+// Terrain with what it needs from other files
+struct GroundAsset {
+    struct Layer {
+        asset::AssetHandle<ColorTexture> color;
+        asset::AssetHandle<DataTexture> normal;
+    };
+    struct Plant {
+        asset::AssetHandle<Model> model;
+        asset::AssetHandle<physics::ShapeData> collider;
+    };
+    terrain::TerrainData land;
+    Array<Layer> layers;                               // as in land.layers
+    Array<Plant> plants;                               // as in land.plants
+    Array<asset::AssetHandle<RenderMaterial>> paths;   // as in land.paths
+};
+// How the first four layers look: for TerrainSurface::look.
+void groundLayers(const GroundAsset& ground, render::TerrainMaterial (&layers)[4]);
+
+// Makes a TerrainSurface and TerrainDetails, with a copy of the terrain that can be changed.
 struct TerrainAsset {
-    asset::AssetHandle<terrain::TerrainData> terrain;
+    asset::AssetHandle<GroundAsset> terrain;
     f32 lodDistance = 24.0f; // see render::TerrainDesc
     bool castShadows = true;
     bool collides = true;

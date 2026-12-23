@@ -111,28 +111,49 @@ Rect alongPath(Heightfield& field, const Array<Vec3>& path, const Array<f32>& pr
         lo = min(lo, Vec2{p.x, p.z});
         hi = max(hi, Vec2{p.x, p.z});
     }
-    Rect r = field.rectAround((lo + hi) * 0.5f, 0.0f);
-    const Rect a = field.rectAround(lo, reach), b = field.rectAround(hi, reach);
-    r = a;
-    r.merge(b);
-    for (u32 z = r.z0; z < r.z1; ++z) {
-        for (u32 x = r.x0; x < r.x1; ++x) {
-            const Vec3 s = field.samplePosition(x, z);
-            const Vec2 q{s.x, s.z};
-            f32 best = 3.4e38f, bestHeight = 0.0f;
-            for (u32 i = 0; i + 1 < path.size(); ++i) {
-                const Vec2 p0{path[i].x, path[i].z}, p1{path[i + 1].x, path[i + 1].z};
-                const Vec2 d = p1 - p0;
-                const f32 len2 = max(lengthSquared(d), 1e-12f);
+    Rect r = field.rectAround(lo, reach);
+    r.merge(field.rectAround(hi, reach));
+    if (r.empty()) return touched;
+    // Each piece of the path looks only at the samples around it: in squares that are there only where the path is.
+    struct Nearest {
+        f32 distance, height;
+    };
+    constexpr u32 kTile = 32;
+    const u32 across = (r.width() + kTile - 1) / kTile, down = (r.depth() + kTile - 1) / kTile;
+    Array<u32> tiles; // 1 + where its samples begin, in tiles
+    Array<Nearest> nearest;
+    tiles.resize(across * down);
+    for (u32& tile : tiles) tile = 0;
+    for (u32 i = 0; i + 1 < path.size(); ++i) {
+        const Vec2 p0{path[i].x, path[i].z}, p1{path[i + 1].x, path[i + 1].z};
+        const Vec2 d = p1 - p0;
+        const f32 len2 = max(lengthSquared(d), 1e-12f);
+        Rect around = field.rectAround(p0, reach);
+        around.merge(field.rectAround(p1, reach));
+        for (u32 z = max(around.z0, r.z0); z < min(around.z1, r.z1); ++z) {
+            for (u32 x = max(around.x0, r.x0); x < min(around.x1, r.x1); ++x) {
+                const Vec3 s = field.samplePosition(x, z);
+                const Vec2 q{s.x, s.z};
                 const f32 t = clamp(dot(q - p0, d) / len2, 0.0f, 1.0f);
                 const f32 dist = length(q - (p0 + d * t));
-                if (dist < best) {
-                    best = dist;
-                    bestHeight = lerp(profile[i], profile[i + 1], t);
+                if (dist > reach) continue;
+                const u32 lx = x - r.x0, lz = z - r.z0;
+                u32& tile = tiles[lz / kTile * across + lx / kTile];
+                if (tile == 0) {
+                    tile = nearest.size() / (kTile * kTile) + 1;
+                    nearest.resize(nearest.size() + kTile * kTile);
+                    for (u32 k = (tile - 1) * kTile * kTile; k < nearest.size(); ++k) nearest[k] = {3.4e38f, 0.0f};
                 }
+                Nearest& n = nearest[((tile - 1) * kTile + lz % kTile) * kTile + lx % kTile];
+                if (dist < n.distance) n = {dist, lerp(profile[i], profile[i + 1], t)};
             }
-            if (best > reach) continue;
-            if (apply(x, z, best, bestHeight)) touched.merge(Rect{x, z, x + 1, z + 1});
+        }
+    }
+    for (u32 i = 0; i < tiles.size(); ++i) {
+        for (u32 k = 0; k < kTile * kTile && tiles[i] > 0; ++k) {
+            const Nearest& n = nearest[(tiles[i] - 1) * kTile * kTile + k];
+            const u32 x = r.x0 + i % across * kTile + k % kTile, z = r.z0 + i / across * kTile + k / kTile;
+            if (n.distance <= reach && apply(x, z, n.distance, n.height)) touched.merge(Rect{x, z, x + 1, z + 1});
         }
     }
     field.markDirty(touched);

@@ -2,6 +2,27 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-22: Making land
+
+### Added
+- **Editor, terrain:** a tab for `.terrain` files. Land from noise, rain and slides, sculpting with seven brushes, painted layers and plants, roads and rivers, and heightmaps in and out, all with undo. [Docs/Editor.md](Docs/Editor.md#terrain) describes it.
+- **Terrain, `.terrain` files:** plants, roads and rivers, painted growth, holes as a picture, flat land without a picture (`"samples"`), and pictures for the layers. Cooked terrain has version 2; older files still load.
+- **Terrain:** `TerrainData` is a whole land. `growPlants` finds the plants of any part of it, always the same ones, and `layPaths` lays its roads and rivers.
+- **Render:** layers of terrain can have a color picture and, on Windows, a normal map. Steep ground is projected from the sides, and far away the pictures do not repeat visibly.
+- **Runtime:** `TerrainDetails` shows plants around the cameras, gives them colliders, and shows the surfaces of roads and the water of rivers. Terrain takes over changes of its layers and weights while it runs.
+- **Core:** `writeJsonChanges` and `writeJsonMembers` write only what differs from the defaults.
+- **Editor:** files that belong to another one are saved with it.
+
+### Changed
+- **Terrain:** erosion and the rules of layers run on all threads: rain on 2049 x 2049 samples takes 3 seconds instead of 26. The same settings make other land than before.
+- **Runtime:** `TerrainAsset::terrain` is a `GroundAsset`, which has the terrain and what it needs from other files.
+
+### Fixed
+- **Terrain:** water became slower on its way down, and rain dug deep holes in steep land. It works by the slope now, at any distance between the samples.
+- **Terrain:** layers that may be on flat ground covered only half of it there.
+- **Terrain:** rivers deeper than the lowest height of the land were cut off when drawn.
+- **CI:** downloads of the tools are tried again when a server does not answer.
+
 ## 2026-12-22: Making models
 
 ### Added

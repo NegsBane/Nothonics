@@ -1,6 +1,8 @@
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Terrain/Materials.h>
 
+#include "Parallel.h"
+
 namespace nt::terrain {
 
 bool SplatMap::restore(u32 columns, u32 rows, u32 layers, Array<u8>&& weights) {
@@ -76,25 +78,27 @@ void computeAutoMaterial(const Heightfield& field, Span<const MaterialLayer> lay
         const f32 w = max(width, 1e-6f);
         return clamp((v - lo) / w + 0.5f, 0.0f, 1.0f) * clamp((hi - v) / w + 0.5f, 0.0f, 1.0f);
     };
-    f32 weights[SplatMap::kMaxLayers];
-    for (u32 z = region.z0; z < region.z1; ++z) {
-        for (u32 x = region.x0; x < region.x1; ++x) {
-            const Vec3 p = field.samplePosition(x, z);
-            const f32 slope = field.slope(p.x, p.z);
-            for (u32 l = 0; l < SplatMap::kMaxLayers; ++l) weights[l] = 0.0f;
-            // Later layers take precedence: each covers what remains of the earlier ones.
-            f32 remaining = 1.0f;
-            for (u32 l = static_cast<u32>(layers.size()); l > 0; --l) {
-                const MaterialLayer& m = layers[l - 1];
-                const f32 w = ramp(p.y, m.minHeight, m.maxHeight, m.heightTransition) * ramp(slope, m.minSlope, m.maxSlope, m.slopeTransition) *
-                              clamp(m.strength, 0.0f, 1.0f);
-                weights[l - 1] = w * remaining;
-                remaining *= 1.0f - w;
+    forRows(region.depth(), [&](u32 begin, u32 end) {
+        f32 weights[SplatMap::kMaxLayers];
+        for (u32 z = region.z0 + begin; z < region.z0 + end; ++z) {
+            for (u32 x = region.x0; x < region.x1; ++x) {
+                const Vec3 p = field.samplePosition(x, z);
+                const f32 slope = field.slope(p.x, p.z);
+                for (f32& w : weights) w = 0.0f;
+                // Later layers take precedence: each covers what remains of the earlier ones.
+                f32 remaining = 1.0f;
+                for (u32 l = static_cast<u32>(layers.size()); l > 0; --l) {
+                    const MaterialLayer& m = layers[l - 1];
+                    const f32 w = ramp(p.y, m.minHeight, m.maxHeight, m.heightTransition) *
+                                  ramp(slope, m.minSlope > 0.0f ? m.minSlope : -1e30f, m.maxSlope < 1.57f ? m.maxSlope : 1e30f, m.slopeTransition) * clamp(m.strength, 0.0f, 1.0f);
+                    weights[l - 1] = w * remaining;
+                    remaining *= 1.0f - w;
+                }
+                weights[0] += remaining; // the base layer fills the rest
+                splat.setWeights(x, z, Span<const f32>(weights, splat.layers()));
             }
-            weights[0] += remaining; // the base layer fills the rest
-            splat.setWeights(x, z, Span<const f32>(weights, splat.layers()));
         }
-    }
+    });
 }
 
 Rect paintLayer(SplatMap& splat, const Heightfield& field, const Brush& brush, u32 layer) {

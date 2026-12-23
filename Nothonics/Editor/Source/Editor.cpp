@@ -491,7 +491,7 @@ static void drawGrid(render::DebugDraw& lines, const Viewport& view, f32 finest)
 void Editor::drawHelpers() {
     if (m_engine->headless()) return;
     if (AssetEditor* asset = shownAsset()) {
-        if (m_tools.grid) drawGrid(m_stage.engine().debugDraw(), asset->view, 0.1f);
+        if (m_tools.grid && asset->wantsGrid()) drawGrid(m_stage.engine().debugDraw(), asset->view, 0.1f);
         return;
     }
     render::DebugDraw& lines = m_engine->debugDraw();

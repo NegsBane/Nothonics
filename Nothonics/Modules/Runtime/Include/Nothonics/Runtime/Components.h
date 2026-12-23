@@ -143,14 +143,25 @@ struct EffectPlayer {
 };
 
 // Terrain to see and to stand on, at the heightfield's origin. Both must outlive the entity; changes of the
-// heightfield (Heightfield::dirty) are picked up and cleared.
+// heightfield (Heightfield::dirty) are picked up and cleared, and those of the weights after SplatMap::changed().
 struct TerrainSurface {
     terrain::Heightfield* field = nullptr; // drawn if square with 2^n + 1 samples a side
-    const terrain::SplatMap* splat = nullptr; // weights of look.layers; set the component again after changes
+    const terrain::SplatMap* splat = nullptr; // weights of look.layers
     f32 lowest = 0.0f, highest = 100.0f;   // the heights that sculpting can reach, relative to the origin
     render::TerrainDesc look;              // materials and levels of detail; the shape is the heightfield's
     bool collides = true;
     physics::Material material;
+    physics::CollisionFilter filter;
+};
+
+// What stands and lies on the ground of a TerrainSurface: plants, roads and rivers. Plants grow around the cameras and go
+// when they are far; all that have colliders have them. The ground must outlive the entity; set the component again after
+// changes. TerrainAsset does all this.
+struct GroundAsset; // Assets.h
+struct TerrainDetails {
+    const GroundAsset* ground = nullptr;
+    bool collides = true;
+    physics::Material material; // of the plants
     physics::CollisionFilter filter;
 };
 

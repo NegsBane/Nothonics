@@ -49,6 +49,7 @@ public:
     virtual void cancel() {} // Escape while the button is down
     virtual void hover(Vec2 mouse) { NT_UNUSED(mouse); }
     virtual Aabb bounds() const { return {{-1, 0, -1}, {1, 2, 1}}; } // to look at
+    virtual bool wantsGrid() const { return true; }
     virtual void seal() {}   // nothing is held anymore: the next change is a step of its own
 
     Viewport view;
@@ -60,6 +61,8 @@ protected:
     virtual bool read(Span<const u8> file, String* error) = 0;
     virtual bool write(Array<u8>& file, String* error) = 0;
     virtual void saved() = 0;
+    // Files that belong to this one, before it is written itself
+    virtual bool writeOthers(String* error) { NT_UNUSED(error); return true; }
 
     Workspace& m_work;
     Stage& m_stage;

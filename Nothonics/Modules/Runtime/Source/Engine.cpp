@@ -13,6 +13,7 @@
 #include "PhysicsSync.h"
 #include "RenderSync.h"
 #include "ScreenSync.h"
+#include "DetailSync.h"
 #include "TerrainSync.h"
 #include "WorldState.h"
 
@@ -150,6 +151,8 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_navigationSync = makeUnique<NavigationSync>(*m_world, *m_ground, *m_crowd, *m_physicsSync);
     m_breakableSync = makeUnique<BreakableSync>(*m_world, *m_physics);
     m_terrainSync = makeUnique<TerrainSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
+    m_detailSync = makeUnique<DetailSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
+    m_modelSync->forgotten = [details = m_detailSync.get()](const Model& model) { details->forget(model); };
     m_animationSync = makeUnique<AnimationSync>(*m_world);
     m_audioSync = makeUnique<AudioSync>(*m_world, *m_audio, *m_physics, *m_physicsSync);
     m_cutsceneSync = makeUnique<CutsceneSync>(*m_world, *m_audio, *m_animationSync);
@@ -195,6 +198,8 @@ void Engine::shutdown() {
     m_audioSync.reset();
     m_renderSync.reset();
     m_animationSync.reset();
+    if (m_modelSync) m_modelSync->forgotten = {};
+    m_detailSync.reset();
     m_terrainSync.reset();
     m_breakableSync.reset();
     m_navigationSync.reset();
@@ -267,6 +272,7 @@ void Engine::fixedStep() {
     fixedSystems.run(*m_world, step);
     m_navigationSync->step(static_cast<f32>(step));
     m_terrainSync->update();
+    m_detailSync->update();
     m_breakableSync->beforeStep();
     m_physicsSync->step(static_cast<f32>(step));
     m_breakableSync->afterStep(static_cast<f32>(step));
@@ -397,6 +403,8 @@ void Engine::update(f64 deltaSeconds) {
     m_audio->update(deltaSeconds);
     if (m_renderSync) {
         m_terrainSync->update(); // sculpting shows even while paused
+        m_detailSync->update();
+        m_detailSync->follow();
         m_renderSync->update();
         if (m_panelSync) m_panelSync->place();
         m_graphics->effects.update(static_cast<f32>(m_time.delta));
@@ -547,7 +555,9 @@ Entity Engine::entityOf(physics::BodyId body) const {
     const Entity entity = m_physicsSync->entityOf(body);
     if (!entity.isNull()) return entity;
     const Entity terrain = m_terrainSync->entityOf(body);
-    return terrain.isNull() ? m_breakableSync->entityOf(body) : terrain;
+    if (!terrain.isNull()) return terrain;
+    const Entity plants = m_detailSync->entityOf(body);
+    return plants.isNull() ? m_breakableSync->entityOf(body) : plants;
 }
 Entity Engine::entityOf2D(physics::BodyId body) const { return m_physicsSync->entityOf2D(body); }
 navigation::AgentId Engine::agentOf(Entity entity) const { return m_navigationSync->agentOf(entity); }

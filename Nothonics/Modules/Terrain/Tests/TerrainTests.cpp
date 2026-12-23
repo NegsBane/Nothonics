@@ -170,6 +170,13 @@ NT_TEST(TerrainGeneration, Erosion) {
     }
     NT_EXPECT(same);
     NT_EXPECT(maxChange > 0.05f && maxChange < 10.0f);
+    // However much it rains, no hole becomes deeper than the lowest valley was, also not at the edges where the sand leaves.
+    settings.droplets = 60000;
+    Heightfield steep = hills(97, 6);
+    for (u32 i = 0; i < steep.heights().size(); ++i) steep.data()[i] *= 8.0f;
+    const f32 lowest = steep.range().x;
+    erodeHydraulic(steep, settings);
+    NT_EXPECT(steep.range().x >= lowest - 1e-3f);
 }
 
 // --- Brushes ----------------------------------------------------------------------------------------------------

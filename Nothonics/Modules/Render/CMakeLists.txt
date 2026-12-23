@@ -50,6 +50,8 @@ nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/EffectParticles.slang
 nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Water.slang ENTRIES waterVertex:vertex waterFragment:fragment)
 nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Terrain.slang
     ENTRIES terrainVertex:vertex terrainDepthNormalFragment:fragment terrainShadowFragment:fragment terrainForwardFragment:fragment)
+nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Terrain.slang VARIANT Bindless DEFINES NT_BINDLESS=1
+    ENTRIES terrainDepthNormalFragment:fragment:spirv terrainForwardFragment:fragment:spirv)
 nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Foliage.slang
     ENTRIES resetFoliage:compute cullFoliage:compute foliageVertex:vertex foliageDepthNormalFragment:fragment
             foliageShadowFragment:fragment foliageForwardFragment:fragment)

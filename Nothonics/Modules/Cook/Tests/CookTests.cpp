@@ -290,7 +290,7 @@ NT_TEST(Cook, MadeFromOthers) {
     writeText(settings.source, "Up.clip", R"({"model": "@_Source/Ball.gltf", "animation": "Up"})");
     writeText(settings.source, "Ball.navmesh", R"({"model": "@_Source/Ball.gltf"})");
     writePicture(settings.source, "_Source/Heights.png", 9);
-    writeText(settings.source, "Land.terrain", R"({"heights": "@_Source/Heights.png", "lowest": 0, "highest": 50})");
+    writeText(settings.source, "Land.terrain", R"({"heights": "@_Source/Heights.png", "lowest": 0, "highest": 50, "layers": [{"normalTexture": "@Bumps.png"}]})");
     writePicture(settings.source, "Bumps.png", 7);
     writePicture(settings.source, "Icon.png", 8);
     writeText(settings.source, "Wall.material", R"({ "normalTexture": "@Bumps.png",   "roughness": 0.5 })");
@@ -329,6 +329,8 @@ NT_TEST(Cook, MadeFromOthers) {
     NT_EXPECT(!isAssetText(bones.span()) && animation::loadSkeleton(bones.span(), noFiles, skeleton));
     NT_EXPECT(!isAssetText(up.span()) && animation::loadClip(up.span(), noFiles, clip) && abs(clip.duration - 1.0f) < 0.01f);
     NT_EXPECT(!isAssetText(field.span()) && terrain::loadTerrain(field.span(), noFiles, land) && land.field.columns() == 16);
+    const CookedAsset* const ground = findAsset(report, "Land.terrain");
+    NT_EXPECT(ground && ground->uses.size() == 2 && land.layers.size() == 1 && land.layers[0].normalTexture == "@Bumps.png");
     NT_EXPECT(!isAssetText(mesh.span()) && navigation::loadNavMesh(mesh.span(), noFiles, paths));
     Texture t;
     NT_EXPECT(readTexture(package, "Bumps.png", t) && t.format == TextureFormat::BC5); // the material says so

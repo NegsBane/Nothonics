@@ -25,6 +25,10 @@ struct MaterialLayer {
     f32 maxSlope = 1.5708f;
     f32 slopeTransition = 0.1f;
     f32 strength = 1.0f; // relative weight where rules overlap
+    // Pictures that repeat every `tiling` meters: "@Textures/Grass.png". The color is multiplied with the first.
+    String colorTexture;
+    String normalTexture;
+    f32 tiling = 4.0f;
 };
 
 class SplatMap {
@@ -48,6 +52,10 @@ public:
     // Four layers [firstLayer, firstLayer + 4) as RGBA8, row-major.
     void packRgba(Array<u8>& out, u32 firstLayer = 0) const;
     Span<const u8> data() const { return m_weights.span(); }
+    Span<u8> bytes() { return m_weights.span(); } // the weights of a sample must sum to 255
+    // For those that show it, such as TerrainSurface: count up after changes.
+    u32 version() const { return m_version; }
+    void changed() { ++m_version; }
     // Takes data() of another one, such as from a file. False if its size is wrong.
     bool restore(u32 columns, u32 rows, u32 layers, Array<u8>&& weights);
 
@@ -55,6 +63,7 @@ private:
     u32 m_columns = 0;
     u32 m_rows = 0;
     u32 m_layers = 0;
+    u32 m_version = 0;
     Array<u8> m_weights; // per sample, per layer
 };
 

@@ -1,1 +1,1 @@
-nt_add_module(Terrain DEPENDS Core Math Geometry Asset)
+nt_add_module(Terrain DEPENDS Core Math Jobs Geometry Asset)

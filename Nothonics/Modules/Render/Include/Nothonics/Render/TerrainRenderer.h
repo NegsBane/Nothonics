@@ -10,6 +10,7 @@
 #include <Nothonics/Math/Color.h>
 #include <Nothonics/Math/Geometry.h>
 #include <Nothonics/Render/RenderFeature.h>
+#include <Nothonics/Render/TexturePool.h>
 
 namespace nt::render {
 
@@ -18,6 +19,11 @@ class Renderer;
 struct TerrainMaterial {
     LinearColor color{0.3f, 0.4f, 0.2f, 1};
     f32 roughness = 0.9f;
+    // For painted layers: textures of the scene, repeated every `tiling` meters. The color texture (sRGB) is multiplied
+    // with the color; the normal texture is used only with bindless resources (not on the Web).
+    TextureId colorTexture = kNoTexture;
+    TextureId normalTexture = kNoTexture;
+    f32 tiling = 4.0f;
 };
 
 struct TerrainDesc {
@@ -56,6 +62,8 @@ public:
     void updateHeights(u32 x, u32 z, u32 width, u32 depth, const f32* heights);
     // Replaces the splat weights (resolution^2 RGBA8; null returns to the automatic blend).
     void setSplat(const u8* rgba);
+    // Changes how the four painted layers look.
+    void setLayers(const TerrainMaterial (&layers)[4]);
     // Replaces the holes ((resolution - 1)^2 cells; null removes them).
     void setHoles(const u8* holes);
     // The terrain height (world units) at world x, z (bilinear), and the surface normal.
@@ -86,6 +94,8 @@ private:
 
     rhi::Device* m_device = nullptr;
     rhi::BindGroupLayout* m_layout = nullptr;
+    rhi::BindGroupLayout* m_arrayLayout = nullptr; // the scene's texture arrays, without bindless
+    rhi::BindGroup* m_arrayGroup = nullptr;
     rhi::PipelineLayout* m_pipelineLayout = nullptr;
     rhi::ShaderModule* m_shaders[4] = {};
     ScenePipeline m_depthNormal;

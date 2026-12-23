@@ -38,6 +38,9 @@ private:
     nt::animation::FootPlacement m_feet;
     Entity m_clipFigure, m_blendFigure, m_reachFigure, m_ball, m_steps[2];
     nt::Vec3 m_target{};
+    nt::physics::ConvexHullData m_pedestal;
+    nt::f32 m_hands[2] = {0.0f, 1.0f}; // how much the left and the right one hold the ball
+    nt::u32 m_holding = 1;
     nt::f32 m_speed = 1.6f, m_across = 0.0f, m_reach = 1.0f, m_tempo = 1.0f, m_lastJump = 0.0f;
     nt::u32 m_clip = 1;
     bool m_bones = true, m_auto = true, m_ground = true;

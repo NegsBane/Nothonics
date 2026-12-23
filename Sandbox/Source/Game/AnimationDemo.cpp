@@ -133,7 +133,11 @@ bool AnimationDemo::build() {
     makeClips();
     makeGraph();
     const render::MaterialId stone = paint(0x8D99A6, 0.8f);
-    for (const Vec3 at : kPlaces) decor({at.x, 0.15f, at.z}, cylinder(0.95f, 0.3f), stone);
+    m_pedestal.buildCylinder(0.95f, 0.15f);
+    for (const Vec3 at : kPlaces) {
+        thing({at.x, 0.15f, at.z}, physics::Shape::makeConvexHull(m_pedestal), cylinder(0.95f, 0.3f), stone, 0.0f);
+        world().create(LocalTransform{Transform::fromTranslation(at + Vec3{0, 0.9f, 0})}, Collider{physics::Shape::makeCapsule(0.6f, 0.3f), {}, {}, false}); // whoever stands there
+    }
     m_clipFigure = figure(kPlaces[0], &m_walk);
     m_blendFigure = figure(kPlaces[1], nullptr);
     m_reachFigure = figure(kPlaces[2], &m_idle);
@@ -167,11 +171,17 @@ void AnimationDemo::bend(ecs::World& world, Entity entity, const Skeleton& skele
     }
     const Vec3 target = inverse(place).transformPoint(demo.m_target);
     applyLookAt(skeleton, pose, model.span(), kHead, {0, 0, -1}, target, demo.m_reach, 1.2f, 2);
-    // Only as far as the arm goes, and not through the body
-    const u32 hand = target.x > 0.0f ? kWristR : kWristL;
-    const Vec3 shoulder = model[hand == kWristR ? kShoulderR : kShoulderL].translation;
-    const f32 away = length(target - shoulder);
-    applyTwoBone(skeleton, pose, model.span(), hand, target - normalize(target - shoulder) * 0.12f, shoulder + Vec3{hand == kWristR ? 0.4f : -0.4f, -0.6f, 0.3f}, demo.m_reach * saturate((0.95f - away) * 4.0f));
+    // One hand is under the ball, palm up, and gives it to the other one when it is far enough on that side
+    if (target.x * (demo.m_holding ? 1.0f : -1.0f) < -0.06f) demo.m_holding ^= 1;
+    for (u32 side = 0; side < 2; ++side) {
+        f32& holds = demo.m_hands[side];
+        holds = demo.m_holding == side ? min(holds + dt * 2.2f, 1.0f) : max(holds - dt * 2.2f, 0.0f);
+        const f32 out = side ? 1.0f : -1.0f;
+        const Vec3 shoulder = model[side ? kShoulderR : kShoulderL].translation, away = target - shoulder;
+        const Vec3 fingers = normalize(Vec3{away.x, 0, away.z}), across = cross(kY, fingers) * out;
+        const Quat palm = Quat::fromMat3(Mat3::fromColumns(kY * -out, -fingers, across));
+        applyTwoBone(skeleton, pose, model.span(), side ? kWristR : kWristL, target - fingers * 0.075f - kY * 0.092f, shoulder + Vec3{0.35f * out, -0.6f, 0.25f}, demo.m_reach * smoothstep(0.0f, 1.0f, holds), &palm);
+    }
     for (u32 i = 0; i < local.size(); ++i) local[i] = pose.joints[i];
 }
 
@@ -203,7 +213,7 @@ void AnimationDemo::frame(f32) {
     if (m_jumpKey->pressed() || (m_auto && time - m_lastJump > 7.0f)) machine.trigger(m_jumps), m_lastJump = time;
     if (m_auto && frames() % 420 == 200) engine().actionsOf(m_blendFigure)->play(m_waving);
 
-    m_target = kPlaces[2] + Vec3{0.62f * sin(time * 0.7f), 1.25f + 0.45f * sin(time * 0.53f + 1.0f), 0.42f + 0.1f * cos(time)};
+    m_target = kPlaces[2] + Vec3{0.4f * sin(time * 0.7f), 1.28f + 0.14f * sin(time * 0.9f + 1.0f), 0.38f + 0.04f * cos(time)};
     world().getMut<LocalTransform>(m_ball)->value.translation = m_target;
     for (u32 i = 0; i < 2; ++i) world().getMut<LocalTransform>(m_steps[i])->value.translation.y = 0.3f + (m_ground ? 0.14f * (0.5f + 0.5f * sin(time * 0.8f + 2.5f * static_cast<f32>(i))) : 0.0f) - 0.15f;
     if (m_bones) {

@@ -144,7 +144,8 @@ private:
     bool m_queued = false, m_block = false, m_run = false, m_fresh = true;
     nt::f32 m_clock = 0.0f, m_since = 0.0f, m_raised = 1.0f, m_rest = 0.0f, m_blend = 0.2f, m_aim = 0.0f, m_guard = 0.0f, m_limp = 0.0f;
     Stance m_shown{}, m_offset{};
-    nt::Vec3 m_move{}, m_dodge{}, m_push{}, m_opponent{}, m_threat{};
+    nt::Vec3 m_move{}, m_dodge{}, m_push{}, m_opponent{}, m_threat{}, m_gaze{}; // m_gaze: where the eyes are, which take a moment to follow
+    nt::f32 m_attention = 0.0f;         // of the head to it
     bool m_threatened = false, m_opponentStands = true;
     nt::f32 m_threatPart = 0.0f;
     nt::Vec3 m_shake{}, m_shakeSpeed{}; // of the torso when it is hit: forward, twist, side

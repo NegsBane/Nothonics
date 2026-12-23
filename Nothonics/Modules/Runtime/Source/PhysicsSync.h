@@ -66,6 +66,7 @@ private:
     struct CharacterRecord : Moving {
         Entity entity;
         physics::CharacterController* controller = nullptr;
+        f32 turn = 0.0f; // with the ground in the last step
     };
 
     void syncBodies();

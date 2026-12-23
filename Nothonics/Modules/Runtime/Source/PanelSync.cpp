@@ -154,18 +154,20 @@ ui::Context* PanelSync::contextOf(Entity entity) {
 
 // --- The pointer --------------------------------------------------------------------------------------------------
 
-bool PanelSync::ray(Vec2 pixel, Ray& out) const {
+bool PanelSync::ray(Vec2 pixel, Ray& out) const { return cameraRay(m_world, m_cameras, m_screen, pixel, out); }
+
+bool cameraRay(const ecs::World& ecsWorld, ecs::Query& cameras, Vec2 screen, Vec2 pixel, Ray& out) {
     bool found = false;
     i32 order = 0;
-    const Vec2 p{pixel.x / max(m_screen.x, 1.0f), pixel.y / max(m_screen.y, 1.0f)};
-    m_cameras.each<const CameraView, const WorldTransform>([&](Entity entity, const CameraView& camera, const WorldTransform& world) {
+    const Vec2 p{pixel.x / max(screen.x, 1.0f), pixel.y / max(screen.y, 1.0f)};
+    cameras.each<const CameraView, const WorldTransform>([&](Entity entity, const CameraView& camera, const WorldTransform& world) {
         const Vec4& v = camera.viewport;
-        if (!draws(m_world, entity) || !camera.active || camera.texture != render::kNoTexture || (found && camera.order < order)) return;
+        if (!draws(ecsWorld, entity) || !camera.active || camera.texture != render::kNoTexture || (found && camera.order < order)) return;
         if (p.x < v.x || p.y < v.y || p.x >= v.x + v.z || p.y >= v.y + v.w) return;
         found = true;
         order = camera.order;
         const Transform at = Transform::fromMat4(world.matrix.toMat4());
-        const f32 aspect = v.z * m_screen.x / max(v.w * m_screen.y, 1.0f);
+        const f32 aspect = v.z * screen.x / max(v.w * screen.y, 1.0f);
         const Vec2 ndc{(p.x - v.x) / v.z * 2.0f - 1.0f, 1.0f - (p.y - v.y) / v.w * 2.0f};
         if (camera.lens.projection == render::Projection::Orthographic) {
             const f32 half = camera.lens.orthoHeight * 0.5f;

@@ -1,47 +1,97 @@
 // Water: a grid displaced by Gerstner waves, drawn over the opaque scene. It composites the scene
 // behind it itself: refraction (offset by the wave normal) absorbed with depth, plus Fresnel
-// reflection of the environment and the sun's highlight (with cascaded shadows).
+// reflection of the environment and the sun's highlight (with cascaded shadows). From below, light
+// comes in only where it is not reflected back, and a veil in the color of the water lies over all.
 #include "Render/Lighting.slang"
 
+static const uint kMaxWaves = 16; // Waves.h
+
 struct WaterParams {
-    float4 area;       // center x, z, size, surface height
-    float4 waves[4];   // direction xy (unit), wavelength, amplitude
-    float4 steepness;  // per wave, 0..1
-    float4 shallow;    // rgb scattering color, roughness
-    float4 deep;       // rgb absorption per meter, refraction strength
-    float4 misc;       // grid resolution, time, foam strength, 0
-    float4 phases;     // of the waves at the origin
-    float4 ripples;    // where the ripples begin, xz
+    float4 area;                // center x, z, size, surface height
+    float4 waves[kMaxWaves];    // direction xy (unit), radians per meter, height
+    float4 shape[kMaxWaves];    // phase now, swing back and forth, length, 0
+    float4 shallow;             // rgb scattering color, roughness
+    float4 deep;                // rgb absorption per meter, refraction strength
+    float4 misc;                // grid resolution, time, foam strength, how far the surface is off its level on average
+    float4 ripples;             // where the ripples begin (xz), their strength, density from inside
+    float4 more;                // where the grid is finest (xz), highest crest, number of waves
 };
 [[vk::binding(0, 2)]] ConstantBuffer<WaterParams> gWater;
 [[vk::binding(1, 2)]] Texture2D<float4> gSceneColor;
 [[vk::binding(2, 2)]] Texture2D<float> gSceneDepth;
 
-// Sum of Gerstner waves at xz: displacement and normal.
-float3 gerstner(float2 xz, float time, out float3 normal) {
+// The waves at xz: how far the point there has moved. Waves shorter than `finest` are left out, smoothly.
+float3 waveOffset(float2 xz, float finest) {
     float3 offset = float3(0.0);
-    float3 n = float3(0.0, 1.0, 0.0);
-    for (uint i = 0; i < 4; ++i) {
+    const uint count = uint(gWater.more.w);
+    for (uint i = 0; i < count; ++i) {
         const float4 w = gWater.waves[i];
-        if (w.w <= 0.0) continue;
-        const float k = 2.0 * kPi / max(w.z, 0.01);
-        const float c = sqrt(9.81 / k); // deep-water phase speed
-        const float2 d = w.xy;
-        const float f = k * (dot(d, xz) - c * time) + gWater.phases[i];
-        const float q = gWater.steepness[i] / (k * w.w * 4.0);
-        const float a = w.w;
-        offset += float3(d.x * q * a * cos(f), a * sin(f), d.y * q * a * cos(f));
-        const float wa = k * a;
-        n -= float3(d.x * wa * cos(f), q * wa * sin(f), d.y * wa * cos(f));
+        const float4 s = gWater.shape[i];
+        const float f = w.z * dot(w.xy, xz) + s.x, much = saturate(s.z / finest - 1.0);
+        offset += float3(w.x * s.y * cos(f), w.w * sin(f), w.y * s.y * cos(f)) * much;
     }
-    normal = normalize(n);
     return offset;
+}
+
+// Their normal. `lost`: the steepness of the waves that are too small to be seen, which make the water rougher instead.
+float3 waveNormal(float2 xz, float pixel, out float lost) {
+    float3 n = float3(0.0, 1.0, 0.0);
+    lost = 0.0;
+    const uint count = uint(gWater.more.w);
+    for (uint i = 0; i < count; ++i) {
+        const float4 w = gWater.waves[i];
+        const float4 s = gWater.shape[i];
+        const float f = w.z * dot(w.xy, xz) + s.x, much = saturate(s.z / (pixel * 3.0) - 0.7), steep = w.z * w.w;
+        n -= float3(w.x * steep * cos(f), s.y * w.z * sin(f), w.y * steep * cos(f)) * much;
+        lost += steep * steep * 0.5 * (1.0 - much * much);
+    }
+    return normalize(n);
+}
+
+float2 hashGradient(int2 p) {
+    // Repeats every 1024 cells, so that it goes on when the origin shifts.
+    uint2 q = uint2(p & 1023);
+    uint h = q.x * 1597334677u ^ q.y * 3812015801u;
+    h = (h ^ (h >> 15)) * 2246822519u;
+    h ^= h >> 13;
+    const float a = float(h & 0xFFFFu) * (2.0 * kPi / 65536.0);
+    return float2(cos(a), sin(a));
+}
+
+// Gradient noise: value and slope.
+float3 noiseSlope(float2 p) {
+    const float2 cell = floor(p), f = p - cell;
+    const int2 i = int2(cell);
+    const float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0), du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+    const float2 ga = hashGradient(i), gb = hashGradient(i + int2(1, 0)), gc = hashGradient(i + int2(0, 1)), gd = hashGradient(i + int2(1, 1));
+    const float va = dot(ga, f), vb = dot(gb, f - float2(1, 0)), vc = dot(gc, f - float2(0, 1)), vd = dot(gd, f - float2(1, 1));
+    const float value = va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * (va - vb - vc + vd);
+    const float2 slope = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd) + du * (u.yx * (va - vb - vc + vd) + float2(vb, vc) - va);
+    return float3(value, slope);
+}
+
+// Ripples of the wind: noise in several sizes that drift through each other, each turned against the others (by whole
+// numbers, so that all repeat together), in patches where the wind touches the water. Returns their slope.
+float2 rippleSlope(float2 flat, float pixel, inout float lost) {
+    const float time = gWater.misc.y;
+    const float2 p = (flat + gWater.ripples.xy) * 0.8; // 1024 cells are 1280 m
+    const float2 wind = gWater.waves[0].xy;
+    const float2 a = p, b = float2(2.0 * p.x + p.y, 2.0 * p.y - p.x), c = float2(3.0 * p.x + 4.0 * p.y, 3.0 * p.y - 4.0 * p.x);
+    const float gust = saturate(0.65 + noiseSlope(p * 0.0625 - wind * time * 0.05).x * 1.6);
+    const float2 sa = noiseSlope(a - wind * time * 0.55 + float2(0.21, -0.13) * time).yz;
+    const float2 tb = noiseSlope(b + float2(-0.9, -1.3) * time).yz, tc = noiseSlope(c + float2(1.9, -1.1) * time).yz;
+    // Back from the turned spaces
+    const float2 sb = float2(2.0 * tb.x - tb.y, tb.x + 2.0 * tb.y), sc = float2(3.0 * tc.x - 4.0 * tc.y, 4.0 * tc.x + 3.0 * tc.y);
+    const float3 much = saturate(float3(1.25, 0.56, 0.25) / (pixel * 2.0) - 0.5);
+    const float3 size = float3(0.05, 0.022, 0.0085) * gWater.ripples.z * gust;
+    lost += dot((1.0 - much * much) * size * size, float3(0.35, 1.7, 8.0));
+    return sa * size.x * much.x + sb * size.y * much.y + sc * size.z * much.z;
 }
 
 struct WaterOut {
     float4 position : SV_Position;
     float3 world : WORLD;
-    float2 flat : FLAT; // undisplaced xz (detail normals)
+    float2 flat : FLAT; // undisplaced xz (normals)
     float4 current : CURRENT;
     float4 previous : PREVIOUS;
 };
@@ -52,11 +102,13 @@ static const float2 kWaterQuad[6] = {float2(0, 0), float2(1, 0), float2(1, 1), f
 WaterOut waterVertex(uint vertexId : SV_VertexID) {
     const uint n = uint(gWater.misc.x);
     const uint quad = vertexId / 6;
-    const float2 cell = float2(float(quad % n), float(quad / n)) + kWaterQuad[vertexId % 6];
-    const float2 xz = gWater.area.xy + (cell / float(n) - 0.5) * gWater.area.z;
-    float3 normal;
-    const float3 offset = gerstner(xz, gWater.misc.y, normal);
-    const float3 world = float3(xz.x, gWater.area.w, xz.y) + offset;
+    const float2 at = (float2(float(quad % n), float(quad / n)) + kWaterQuad[vertexId % 6]) / float(n) * 2.0 - 1.0; // -1 to 1
+    // Small cells around the finest place, large ones at the edges
+    const float2 low = gWater.area.xy - gWater.area.z * 0.5, high = gWater.area.xy + gWater.area.z * 0.5, focus = gWater.more.xy;
+    const float2 reach = select(at < 0.0, focus - low, high - focus);
+    const float2 xz = focus + reach * at * (0.12 + 0.88 * at * at);
+    const float2 cells = reach * (0.12 + 2.64 * at * at) * 2.0 / float(n);
+    const float3 world = float3(xz.x, gWater.area.w, xz.y) + waveOffset(xz, max(cells.x, cells.y) * 2.0);
     WaterOut out;
     out.position = mul(gFrame.viewProjection, float4(world, 1.0));
     out.world = world;
@@ -71,34 +123,69 @@ struct WaterTargets {
     float2 motion : SV_Target1;
 };
 
+// What light the water itself gives back, where it is deep.
+float3 waterLight() {
+    const float3 ambient = irradianceSH(float3(0.0, 1.0, 0.0)) * gFrame.ambient.w / kPi;
+    const float3 sun = gFrame.sunColor.rgb * gFrame.sunDirection.w * saturate(gFrame.sunDirection.y) / kPi;
+    return gWater.shallow.rgb * (ambient + sun * 0.5);
+}
+// Of the light from a point that far away in the water. Red goes first.
+float3 throughWater(float distance) { return exp(-gWater.deep.rgb * gWater.ripples.w * distance); }
+
 [shader("fragment")]
 WaterTargets waterFragment(WaterOut input) {
-    const float time = gWater.misc.y;
-    float3 normal;
-    gerstner(input.flat, time, normal);
-    // Small ripples on top of the geometric waves.
-    const float2 r = (input.flat + gWater.ripples.xy) * 1.7;
-    const float3 ripple = float3(sin(r.x * 3.1 + time * 2.3) + sin(r.y * 2.7 - time * 1.9), 0.0,
-                                 cos(r.y * 3.3 + time * 2.1) + cos(r.x * 2.9 - time * 1.7)) * 0.04;
-    normal = normalize(normal + ripple);
-    const float3 V = normalize(gFrame.cameraPosition.xyz - input.world);
+    const float2 across = max(abs(ddx(input.flat)), abs(ddy(input.flat)));
+    const float pixel = max(max(across.x, across.y), 1e-4);
+    float lost;
+    float3 normal = waveNormal(input.flat, pixel, lost);
+    const float2 ripple = rippleSlope(input.flat, pixel, lost);
+    normal = normalize(normal - float3(ripple.x, 0.0, ripple.y) * normal.y);
+    const float3 toEye = gFrame.cameraPosition.xyz - input.world;
+    const float3 V = normalize(toEye);
+    const float2 uv = input.position.xy * gFrame.viewport.zw;
+    const float waterZ = -mul(gFrame.view, float4(input.world, 1.0)).z;
+    // What is too small to be seen makes the reflections wider.
+    const float roughness = pow(saturate(pow(gWater.shallow.w, 4.0) + 2.0 * lost), 0.25);
+
+    WaterTargets out;
+    const float2 current = input.current.xy / input.current.w;
+    const float2 previous = input.previous.xy / input.previous.w;
+    out.motion = (current - previous) * float2(0.5, -0.5);
+
+    float3 environment = gFrame.ambient.rgb;
+    const float3 scattered = waterLight();
+    if (dot(normalize(cross(ddx(input.world), ddy(input.world))) * sign(cross(ddx(input.world), ddy(input.world)).y), V) < 0.0) {
+        // From below. Only what comes steeply from above gets in; the rest mirrors the deep.
+        const float3 down = -normal;
+        const float cosine = saturate(dot(down, V)), sine2 = 1.33 * 1.33 * (1.0 - cosine * cosine);
+        // (It has no picture of what it mirrors: the light from above makes the waves seen.)
+        const float3 mirrored = scattered * (1.0 + 6.0 * saturate(dot(reflect(-V, down), gFrame.sunDirection.xyz) * -0.5 + 0.1 + (1.0 - cosine) * 0.15));
+        float3 color = mirrored;
+        if (sine2 < 1.0) {
+            const float far = sqrt(1.0 - sine2);
+            const float fresnel = 0.02 + 0.98 * pow(1.0 - far, 5.0);
+            const float2 seen = saturate(uv + normal.xz * gWater.deep.w * 3.0);
+            color = lerp(gSceneColor.SampleLevel(gLinearClamp, seen, 0).rgb, mirrored, fresnel);
+        }
+        const float3 left = throughWater(length(toEye));
+        out.color = float4(color * left + scattered * (1.0 - left), 1.0);
+        return out;
+    }
+
     const float NoV = saturate(dot(normal, V));
-    const float fresnel = 0.02 + 0.98 * pow(1.0 - NoV, 5.0);
-    const float roughness = gWater.shallow.w;
+    const float fresnel = 0.02 + 0.98 * pow(1.0 - NoV, 5.0) * (1.0 - 0.6 * roughness);
 
     // Reflection: the environment (above the horizon).
     float3 R = reflect(-V, normal);
     R.y = abs(R.y);
-    float3 reflection = gFrame.ambient.rgb;
+    float3 reflection = environment;
     if ((gFrame.flags & kFrameIbl) != 0) {
         reflection = gEnvironment.SampleLevel(gLinearClamp, R, roughness * float(gFrame.envMipCount - 1)).rgb * gFrame.ambient.w;
     }
 
     // Refraction: the scene behind, offset by the normal where the water is deep enough.
-    const float2 uv = input.position.xy * gFrame.viewport.zw;
-    const float waterZ = -mul(gFrame.view, float4(input.world, 1.0)).z;
     float2 refractUv = uv + normal.xz * gWater.deep.w;
-    float sceneDepth = gSceneDepth.Load(int3(int2(saturate(refractUv) * gFrame.viewport.xy), 0));
+    float sceneDepth = gSceneDepth.Load(int3(int2(min(saturate(refractUv) * gFrame.viewport.xy, gFrame.viewport.xy - 1.0)), 0));
     float sceneZ = sceneDepth > 0.0 ? linearDepth(sceneDepth, gFrame.inverseProjection) : 1e4;
     if (sceneZ < waterZ) { // the offset sample is in front of the water: use the straight one
         refractUv = uv;
@@ -109,9 +196,6 @@ WaterTargets waterFragment(WaterOut input) {
     const float3 transmittance = exp(-gWater.deep.rgb * thickness);
     const float3 behind = gSceneColor.SampleLevel(gLinearClamp, refractUv, 0).rgb;
     // In-scattering approaches the water's color as light travels further.
-    const float3 ambient = irradianceSH(float3(0.0, 1.0, 0.0)) * gFrame.ambient.w / kPi;
-    const float3 sunIrradiance = gFrame.sunColor.rgb * gFrame.sunDirection.w * saturate(gFrame.sunDirection.y) / kPi;
-    const float3 scattered = gWater.shallow.rgb * (ambient + sunIrradiance * 0.5);
     const float3 refraction = behind * transmittance + scattered * (1.0 - transmittance);
 
     // The sun's highlight.
@@ -133,17 +217,48 @@ WaterTargets waterFragment(WaterOut input) {
         highlight = evaluateBrdf(s, gFrame.sunDirection.xyz, gFrame.sunColor.rgb * gFrame.sunDirection.w * visibility,
                                  alphaFromRoughness(roughness), 1.0);
     }
-    // Foam on wave crests.
-    const float amplitude = gWater.waves[0].w + gWater.waves[1].w + gWater.waves[2].w + gWater.waves[3].w;
-    const float crest = saturate(((input.world.y - gWater.area.w) / max(amplitude, 1e-3) - 0.75) * 4.0) * gWater.misc.z * 0.5;
+    // Foam where the highest crests break, in shreds.
+    const float2 q = (input.flat + gWater.ripples.xy) * 0.8;
+    const float shreds = noiseSlope(float2(2.0 * q.x + q.y, 2.0 * q.y - q.x) + 0.15 * gWater.misc.y).x + 0.6 * noiseSlope(float2(3.0 * q.x + 4.0 * q.y, 3.0 * q.y - 4.0 * q.x)).x;
+    const float crest = (input.world.y - gWater.area.w) / gWater.misc.w;
+    const float foam = smoothstep(2.0, 3.3, crest + shreds * 1.2) * gWater.misc.z * saturate(0.6 / pixel);
+    const float3 ambient = irradianceSH(float3(0.0, 1.0, 0.0)) * gFrame.ambient.w / kPi;
+    const float3 sunIrradiance = gFrame.sunColor.rgb * gFrame.sunDirection.w * saturate(gFrame.sunDirection.y) / kPi;
     float3 color = lerp(refraction, reflection, fresnel) + highlight;
-    color = lerp(color, ambient + sunIrradiance, saturate(crest));
+    color = lerp(color, (ambient + sunIrradiance) * 0.8, saturate(foam));
     const float4 fog = heightFog(input.world);
-
-    WaterTargets out;
     out.color = float4(color * fog.a + fog.rgb, 1.0);
-    const float2 current = input.current.xy / input.current.w;
-    const float2 previous = input.previous.xy / input.previous.w;
-    out.motion = (current - previous) * float2(0.5, -0.5);
     return out;
+}
+
+// --- From inside ------------------------------------------------------------------------------------------------------
+
+struct VeilOut {
+    float4 position : SV_Position;
+};
+
+[shader("vertex")]
+VeilOut veilVertex(uint vertexId : SV_VertexID) {
+    VeilOut out;
+    out.position = float4(vertexId == 1 ? 3.0 : -1.0, vertexId == 2 ? 3.0 : -1.0, 0.5, 1.0);
+    return out;
+}
+
+[shader("fragment")]
+float4 veilFragment(VeilOut input) : SV_Target0 {
+    const float2 uv = input.position.xy * gFrame.viewport.zw;
+    // Whether this pixel's part of the lens is under the surface: the waterline goes through the picture.
+    const float3 lens = reconstructPosition(uv, 0.999, gFrame.inverseViewProjection);
+    float2 rest = lens.xz;
+    for (uint i = 0; i < 2; ++i) rest = lens.xz - waveOffset(rest, 0.01).xz;
+    if (lens.y > gWater.area.w + waveOffset(rest, 0.01).y) discard;
+
+    const float depth = gSceneDepth.Load(int3(int2(input.position.xy), 0));
+    const float3 eye = gFrame.cameraPosition.xyz, there = reconstructPosition(uv, max(depth, 1e-5), gFrame.inverseViewProjection);
+    const float3 way = normalize(there - eye);
+    float distance = depth > 0.0 ? length(there - eye) : 1e4;
+    if (way.y > 1e-4) distance = min(distance, max(gWater.area.w - eye.y, 0.0) / way.y + 0.5); // beyond it is air
+    const float3 left = throughWater(distance);
+    const float3 scene = gSceneColor.Load(int3(int2(input.position.xy), 0)).rgb;
+    return float4(scene * left + waterLight() * (1.0 - left), 1.0);
 }

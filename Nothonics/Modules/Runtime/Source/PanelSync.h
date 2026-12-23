@@ -13,6 +13,9 @@
 namespace nt::runtime {
 
 // The user interfaces of UiPanel entities: their frames, pictures and pointer.
+// From the camera of the screen through a pixel of it. False where none draws.
+bool cameraRay(const ecs::World& world, ecs::Query& cameras, Vec2 screen, Vec2 pixel, Ray& out);
+
 class PanelSync {
 public:
     // Without a GPU (null): unseen, but working.

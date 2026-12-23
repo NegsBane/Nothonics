@@ -583,7 +583,7 @@ void DuelDemo::widgets(ui::Context& ui) {
     ui.checkbox("Keep the rival in view (Q)", m_keeps);
     ui.checkbox("Slow motion", m_slowMotion);
     ui.checkbox("Two computers", m_watch);
-    ui.paragraph("Look up or down to aim at the head or the legs. WASD: move. Mouse: look around. R: start again. Tab: free the mouse.");
+    ui.paragraph("Look up or down to aim at the head or the legs. WASD: move. Mouse: look around. R: start again. Tab or left Alt: free the mouse.");
 }
 
 } // namespace sandbox

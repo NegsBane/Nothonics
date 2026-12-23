@@ -310,7 +310,7 @@ void RenderingDemo::update() {
         m_camera.place({sin(angle) * 13.0f, 3.6f, cos(angle) * 13.0f}, {-0.5f, 1.0f, 0.0f});
         m_autorunTime += time.realDelta;
     } else {
-        m_camera.update(m_engine->input(), static_cast<f32>(time.realDelta));
+        m_camera.update(*m_engine, static_cast<f32>(time.realDelta));
     }
     ecs::World& world = m_engine->world();
     world.getMut<LocalTransform>(m_view)->value = m_camera.transform();

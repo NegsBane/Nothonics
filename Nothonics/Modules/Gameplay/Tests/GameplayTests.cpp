@@ -175,6 +175,22 @@ NT_TEST(Cameras, LookAndFollow) {
     free.place({0, 0, 5}, {0, 0, 0});
     for (u32 i = 0; i < 60; ++i) free.update(1.0f / 60.0f, {0, 0, -1});
     NT_EXPECT(free.position.z < 1.0f && free.position.z > 0.0f && abs(free.position.x) < 1e-4f);
+    // Along the ground, and into a corner between the ground and a wall, without getting stuck or going through
+    const auto touches = [](Vec3 from, Vec3 to, f32 radius) {
+        CameraHit hit;
+        const auto plane = [&](Vec3 normal, f32 at) {
+            const f32 a = dot(from, normal) - at - radius, b = dot(to, normal) - at - radius;
+            if (b < 0.0f && b < a && max(a, 0.0f) / (a - b) < hit.part) hit = {max(a, 0.0f) / (a - b), normal};
+        };
+        plane({0, 1, 0}, 0.0f);
+        plane({-1, 0, 0}, -4.0f); // x below 4
+        return hit;
+    };
+    free.place({0, 1, 0}, {1, 0.5f, 0});
+    for (u32 i = 0; i < 60; ++i) free.update(1.0f / 60.0f, {0, 0, -1}, touches);
+    NT_EXPECT(free.position.y > free.radius && free.position.y < free.radius + 0.02f && free.position.x > 3.0f);
+    for (u32 i = 0; i < 60; ++i) free.update(1.0f / 60.0f, {0.5f, 0, -1}, touches);
+    NT_EXPECT(free.position.x < 4.0f - free.radius && free.position.y > free.radius && free.position.z > 1.0f);
 
     OrbitCamera orbit;
     orbit.frame({{-1, -1, -1}, {1, 1, 1}}, 1.0f, 1.5f);
@@ -183,6 +199,9 @@ NT_TEST(Cameras, LookAndFollow) {
     const Vec3 before = orbit.target;
     orbit.pan({0.1f, 0}, 1.0f);
     NT_EXPECT(orbit.target.x < before.x && abs(orbit.target.y) < 1e-5f);
+    orbit.jump();
+    orbit.update(0.1f, [](Vec3, Vec3, f32) { return 0.5f; });
+    NT_EXPECT_NEAR(length(orbit.pose().position - orbit.target), orbit.distance * 0.5f, 1e-3f);
 }
 
 NT_TEST(Cameras, BehindACharacter) {
@@ -229,6 +248,28 @@ NT_TEST(Cameras, BehindACharacter) {
     NT_EXPECT(flat.position() == Vec2(50, 10));
     for (u32 i = 0; i < 100; ++i) flat.update(0.02f, {53, 10}, {16, 9});
     NT_EXPECT(abs(flat.position().x - 52.0f) < 0.01f);
+    // It sees ahead of one that runs, and stays there when that one stops, starts again, or takes a step back.
+    flat.lookAhead = {0.4f, 0};
+    flat.jump({20, 10}, {16, 9});
+    Vec2 runner{20, 10};
+    const auto run = [&](f32 speed, u32 times) {
+        f32 back = 0.0f;
+        for (u32 i = 0; i < times; ++i) {
+            const f32 before = flat.position().x;
+            runner.x += speed * 0.02f;
+            flat.update(0.02f, runner, {16, 9});
+            back = max(back, before - flat.position().x);
+        }
+        return back;
+    };
+    run(8.0f, 150);
+    NT_EXPECT(flat.position().x > runner.x + 0.8f);
+    NT_EXPECT(run(3.0f, 5) < 1e-3f);
+    NT_EXPECT(run(0.0f, 100) < 1e-3f);
+    const f32 stood = flat.position().x;
+    NT_EXPECT(run(-8.0f, 6) == 0.0f && run(8.0f, 6) < 1e-3f && abs(flat.position().x - stood) < 0.01f);
+    run(-8.0f, 200);
+    NT_EXPECT(flat.position().x < runner.x - 0.8f);
 
     CameraShake shake;
     shake.add(1.0f, {0, 0, 0}, {5, 0, 0}, 10.0f);

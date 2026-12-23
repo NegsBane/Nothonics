@@ -35,10 +35,12 @@ public:
     void turn(nt::f32 toYaw, nt::f32 radiansPerSecond, nt::f32 dt);
     void jump(nt::f32 speed = 4.6f);
     bool crouch(bool down); // false: no room to get up
+    bool crouches() const { return m_crouches; }
     void teleport(nt::Vec3 feet, nt::f32 yaw);
 
     nt::Vec3 feet() const;      // after the last step
     nt::Vec3 shownFeet() const; // as drawn
+    nt::Transform shownPlace() const; // the feet and which way they face, as drawn
     nt::Vec3 velocity() const { return m_velocity; }
     nt::Vec3 facing() const { return nt::Quat::fromAxisAngle({0, 1, 0}, yaw).rotate({0, 0, -1}); }
     bool grounded() const;
@@ -64,6 +66,8 @@ private:
     nt::Vec3 m_velocity{};
     nt::f32 m_halfHeight = 0.0f, m_crouch = 0.0f;
     bool m_crouches = false;
+    nt::ecs::Entity m_ground; // that it stood on in the last frame, and where that was
+    nt::Transform m_groundPlace;
 };
 
 } // namespace sandbox

@@ -10,13 +10,15 @@ namespace sandbox::arena {
 
 namespace {
 constexpr f32 kSpeed = 8.0f;
-constexpr f64 kReload = 0.35, kRest = 2.0;
+constexpr f64 kRest = 2.0;
 
 template <typename Stream>
 void describe(Stream& s, Shot& shot) {
     s.position(shot.from, 32.0f, 0.02f);
     s.position(shot.to, 64.0f, 0.02f);
     s.flag(shot.hit);
+    s.whole(shot.who, 0u, 0xFFFFFFu);
+    s.whole(shot.tick, 0u, 0xFFFFFFFFu);
 }
 // The other way round a circle is shorter sometimes.
 f32 turn(f32 from, f32 to, f32 t) {
@@ -164,11 +166,11 @@ void Server::think(Player& bot) {
 void Server::use(Player& player, const Input& input, f64 view) {
     if (world.get<Fighter>(player.entity)->life <= 0) return; // the client does not move then either
     arena::step(*world.getMut<Body>(player.entity), input);
-    if (input.fire && m_now >= player.mayFire) fire(player, view);
+    if (input.fire && m_now >= player.mayFire - 0.1) fire(player, view); // inputs come a little early or late
 }
 
 void Server::fire(Player& player, f64 view) {
-    player.mayFire = m_now + kReload;
+    player.mayFire = max(m_now, player.mayFire) + kReload;
     const Body& me = *world.get<Body>(player.entity);
     const Vec2 direction = along(me.aim);
     Shot shot;
@@ -188,6 +190,8 @@ void Server::fire(Player& player, f64 view) {
     shot.from = me.at + direction * kRadius;
     shot.to = me.at + direction * max(far, kRadius);
     shot.hit = target != nullptr;
+    shot.who = world.get<Replicated>(player.entity)->id;
+    shot.tick = replication.nextTick();
     if (target) {
         Fighter& hurt = *world.getMut<Fighter>(target->entity);
         if (--hurt.life <= 0) {
@@ -247,6 +251,29 @@ Client::Client(Transport& transport, const Endpoint& to, StringView name) : host
     });
 }
 
+// The own shots are seen at once, from where the player is seen, without asking the server; whether they count, it decides.
+void Client::fire(f64 now) {
+    Shot shot;
+    bool ready = false;
+    Vec2 at{}, direction{};
+    world.each<const Replicated, const Body, const Fighter>([&](ecs::Entity, const Replicated& r, const Body& body, const Fighter& fighter) {
+        if (r.mine && fighter.life > 0) ready = true, at = body.at, direction = along(body.aim), shot.who = r.id;
+    });
+    if (!ready) return;
+    m_mayFire = now + kReload;
+    f32 far = reach(at, direction, kRange);
+    world.each<const Replicated, const Body, const Fighter>([&](ecs::Entity, const Replicated& r, const Body& body, const Fighter& fighter) {
+        const Vec2 to = body.at - at;
+        const f32 before = dot(to, direction), beside = abs(to.x * direction.y - to.y * direction.x);
+        if (r.mine || fighter.life <= 0 || before <= 0.0f || beside >= kRadius) return;
+        const f32 hit = before - sqrt(kRadius * kRadius - beside * beside);
+        if (hit < far) far = hit, shot.hit = true;
+    });
+    shot.from = at + direction * kRadius;
+    shot.to = at + direction * max(far, kRadius);
+    shots.push(shot);
+}
+
 void Client::step(f64 now, const Input& input) {
     host.update(now);
     for (NetEvent e; host.next(e);) {
@@ -257,9 +284,14 @@ void Client::step(f64 now, const Input& input) {
         Shot shot;
         BitReader s(e.data);
         describe(s, shot);
-        if (s.ok()) shots.push(shot);
+        const ecs::Entity shooter = replication.replicas.entityOf(shot.who);
+        if (!s.ok() || (!shooter.isNull() && world.get<Replicated>(shooter)->mine)) continue; // seen already
+        replication.whenShown(shot.tick, [this, shot] { shots.push(shot); });
     }
-    if (state == State::Playing) replication.step(input);
+    if (state == State::Playing) {
+        replication.step(input);
+        if (input.fire && now >= m_mayFire) fire(now);
+    }
     replication.update(1.0 / 60.0);
     host.flush();
 }

@@ -271,19 +271,11 @@ bool changing(const ForceField& f) {
 
 } // namespace
 
-f32 ForceFields::waterLevel(const ForceField& f, f32 x, f32 z) const {
-    f32 level = f.pose.position.y + (f.everywhere ? 0.0f : f.volume.bounds(Pose{{}, f.pose.rotation}).max.y);
-    for (const Wave& wave : f.waves) {
-        if (wave.height == 0.0f || wave.length <= 0.0f) continue;
-        const f32 k = kTwoPi / wave.length;
-        const f64 speed = wave.speed != 0.0f ? wave.speed : sqrt(9.80665f / k);
-        const Vec2 d = normalize(wave.direction);
-        // The part that grows without end is taken modulo a wave in double precision.
-        const f64 far = (static_cast<f64>(m_origin.x) * d.x + static_cast<f64>(m_origin.z) * d.y - speed * time) / wave.length;
-        level += wave.height * sin(k * (x * d.x + z * d.y) + kTwoPi * static_cast<f32>(far - floor(far)));
-    }
-    return level;
-}
+WaveField ForceFields::wavesOf(const ForceField& f) const { return WaveField(f.waves, time, static_cast<f64>(m_origin.x), static_cast<f64>(m_origin.z)); }
+
+namespace {
+f32 levelAtRest(const ForceField& f) { return f.pose.position.y + (f.everywhere ? 0.0f : f.volume.bounds(Pose{{}, f.pose.rotation}).max.y); }
+} // namespace
 
 Vec3 ForceFields::airSpeed(const ForceField& f, Vec3 position) const {
     if (f.gusts <= 0.0f) return f.velocity;
@@ -296,16 +288,19 @@ Vec3 ForceFields::airSpeed(const ForceField& f, Vec3 position) const {
     return (f.velocity * (1.0f + stronger * f.gusts)) + aside * (0.5f * f.gusts * length(f.velocity));
 }
 
-void ForceFields::applyFluid(World& world, const ForceField& f, BodyId id, f32 dt) const {
+void ForceFields::applyFluid(World& world, const ForceField& f, const WaveField& waves, BodyId id, f32 dt) const {
     Body& body = world.body(id);
     // The surface around the body as a plane: as steep as the water is between its ends.
     const Vec3 middle = body.bounds.center(), half = (body.bounds.max - body.bounds.min) * 0.5f;
-    const f32 level = waterLevel(f, middle.x, middle.z);
+    const f32 rest = levelAtRest(f);
+    const auto waterLevel = [&](f32 x, f32 z) { return rest + (waves.count > 0 ? waves.heightAt({x, z}) : 0.0f); };
+    if (middle.y - half.y > rest + waves.highest()) return;
+    const f32 level = waterLevel(middle.x, middle.z);
     const f32 dx = max(half.x, 0.05f), dz = max(half.z, 0.05f);
     Vec3 normal{0, 1, 0};
-    if (changing(f)) {
-        normal = normalize(Vec3{(waterLevel(f, middle.x - dx, middle.z) - waterLevel(f, middle.x + dx, middle.z)) / (2.0f * dx), 1.0f,
-                                (waterLevel(f, middle.x, middle.z - dz) - waterLevel(f, middle.x, middle.z + dz)) / (2.0f * dz)});
+    if (waves.count > 0) {
+        normal = normalize(Vec3{(waterLevel(middle.x - dx, middle.z) - waterLevel(middle.x + dx, middle.z)) / (2.0f * dx), 1.0f,
+                                (waterLevel(middle.x, middle.z - dz) - waterLevel(middle.x, middle.z + dz)) / (2.0f * dz)});
     }
     const f32 offset = dot(normal, Vec3{middle.x, level, middle.z});
     if (dot(normal, middle) - dot(abs(normal), half) > offset) return; // dry
@@ -437,6 +432,7 @@ void ForceFields::apply(World& world, f32 dt) {
     for (const Slot& slot : m_fields) {
         const ForceField& f = slot.field;
         if (!slot.used || !f.enabled) continue;
+        const WaveField waves = f.type == ForceField::Type::Fluid ? wavesOf(f) : WaveField();
         auto act = [&](BodyId id) {
             Body& body = world.body(id);
             if (body.type != BodyType::Dynamic || body.trigger || body.inverseMass <= 0.0f || (body.filter.layers & f.layers) == 0) return;
@@ -449,7 +445,7 @@ void ForceFields::apply(World& world, f32 dt) {
                 world.wake(id);
             }
             if (f.type == ForceField::Type::Fluid) {
-                applyFluid(world, f, id, dt);
+                applyFluid(world, f, waves, id, dt);
                 return;
             }
             const Vec3 field = fieldAt(f, body.centerOfMass() + body.velocity * (0.5f * dt)); // halfway: keeps orbits closed
@@ -483,7 +479,7 @@ bool ForceFields::fluidAt(Vec3 position, f32& surfaceHeight, Vec3* flow) const {
     for (const Slot& slot : m_fields) {
         const ForceField& f = slot.field;
         if (!slot.used || !f.enabled || f.type != ForceField::Type::Fluid) continue;
-        const f32 level = waterLevel(f, position.x, position.z);
+        const f32 level = levelAtRest(f) + wavesOf(f).heightAt({position.x, position.z});
         if (!f.everywhere) {
             const Aabb box = f.volume.bounds(f.pose);
             // Waves reach above the volume.

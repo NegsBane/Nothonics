@@ -14,6 +14,7 @@
 #include "RenderSync.h"
 #include "ScreenSync.h"
 #include "SoftSync.h"
+#include "WaterSync.h"
 #include "DetailSync.h"
 #include "TerrainSync.h"
 #include "WorldState.h"
@@ -21,6 +22,7 @@
 #include <Nothonics/Core/Profiler.h>
 #include <Nothonics/ECS/TransformSystem.h>
 #include <Nothonics/Platform/Locale.h>
+#include <Nothonics/Platform/Time.h>
 
 namespace nt::runtime {
 
@@ -153,6 +155,7 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_navigationSync = makeUnique<NavigationSync>(*m_world, *m_ground, *m_crowd, *m_physicsSync);
     m_breakableSync = makeUnique<BreakableSync>(*m_world, *m_physics);
     m_softSync = makeUnique<SoftSync>(*m_world, *m_physics, device ? &m_graphics->scene : nullptr, device ? &m_graphics->skinning : nullptr);
+    m_waterSync = makeUnique<WaterSync>(*m_world, m_physicsSync->fields(), device ? &m_graphics->renderer : nullptr);
     m_terrainSync = makeUnique<TerrainSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
     m_detailSync = makeUnique<DetailSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
     m_modelSync->forgotten = [details = m_detailSync.get(), effects = device ? &m_graphics->effects : nullptr](const Model& model) {
@@ -176,6 +179,8 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_spoken = {};
     m_cutsceneEvents = {};
     m_maxSteps = desc.maxStepsPerFrame;
+    m_maxStepTime = device ? desc.maxStepTimePerFrame : 0.0;
+    m_stepTime = 0.0;
     m_time = {};
     setFixedStep(desc.fixedStep);
     m_origin = {};
@@ -208,6 +213,7 @@ void Engine::shutdown() {
     m_detailSync.reset();
     m_terrainSync.reset();
     m_softSync.reset();
+    m_waterSync.reset();
     m_breakableSync.reset();
     m_navigationSync.reset();
     m_scripts.reset();
@@ -281,6 +287,7 @@ void Engine::fixedStep() {
     m_terrainSync->update();
     m_detailSync->update();
     m_breakableSync->beforeStep();
+    m_waterSync->step();
     m_physicsSync->step(static_cast<f32>(step));
     m_breakableSync->afterStep(static_cast<f32>(step));
     m_softSync->step(static_cast<f32>(step));
@@ -338,6 +345,7 @@ void Engine::applyOriginShift() {
     m_navigationSync->shiftOrigin(offset);
     m_breakableSync->shiftOrigin(offset);
     m_softSync->shiftOrigin(offset);
+    m_waterSync->shiftOrigin(offset);
     m_terrainSync->shiftOrigin(offset);
     m_audioSync->shiftOrigin(offset);
     m_cutsceneSync->shiftOrigin(offset);
@@ -364,7 +372,10 @@ void Engine::update(f64 deltaSeconds) {
         m_stepOnce = false;
     } else if (!m_paused) {
         delta = deltaSeconds * m_timeScale;
-        steps = m_timestep.advance(delta);
+        const f64 fit = m_maxStepTime > 0.0 && m_stepTime > 0.0 ? m_maxStepTime / m_stepTime : 1e6;
+        steps = m_timestep.advance(delta, fit < static_cast<f64>(m_maxSteps) ? static_cast<u32>(fit) : m_maxSteps);
+        // What is dropped is dropped for everything: animations stay together with the bodies.
+        if (m_timestep.dropped()) delta = min(delta, static_cast<f64>(steps) * m_time.fixedStep);
     } else if (m_stepOnce) {
         delta = m_time.fixedStep;
         steps = 1;
@@ -386,7 +397,12 @@ void Engine::update(f64 deltaSeconds) {
     realTimers.update(deltaSeconds);
     states.update(deltaSeconds);
     if (!m_editing) m_scripts->begin();
-    for (u32 i = 0; i < steps; ++i) fixedStep();
+    if (steps > 0) {
+        const f64 begin = platform::secondsNow();
+        for (u32 i = 0; i < steps; ++i) fixedStep();
+        const f64 took = (platform::secondsNow() - begin) / static_cast<f64>(steps);
+        m_stepTime += (took - m_stepTime) * 0.25; // one that is slow once, for new things, does not count much
+    }
     if (!m_editing) m_scripts->update(delta, m_levels->standsStill() ? 0.0 : deltaSeconds);
     frameSystems.run(*m_world, delta);
     m_subtitles.update(static_cast<f32>(delta));
@@ -401,6 +417,7 @@ void Engine::update(f64 deltaSeconds) {
     m_navigationSync->showInterpolated(static_cast<f32>(m_timestep.alpha()));
     m_breakableSync->show(static_cast<f32>(m_timestep.alpha()));
     m_softSync->show(static_cast<f32>(m_timestep.alpha()));
+    m_waterSync->show(static_cast<f32>(m_timestep.alpha()), static_cast<f32>(m_time.fixedStep));
     ecs::propagateTransforms(*m_world);
     if (lateSystems.systemCount() > 0 || m_scripts->hasLate()) {
         m_scripts->lateUpdate(delta);
@@ -427,9 +444,9 @@ void Engine::render(rhi::CommandList* commands, rhi::Texture* target, rhi::Resou
     NT_PROFILE_FUNCTION();
     if (drawPhysics) drawPhysicsLines();
     if (drawNavigation) drawNavigationLines();
+    const rhi::TextureDesc& size = rhi::textureDesc(target);
+    m_screen = {static_cast<f32>(size.width), static_cast<f32>(size.height)};
     if (m_ui) {
-        const rhi::TextureDesc& size = rhi::textureDesc(target);
-        m_screen = {static_cast<f32>(size.width), static_cast<f32>(size.height)};
         finishUi();
         m_panelSync->draw(commands);
     }
@@ -507,7 +524,38 @@ String Engine::translated(StringView text) const { return text.size() > 1 && tex
 
 ui::Context* Engine::uiOf(Entity entity) { return m_uiOpen ? m_panelSync->contextOf(entity) : nullptr; }
 Entity Engine::pointedPanel() const { return m_panelSync ? m_panelSync->pointedAt() : Entity{}; }
-bool Engine::rayThrough(Vec2 pixel, Ray& ray) const { return m_panelSync && m_panelSync->ray(pixel, ray); }
+bool Engine::rayThrough(Vec2 pixel, Ray& ray) const {
+    ecs::Query cameras = m_world->query(ecs::QueryDesc().read<CameraView>().read<WorldTransform>());
+    return cameraRay(*m_world, cameras, m_screen, pixel, ray);
+}
+gameplay::CameraHit Engine::cameraTouches(Vec3 from, Vec3 to, f32 radius, Entity ignore) const {
+    physics::QueryFilter filter;
+    if (!ignore.isNull()) filter.ignore = bodyOf(ignore);
+    physics::ShapeHit hit;
+    if (!m_physics->shapeCast(physics::Shape::makeSphere(radius), physics::Pose{from, {}}, to - from, hit, filter)) return {};
+    return {hit.fraction, hit.normal};
+}
+f32 Engine::cameraBlocked(Vec3 from, Vec3 to, f32 radius, Entity ignore) const {
+    physics::QueryFilter filter;
+    filter.dynamics = false;
+    if (!ignore.isNull()) filter.ignore = bodyOf(ignore);
+    physics::ShapeHit hit;
+    return m_physics->shapeCast(physics::Shape::makeSphere(radius), physics::Pose{from, {}}, to - from, hit, filter) ? hit.fraction : 1.0f;
+}
+Vec3 Engine::cameraOutside(Vec3 at, f32 radius, Entity ignore) const {
+    physics::QueryFilter filter;
+    if (!ignore.isNull()) filter.ignore = bodyOf(ignore);
+    for (u32 i = 0; i < 8; ++i) {
+        f32 deepest = 0.0f;
+        Vec3 way{};
+        m_physics->overlap(physics::Shape::makeSphere(radius), physics::Pose{at, {}}, [&](const physics::OverlapHit& hit) {
+            if (hit.depth > deepest) deepest = hit.depth, way = hit.normal;
+        }, filter);
+        if (deepest <= 0.0f) break;
+        at += way * (deepest + 0.002f);
+    }
+    return at;
+}
 void Engine::updateWindow(platform::Window* window) {
     if (!m_ui) return;
     finishUi();

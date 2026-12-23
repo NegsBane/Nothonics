@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Nothonics/Core/String.h>
 #include <Nothonics/Core/StringView.h>
 #include <Nothonics/Math/Color.h>
 #include <Nothonics/Math/Vector.h>
@@ -23,6 +24,14 @@ Vec2 drawText(ShapeRenderer2D& shapes, Vec2 position, StringView text, f32 scale
 
 // Size the text would occupy, in screen pixels.
 Vec2 measureText(StringView text, f32 scale);
+
+// The largest scale, from `least` to `scale`, with which the text is at most `width` pixels wide; whole numbers, which
+// look best. `least` when even that is too wide: then wrapText helps.
+f32 fitText(StringView text, f32 width, f32 scale, f32 least = 1.0f);
+
+// The same text with line breaks at spaces, so that it is at most `width` pixels wide, if no word is wider. Where columns
+// are set apart by several spaces, lines end there if they can.
+String wrapText(StringView text, f32 width, f32 scale);
 
 // The glyph of a code point: kGlyphHeight rows, kGlyphWidth bits each (the most significant of the
 // low kGlyphWidth bits is the leftmost pixel). Unknown code points give '?'.

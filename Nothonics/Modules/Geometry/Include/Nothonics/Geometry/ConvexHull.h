@@ -5,6 +5,7 @@
 
 #include <Nothonics/Core/Array.h>
 #include <Nothonics/Core/Span.h>
+#include <Nothonics/Geometry/Mesh.h>
 #include <Nothonics/Math/Geometry.h>
 #include <Nothonics/Math/Vector.h>
 
@@ -22,6 +23,8 @@ struct ConvexHull {
 
 // False when the points do not span a volume. `epsilon` 0: relative to the points' extent.
 bool computeConvexHull(Span<const Vec3> points, ConvexHull& out, f32 epsilon = 0.0f);
+// To be drawn, with flat faces: ramps, rocks, gems, and what a collider looks like. No texture coordinates.
+Mesh toFlatMesh(const ConvexHull& hull);
 
 struct ConvexDecompositionSettings {
     u32 resolution = 40;        // voxels along the longest side

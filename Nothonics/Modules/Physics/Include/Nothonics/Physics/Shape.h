@@ -115,6 +115,8 @@ public:
     // The convex hull of the points. Hulls with more than maxVertices (at most kMaxVertices) are
     // simplified. False when the points do not span a volume.
     bool build(Span<const Vec3> points, u32 maxVertices = 32);
+    // Upright, around the middle: drums, columns, pedestals. `sides` from 3 to 32; the edges between them are at the radius.
+    bool buildCylinder(f32 radius, f32 halfHeight, u32 sides = 16);
 
     Span<const Vec3> vertices() const { return m_vertices.span(); }
     Span<const HullFace> faces() const { return m_faces.span(); }

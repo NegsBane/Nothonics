@@ -98,7 +98,7 @@ void IslandDemo::throwCrate() {
 }
 
 void IslandDemo::onUpdate(DemoContext&, f64 deltaSeconds) {
-    m_camera.update(m_engine->input(), static_cast<f32>(deltaSeconds));
+    m_camera.update(*m_engine, static_cast<f32>(deltaSeconds));
     if (m_restart->pressed()) start();
     if (m_throw->pressed() || (m_autorun && !loading() && ++m_frames == 15)) throwCrate();
     m_engine->world().getMut<LocalTransform>(m_eye)->value = m_camera.transform();

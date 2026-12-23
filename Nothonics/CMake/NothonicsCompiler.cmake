@@ -14,6 +14,7 @@ if(CMAKE_BUILD_TYPE AND NOT CMAKE_BUILD_TYPE IN_LIST _nt_configs)
     message(FATAL_ERROR "Nothonics: CMAKE_BUILD_TYPE must be one of: ${_nt_configs}")
 endif()
 
+option(NT_DEBUG_ENGINE "Debug builds: leave the engine unoptimized too, to step through it" OFF)
 option(NT_SANITIZE "Build with the address and undefined behavior sanitizers" OFF)
 
 add_library(NothonicsCompilerOptions INTERFACE)
@@ -33,7 +34,7 @@ if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
         /W4 /WX /GR- /EHs-c- /Z7 /permissive- /utf-8 /clang:-ffp-contract=off
         /clang:-Wpedantic /clang:-Wshadow /clang:-Wnon-virtual-dtor /clang:-Wimplicit-fallthrough
         $<$<STREQUAL:${NT_ARCH},x64>:/clang:-march=x86-64-v3>
-        $<$<CONFIG:Debug>:/Od>
+        $<$<CONFIG:Debug>:$<IF:$<BOOL:$<TARGET_PROPERTY:NT_OPTIMIZED_IN_DEBUG>>,/clang:-O1,/Od>>
         $<$<CONFIG:Development>:/O2>
         $<$<CONFIG:Profile>:/O2>
         $<$<CONFIG:Shipping>:/O2>
@@ -51,7 +52,8 @@ else()
         -g
         $<$<PLATFORM_ID:Windows>:-gcodeview>
         $<$<STREQUAL:${NT_ARCH},x64>:-march=x86-64-v3>
-        $<$<CONFIG:Debug>:-O0>
+        # The engine's own modules are fast enough to play with; the game stays easy to step through.
+        $<$<CONFIG:Debug>:$<IF:$<BOOL:$<TARGET_PROPERTY:NT_OPTIMIZED_IN_DEBUG>>,-O1,-O0>>
         $<$<CONFIG:Development>:-O2>
         $<$<CONFIG:Profile>:-O2>
         $<$<CONFIG:Shipping>:-O3 -flto=thin>

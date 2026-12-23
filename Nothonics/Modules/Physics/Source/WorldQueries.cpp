@@ -8,6 +8,9 @@ bool World::accepts(const QueryFilter& filter, u32 index) const {
     const Body& body = m_bodies[index];
     if ((body.filter.layers & filter.layers) == 0 || (body.trigger && !filter.triggers)) return false;
     if (filter.ignore.index == index && filter.ignore.generation == body.generation) return false;
+    for (const BodyId id : filter.ignoreAlso) {
+        if (id.index == index && id.generation == body.generation) return false;
+    }
     if (filter.ignoreGroup != 0 && body.filter.group == filter.ignoreGroup) return false;
     switch (body.type) {
     case BodyType::Static: return filter.statics;

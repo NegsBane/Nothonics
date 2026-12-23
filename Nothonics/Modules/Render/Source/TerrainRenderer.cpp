@@ -154,7 +154,10 @@ bool TerrainRenderer::setTerrain(const TerrainDesc& desc) {
     const u32 leaves = (res - 1) / leafSamples;
     m_levels = 1;
     while ((1u << (m_levels - 1)) < leaves) ++m_levels;
-    for (u32 l = 0; l < kMaxLevels; ++l) m_ranges[l] = m_desc.lodDistance * static_cast<f32>(1u << l);
+    // Levels meet without cracks only where a node lies between the end of its level and the place where the next one begins to
+    // morph, with its diagonal and some height.
+    const f32 leaf = m_desc.size / static_cast<f32>(1u << (m_levels - 1)), least = leaf * 1.8f / clamp(m_desc.morphStart, 0.3f, 0.95f);
+    for (u32 l = 0; l < kMaxLevels; ++l) m_ranges[l] = max(m_desc.lodDistance, least) * static_cast<f32>(1u << l);
     m_ranges[m_levels - 1] = 1e9f; // the root is always in range
 
     if (m_heightmap) destroyTexture(m_device, m_heightmap);

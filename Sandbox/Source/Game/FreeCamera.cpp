@@ -28,15 +28,11 @@ void FreeCamera::initialize(input::InputSystem& input) {
     m_fast->bind(Control::gamepadButton(GamepadButton::LeftShoulder));
 }
 
-void FreeCamera::place(Vec3 position, Vec3 target) {
-    m_position = position;
-    const Vec3 forward = normalize(target - position);
-    m_yaw = atan2(-forward.x, -forward.z);
-    m_pitch = asin(forward.y);
-}
+void FreeCamera::place(Vec3 position, Vec3 target) { m_camera.place(position, target); }
 
-void FreeCamera::update(const input::InputSystem& input, f32 deltaSeconds) {
+void FreeCamera::update(runtime::Engine& engine, f32 deltaSeconds) {
     constexpr f32 kMouseTurn = 0.0025f, kTouchTurn = 0.004f, kStickTurn = 2.5f; // radians per count, pixel and second
+    const input::InputSystem& input = engine.input();
     Vec2 turn = m_look->vector() * (kStickTurn * deltaSeconds);
     if (input.down(Control::mouse(MouseControl::Right))) {
         turn += Vec2{input.value(Control::mouse(MouseControl::DeltaX)), -input.value(Control::mouse(MouseControl::DeltaY))} * kMouseTurn;
@@ -46,19 +42,18 @@ void FreeCamera::update(const input::InputSystem& input, f32 deltaSeconds) {
     if (touching && m_touching) turn += Vec2{touch.x - m_lastTouch.x, m_lastTouch.y - touch.y} * -kTouchTurn; // drags the view along
     m_touching = touching;
     m_lastTouch = touch;
-    m_yaw -= turn.x;
-    m_pitch = clamp(m_pitch + turn.y, -1.55f, 1.55f);
+    m_camera.rotate({-turn.x, turn.y});
 
+    const auto touches = [&](Vec3 from, Vec3 to, f32 radius) { return engine.cameraTouches(from, to, radius); };
+    m_camera.position = engine.cameraOutside(m_camera.position, m_camera.radius);
+    m_camera.speed = speed * (m_fast->down() ? 4.0f : 1.0f);
+    m_camera.inertia = 0.06f;
+    // Q and E go straight up and down, wherever it looks
     const Vec2 move = m_move->vector();
-    Vec3 step = transform().rotation.rotate({move.x, 0.0f, -move.y}) + Vec3{0.0f, m_rise->value(), 0.0f};
-    step = step * (speed * (m_fast->down() ? 4.0f : 1.0f) * deltaSeconds);
+    const Vec3 up = conjugate(m_camera.angles.rotation()).rotate({0.0f, m_rise->value(), 0.0f});
+    m_camera.update(deltaSeconds, Vec3{move.x, 0.0f, -move.y} + up, touches);
     const Vec2 pan{input.value(Control::touch(TouchControl::PanX)), input.value(Control::touch(TouchControl::PanY))};
-    step += transform().rotation.rotate({-pan.x, 0.0f, -pan.y}) * 0.01f;
-    m_position += step;
-}
-
-Transform FreeCamera::transform() const {
-    return Transform{m_position, Quat::fromAxisAngle({0, 1, 0}, m_yaw) * Quat::fromAxisAngle({1, 0, 0}, m_pitch), Vec3{1.0f}};
+    m_camera.shift(m_camera.angles.rotation().rotate({-pan.x, 0.0f, -pan.y}) * 0.01f, touches);
 }
 
 } // namespace sandbox

@@ -194,4 +194,43 @@ Vec2 measureText(StringView text, f32 scale) {
     return Vec2{width, (static_cast<f32>(lines - 1) * kLineAdvance + kGlyphHeight) * scale};
 }
 
+f32 fitText(StringView text, f32 width, f32 scale, f32 least) {
+    const f32 one = measureText(text, 1.0f).x;
+    if (one * scale <= width) return scale;
+    return max(floor(width / one), least);
+}
+
+String wrapText(StringView text, f32 width, f32 scale) {
+    String out;
+    usize line = 0; // where it begins
+    while (line <= text.size()) {
+        usize end = line;
+        while (end < text.size() && text[end] != '\n') ++end;
+        const bool last = end == text.size();
+        while (line < end && measureText(text.substr(line, end - line), scale).x > width) {
+            // The last place where it fits, and the last such place between columns
+            usize any = 0, column = 0;
+            for (usize i = line + 1; i < end; ++i) {
+                if (text[i] != ' ' || text[i - 1] == ' ') continue;
+                const bool fits = measureText(text.substr(line, i - line), scale).x <= width;
+                if (!fits && any) break;
+                any = i;
+                if (i + 1 < end && text[i + 1] == ' ') column = i;
+                if (!fits) break; // a word that is too wide stands alone
+            }
+            const usize at = column ? column : any;
+            if (!at) break;
+            out.append(text.substr(line, at - line));
+            line = at;
+            while (line < end && text[line] == ' ') ++line;
+            if (line < end) out.append("\n");
+        }
+        out.append(text.substr(line, end - line));
+        if (last) break;
+        out.append("\n");
+        line = end + 1;
+    }
+    return out;
+}
+
 } // namespace nt::render

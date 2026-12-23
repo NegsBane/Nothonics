@@ -4,6 +4,7 @@
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/UI/Crosshair.h>
 
 namespace sandbox {
 
@@ -87,7 +88,8 @@ void WorldDemo::onStop(DemoContext&) {
 }
 
 void WorldDemo::onEvent(DemoContext&, const platform::Event& event) {
-    if (event.type == platform::EventType::KeyDown && event.key.key == platform::Key::Tab && !event.key.repeat && m_wantsCapture) captureMouse(!m_captured);
+    const bool frees = event.type == platform::EventType::KeyDown && (event.key.key == platform::Key::Tab || event.key.key == platform::Key::LeftAlt) && !event.key.repeat;
+    if (frees && m_wantsCapture) captureMouse(!m_captured);
     else if (event.type == platform::EventType::MouseButtonDown && m_wantsCapture && !m_captured) return captureMouse(true); // browsers want a click
     if (event.type == platform::EventType::CursorLockLost || event.type == platform::EventType::FocusLost) m_captured = false;
     m_engine->handleEvent(event);
@@ -151,6 +153,8 @@ bool WorldDemo::onScreen(Vec3 at, Vec2& pixel) {
     return true;
 }
 
+void WorldDemo::reticle(ui::Context& ui) { ui::Crosshair{}.draw(ui.background(), screenSize() * 0.5f, max(screenSize().y / 900.0f, 1.0f)); }
+
 void WorldDemo::writeAt(ui::Context& ui, Vec3 at, f32 size, StringView text, ui::Color color) {
     Vec2 pixel;
     if (onScreen(at, pixel)) write(ui, pixel, size, text, color);
@@ -191,7 +195,7 @@ void WorldDemo::showMouse() {
 
 void WorldDemo::onUpdate(DemoContext&, f64 deltaSeconds) {
     ++m_frames;
-    if (free) camera.update(m_engine->input(), static_cast<f32>(deltaSeconds));
+    if (free) camera.update(*m_engine, static_cast<f32>(deltaSeconds));
     if (takes) drag();
     frame(static_cast<f32>(deltaSeconds));
     m_engine->update(deltaSeconds);

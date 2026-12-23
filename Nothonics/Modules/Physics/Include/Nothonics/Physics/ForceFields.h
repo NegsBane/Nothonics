@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Nothonics/Math/Waves.h>
 #include <Nothonics/Physics/World.h>
 
 // Water, wind, gravity zones, magnets, whirls and explosions.
@@ -14,12 +15,7 @@
 // asleep in calm water and constant fields, and are kept awake by what changes: waves, wind and flowing water.
 namespace nt::physics {
 
-struct Wave {
-    Vec2 direction{1, 0}; // it travels in, along x and z
-    f32 height = 0.0f;    // from the middle to the crest, m; 0: no wave
-    f32 length = 10.0f;   // from crest to crest, m
-    f32 speed = 0.0f;     // m/s; 0: that of deep water waves of this length
-};
+using Wave = WaterWave;
 
 enum class Falloff : u8 {
     None,          // the same everywhere in range
@@ -50,7 +46,7 @@ struct ForceField {
     // Fluid
     f32 viscosity = 0.5f;     // slows bodies as heavy as the fluid by this much per second, also at low speed
     f32 turningDrag = 1.0f;   // the same for rotation
-    Wave waves[4];
+    Wave waves[kMaxWaves];    // see makeSea
     // Wind
     f32 gusts = 0.0f;         // 0 to 1: how much its strength and direction vary
     f32 gustSize = 15.0f;     // m
@@ -109,9 +105,9 @@ private:
         bool everywhere;
     };
     static Region regionOf(const ForceField& field);
-    void applyFluid(World& world, const ForceField& field, BodyId id, f32 dt) const;
+    void applyFluid(World& world, const ForceField& field, const WaveField& waves, BodyId id, f32 dt) const;
     void applyWind(World& world, const ForceField& field, BodyId id, f32 dt) const;
-    f32 waterLevel(const ForceField& field, f32 x, f32 z) const;
+    WaveField wavesOf(const ForceField& field) const;
     Vec3 airSpeed(const ForceField& field, Vec3 position) const;
 
     Array<Slot> m_fields;

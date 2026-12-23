@@ -8,11 +8,12 @@
 // server and, for the own player, on each client.
 namespace sandbox::arena {
 
-inline constexpr nt::u64 kProtocol = 0x4152454E41000001; // another number for each version that does not fit the others
+inline constexpr nt::u64 kProtocol = 0x4152454E41000002; // another number for each version that does not fit the others
 inline constexpr nt::u16 kUdpPort = 27750, kWebPort = 27751, kRtcPort = 27752, kQuicPort = 27753;
 inline constexpr nt::f32 kRadius = 0.5f, kRange = 40.0f;
 inline constexpr nt::Vec2 kHalf{16.0f, 9.0f}; // of the ground, in meters
 inline constexpr nt::i32 kFullLife = 5;
+inline constexpr nt::f64 kReload = 0.35; // seconds
 
 enum Channel : nt::u32 { kTalk, kState, kEffects };
 
@@ -41,6 +42,7 @@ struct Input {
 struct Shot { // for the picture and the sound
     nt::Vec2 from{}, to{};
     bool hit = false;
+    nt::u32 who = 0, tick = 0; // Replicated::id of the shooter, and when
 };
 
 nt::network::ReplicatedTypes types();
@@ -90,7 +92,11 @@ public:
     nt::network::Host host;
     nt::network::PeerId server;
     nt::network::ReplicationClient replication;
-    nt::Array<Shot> shots; // new ones; the user clears it
+    nt::Array<Shot> shots; // new ones, at the moment they are to be seen; the user clears it
+
+private:
+    void fire(nt::f64 now);
+    nt::f64 m_mayFire = 0.0;
 };
 
 } // namespace sandbox::arena

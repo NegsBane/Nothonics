@@ -50,7 +50,7 @@ public:
     // axis (radians): turn the character by it.
     Vec3 groundVelocity() const { return m_groundVelocity; }
     f32 groundTurn() const { return m_groundTurn; }
-    // No room is left between something that moves and something else.
+    // No room was left between something that moves and something else: it is inside of that, and can walk out of it.
     bool crushed() const { return m_crushed; }
     BodyId body() const { return m_body; }
     // Changes the capsule (crouching), keeping the feet in place. False if there is no room to grow.
@@ -65,6 +65,7 @@ private:
     Vec3 slide(Vec3 from, Vec3 displacement, f32 dt, bool push, bool& blockedBySteep);
     void push(const ShapeHit& hit, Vec3 displacement, f32 dt);
     void resolveOverlaps(f32 dt);
+    void leaveThrough(f32 dt);
     bool feelGround(f32 dt); // false: it falls away
     void ride(f32 dt);
     void findGround(f32 distance);
@@ -84,6 +85,7 @@ private:
     f32 m_groundTurn = 0.0f;
     Vec3 m_inherited{}; // horizontal speed kept in the air
     bool m_crushed = false;
+    Array<BodyId> m_through; // what has crushed it does not hold it, until it is out
 };
 
 } // namespace nt::physics

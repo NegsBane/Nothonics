@@ -372,13 +372,17 @@ void forceZone(Fields& f, ForceZone& z) {
     f("drag", d.drag);
     f("viscosity", d.viscosity);
     f("turningDrag", d.turningDrag);
-    const char* const waves[] = {"wave1", "wave2", "wave3", "wave4"};
-    for (u32 i = 0; i < 4; ++i) {
-        f.group(waves[i], [&](Fields& in) {
+    static constexpr const char* const kWaves[] = {"wave1", "wave2",  "wave3",  "wave4",  "wave5",  "wave6",  "wave7",  "wave8",
+                                                   "wave9", "wave10", "wave11", "wave12", "wave13", "wave14", "wave15", "wave16"};
+    static_assert(NT_ARRAY_COUNT(kWaves) == kMaxWaves);
+    for (u32 i = 0; i < kMaxWaves; ++i) {
+        f.group(kWaves[i], [&](Fields& in) {
             in("direction", d.waves[i].direction);
             in("height", d.waves[i].height);
             in("length", d.waves[i].length);
             in("speed", d.waves[i].speed);
+            in("steepness", d.waves[i].steepness);
+            in("phase", d.waves[i].phase);
         });
     }
     f("gusts", d.gusts);
@@ -392,6 +396,32 @@ void forceZone(Fields& f, ForceZone& z) {
     f("lift", d.lift);
 }
 
+void waterSurface(Fields& f, WaterSurface& w) {
+    f("size", w.look.size);
+    f("depth", w.depth);
+    f("wind", w.sea.wind);
+    f("waveHeight", w.sea.height);
+    f("waveLength", w.sea.length);
+    f("waveSpread", w.sea.spread);
+    f("steepness", w.sea.steepness);
+    f("seed", w.sea.seed);
+    f("resolution", w.look.resolution);
+    f("scattering", w.look.scattering);
+    f("absorption", w.look.absorption);
+    f("roughness", w.look.roughness);
+    f("refraction", w.look.refraction);
+    f("foam", w.look.foam);
+    f("ripples", w.look.ripples);
+    f("underwater", w.look.underwater);
+    f("visible", w.look.enabled);
+    f("floats", w.floats);
+    f("density", w.density);
+    f("drag", w.drag);
+    f("viscosity", w.viscosity);
+    f("turningDrag", w.turningDrag);
+    f("flow", w.flow);
+}
+
 void character(Fields& f, Character& c) {
     f("radius", c.desc.radius);
     f("halfHeight", c.desc.halfHeight);
@@ -401,6 +431,7 @@ void character(Fields& f, Character& c) {
     f("pushForce", c.desc.pushForce);
     f("mass", c.desc.mass);
     f("keepsMomentum", c.desc.keepsMomentum);
+    f("turnsWithGround", c.turnsWithGround);
     f.group("filter", [&](Fields& in) { describe(in, c.desc.filter); });
 }
 
@@ -521,6 +552,7 @@ void addEngineComponents(ComponentTypes& types) {
     types.add<RigidBody>("RigidBody", &rigidBody);
     types.add<BodyJoint>("Joint", &joint);
     types.add<ForceZone>("ForceZone", &forceZone);
+    types.add<WaterSurface>("Water", &waterSurface);
     types.add<Character>("Character", &character);
     types.add<Collider2D>("Collider2D", &collider2D);
     types.add<RigidBody2D>("RigidBody2D", &rigidBody2D);

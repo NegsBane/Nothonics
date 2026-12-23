@@ -4,6 +4,8 @@
 #include <Nothonics/Render/Water.h>
 
 #include "FeatureCommon.h"
+#include "Water.veilFragment.h"
+#include "Water.veilVertex.h"
 #include "Water.waterFragment.h"
 #include "Water.waterVertex.h"
 
@@ -13,40 +15,18 @@ using namespace rhi;
 using namespace feature;
 
 namespace {
-constexpr f64 kRipplePeriod = 6.28318530717959 / (1.7 * 0.1); // of all ripples in Water.slang, m
+constexpr f64 kRipplePeriod = 1280.0; // of all ripples in Water.slang, m
 
 struct alignas(16) WaterParams { // must match Water.slang
     Vec4 area;
-    Vec4 waves[4];
-    Vec4 steepness;
+    Vec4 waves[kMaxWaves];
+    Vec4 shape[kMaxWaves];
     Vec4 shallow;
     Vec4 deep;
     Vec4 misc;
-    Vec4 phases;
     Vec4 ripples;
+    Vec4 more;
 };
-
-// The Gerstner displacement at rest position xz (matches the shader).
-// Of a wave where the origin is now, from where it was at first.
-f32 phaseOf(const GerstnerWave& wave, const f64 (&origin)[2]) {
-    const Vec2 d = lengthSquared(wave.direction) > 0.0f ? normalize(wave.direction) : Vec2{1, 0};
-    const f64 waves = (origin[0] * static_cast<f64>(d.x) + origin[1] * static_cast<f64>(d.y)) / static_cast<f64>(max(wave.wavelength, 0.01f));
-    return static_cast<f32>(waves - floor(waves)) * kTwoPi;
-}
-
-Vec3 gerstner(const WaterDesc& w, Vec2 xz, f32 time, const f64 (&origin)[2]) {
-    Vec3 offset{};
-    for (const GerstnerWave& wave : w.waves) {
-        if (wave.amplitude <= 0.0f) continue;
-        const f32 k = 2.0f * kPi / max(wave.wavelength, 0.01f);
-        const f32 c = sqrt(9.81f / k);
-        const Vec2 d = normalize(wave.direction);
-        const f32 f = k * (dot(d, xz) - c * time) + phaseOf(wave, origin);
-        const f32 q = wave.steepness / (k * wave.amplitude * 4.0f);
-        offset += Vec3{d.x * q * wave.amplitude * cos(f), wave.amplitude * sin(f), d.y * q * wave.amplitude * cos(f)};
-    }
-    return offset;
-}
 } // namespace
 
 bool WaterRenderer::initialize(Renderer& renderer) {
@@ -58,6 +38,8 @@ bool WaterRenderer::initialize(Renderer& renderer) {
     m_pipelineLayout = createPipelineLayout(m_device, {groups, 0, "Water"});
     m_vertex = createShaderModule(m_device, kWater_waterVertex, "waterVertex");
     m_fragment = createShaderModule(m_device, kWater_waterFragment, "waterFragment");
+    m_veilVertex = createShaderModule(m_device, kWater_veilVertex, "veilVertex");
+    m_veilFragment = createShaderModule(m_device, kWater_veilFragment, "veilFragment");
     GraphicsPipelineDesc desc;
     desc.layout = m_pipelineLayout;
     desc.vertex = m_vertex;
@@ -66,8 +48,15 @@ bool WaterRenderer::initialize(Renderer& renderer) {
     desc.depth = depthTest(kDepthFormat, false);
     desc.debugName = "Water";
     m_pipeline = createGraphicsPipeline(m_device, desc);
-    if (!m_pipeline) {
-        NT_LOG_ERROR("Render", "Water: the pipeline could not be created");
+    const ColorTargetState veilTargets[] = {{kHdrFormat, BlendState::opaque()}, {kMotionFormat, noWrites()}};
+    desc.vertex = m_veilVertex;
+    desc.fragment = m_veilFragment;
+    desc.colorTargets = veilTargets;
+    desc.depth.test = false;
+    desc.debugName = "Under water";
+    m_veil = createGraphicsPipeline(m_device, desc);
+    if (!m_pipeline || !m_veil) {
+        NT_LOG_ERROR("Render", "Water: the pipelines could not be created");
         shutdown();
         return false;
     }
@@ -76,34 +65,44 @@ bool WaterRenderer::initialize(Renderer& renderer) {
 
 void WaterRenderer::shutdown() {
     if (!m_device) return;
-    if (m_pipeline) destroyPipeline(m_device, m_pipeline);
+    Pipeline* const pipelines[] = {m_pipeline, m_veil};
+    for (Pipeline* pipeline : pipelines) {
+        if (pipeline) destroyPipeline(m_device, pipeline);
+    }
     if (m_pipelineLayout) destroyPipelineLayout(m_device, m_pipelineLayout);
     if (m_layout) destroyBindGroupLayout(m_device, m_layout);
-    if (m_vertex) destroyShaderModule(m_device, m_vertex);
-    if (m_fragment) destroyShaderModule(m_device, m_fragment);
-    m_pipeline = nullptr;
+    ShaderModule* const shaders[] = {m_vertex, m_fragment, m_veilVertex, m_veilFragment};
+    for (ShaderModule* shader : shaders) {
+        if (shader) destroyShaderModule(m_device, shader);
+    }
+    m_pipeline = m_veil = nullptr;
     m_pipelineLayout = nullptr;
     m_layout = nullptr;
-    m_vertex = m_fragment = nullptr;
+    m_vertex = m_fragment = m_veilVertex = m_veilFragment = nullptr;
     m_bodies.clear();
+    m_free.clear();
     m_device = nullptr;
 }
 
 u32 WaterRenderer::add(const WaterDesc& desc) {
+    if (!m_free.empty()) {
+        const u32 index = m_free.back();
+        m_free.pop();
+        m_bodies[index] = desc;
+        return index;
+    }
     m_bodies.push(desc);
     return m_bodies.size() - 1;
 }
 
+void WaterRenderer::remove(u32 index) {
+    m_bodies[index].enabled = false;
+    m_free.push(index);
+}
+
 f32 WaterRenderer::heightAt(u32 index, f32 x, f32 z) const {
     const WaterDesc& w = m_bodies[index];
-    const f32 time = static_cast<f32>(m_time);
-    // Waves move points sideways: find the rest position that lands on (x, z).
-    Vec2 rest{x, z};
-    for (u32 i = 0; i < 4; ++i) {
-        const Vec3 d = gerstner(w, rest, time, m_origin);
-        rest = Vec2{x - d.x, z - d.z};
-    }
-    return w.center.y + gerstner(w, rest, time, m_origin).y;
+    return w.center.y + WaveField(w.waves, m_time, m_origin[0], m_origin[1]).heightAt({x, z});
 }
 
 void WaterRenderer::shiftOrigin(Vec3 offset) {
@@ -115,44 +114,59 @@ void WaterRenderer::shiftOrigin(Vec3 offset) {
 void WaterRenderer::prepare(FeatureContext& context) {
     if (context.frameIndex == m_frame) return;
     m_frame = context.frameIndex;
-    m_time += context.deltaSeconds;
+    if (m_ownTime) m_time += context.deltaSeconds;
+}
+
+void WaterRenderer::draw(FeatureContext& context, Pipeline* pipeline, u32 index, u32 vertices) {
+    const WaterDesc& w = m_bodies[index];
+    const WaveField field(w.waves, m_time, m_origin[0], m_origin[1]);
+    WaterParams p{};
+    p.area = Vec4{w.center.x, w.center.z, w.size, w.center.y};
+    f32 energy = 0.0f;
+    for (u32 i = 0; i < field.count; ++i) {
+        const WaveField::Part& part = field.parts[i];
+        p.waves[i] = Vec4{part.direction.x, part.direction.y, part.number, part.height};
+        p.shape[i] = Vec4{part.phase, part.swing, part.length, 0.0f};
+        energy += part.height * part.height * 0.5f;
+    }
+    p.shallow = Vec4{w.scattering.r, w.scattering.g, w.scattering.b, w.roughness};
+    p.deep = Vec4{w.absorption, w.refraction};
+    // All ripples begin again after an hour, unseen: they are gone and new ones there.
+    p.misc = Vec4{static_cast<f32>(max(w.resolution, 1u)), static_cast<f32>(m_time - floor(m_time / 3600.0) * 3600.0), w.foam, max(sqrt(energy), 1e-3f)};
+    for (u32 i = 0; i < 2; ++i) p.ripples[i] = static_cast<f32>(m_origin[i] - floor(m_origin[i] / kRipplePeriod) * kRipplePeriod);
+    p.ripples.z = w.ripples;
+    p.ripples.w = w.underwater;
+    // The grid is finest near the camera, or where the water is nearest to it.
+    const f32 half = w.size * 0.5f * 0.98f;
+    p.more = Vec4{clamp(context.constants->cameraPosition.x, w.center.x - half, w.center.x + half), clamp(context.constants->cameraPosition.z, w.center.z - half, w.center.z + half),
+                  field.highest(), static_cast<f32>(field.count)};
+    const TransientAllocation params = allocateTransient(m_device, sizeof(p), 256);
+    if (!params.cpu) return;
+    __builtin_memcpy(params.cpu, &p, sizeof(p));
+    const BindGroupEntry entries[] = {bufferEntry(0, params.buffer, params.offset, sizeof(p)), textureEntry(1, context.sceneColor), textureEntry(2, context.sceneDepth)};
+    BindGroup* group = createBindGroup(m_device, {m_layout, entries, "Water"});
+    CommandList* cmd = context.commands;
+    cmdBindPipeline(cmd, pipeline);
+    cmdBindGroup(cmd, 0, context.frameGroup);
+    cmdBindGroup(cmd, 1, context.sceneGroup);
+    cmdBindGroup(cmd, 2, group);
+    cmdDraw(cmd, vertices);
+    destroyBindGroup(m_device, group);
 }
 
 void WaterRenderer::transparent(FeatureContext& context) {
-    if (m_bodies.empty() || !context.sceneColor || !context.sceneDepth) return;
-    CommandList* cmd = context.commands;
-    bool bound = false;
-    for (const WaterDesc& w : m_bodies) {
-        if (!w.enabled) continue;
-        WaterParams p{};
-        p.area = Vec4{w.center.x, w.center.z, w.size, w.center.y};
-        for (u32 i = 0; i < 4; ++i) {
-            const GerstnerWave& wave = w.waves[i];
-            const Vec2 d = lengthSquared(wave.direction) > 0.0f ? normalize(wave.direction) : Vec2{1, 0};
-            p.waves[i] = Vec4{d.x, d.y, wave.wavelength, wave.amplitude};
-            p.phases[i] = phaseOf(wave, m_origin);
-        }
-        p.steepness = Vec4{w.waves[0].steepness, w.waves[1].steepness, w.waves[2].steepness, w.waves[3].steepness};
-        p.shallow = Vec4{w.scattering.r, w.scattering.g, w.scattering.b, w.roughness};
-        p.deep = Vec4{w.absorption, w.refraction};
-        p.misc = Vec4{static_cast<f32>(max(w.resolution, 1u)), static_cast<f32>(m_time), w.foam, 0.0f};
-        for (u32 i = 0; i < 2; ++i) p.ripples[i] = static_cast<f32>(m_origin[i] - floor(m_origin[i] / kRipplePeriod) * kRipplePeriod);
-        const TransientAllocation params = allocateTransient(m_device, sizeof(p), 256);
-        if (!params.cpu) return;
-        __builtin_memcpy(params.cpu, &p, sizeof(p));
-        const BindGroupEntry entries[] = {bufferEntry(0, params.buffer, params.offset, sizeof(p)), textureEntry(1, context.sceneColor),
-                                          textureEntry(2, context.sceneDepth)};
-        BindGroup* group = createBindGroup(m_device, {m_layout, entries, "Water"});
-        if (!bound) {
-            cmdBindPipeline(cmd, m_pipeline);
-            cmdBindGroup(cmd, 0, context.frameGroup);
-            cmdBindGroup(cmd, 1, context.sceneGroup);
-            bound = true;
-        }
-        cmdBindGroup(cmd, 2, group);
-        const u32 n = max(w.resolution, 1u);
-        cmdDraw(cmd, n * n * 6);
-        destroyBindGroup(m_device, group);
+    if (!context.sceneColor || !context.sceneDepth) return;
+    const Vec3 eye = context.constants->cameraPosition.xyz();
+    // First what is seen through the water that the camera is in, then the surfaces over it.
+    for (u32 i = 0; i < m_bodies.size(); ++i) {
+        const WaterDesc& w = m_bodies[i];
+        if (!w.enabled || w.underwater <= 0.0f || max(abs(eye.x - w.center.x), abs(eye.z - w.center.z)) > w.size * 0.5f) continue;
+        const f32 reach = WaveField(w.waves, m_time, m_origin[0], m_origin[1]).highest() + 1.0f; // and the near plane
+        if (eye.y < w.center.y + reach) draw(context, m_veil, i, 3);
+    }
+    for (u32 i = 0; i < m_bodies.size(); ++i) {
+        const u32 n = max(m_bodies[i].resolution, 1u);
+        if (m_bodies[i].enabled) draw(context, m_pipeline, i, n * n * 6);
     }
 }
 

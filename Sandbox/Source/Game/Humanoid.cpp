@@ -480,6 +480,7 @@ void makeHumanBones(const Skeleton& skeleton, Array<physics::RagdollBone>& bones
 
 namespace {
 constexpr f32 kHipHeight = 0.92f, kLeg = kHipHeight - kAnkleHeight;
+constexpr f32 kTwist = 0.9f; // of a foot against the body, radians
 Vec3 flat(Vec3 v) { return {v.x, 0, v.z}; }
 f32 toward(f32 value, f32 goal, f32 rate, f32 dt) { return goal + (value - goal) * exp(-rate * dt); }
 // Part of the cycle in which a foot is on the ground: more than half when walking, less when running.
@@ -497,7 +498,7 @@ void Gait::reset(Vec3 feet, f32 yaw) {
     m_body = feet;
     m_yaw = yaw;
     m_height = feet.y;
-    m_velocity = m_lean = {};
+    m_velocity = m_slow = m_lean = {};
     m_drop = m_bounce = m_bounceSpeed = m_air = m_fall = 0.0f;
     m_walks = false;
     m_grounded = true;
@@ -512,6 +513,20 @@ void Gait::translate(Vec3 offset) {
     m_body += offset;
     m_height += offset.y;
     for (Foot& foot : m_feet) foot.at += offset, foot.from += offset, foot.to += offset;
+}
+
+void Gait::carry(const Transform& before, const Transform& after) {
+    const auto carried = [&](Vec3 point) { return after.transformPoint(inverse(before).transformPoint(point)); };
+    const Vec3 was = m_body;
+    m_body = carried(m_body);
+    m_height += m_body.y - was.y;
+    const Vec3 ahead = (after.rotation * conjugate(before.rotation)).rotate({0, 0, -1});
+    const f32 turn = atan2(-ahead.x, -ahead.z);
+    m_yaw += turn;
+    for (Foot& foot : m_feet) {
+        foot.at = carried(foot.at), foot.from = carried(foot.from), foot.to = carried(foot.to);
+        foot.yaw += turn, foot.fromYaw += turn;
+    }
 }
 
 void Gait::begin(u32 side, f32 seconds, f32 height) {
@@ -536,7 +551,9 @@ void Gait::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bool
     m_yaw = yaw;
     const f32 fall = velocity.y;
     velocity.y = 0.0f;
-    const Vec3 acceleration = (velocity - m_velocity) / dt;
+    // The velocity changes with the steps of the simulation, which are seldom those of the pictures.
+    const Vec3 acceleration = (velocity - m_slow) * 25.0f;
+    m_slow = m_slow + (velocity - m_slow) * (1.0f - exp(-25.0f * dt));
     m_velocity = velocity;
     const f32 speed = length(velocity);
     m_height = grounded ? toward(m_height, feet.y, 14.0f, dt) : feet.y;
@@ -592,6 +609,10 @@ void Gait::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bool
             if (due && !m_feet[side].swings) begin(side, (1.0f - stance) * cycle, 0.05f + 0.025f * min(speed, 5.0f));
         }
         if (m_phase >= 1.0f) m_phase -= 1.0f;
+        // After a turn on the spot a foot can be where the leg does not reach.
+        for (u32 side = 0; side < 2; ++side) {
+            if (!m_feet[side].swings && !m_feet[1 - side].swings && length(flat(m_feet[side].at - home(side))) > 0.68f) begin(side, (1.0f - stance) * cycle * 0.7f, 0.08f);
+        }
     } else if (!m_feet[0].swings && !m_feet[1].swings) { // stands: puts right what is out of place
         f32 worst = 0.0f;
         u32 which = 0;
@@ -606,6 +627,10 @@ void Gait::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bool
     for (u32 side = 0; side < 2; ++side) {
         Foot& foot = m_feet[side];
         const f32 ownYaw = yaw - mirrored(side) * settings.turnOut;
+        // A foot turns on the ground rather than to stay behind a body that turns fast: no leg is twisted, and none swings
+        // around the wrong way.
+        foot.yaw = ownYaw + clamp(wrapAngle(foot.yaw - ownYaw), -kTwist, kTwist);
+        foot.fromYaw = ownYaw + clamp(wrapAngle(foot.fromYaw - ownYaw), -kTwist, kTwist);
         if (foot.swings) {
             foot.t += dt / foot.seconds;
             const f32 t = min(foot.t, 1.0f), s = smoothstep(0.0f, 1.0f, t);
@@ -646,7 +671,7 @@ void Gait::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bool
         const f32 high = sqrt(max(kLeg * kLeg * 0.985f - across * across, 0.2f)) + kAnkleHeight + raised + foot.at.y - m_height;
         drop = max(drop, kHipHeight - high);
     }
-    m_drop = toward(m_drop, min(drop, 0.42f), 16.0f, dt);
+    m_drop = toward(m_drop, min(drop, max(0.42f, settings.crouch + 0.05f)), 16.0f, dt);
 }
 
 void Gait::poseLegs(const Skeleton& skeleton, Pose& pose, Span<Transform> model) const {
@@ -678,7 +703,8 @@ void Gait::pose(const Skeleton& skeleton, Pose& pose, Span<Transform> model) con
     const f32 bob = cos(2.0f * wave) * lerp(-0.014f, 0.032f, run) * much, sway = sin(wave) * 0.018f * much * (1.0f - run * 0.5f);
     const Vec3 middle = back.rotate((m_feet[0].at + m_feet[1].at) * 0.5f - m_body);
     hips.translation += Vec3{sway + clamp(middle.x, -0.1f, 0.1f) * 0.25f * ground, m_height - m_body.y - m_drop * ground + m_bounce + bob * ground, clamp(middle.z, -0.1f, 0.1f) * 0.15f * ground};
-    const f32 forward = clamp(-lean.z, -0.3f, 0.4f), sideways = clamp(lean.x, -0.3f, 0.3f), bent = m_drop * 0.6f - m_bounce * 1.2f;
+    const f32 forward = clamp(-lean.z, -0.3f, 0.4f), sideways = clamp(lean.x, -0.3f, 0.3f), low = max(m_drop - 0.2f, 0.0f), bent = m_drop * 0.6f + low * 2.1f - m_bounce * 1.2f;
+    hips.translation.z += low * 0.75f; // stays above the feet
     hips.rotation = about(kZ, -sideways * 0.6f - sin(wave) * 0.045f * much) * about(kX, -(forward * 0.7f + bent * 0.4f)) * about(kY, -ahead * 0.16f * much);
     pose.joints[kSpine].rotation = about(kX, -(forward * 0.3f + bent * 0.5f)) * about(kZ, sin(wave) * 0.035f * much) * about(kY, ahead * 0.14f * much);
     pose.joints[kChest].rotation = about(kX, 0.012f * breath - bent * 0.3f) * about(kY, ahead * 0.17f * much);
@@ -689,8 +715,8 @@ void Gait::pose(const Skeleton& skeleton, Pose& pose, Span<Transform> model) con
         const f32 m = mirrored(side), with = (side ? ahead : -ahead) * settings.armSwing; // against its leg
         const f32 swing = with * lerp(0.38f, 0.75f, run) * much, elbow = lerp(0.16f + 0.14f * much, 1.45f, run) + max(with, 0.0f) * 0.25f * much;
         const f32 out = 0.13f + 0.05f * run + 0.01f * breath + m_air * 0.65f;
-        pose.joints[side ? kShoulderR : kShoulderL].rotation = about(kZ, m * out) * about(kX, swing - 0.05f + forward * 0.5f - run * 0.15f + m_air * 0.35f);
-        pose.joints[side ? kElbowR : kElbowL].rotation = about(kY, m * (0.15f + 0.35f * run)) * about(kX, elbow + m_air * 0.4f);
+        pose.joints[side ? kShoulderR : kShoulderL].rotation = about(kZ, m * out) * about(kX, swing - 0.05f + low * 2.6f + forward * 0.5f - run * 0.15f + m_air * 0.35f);
+        pose.joints[side ? kElbowR : kElbowL].rotation = about(kY, m * (0.15f + 0.35f * run)) * about(kX, elbow + low * 2.0f + m_air * 0.4f);
     }
     animation::localToModel(skeleton, pose.joints.span(), model);
     poseLegs(skeleton, pose, model);

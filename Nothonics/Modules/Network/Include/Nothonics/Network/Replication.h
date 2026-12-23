@@ -23,6 +23,7 @@
 //   result, the client starts from that and repeats the inputs that the server does not know yet.
 // - All others are shown a little in the past, between two states that have arrived (types with a mix function).
 // - The server turns the others back to what the player saw when they aimed: rewind().
+// - What the others do, such as a shot, is shown when they are shown doing it: whenShown().
 
 #include <Nothonics/Core/Function.h>
 #include <Nothonics/Core/HashMap.h>
@@ -162,6 +163,8 @@ public:
     // At the end of each fixed step: every few of them the players get the new state.
     void tick();
     u32 ticks() const { return m_tick; }
+    u32 nextTick() const { return m_tick + 1; } // of the state that the game is working on: send it with what happens now, for
+                                                // ReplicationClient::whenShown
 
     // How much an entity matters to a player: twice as much is sent twice as often when not everything fits. 0: not at all,
     // it disappears there. Such as 0 beyond 100 m, or behind walls, so that nobody can cheat.
@@ -336,6 +339,14 @@ public:
     void update(f64 deltaSeconds);
 
     const PredictionStats& prediction() const { return m_stats; }
+    // Calls it as soon as the others are shown as they were at that tick: in update(), or at once. Messages about shots and
+    // steps come before that, while those who make them are still seen where they were.
+    template <typename F>
+    void whenShown(u32 tick, F what) {
+        if (isShown(tick)) return what();
+        m_later.push({tick, [held = makeUnique<F>(nt::move(what))] { (*held)(); }});
+    }
+    bool isShown(u32 tick) const { return m_anything && static_cast<f64>(tick) <= replicas.viewTick(); }
     f64 shownDelay() const { return m_delay; } // seconds that the others are behind the newest state
 
 private:
@@ -376,6 +387,11 @@ private:
     f64 m_sinceNewest = 0.0;
     f64 m_jitter = 0.0, m_delay = 0.0;
     PredictionStats m_stats;
+    struct Later {
+        u32 tick;
+        Delegate<void()> what;
+    };
+    Array<Later> m_later;
 };
 
 // A recording of ReplicationServer, shown in a world with the same types.

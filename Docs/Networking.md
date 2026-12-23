@@ -188,6 +188,16 @@ while (server.nextInput(peer, input, &view)) {
 
 It changes the components with a mix function, for the time of that call. Bodies in the physics world stay where they are, so test against shapes at these positions.
 
+## Showing what the others do
+
+A message about a shot arrives before its shooter is seen where they fired, because the others are shown in the past. Shown at once, it would come out of the empty place that the shooter has yet to reach. So send `server.nextTick()` with it, and wait for that:
+
+```cpp
+client.whenShown(shot.tick, [this, shot] { show(shot); });
+```
+
+The player's own shots need no message: show them at once from where the player is, and leave it to the server whether they count.
+
 ## Large worlds and many players
 
 `ReplicationServer::importance` tells how much an entity matters to a player. More important ones are sent more often when not everything fits into `maxBytes`. With 0 it does not exist for that player, who then cannot find it with a changed program either.

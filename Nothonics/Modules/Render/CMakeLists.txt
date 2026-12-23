@@ -47,7 +47,7 @@ nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Particles.slang
     ENTRIES simulateParticles:compute particleVertex:vertex particleAdditiveFragment:fragment particleAlphaFragment:fragment)
 nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/EffectParticles.slang
     ENTRIES quadVertex:vertex trailVertex:vertex alphaFragment:fragment additiveFragment:fragment)
-nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Water.slang ENTRIES waterVertex:vertex waterFragment:fragment)
+nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Water.slang ENTRIES waterVertex:vertex waterFragment:fragment veilVertex:vertex veilFragment:fragment)
 nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Terrain.slang
     ENTRIES terrainVertex:vertex terrainDepthNormalFragment:fragment terrainShadowFragment:fragment terrainForwardFragment:fragment)
 nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Terrain.slang VARIANT Bindless DEFINES NT_BINDLESS=1

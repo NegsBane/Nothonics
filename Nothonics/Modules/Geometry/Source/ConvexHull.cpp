@@ -10,6 +10,16 @@ namespace nt::geometry {
 
 // --- ConvexHull ---------------------------------------------------------------------------------------------
 
+Mesh toFlatMesh(const ConvexHull& hull) {
+    Mesh mesh;
+    for (const u32 index : hull.indices) {
+        mesh.indices.push(mesh.positions.size());
+        mesh.positions.push(hull.vertices[index]);
+    }
+    generateFlatNormals(mesh);
+    return mesh;
+}
+
 f32 ConvexHull::volume() const {
     f64 v = 0.0;
     for (u32 i = 0; i + 2 < indices.size(); i += 3) {

@@ -3,7 +3,6 @@
 #include <Game/WorldDemo.h>
 
 #include <Nothonics/Render/Foliage.h>
-#include <Nothonics/Render/Water.h>
 #include <Nothonics/Terrain/Heightfield.h>
 #include <Nothonics/Terrain/Materials.h>
 
@@ -33,8 +32,7 @@ private:
     nt::terrain::SplatMap m_splat;
     nt::Array<nt::terrain::MaterialLayer> m_layers;
     nt::render::FoliageRenderer m_grass;
-    nt::render::WaterRenderer m_water;
-    Entity m_land;
+    Entity m_land, m_water;
     nt::Array<Entity> m_trees, m_crates;
     nt::Array<nt::render::MaterialId> m_treeMaterials;
     nt::render::MeshId m_pine = nt::render::kInvalidMesh, m_oak = nt::render::kInvalidMesh;

@@ -297,6 +297,8 @@ void Fighter::create(Engine& engine, const PersonKit& kit, const Gear& gear, ren
     m_since = 1.0f, m_clock = 0.0f, m_rest = 0.0f, m_guard = 0.0f, spent = 0.0f, m_limp = 0.0f, m_raised = 1.0f;
     m_push = m_shake = m_shakeSpeed = m_avoid = m_move = {};
     m_opponent = feet + person.facing() * 3.0f;
+    m_gaze = m_opponent + Vec3{0, 1.45f, 0};
+    m_attention = 0.0f;
     for (f32& since : struck) since = 9.0f;
     person.gait.settings.stagger = 0.3f;
     person.gait.settings.spread = 0.13f;
@@ -319,7 +321,7 @@ bool Fighter::striking() const {
 }
 f32 Fighter::untilStrike() const { return m_act == Act::Attack ? moveOf(m_attack).from - m_clock : 9.0f; }
 f32 Fighter::power() const { return moveOf(m_attack).damage; }
-Vec3 Fighter::chest() const { return Transform{person.shownFeet(), about(kY, person.yaw), Vec3{1.0f}}.transformPoint(m_model[kChest].translation); }
+Vec3 Fighter::chest() const { return person.shownPlace().transformPoint(m_model[kChest].translation); }
 
 void Fighter::begin(Act next) {
     m_act = next;
@@ -572,6 +574,10 @@ void Fighter::solve(animation::Pose& pose, Span<Transform> model, f32 dt) {
     m_shake += m_shakeSpeed * dt;
     m_shake = {clamp(m_shake.x, -0.5f, 0.5f), clamp(m_shake.y, -0.5f, 0.5f), clamp(m_shake.z, -0.45f, 0.45f)};
 
+    // The eyes follow the opponent, who moves in steps, and the head turns to them and away without a jerk
+    m_gaze = m_gaze + (m_opponent + Vec3{0, 1.45f, 0} - m_gaze) * (1.0f - exp(-10.0f * dt));
+    m_attention += ((!m_opponentStands ? 0.0f : m_act == Act::Stagger ? 0.3f : 0.9f) - m_attention) * (1.0f - exp(-7.0f * dt));
+
     m_base = pose;
     compose(pose, model);
     if (striking() && !landed && m_rival && !m_fresh && dt > 0.0f) {
@@ -650,10 +656,10 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
     animation::localToModel(skeleton, pose.joints.span(), model);
     person.gait.poseLegs(skeleton, pose, model);
 
-    const Transform place{person.shownFeet(), about(kY, person.yaw), Vec3{1.0f}};
+    const Transform place = person.shownPlace();
     const Quat toModel = conjugate(place.rotation);
-    const Vec3 eyes = toModel.rotate(m_opponent + Vec3{0, 1.45f, 0} - place.translation);
-    if (m_opponentStands) animation::applyLookAt(skeleton, pose, model, kHead, {0, 0, -1}, eyes, m_act == Act::Stagger ? 0.3f : 0.9f, 1.1f, 1);
+    const Vec3 eyes = toModel.rotate(m_gaze - place.translation);
+    animation::applyLookAt(skeleton, pose, model, kHead, {0, 0, -1}, eyes, m_attention, 1.1f, 1);
 
     const Vec3 chest = model[kChest].translation;
     // An arm whose fist is there, and holds something that points along `out`. The wrist comes from `from`, if it can.
@@ -707,7 +713,7 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
 
 void Fighter::fill(FighterShape& shape) const {
     const ecs::World& world = m_engine->world();
-    const Transform place{person.shownFeet(), about(kY, person.yaw), Vec3{1.0f}};
+    const Transform place = person.shownPlace();
     const auto point = [&](u32 joint, Vec3 offset) { return place.transformPoint(m_model[joint].transformPoint(offset)); };
     const auto limb = [&](BodyPart part, u32 joint, Vec3 from, Vec3 to, f32 radius) {
         HitBox& hit = shape.parts[static_cast<u32>(part)];
@@ -739,7 +745,7 @@ void Fighter::fill(FighterShape& shape) const {
 }
 
 void Fighter::bonePoses(const animation::RagdollBinding& binding, Span<physics::Pose> bones) const {
-    binding.toBones(Span<const Transform>(m_model, kJointCount), Transform{person.shownFeet(), about(kY, person.yaw), Vec3{1.0f}}, bones);
+    binding.toBones(Span<const Transform>(m_model, kJointCount), person.shownPlace(), bones);
 }
 
 void Fighter::fallDown() {

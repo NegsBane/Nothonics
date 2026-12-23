@@ -85,6 +85,7 @@ protected:
     nt::Vec2 screenSize() const;
     static constexpr nt::ui::Color kWhite = nt::ui::Color::hex(0xFFFFFF);
     void write(nt::ui::Context& ui, nt::Vec2 at, nt::f32 size, nt::StringView text, nt::ui::Color color = kWhite, nt::ui::TextAlign align = nt::ui::TextAlign::Center);
+    void reticle(nt::ui::Context& ui); // in the middle, where fire() aims
     void writeAt(nt::ui::Context& ui, nt::Vec3 at, nt::f32 size, nt::StringView text, nt::ui::Color color = kWhite); // in the world
     bool onScreen(nt::Vec3 at, nt::Vec2& pixel);
 

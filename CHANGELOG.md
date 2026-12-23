@@ -2,6 +2,34 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-23: Better water, cameras and demos
+
+### Added
+- **Math:** `WaterWave`, `makeSea` and `WaveField` (`Math/Waves.h`): a sea of up to 16 waves from wind, height and length. What is drawn and what floats use the same waves.
+- **Runtime:** the component `WaterSurface` ("Water" in scenes): a sea with waves in which things float and bob, and under which the view turns blue.
+- **Runtime:** cameras no longer go through things: `Engine::cameraTouches`, `cameraBlocked` and `cameraOutside`, used by `FreeCamera` and `OrbitCamera`.
+- **Runtime:** characters turn with the platform that they stand on (`Character::turnsWithGround`).
+- **Network:** `ReplicationClient::whenShown` runs an event when the others are shown where they were at that time, so that a shot leaves the barrel and not the place where it was before. See [Docs/Networking.md](Docs/Networking.md).
+- **UI:** `Crosshair`. **Render:** `fitText` and `wrapText` for bitmap text.
+- **Geometry:** `toFlatMesh` draws convex hulls. **Physics:** `ConvexHullData::buildCylinder`, `QueryFilter::ignoreAlso`.
+- **VS Code:** a launch entry for the Development build, which is the best one to play.
+
+### Changed
+- **Build:** Debug builds optimize the engine itself (`-O1`), but not the game, which makes demos several times as fast. `-DNT_DEBUG_ENGINE=ON` turns that off, to step through the engine.
+- **Runtime:** when the simulation is too slow for real time, it slows down rather than taking the pictures with it (`EngineDesc::maxStepTimePerFrame`).
+- **Render:** water has irregular waves with ripples in gusts and foam, detail near the camera, and a view from below.
+- **Gameplay:** `FollowCamera2D::lookAhead` has a part across and one upwards. The view stays ahead when the player stops, and no longer swings back at each stop.
+- **Sandbox, Navigation:** the player starts hidden, walks with **WASD** too, and **R** starts over.
+- **Sandbox, Vehicle:** a fence that cars cannot jump over, solid ramps, and a car that comes back if it gets out anyway.
+- **Sandbox:** Physics and Ragdoll show where the ball will go. In Animation, a hand carries the ball and passes it to the other. **Left Alt** frees the mouse, as **Tab** does.
+
+### Fixed
+- **Runtime:** `Engine::rayThrough` found nothing in games that draw their own interface. In the Sandbox, this kept clicks from working in Navigation, Terrain, Physics and Ragdoll.
+- **Runtime:** a character that the game turns in fixed steps was drawn without the turns between them, which made it shake on screens faster than 60 Hz. This was why the heads in the duel wagged.
+- **Physics:** a character between a moving platform and a wall got stuck in the platform.
+- **Render:** cracks in the terrain, and trees above it, where levels of detail meet.
+- **Sandbox:** legs that swung around when a runner turned back, heads in the ceiling when crouching, and text in Gravity that was cut off.
+
 ## 2026-12-23: A new start screen for the Sandbox
 
 ### Changed

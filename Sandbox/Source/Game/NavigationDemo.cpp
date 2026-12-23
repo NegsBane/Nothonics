@@ -15,7 +15,7 @@ using input::Control;
 
 namespace {
 Quat about(Vec3 axis, f32 angle) { return Quat::fromAxisAngle(axis, angle); }
-constexpr Vec3 kStart{0, 0, 15};
+constexpr Vec3 kStart{-15.4f, 0, 15.8f};
 constexpr f32 kLift = kHumanHeight * 0.5f;
 constexpr Vec3 kPosts[3][4] = {{{-14, 0, -12}, {-14, 0, 2}, {-5, 0, 2}, {-5, 0, -12}}, {{14, 0, -12}, {14, 0, 6}, {4, 0, 6}, {4, 0, -12}}, {{-8, 0, 9}, {8, 0, 9}, {8, 0, 13}, {-8, 0, 13}}};
 // What a guard does, best first. Read again in every frame, so that seeing somebody ends a patrol at once.
@@ -60,6 +60,8 @@ void NavigationDemo::buildYard() {
     m_gate = block({0, 1.1f, 4.5f}, {4.4f, 2.2f, 0.2f}, wood, 1.0f);
     world().getMut<RigidBody>(m_gate)->type = physics::BodyType::Kinematic;
     world().add(m_gate, NavBlocker{.halfExtents = {2.2f, 1.1f, 0.2f}});
+    // Where the player starts, out of sight
+    wall({-12.6f, 1.0f, 15.9f}, {0.4f, 2, 3.6f}, brick);
     // A deck with a ramp, from which one can jump down
     wall({12.5f, 0.75f, -14.0f}, {7, 1.5f, 5}, deck);
     const f32 slope = 0.33f, run = 1.5f / sin(slope);
@@ -99,6 +101,10 @@ bool NavigationDemo::build() {
     m_go = &controls().addAction("go", input::ActionType::Button);
     m_go->bind(Control::mouse(input::MouseControl::Left));
     m_run = button("run", platform::Key::LeftShift, platform::GamepadButton::LeftShoulder);
+    m_walk = &controls().addAction("walk", input::ActionType::Vector2);
+    m_walk->bindComposite2D(Control::key(platform::Key::W), Control::key(platform::Key::S), Control::key(platform::Key::A), Control::key(platform::Key::D));
+    m_walk->bindStick(Control::gamepadAxis(platform::GamepadAxis::LeftX), Control::gamepadAxis(platform::GamepadAxis::LeftY)).process(input::Processor::radialDeadZone(0.2f));
+    m_again = button("again", platform::Key::R);
     m_door = button("gate", platform::Key::E, platform::GamepadButton::X);
     m_whistle = button("whistle", platform::Key::F, platform::GamepadButton::Y);
     m_marker = decor({0, -1, 0}, cylinder(0.3f, 0.02f), glow(0x40FF90, 2000.0f));
@@ -161,6 +167,29 @@ void NavigationDemo::buildGuards() {
     }
 }
 
+void NavigationDemo::hide() {
+    m_player.teleport(kStart, 0.0f);
+    world().getMut<NavAgent>(m_player.entity)->goal.reset();
+    m_senses->removeTarget(m_target);
+    m_target = m_senses->addTarget({.group = 1});
+    for (Guard& guard : m_guards) guard.memory.remove(Name("last"));
+    m_safe = kSafe;
+}
+
+void NavigationDemo::restart() {
+    hide();
+    for (Guard& guard : m_guards) {
+        guard.person.teleport(kPosts[guard.post][0], 0.0f);
+        guard.halt();
+        guard.waypoint = 0;
+        guard.memory.clear();
+        guard.run = makeUnique<ai::BehaviorRun>(m_tree, guard.post + 1);
+    }
+    m_caught = 0;
+    m_gateOpen = false;
+    m_orbit.jump();
+}
+
 void NavigationDemo::clear() {
     for (Guard& guard : m_guards) guard.person.destroy(), guard.run.reset();
     m_player.destroy();
@@ -193,12 +222,18 @@ void NavigationDemo::frame(f32 dt) {
     NavAgent& agent = *world().getMut<NavAgent>(m_player.entity);
     agent.agent.speed = m_run->down() ? 5.2f : 2.4f;
     if (unattended() && frames() == 5) agent.goal = Vec3{-3.5f, 0, -4.0f};
+    if (m_again->pressed()) restart();
+    // By the keys: always to a place a little ahead
+    const Vec2 stick = m_walk->vector();
+    const Vec3 walk = about({0, 1, 0}, m_orbit.angles.yaw).rotate({stick.x, 0, -stick.y});
+    if (length(walk) > 0.1f) agent.goal = m_player.feet() + walk * 1.5f, m_steers = true;
+    else if (m_steers) agent.goal.reset(), m_steers = false;
     Ray ray;
     if (m_go->down() && rayFromMouse(ray)) {
         physics::RayHit hit;
-        if (physics().raycast(ray.origin, ray.direction, 200.0f, hit)) agent.goal = hit.position;
+        if (physics().raycast(ray.origin, ray.direction, 200.0f, hit)) agent.goal = hit.position, m_steers = false;
     }
-    if (agent.goal) world().getMut<LocalTransform>(m_marker)->value.translation = *agent.goal + Vec3{0, 0.03f, 0};
+    world().getMut<LocalTransform>(m_marker)->value.translation = agent.goal && !m_steers ? *agent.goal + Vec3{0, 0.03f, 0} : Vec3{0, -1, 0};
     engine().drawNavigation = m_drawing;
 
     while (m_walkers.size() < static_cast<u32>(m_crowd)) addWalker();
@@ -244,6 +279,7 @@ void NavigationDemo::step(f32 dt) {
     if (m_whistle->pressed()) m_senses->makeNoise(feet, 25.0f, m_target);
     for (Guard& guard : m_guards) m_senses->moveObserver(guard.observer, guard.person.feet() + Vec3{0, 1.65f, 0}, guard.person.facing());
     m_senses->update(dt, [&](Vec3 from, Vec3 to) {
+        if (m_safe > 0.0f) return true;
         physics::RayHit hit;
         physics::QueryFilter filter;
         filter.dynamics = false;
@@ -256,16 +292,22 @@ void NavigationDemo::step(f32 dt) {
         guard.run->update(guard, guard.memory, dt);
         if (m_safe <= 0.0f && length(guard.person.feet() - feet) < 0.95f) {
             ++m_caught;
-            m_safe = 3.0f;
-            m_player.teleport(kStart, 0.0f);
-            world().getMut<NavAgent>(m_player.entity)->goal.reset();
+            hide();
+            break;
         }
     }
 }
 
 void NavigationDemo::follow(f32 dt) {
     m_orbit.target = m_player.shownFeet() + Vec3{0, 0.8f, 0};
-    m_orbit.update(dt);
+    m_orbit.update(dt, [&](Vec3 from, Vec3 to, f32 radius) {
+        // From above, walls may stand between the camera and the player, as long as it is not inside of one.
+        bool inside = to.y < radius;
+        physics::QueryFilter filter;
+        filter.dynamics = false;
+        physics().overlap(physics::Shape::makeSphere(radius), {to, {}}, [&](const physics::OverlapHit& hit) { inside |= hit.depth > 0.0f; }, filter);
+        return inside ? engine().cameraBlocked(from, to, radius, m_player.entity) : 1.0f;
+    });
     look = m_orbit.pose().transform();
 }
 
@@ -282,7 +324,8 @@ void NavigationDemo::widgets(ui::Context& ui) {
     ui.checkbox("Gate is open (E)", m_gateOpen);
     ui.checkbox("What the guards see", m_cones);
     ui.checkbox("Navigation mesh and ways", m_drawing);
-    ui.paragraph("Left mouse button: go there. Shift: run, which is heard. F: whistle. E: the gate. Right mouse button and wheel: the camera.");
+    if (ui.button("Start again (R)")) restart();
+    ui.paragraph("Left mouse button: go there. WASD: walk. Shift: run, which is heard. F: whistle. E: the gate. R: start again. Right mouse button and wheel: the camera.");
 }
 
 } // namespace sandbox

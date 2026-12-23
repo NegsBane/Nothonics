@@ -27,6 +27,7 @@ private:
     void frame(nt::f32 dt) override;
     void step(nt::f32 dt) override;
     void widgets(nt::ui::Context& ui) override;
+    void overlay(nt::ui::Context& ui) override { reticle(ui); }
     void clear() override;
 
     void buildCloth();

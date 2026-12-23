@@ -33,7 +33,7 @@ struct TerrainDesc {
     f32 size = 512.0f;            // world extent along x and z
     f32 heightScale = 64.0f;
     u32 patchResolution = 32;     // grid quads per node side
-    f32 lodDistance = 24.0f;      // range of the finest level; each coarser level doubles it
+    f32 lodDistance = 24.0f;      // range of the finest level (at least about 2.5 patches); each coarser level doubles it
     f32 morphStart = 0.7f;        // where in a level's range vertices start to morph
     TerrainMaterial grass{{0.18f, 0.27f, 0.08f, 1}, 0.9f};
     TerrainMaterial rock{{0.32f, 0.29f, 0.26f, 1}, 0.8f};

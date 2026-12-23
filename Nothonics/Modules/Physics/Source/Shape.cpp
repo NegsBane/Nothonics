@@ -226,6 +226,17 @@ void simplifyHull(geometry::ConvexHull& hull, u32 maxVertices) {
 
 } // namespace
 
+bool ConvexHullData::buildCylinder(f32 radius, f32 halfHeight, u32 sides) {
+    Vec3 points[kMaxVertices];
+    sides = clamp(sides, 3u, kMaxVertices / 2);
+    for (u32 i = 0; i < sides; ++i) {
+        const f32 angle = kTwoPi * static_cast<f32>(i) / static_cast<f32>(sides);
+        const Vec3 at{cos(angle) * radius, halfHeight, sin(angle) * radius};
+        points[i * 2] = at, points[i * 2 + 1] = {at.x, -halfHeight, at.z};
+    }
+    return build(Span<const Vec3>(points, sides * 2), kMaxVertices);
+}
+
 bool ConvexHullData::build(Span<const Vec3> points, u32 maxVertices) {
     m_vertices.clear();
     m_faces.clear();

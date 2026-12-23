@@ -61,6 +61,7 @@ void Person::destroy() {
 void Person::walk(Vec3 wanted, f32 dt) {
     Character& character = *m_engine->world().getMut<Character>(entity);
     wanted.y = 0.0f;
+    yaw = wrapAngle(yaw + character.turned);
     const f32 change = agility * (character.grounded ? 1.0f : 0.3f) * dt;
     const Vec3 difference = wanted - m_velocity;
     const f32 size = length(difference);
@@ -99,6 +100,10 @@ void Person::teleport(Vec3 feet, f32 facingYaw) {
 
 Vec3 Person::feet() const { return m_engine->world().get<LocalTransform>(entity)->value.translation - Vec3{0, m_halfHeight + kRadius, 0}; }
 Vec3 Person::shownFeet() const { return m_engine->shownTransform(entity).translation - Vec3{0, m_halfHeight + kRadius, 0}; }
+Transform Person::shownPlace() const {
+    const Transform at = m_engine->shownTransform(entity);
+    return {at.translation - Vec3{0, m_halfHeight + kRadius, 0}, at.rotation, Vec3{1.0f}};
+}
 bool Person::grounded() const { return m_engine->world().get<Character>(entity)->grounded; }
 
 void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton, Span<Transform> local, void* user) {
@@ -110,22 +115,30 @@ void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton
         person.yaw = atan2(-ahead.x, -ahead.z);
         person.m_velocity = engine.world().get<Character>(person.entity)->velocity;
     }
-    const Vec3 feet = person.shownFeet();
+    const Vec3 feet = person.shownFeet(), facing = engine.shownTransform(person.entity).rotation.rotate({0, 0, -1});
+    const f32 shownYaw = atan2(-facing.x, -facing.z);
     if (physics::CharacterController* const walker = person.controller(); walker && dt > 0.0f) {
         const Vec3 carried = walker->groundVelocity();
-        person.gait.translate(carried * dt); // along with the platform
+        // The feet stand on the platform, wherever it goes.
+        const Entity ground = walker->grounded() ? engine.entityOf(walker->groundBody()) : Entity{};
+        if (!ground.isNull()) {
+            const Transform place = engine.shownTransform(ground);
+            if (ground == person.m_ground) person.gait.carry(person.m_groundPlace, place);
+            person.m_groundPlace = place;
+        }
+        person.m_ground = ground;
         physics::QueryFilter filter;
         filter.dynamics = false;
         filter.ignore = walker->body();
-        const auto ground = [&](Vec3 at) {
+        const auto height = [&](Vec3 at) {
             physics::RayHit hit;
             const bool found = engine.physics().raycast({at.x, feet.y + 0.45f, at.z}, {0, -1, 0}, 0.9f, hit, filter);
             return found && hit.normal.y > 0.6f ? hit.position.y : feet.y;
         };
-        person.m_crouch += ((person.m_crouches ? 0.34f : 0.0f) - person.m_crouch) * (1.0f - exp(-12.0f * dt));
+        person.m_crouch += ((person.m_crouches ? 0.47f : 0.0f) - person.m_crouch) * (1.0f - exp(-12.0f * dt));
         const f32 crouch = person.gait.settings.crouch;
         person.gait.settings.crouch = crouch + person.m_crouch;
-        person.gait.update(dt, feet, person.yaw, walker->velocity() - Vec3{carried.x, 0, carried.z}, ground, walker->grounded());
+        person.gait.update(dt, feet, shownYaw, walker->velocity() - Vec3{carried.x, 0, carried.z}, height, walker->grounded());
         person.gait.settings.crouch = crouch;
     }
     person.gait.pose(skeleton, person.m_pose, person.m_model.span());

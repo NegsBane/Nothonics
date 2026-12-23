@@ -31,6 +31,7 @@
 #include <Nothonics/Render/Renderer.h>
 #include <Nothonics/Render/SpriteBatch.h>
 #include <Nothonics/Render/TerrainRenderer.h>
+#include <Nothonics/Render/Water.h>
 #include <Nothonics/Runtime/Data.h>
 #include <Nothonics/Script/Compiled.h>
 #include <Nothonics/Terrain/Materials.h>
@@ -290,14 +291,27 @@ struct ForceZone {
     physics::ForceField field; // its pose is the entity's
 };
 
+// A sea or lake: what is seen and what things swim in, with the same waves. The entity is in the middle of it, at its level
+// at rest; its turn does not count.
+struct WaterSurface {
+    SeaState sea;             // makes look.waves
+    render::WaterDesc look;   // colors, size, foam; its center and waves are set
+    f32 depth = 50.0f;        // below this nothing swims, m
+    bool floats = true;       // acts on bodies, as a ForceZone does
+    f32 density = 1000.0f, drag = 1.0f, viscosity = 0.5f, turningDrag = 1.0f; // see physics::ForceField
+    Vec3 flow{};              // of a river, m/s
+};
+
 // A walking capsule centered on the entity.
 struct Character {
     physics::CharacterDesc desc; // read when the component is added; position is the entity's
     Vec3 velocity{};             // wanted, horizontal; gravity is added
     f32 jumpSpeed = 0.0f;        // jumps with this speed when on the ground, then becomes 0
+    bool turnsWithGround = true; // the entity turns with a platform that it stands on
     // Results of the last step
     bool grounded = false;
     Vec3 achieved{};
+    f32 turned = 0.0f; // with the ground, radians: for games that keep the direction themselves
 };
 
 // Two bodies started or stopped touching during a fixed step.

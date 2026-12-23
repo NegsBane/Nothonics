@@ -27,6 +27,7 @@ private:
     static constexpr nt::u32 kWheels = 4;
     nt::Optional<nt::physics::Vehicle> m_vehicle; // made when the chassis has its body
     nt::physics::CompoundData m_shape;
+    nt::physics::ConvexHullData m_ramps[2];
     nt::physics::VehicleDesc m_desc;
     nt::physics::WheelDesc m_wheelDescs[kWheels];
     Entity m_chassis, m_wheels[kWheels], m_smoke[kWheels], m_brakeLights[2];

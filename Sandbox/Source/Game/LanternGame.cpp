@@ -230,7 +230,7 @@ void LanternGame::start(u32 level) {
     m_total += m_coins.size();
     m_follow.lowest = {0.0f, 0.0f};
     m_follow.highest = {static_cast<f32>(m_columns), static_cast<f32>(kRows)};
-    m_follow.lookAhead = 0.35f;
+    m_follow.lookAhead = {0.35f, 0.0f};
     m_follow.pixelSize = 0.0f;
     const Vec2 screen = screenSize();
     m_follow.jump(m_begin, {viewHeight * screen.x / screen.y, viewHeight});

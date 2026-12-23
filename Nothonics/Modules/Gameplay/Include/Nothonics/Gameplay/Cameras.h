@@ -28,6 +28,13 @@ CameraPose mix(const CameraPose& a, const CameraPose& b, f32 t);
 
 // How far a ball can go from one place to another before it touches something: 0 to 1 of the way.
 using CameraBlocked = FunctionRef<f32(Vec3 from, Vec3 to, f32 radius)>;
+// The same with the direction away from what it touches, for cameras that slide along things. runtime::Engine has both:
+//   [&](Vec3 from, Vec3 to, f32 radius) { return engine.cameraTouches(from, to, radius); }
+struct CameraHit {
+    f32 part = 1.0f;
+    Vec3 normal{}; // unit vector; not needed for a part of 1
+};
+using CameraTouches = FunctionRef<CameraHit(Vec3 from, Vec3 to, f32 radius)>;
 
 // Where a camera looks, for all kinds.
 struct CameraAngles {
@@ -53,11 +60,15 @@ public:
     Vec3 position{};
     f32 speed = 5.0f;   // meters per second
     f32 inertia = 0.1f; // seconds to start and stop
+    f32 radius = 0.25f; // keeps this far from things: more than the camera's near plane
 
     void place(Vec3 at, Vec3 lookAt);
     void rotate(Vec2 radians) { angles.rotate(radians); }
     // move: right, up and back, up to 1 each.
     void update(f32 dt, Vec3 move);
+    void update(f32 dt, Vec3 move, CameraTouches touches);
+    // By this much, or as far as things let it, along them.
+    void shift(Vec3 offset, CameraTouches touches);
     CameraPose pose() const { return {position, angles.rotation()}; }
 
 private:
@@ -71,6 +82,7 @@ public:
     Vec3 target{};
     f32 distance = 10.0f, nearest = 1.0f, farthest = 100.0f;
     f32 lag = 0.08f; // seconds until it is where it should be
+    f32 radius = 0.2f; // of the camera: keeps this far from walls
 
     void rotate(Vec2 radians) { angles.rotate(radians); }
     void zoom(f32 factor); // of the distance
@@ -79,12 +91,13 @@ public:
     // So that all of it can be seen.
     void frame(const Aabb& bounds, f32 fovY, f32 aspect);
     void update(f32 dt);
+    void update(f32 dt, CameraBlocked blocked); // comes nearer when something is between it and the target
     void jump(); // is there at once
     CameraPose pose() const;
 
 private:
     SmoothVec3 m_target;
-    f32 m_distance = -1.0f, m_yaw = 0.0f, m_pitch = 0.0f;
+    f32 m_distance = -1.0f, m_yaw = 0.0f, m_pitch = 0.0f, m_part = 1.0f;
 };
 
 // Over the shoulder of a character.
@@ -148,7 +161,11 @@ class FollowCamera2D {
 public:
     Vec2 room{1.0f, 0.5f};   // it stays while the target is within this distance
     f32 lag = 0.15f;         // seconds
-    f32 lookAhead = 0.0f;    // seconds of the target's movement
+    // Shows more of where the target goes: seconds of its movement, across and up. It stays when the target stops, and
+    // changes only when the target leaves its room on the other side, so that short steps do not move the picture.
+    // Platformers want none upwards, or it would swing with every jump.
+    Vec2 lookAhead{};
+    f32 lookAheadTime = 0.5f; // seconds for half of the way to there
     Vec2 lowest{-1e9f, -1e9f}, highest{1e9f, 1e9f}; // of what can be seen
     f32 pixelSize = 0.0f;    // world units: stops between pixels are avoided. 0: no
 

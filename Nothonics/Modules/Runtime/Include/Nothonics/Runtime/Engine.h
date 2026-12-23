@@ -24,6 +24,7 @@
 #include <Nothonics/Asset/Loaders.h>
 #include <Nothonics/Audio/AudioSystem.h>
 #include <Nothonics/Core/UniquePtr.h>
+#include <Nothonics/Gameplay/Cameras.h>
 #include <Nothonics/Gameplay/FixedTimestep.h>
 #include <Nothonics/Gameplay/GameStates.h>
 #include <Nothonics/Gameplay/Localization.h>
@@ -51,6 +52,9 @@ class Engine;
 struct EngineDesc {
     f64 fixedStep = 1.0 / 60.0;
     u32 maxStepsPerFrame = 8; // after a stall the game slows down rather than catching up
+    // The same when the steps themselves take long: no more in a frame than fit into this time, so that a slow computer
+    // shows a slow game and not two pictures a second. 0: no limit. Headless engines have none.
+    f64 maxStepTimePerFrame = 0.04;
     f32 maxOriginDistance = 0.0f; // m: when the camera is farther from the origin, the world shifts (see shiftOrigin). 0: never
     physics::WorldDesc physics;
     physics::World2DDesc physics2D;
@@ -189,6 +193,12 @@ public:
     void updateWindow(platform::Window* window);
     // From the camera of the screen through a pixel. False where none draws.
     bool rayThrough(Vec2 pixel, Ray& ray) const;
+    // What is in the way of a camera, for those in Cameras.h: bodies, Characters and terrain. `ignore`: whom it follows.
+    // Cameras that fly are kept out of everything, those that follow somebody only by what stays: loose things may pass.
+    gameplay::CameraHit cameraTouches(Vec3 from, Vec3 to, f32 radius, Entity ignore = {}) const;
+    f32 cameraBlocked(Vec3 from, Vec3 to, f32 radius, Entity ignore = {}) const;
+    // The nearest place where it touches nothing, after something has moved onto it.
+    Vec3 cameraOutside(Vec3 at, f32 radius, Entity ignore = {}) const;
     // Not when headless
     rhi::Device* device() { return m_device; }
     render::Renderer& renderer() { return m_graphics->renderer; }
@@ -293,6 +303,7 @@ private:
     UniquePtr<class NavigationSync> m_navigationSync;
     UniquePtr<class BreakableSync> m_breakableSync;
     UniquePtr<class SoftSync> m_softSync;
+    UniquePtr<class WaterSync> m_waterSync;
     UniquePtr<class TerrainSync> m_terrainSync;
     UniquePtr<class DetailSync> m_detailSync;
     UniquePtr<class AnimationSync> m_animationSync;
@@ -311,6 +322,7 @@ private:
     Vec3 m_originShift{}; // to do
     f32 m_maxOriginDistance = 0.0f;
     u32 m_maxSteps = 8;
+    f64 m_maxStepTime = 0.0, m_stepTime = 0.0; // seconds of real time: allowed in a frame; what a step took lately
     f64 m_timeScale = 1.0;
     bool m_paused = false;
     bool m_editing = false;

@@ -50,7 +50,8 @@ f32 gridSpacingFor(f32 height) {
 
 f32 uiScale(platform::Extent2D extent) { return max(1.0f, floor(static_cast<f32>(extent.height) / 450.0f)); }
 
-void drawCentered(render::ShapeRenderer2D& shapes, f32 centerX, f32 top, StringView text, f32 scale, LinearColor color) {
+void drawCentered(render::ShapeRenderer2D& shapes, f32 centerX, f32 top, StringView text, f32 scale, LinearColor color, f32 room) {
+    scale = render::fitText(text, room, scale);
     const Vec2 size = render::measureText(text, scale);
     render::drawText(shapes, Vec2{centerX - size.x * 0.5f, top}, text, scale, color);
 }
@@ -331,33 +332,35 @@ void GravityDemo::drawHud(DemoContext& context, rhi::CommandList* commands, f32 
 
     // Lane labels, starting just below the platforms.
     const f32 platformBottomY = (viewTop - (-2.0f * kPlatformHalfSize.y)) / viewHeight * height;
-    const f32 laneWidth = width / kLaneCount;
+    const f32 laneWidth = width / kLaneCount, room = laneWidth - 12.0f;
     for (u32 i = 0; i < kLaneCount; ++i) {
         const Lane& lane = m_lanes[i];
         const f32 centerX = laneWidth * (static_cast<f32>(i) + 0.5f);
         f32 y = platformBottomY + 12.0f * s;
-        drawCentered(shapes, centerX, y, lane.body->name, 3.0f * s, lane.color);
+        drawCentered(shapes, centerX, y, lane.body->name, 3.0f * s, lane.color, room);
         y += 30.0f * s;
         formatString(text, sizeof(text), "g = %.3f m/s\xC2\xB2", lane.gravity);
-        drawCentered(shapes, centerX, y, text, 2.0f * s, kTextColor);
+        drawCentered(shapes, centerX, y, text, 2.0f * s, kTextColor, room);
         y += 20.0f * s;
         if (lane.landed) {
             formatString(text, sizeof(text), "fell in %.3f s", lane.fallTime);
-            drawCentered(shapes, centerX, y, text, 2.0f * s, kTextColor);
+            drawCentered(shapes, centerX, y, text, 2.0f * s, kTextColor, room);
         } else if (m_state == State::Dropping) {
-            drawCentered(shapes, centerX, y, "falling\xE2\x80\xA6", 2.0f * s, kMutedColor);
+            drawCentered(shapes, centerX, y, "falling\xE2\x80\xA6", 2.0f * s, kMutedColor, room);
         } else {
-            drawCentered(shapes, centerX, y, "ready", 2.0f * s, kMutedColor);
+            drawCentered(shapes, centerX, y, "ready", 2.0f * s, kMutedColor, room);
         }
         y += 20.0f * s;
         formatString(text, sizeof(text), "theory %.3f s", physics::freeFallTime(m_dropHeight, lane.gravity));
-        drawCentered(shapes, centerX, y, text, 2.0f * s, kMutedColor);
+        drawCentered(shapes, centerX, y, text, 2.0f * s, kMutedColor, room);
     }
 
     // Controls.
     const char* help = "SPACE/A/tap drop   R/Y reset   \xE2\x86\x91\xE2\x86\x93 height   B/X bounce   P profile   ESC menu";
-    const Vec2 helpSize = render::measureText(help, 2.0f * s);
-    render::drawText(shapes, Vec2{(width - helpSize.x) * 0.5f, height - helpSize.y - 14.0f * s}, help, 2.0f * s, kMutedColor);
+    const f32 helpWidth = width - 40.0f, helpScale = render::fitText(help, helpWidth, 2.0f * s, min(2.0f * s, 2.0f));
+    const String lines = render::wrapText(help, helpWidth, helpScale);
+    const Vec2 helpSize = render::measureText(lines, helpScale);
+    render::drawText(shapes, Vec2{(width - helpSize.x) * 0.5f, height - helpSize.y - 14.0f * s}, lines, helpScale, kMutedColor);
 
     shapes.render(commands);
 }

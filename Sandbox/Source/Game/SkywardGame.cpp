@@ -506,16 +506,9 @@ void SkywardGame::follow(f32 dt) {
     }
     const Vec3 feet = m_person.shownFeet();
     world().getMut<SkinnedMeshRenderer>(m_person.body)->visible = m_state != State::Dying && (m_safe <= 0.0f || modulo(m_safe * 8.0f, 1.0f) < 0.65f);
-    const physics::BodyId own = m_person.controller() ? m_person.controller()->body() : physics::BodyId{};
     if (unattended()) m_follow.angles.yaw += wrapAngle(m_person.yaw - m_follow.angles.yaw) * (1.0f - exp(-1.5f * dt));
     if (m_state != State::Dying) {
-        m_follow.update(dt, feet, [&](Vec3 from, Vec3 to, f32 radius) {
-            physics::ShapeHit hit;
-            physics::QueryFilter filter;
-            filter.dynamics = false;
-            filter.ignore = own;
-            return physics().shapeCast(Shape::makeSphere(radius), physics::Pose{from, {}}, to - from, hit, filter) ? hit.fraction : 1.0f;
-        });
+        m_follow.update(dt, feet, [&](Vec3 from, Vec3 to, f32 radius) { return engine().cameraBlocked(from, to, radius, m_person.entity); });
     }
     look = m_follow.pose().transform();
 }
@@ -539,7 +532,7 @@ void SkywardGame::overlay(ui::Context& ui) {
     };
     const String best = m_best > 0.0f ? String::format("Best time: %s.", timeText(m_best).cStr()) : String();
     if (m_state == State::Title) {
-        const String text = String::format("Collect all crystals to open the portal at the end of the islands. Stay away from spiked balls and glowing shots. Mouse: look. WASD: run. Space: jump. P: pause. Tab: free the mouse. %s", best.cStr());
+        const String text = String::format("Collect all crystals to open the portal at the end of the islands. Stay away from spiked balls and glowing shots. Mouse: look. WASD: run. Space: jump. P: pause. Tab or left Alt: free the mouse. %s", best.cStr());
         const char* const choices[] = {"Play", "Back to the Sandbox"};
         if (menu(ui, "Skyward", text, choices, chosen, m_jump->pressed())) chosen ? leaveDemo() : again();
     } else if (m_state == State::Paused) {

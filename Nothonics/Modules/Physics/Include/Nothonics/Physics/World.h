@@ -57,6 +57,7 @@ struct QueryFilter {
     bool triggers = false;
     BodyId ignore = {};
     u32 ignoreGroup = 0; // a CollisionFilter::group
+    Span<const BodyId> ignoreAlso = {};
 };
 struct RayHit {
     BodyId body;

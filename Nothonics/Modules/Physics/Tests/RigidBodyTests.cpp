@@ -73,6 +73,17 @@ NT_TEST(Shapes, HullOfABoxEqualsTheBox) {
     }
 }
 
+NT_TEST(Shapes, Cylinders) {
+    ConvexHullData drum;
+    const u32 sides[] = {3, 16, 32};
+    for (const u32 n : sides) {
+        NT_REQUIRE(drum.buildCylinder(0.5f, 1.0f, n));
+        NT_EXPECT_EQ(drum.vertices().size(), n * 2u);
+        NT_EXPECT_EQ(drum.faces().size(), n + 2u);
+    }
+    NT_EXPECT_NEAR(drum.unitMass().mass, kPi * 0.25f * 2.0f, 0.02f);
+}
+
 NT_TEST(Shapes, LargeHullsAreSimplified) {
     Array<Vec3> points;
     Pcg32 random(7);

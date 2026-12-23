@@ -335,8 +335,18 @@ void ReplicationClient::update(f64 dt) {
     // It goes with the time, a little faster or slower to stay right.
     const f64 view = abs(behind) > rate * 0.5 ? target : replicas.m_view + max(dt * rate + (behind - dt * rate) * min(dt * 2.0, 1.0), 0.0);
     replicas.show(view);
+    for (u32 i = 0; i < m_later.size();) {
+        if (static_cast<f64>(m_later[i].tick) > view) {
+            ++i;
+            continue;
+        }
+        const Delegate<void()> what = move(m_later[i].what); // which may add others
+        m_later.removeAt(i);
+        what();
+    }
     if (m_mustAnswer) send();
 }
+
 
 // --- Replay -------------------------------------------------------------------------------------------------------------------
 

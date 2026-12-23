@@ -1,3 +1,4 @@
+#include <Nothonics/Render/BitmapFont.h>
 #include <Nothonics/Render/Lighting2D.h>
 #include <Nothonics/Render/SpriteBatch.h>
 #include <Nothonics/Test/Test.h>
@@ -8,6 +9,19 @@
 
 using namespace nt;
 using namespace nt::render;
+
+NT_TEST(Render2D, TextFitsItsWidth) {
+    const char* help = "SPACE drop   R reset   ESC menu"; // 31 characters: 185 pixels
+    NT_EXPECT_EQ(fitText(help, 1000.0f, 4.0f), 4.0f);
+    NT_EXPECT_EQ(fitText(help, 600.0f, 4.0f), 3.0f);
+    NT_EXPECT_EQ(fitText(help, 100.0f, 4.0f), 1.0f);
+    NT_EXPECT_EQ(fitText("", 100.0f, 4.0f), 4.0f);
+    NT_EXPECT(wrapText(help, 185.0f, 1.0f).view() == StringView(help));
+    NT_EXPECT(wrapText(help, 184.0f, 1.0f).view() == StringView("SPACE drop   R reset\nESC menu"));
+    NT_EXPECT(wrapText(help, 100.0f, 1.0f).view() == StringView("SPACE drop\nR reset\nESC menu"));
+    NT_EXPECT(wrapText("one two\n\nthree four", 35.0f, 1.0f).view() == StringView("one\ntwo\n\nthree\nfour"));
+    NT_EXPECT(wrapText("enormous a b", 20.0f, 1.0f).view() == StringView("enormous\na b"));
+}
 
 NT_TEST(Render2D, TileMapsAndSolidAreas) {
     TileMap map(8, 6);

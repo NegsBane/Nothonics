@@ -43,8 +43,11 @@ private:
     void buildYard();
     void buildGuards();
     void addWalker();
+    void hide();    // back to the start, and nobody knows anything
+    void restart(); // everything
     nt::Vec3 somewhere();
 
+    static constexpr nt::f32 kSafe = 4.0f; // seconds after a start in which nobody looks
     PersonKit m_playerKit, m_guardKit;
     Person m_player;
     static constexpr nt::u32 kGuards = 3;
@@ -58,11 +61,12 @@ private:
     nt::Array<Entity> m_walkers;
     Entity m_gate, m_marker;
     nt::gameplay::OrbitCamera m_orbit;
-    nt::input::Action *m_go = nullptr, *m_run = nullptr, *m_door = nullptr, *m_whistle = nullptr;
+    nt::input::Action *m_go = nullptr, *m_run = nullptr, *m_door = nullptr, *m_whistle = nullptr, *m_walk = nullptr, *m_again = nullptr;
     nt::u64 m_chance = 1;
     nt::u32 m_caught = 0;
     nt::i32 m_crowd = 40;
-    nt::f32 m_open = 0.0f, m_sinceStep = 0.0f, m_safe = 2.0f;
+    nt::f32 m_open = 0.0f, m_sinceStep = 0.0f, m_safe = kSafe;
+    bool m_steers = false; // walks by the keys
     bool m_gateOpen = false, m_drawing = false, m_cones = true;
 };
 

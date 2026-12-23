@@ -74,14 +74,8 @@ bool TerrainDemo::build() {
     m_land = world().create(LocalTransform{}, move(surface));
 
     render::Renderer& renderer = engine().renderer();
-    if (!m_water.initialize(renderer) || !m_grass.initialize(renderer, 1u << 19)) return false;
-    render::WaterDesc sea;
-    sea.center = {0, kSea, 0};
-    sea.size = 1400.0f;
-    sea.resolution = 384;
-    m_water.add(sea);
+    if (!m_grass.initialize(renderer, 1u << 19)) return false;
     renderer.addFeature(&m_grass);
-    renderer.addFeature(&m_water);
     m_grass.desc.bladeHeight = 0.7f;
     m_grass.desc.bladeWidth = 0.07f;
     m_grass.desc.maxDistance = 110.0f;
@@ -95,10 +89,11 @@ bool TerrainDemo::build() {
     m_treeMaterials.pushAll(paint(0x5B4330, 0.9f), paint(0x2F5130, 0.9f), paint(0x557A33, 0.9f));
     plant();
 
-    // Boxes that swim
-    ForceZone water;
-    water.field = physics::ForceField::water(kSea);
-    world().create(LocalTransform{Transform::fromTranslation({0, kSea, 0})}, move(water));
+    // The sea, and boxes that swim in it
+    WaterSurface water;
+    water.look.size = 2400.0f;
+    water.look.resolution = 384;
+    m_water = world().create(LocalTransform{Transform::fromTranslation({0, kSea, 0})}, water);
     m_crates.clear();
     Pcg32 random(5);
     for (u32 i = 0; i < 24; ++i) {
@@ -110,9 +105,7 @@ bool TerrainDemo::build() {
 
 void TerrainDemo::clear() {
     engine().renderer().removeFeature(&m_grass);
-    engine().renderer().removeFeature(&m_water);
     m_grass.shutdown();
-    m_water.shutdown();
 }
 
 void TerrainDemo::grow() {
@@ -209,6 +202,8 @@ void TerrainDemo::sculpt(f32 dt) {
 void TerrainDemo::frame(f32 dt) {
     if (!unattended()) sculpt(dt);
     if (m_touched && !m_shape->down()) m_touched = false, plant();
+    const Vec3 eye = camera.position(); // stays above land that rises
+    camera.raiseTo(m_field.sample(eye.x, eye.z) + 0.4f);
     m_grass.desc.windStrength = m_wind ? 0.25f : 0.0f;
 }
 
@@ -222,6 +217,10 @@ void TerrainDemo::widgets(ui::Context& ui) {
     ui.slider("Size", m_radius, 3.0f, 60.0f, "%.0f m");
     ui.slider("Strength", m_strength, 1.0f, 40.0f, "%.0f");
     ui.checkbox("Wind", m_wind);
+    if (WaterSurface* water = world().getMut<WaterSurface>(m_water)) {
+        ui.slider("Waves", water->sea.height, 0.0f, 1.5f, "%.2f m");
+        ui.slider("Wave length", water->sea.length, 5.0f, 60.0f, "%.0f m");
+    }
     ui.paragraph("Left mouse button: shape the land. WASD, Q, E and the right mouse button: fly.");
 }
 

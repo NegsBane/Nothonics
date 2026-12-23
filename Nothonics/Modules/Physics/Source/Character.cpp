@@ -5,6 +5,15 @@
 
 namespace nt::physics {
 
+namespace {
+bool isIn(const Array<BodyId>& list, BodyId id) {
+    for (const BodyId other : list) {
+        if (other == id) return true;
+    }
+    return false;
+}
+} // namespace
+
 CharacterController::CharacterController(World& world, const CharacterDesc& desc)
     : m_world(world), m_desc(desc), m_position(desc.position), m_walkableY(cos(desc.maxSlope)) {
     BodyDesc body;
@@ -86,34 +95,73 @@ Vec3 CharacterController::slide(Vec3 from, Vec3 displacement, f32 dt, bool pushi
     return position;
 }
 
-void CharacterController::resolveOverlaps(f32 dt) {
-    m_crushed = false;
-    constexpr f32 kReach = 0.25f; // moving things this near may arrive during the step
-    const f32 least = 0.25f * m_desc.skin; // what touches it exactly would stop every movement, along it too
-    bool moved = false;
-    for (u32 iteration = 0; iteration < 9; ++iteration) {
+// Forgets what it is no longer inside of, and gets out of it to the side where there is room.
+void CharacterController::leaveThrough(f32 dt) {
+    if (m_through.empty()) return;
+    Array<BodyId> still;
+    QueryFilter filter = m_filter;
+    filter.ignoreAlso = {};
+    m_world.overlap(capsule(), Pose{m_position, {}}, [&](const OverlapHit& hit) {
+        if (hit.depth > 0.0f && isIn(m_through, hit.body) && !isIn(still, hit.body)) still.push(hit.body);
+    }, filter);
+    m_through = nt::move(still);
+    m_filter.ignoreAlso = m_through.span();
+    Vec3 out = m_position;
+    for (u32 iteration = 0; !m_through.empty() && iteration < 8; ++iteration) {
         Vec3 correction{};
         f32 deepest = 1e-4f;
-        m_world.overlap(capsule(), Pose{m_position, {}}, [&](const OverlapHit& hit) {
-            f32 depth = hit.depth;
-            // Where platforms will be after the step.
-            const Body& body = m_world.body(hit.body);
-            if (body.type == BodyType::Kinematic && !(m_grounded && hit.body == m_groundBody)) {
-                const f32 arriving = dot(body.velocityAt(hit.position), hit.normal) * dt;
-                depth += arriving;
-                if (depth > 1e-4f && arriving > 0.0f) moved = true;
-            }
-            depth += least;
-            if (depth <= deepest) return;
-            deepest = depth;
-            correction = hit.normal * depth;
-        }, m_filter, kReach);
-        if (correction == Vec3{}) return;
-        if (iteration == 8) {
-            m_crushed = moved && deepest - least > 0.1f * m_desc.radius;
+        m_world.overlap(capsule(), Pose{out, {}}, [&](const OverlapHit& hit) {
+            if (hit.depth <= deepest) return;
+            deepest = hit.depth;
+            correction = hit.normal * (deepest + 0.25f * m_desc.skin);
+        }, filter);
+        if (correction == Vec3{}) {
+            const Vec3 way = out - m_position;
+            const f32 far = length(way), most = 3.0f * dt;
+            bool unused;
+            if (abs(way.y) < 0.1f && far > 0.0f) m_position = slide(m_position, far > most ? way * (most / far) : way, dt, false, unused);
             return;
         }
-        m_position += correction;
+        out += correction;
+    }
+}
+
+void CharacterController::resolveOverlaps(f32 dt) {
+    leaveThrough(dt);
+    m_crushed = !m_through.empty();
+    constexpr f32 kReach = 0.25f; // moving things this near may arrive during the step
+    const f32 least = 0.25f * m_desc.skin; // what touches it exactly would stop every movement, along it too
+    const Vec3 start = m_position;
+    for (u32 attempt = 0; attempt < 4; ++attempt) {
+        m_position = start;
+        Array<BodyId> movers;
+        for (u32 iteration = 0;; ++iteration) {
+            Vec3 correction{};
+            f32 deepest = 1e-4f;
+            m_world.overlap(capsule(), Pose{m_position, {}}, [&](const OverlapHit& hit) {
+                f32 depth = hit.depth;
+                // Where platforms will be after the step.
+                const Body& body = m_world.body(hit.body);
+                if (body.type == BodyType::Kinematic) {
+                    if (!(m_grounded && hit.body == m_groundBody)) depth += dot(body.velocityAt(hit.position), hit.normal) * dt;
+                    if (depth > 1e-4f && !isIn(movers, hit.body)) movers.push(hit.body);
+                }
+                depth += least;
+                if (depth <= deepest) return;
+                deepest = depth;
+                correction = hit.normal * depth;
+            }, m_filter, kReach);
+            if (correction == Vec3{}) return;
+            if (iteration == 8) {
+                if (movers.empty() || deepest - least <= 0.1f * m_desc.radius) return;
+                break;
+            }
+            m_position += correction;
+        }
+        // Between something that moves and something that does not give way.
+        m_crushed = true;
+        for (const BodyId id : movers) m_through.push(id);
+        m_filter.ignoreAlso = m_through.span();
     }
 }
 

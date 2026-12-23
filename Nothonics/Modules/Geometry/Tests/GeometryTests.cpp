@@ -625,6 +625,10 @@ NT_TEST(GeometryHull, QuickhullAndDecomposition) {
     NT_EXPECT(length(hull.centroid()) < 1e-4f);
     for (const Vec3& p : points) NT_EXPECT(hull.contains(p, 1e-4f));
     NT_EXPECT(!hull.contains(Vec3{0.6f, 0, 0}));
+    const Mesh shown = toFlatMesh(hull);
+    NT_EXPECT_EQ(shown.positions.size(), 36u);
+    NT_REQUIRE(shown.normals.size() == 36u);
+    for (u32 i = 0; i < 36; ++i) NT_EXPECT_NEAR(dot(shown.normals[i], shown.positions[i]), 0.5f, 1e-3f); // outwards
     // Points on a sphere: every one on the hull.
     Array<Vec3> sphere;
     for (u32 i = 0; i < 300; ++i) {

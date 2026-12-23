@@ -335,6 +335,46 @@ NT_TEST(Replication, Rewind) {
     NT_EXPECT(used > 100 && farthest < 0.02f && without > 2.0f);
 }
 
+NT_TEST(Replication, EventsWhenTheyAreSeen) {
+    SimulatedTransport::Desc line;
+    line.latency = 0.05f;
+    line.jitter = 0.02f;
+    Session s(line);
+    Player& p = s.join(line);
+    const Entity runner = s.world.create(Replicated{}, Place{});
+    struct Mark {
+        u32 tick;
+        f32 x;
+    };
+    Array<Mark> sent;
+    u32 told = 0, next = 0;
+    f32 farthest = 0.0f, early = 0.0f;
+    s.game = [&] {
+        Place& at = *s.world.getMut<Place>(runner);
+        at.at.x += 0.2f; // 12 m/s
+        if (s.server.ticks() % 10 == 0) sent.push({s.server.nextTick(), at.at.x});
+    };
+    s.run(200);
+    const auto watch = [&] {
+        const Entity e = p.client->replicas.entityOf(s.world.get<Replicated>(runner)->id);
+        NT_REQUIRE(!e.isNull());
+        for (; next < sent.size(); ++next) {
+            const Mark mark = sent[next];
+            early = max(early, mark.x - p.world.get<Place>(e)->at.x);
+            p.client->whenShown(mark.tick, [&, mark, e] {
+                ++told;
+                farthest = max(farthest, abs(p.world.get<Place>(e)->at.x - mark.x));
+            });
+        }
+    };
+    s.afterClients = [&] { watch(); };
+    next = sent.size();
+    s.run(300);
+    NT_LOG_INFO("NetworkTests", "%u events, up to %.2f m from where they happened, %.2f m without waiting", told, static_cast<f64>(farthest), static_cast<f64>(early));
+    NT_EXPECT(told >= 28);
+    NT_EXPECT(farthest < 0.25f && early > 1.0f);
+}
+
 NT_TEST(Replication, Importance) {
     ReplicationDesc desc;
     desc.maxBytes = 300; // far too little for all

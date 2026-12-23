@@ -1,6 +1,7 @@
 #include <Game/Sounds.h>
 #include <Game/VehicleDemo.h>
 
+#include <Nothonics/Geometry/ConvexHull.h>
 #include <Nothonics/Math/Scalar.h>
 
 namespace sandbox {
@@ -16,6 +17,7 @@ using platform::Key;
 namespace {
 Quat about(Vec3 axis, f32 angle) { return Quat::fromAxisAngle(axis, angle); }
 constexpr Vec3 kStart{0, 0.9f, 20};
+constexpr f32 kFence = 73.0f; // meters from the middle
 } // namespace
 
 bool VehicleDemo::build() {
@@ -48,15 +50,28 @@ void VehicleDemo::buildGround() {
     ground(320.0f, 0x7F8A7A, 0x6E796A);
     const render::MaterialId road = paint(0x4A4E55, 0.95f), warm = paint(0xD08C4A, 0.7f), stone = paint(0x8D99A6, 0.8f), white = paint(0xE8E8E8, 0.6f), orange = paint(0xF2641C, 0.5f), wood = paint(0x9C6B3C, 0.8f);
     // A road all around, only painted
+    // and a fence that cars do not fly over: posts, ropes, and something solid that is higher than what is seen
+    const render::MaterialId post = paint(0x3C4654, 0.5f, 0.6f), rope = paint(0xB9BEC6, 0.4f, 0.9f);
     for (u32 side = 0; side < 4; ++side) {
         const Quat turn = about({0, 1, 0}, kPi * 0.5f * static_cast<f32>(side));
         decor(turn.rotate({0, 0.012f, 60}), cube({132.0f, 0.02f, 12.0f}), road, turn);
         for (u32 i = 0; i < 16; ++i) decor(turn.rotate({-56.0f + 7.5f * static_cast<f32>(i), 0.02f, 60}), cube({3.0f, 0.02f, 0.2f}), white, turn);
         for (u32 i = 0; i < 22; ++i) block(turn.rotate({-73.5f + 7.0f * static_cast<f32>(i), 0.35f, 73}), {6.0f, 0.7f, 0.4f}, i % 2 ? white : paint(0xC8402B, 0.5f), 0.0f, turn);
+        for (u32 i = 0; i < 22; ++i) decor(turn.rotate({-kFence + 7.0f * static_cast<f32>(i), 2.5f, kFence + 0.3f}), cylinder(0.09f, 5.0f), post, turn);
+        for (u32 i = 0; i < 7; ++i) decor(turn.rotate({0, 1.2f + 0.6f * static_cast<f32>(i), kFence + 0.3f}), cube({2.0f * kFence, 0.035f, 0.035f}), rope, turn);
+        world().create(LocalTransform{Transform{turn.rotate({0, 15.0f, kFence + 1.2f}), turn, Vec3{1.0f}}}, Collider{Shape::makeBox({kFence + 2.0f, 15.0f, 1.0f}), {}, {}, false});
     }
-    // Ramps to jump from, and one to land on
-    block({0, 0.65f, -8}, {6.0f, 0.4f, 12.0f}, warm, 0.0f, about({1, 0, 0}, 0.2f));
-    block({0, 0.65f, -38}, {8.0f, 0.4f, 12.0f}, warm, 0.0f, about({1, 0, 0}, -0.2f));
+    // A ramp to jump from, and a roof to land on, which those can drive over who are too slow. Solid, or cars get stuck below
+    const Vec3 ramp[] = {{-3, -0.05f, 5.5f}, {3, -0.05f, 5.5f}, {-3, -0.05f, -5.5f}, {3, -0.05f, -5.5f}, {-3, 2.0f, -5.5f}, {3, 2.0f, -5.5f}};
+    const Vec3 roof[] = {{-4, -0.05f, 7}, {4, -0.05f, 7}, {-4, -0.05f, -11}, {4, -0.05f, -11}, {-4, 1.9f, 0}, {4, 1.9f, 0}};
+    const Span<const Vec3> corners[] = {ramp, roof};
+    const Vec3 places[] = {{0, 0, -8.4f}, {0, 0, -32}};
+    for (u32 i = 0; i < 2; ++i) {
+        geometry::ConvexHull hull;
+        m_ramps[i].build(corners[i]);
+        geometry::computeConvexHull(corners[i], hull);
+        thing(places[i], Shape::makeConvexHull(m_ramps[i]), engine().scene().addMesh(geometry::toFlatMesh(hull)), warm, 0.0f);
+    }
     // Bumps on one side at a time
     for (u32 i = 0; i < 16; ++i) thing({-16.0f + (i % 2 ? 1.0f : -1.0f), -0.12f, 12.0f - 2.0f * static_cast<f32>(i)}, Shape::makeCapsule(0.9f, 0.25f), capsule(0.25f, 0.9f), stone, 0.0f, about({0, 0, 1}, kPi * 0.5f));
     // A bank to drive along at an angle
@@ -141,12 +156,14 @@ void VehicleDemo::buildCar() {
     world().add(m_chassis, move(hum));
 }
 
+static bool outside(Vec3 at) { return at.y < -2.0f || max(abs(at.x), abs(at.z)) > kFence + 1.0f; }
+
 void VehicleDemo::place() {
     const physics::BodyId body = engine().bodyOf(m_chassis);
     if (!body.valid()) return;
     Transform at = world().get<LocalTransform>(m_chassis)->value;
     const Vec3 ahead = at.rotation.rotate({0, 0, -1});
-    at.translation = at.translation.y < -2.0f || length(at.translation) > 200.0f ? kStart : at.translation + Vec3{0, 1.0f, 0};
+    at.translation = outside(at.translation) ? kStart : at.translation + Vec3{0, 1.0f, 0};
     at.rotation = about({0, 1, 0}, atan2(-ahead.x, -ahead.z));
     world().getMut<LocalTransform>(m_chassis)->value = at;
     physics().setVelocity(body, {});
@@ -154,7 +171,7 @@ void VehicleDemo::place() {
 }
 
 void VehicleDemo::frame(f32 dt) {
-    if (m_again->pressed()) place();
+    if (m_again->pressed() || outside(world().get<LocalTransform>(m_chassis)->value.translation)) place();
     engine().drawPhysics = m_drawing;
     m_follow.rotate(lookInput(dt));
     const f32 speed = m_vehicle ? m_vehicle->forwardSpeed() : 0.0f;
@@ -208,7 +225,7 @@ void VehicleDemo::follow(f32 dt) {
     }
     const Vec3 shown = world().get<WorldTransform>(m_chassis)->matrix.translation();
     m_follow.distance = 6.0f + min(abs(m_vehicle->forwardSpeed()) * 0.04f, 2.0f);
-    m_follow.update(dt, shown);
+    m_follow.update(dt, shown, [&](Vec3 from, Vec3 to, f32 radius) { return engine().cameraBlocked(from, to, radius, m_chassis); });
     look = m_follow.pose().transform();
     lens().fovY = 1.0f + min(abs(m_vehicle->forwardSpeed()) * 0.006f, 0.25f);
 }

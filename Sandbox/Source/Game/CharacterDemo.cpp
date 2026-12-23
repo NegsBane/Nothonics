@@ -120,14 +120,17 @@ void CharacterDemo::step(f32 dt) {
     }
 
     const Vec2 stick = m_move->vector();
-    Vec3 wanted = (m_follow.ahead() * stick.y + m_follow.right() * stick.x) * (m_crouch->down() ? 1.3f : m_run->down() ? 5.6f : 3.0f);
+    Vec3 wanted = (m_follow.ahead() * stick.y + m_follow.right() * stick.x) * (m_person.crouches() ? 1.3f : m_run->down() ? 5.6f : 3.0f);
     if (unattended()) {
         static constexpr Vec3 kWay[] = {{0, 0, 2.5f}, {0, 1.6f, -2.0f}, {-1.2f, 1.6f, -3.5f}, {-6.5f, 0, -3.5f}, {-5.0f, 0, 7.0f}, {0, 0, 6}, {3.0f, 0, 5.5f}};
         const Vec3 to = kWay[m_waypoint] - m_person.feet();
         if (length(Vec3{to.x, 0, to.z}) < 0.4f) m_waypoint = (m_waypoint + 1) % 7;
         wanted = normalize(Vec3{to.x, 0, to.z}) * (m_waypoint == 4 ? 5.6f : 1.8f);
     }
-    if (m_firstPerson) m_person.yaw = m_follow.angles.yaw;
+    if (m_firstPerson) {
+        m_follow.angles.yaw += world().get<Character>(m_person.entity)->turned; // looks along with a platform that turns
+        m_person.yaw = m_follow.angles.yaw;
+    }
     else if (length(wanted) > 0.1f) m_person.turn(atan2(-wanted.x, -wanted.z), 12.0f, dt);
     if (m_wantsJump) m_person.jump();
     m_wantsJump = false;
@@ -137,17 +140,10 @@ void CharacterDemo::step(f32 dt) {
 void CharacterDemo::follow(f32 dt) {
     const Vec3 feet = m_person.shownFeet();
     world().getMut<SkinnedMeshRenderer>(m_person.body)->visible = !m_firstPerson;
-    m_eyes.eyeHeight = m_crouch->down() ? 1.1f : 1.68f;
+    m_eyes.eyeHeight = m_person.crouches() ? 0.98f : 1.68f;
     m_eyes.update(dt, feet, m_person.grounded() ? length(m_person.velocity()) : 0.0f);
-    m_follow.pivot.y = m_crouch->down() ? 1.0f : 1.5f;
-    const physics::BodyId own = m_person.controller() ? m_person.controller()->body() : physics::BodyId{};
-    m_follow.update(dt, feet, [&](Vec3 from, Vec3 to, f32 radius) {
-        physics::ShapeHit hit;
-        physics::QueryFilter filter;
-        filter.dynamics = false;
-        filter.ignore = own;
-        return physics().shapeCast(Shape::makeSphere(radius), physics::Pose{from, {}}, to - from, hit, filter) ? hit.fraction : 1.0f;
-    });
+    m_follow.pivot.y = m_person.crouches() ? 0.95f : 1.5f;
+    m_follow.update(dt, feet, [&](Vec3 from, Vec3 to, f32 radius) { return engine().cameraBlocked(from, to, radius, m_person.entity); });
     look = (m_firstPerson ? m_eyes.pose() : m_follow.pose()).transform();
 }
 
@@ -157,7 +153,7 @@ void CharacterDemo::widgets(ui::Context& ui) {
     if (physics::CharacterController* const walker = m_person.controller()) ui.labelFormat("Slope: %.0f degrees", acos(clamp(walker->groundNormal().y, -1.0f, 1.0f)) * kRadiansToDegrees);
     ui.checkbox("Through the eyes (V)", m_firstPerson);
     ui.checkbox("Colliders", m_drawing);
-    ui.paragraph("WASD: walk. Shift: run. Space: jump. C: crouch. V: over the shoulder or through the eyes. R: start again. Tab: free the mouse.");
+    ui.paragraph("WASD: walk. Shift: run. Space: jump. C: crouch. V: over the shoulder or through the eyes. R: start again. Tab or left Alt: free the mouse.");
 }
 
 } // namespace sandbox

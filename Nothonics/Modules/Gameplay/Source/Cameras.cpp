@@ -52,12 +52,44 @@ void FreeCamera::place(Vec3 at, Vec3 lookAt) {
 }
 
 void FreeCamera::update(f32 dt, Vec3 move) {
+    const auto free = [](Vec3, Vec3, f32) { return CameraHit{}; };
+    update(dt, move, free);
+}
+
+void FreeCamera::update(f32 dt, Vec3 move, CameraTouches touches) {
     if (const f32 size = length(move); size > 1.0f) move = move / size;
     const Vec3 wanted = angles.rotation().rotate(move) * speed;
     // The exact distance of a speed that approaches another.
     const f32 left = decay(inertia, dt), rate = inertia > 0.0f ? 3.0f / inertia : 0.0f;
-    position += wanted * dt + (rate > 0.0f ? (m_velocity - wanted) * ((1.0f - left) / rate) : Vec3{});
+    const Vec3 way = wanted * dt + (rate > 0.0f ? (m_velocity - wanted) * ((1.0f - left) / rate) : Vec3{});
     m_velocity = wanted + (m_velocity - wanted) * left;
+    shift(way, touches);
+}
+
+void FreeCamera::shift(Vec3 offset, CameraTouches touches) {
+    constexpr f32 kGap = 0.005f; // touching exactly would hold it
+    Vec3 before{};
+    for (u32 i = 0; i < 4; ++i) {
+        const f32 far = length(offset);
+        if (far < 1e-6f) return;
+        const CameraHit hit = touches(position, position + offset, radius);
+        if (hit.part >= 1.0f) {
+            position += offset;
+            return;
+        }
+        const f32 into = -dot(offset, hit.normal);
+        const f32 part = into > 0.0f ? clamp(hit.part - kGap / into, 0.0f, 1.0f) : hit.part;
+        position += offset * part;
+        offset = offset * (1.0f - part);
+        offset -= hit.normal * min(dot(offset, hit.normal), 0.0f);
+        if (i > 0 && dot(offset, before) < 0.0f) { // between two things: along both
+            const Vec3 crease = cross(before, hit.normal);
+            const f32 size = lengthSquared(crease);
+            offset = size > 1e-6f ? crease * (dot(offset, crease) / size) : Vec3{};
+        }
+        before = hit.normal;
+        m_velocity -= hit.normal * min(dot(m_velocity, hit.normal), 0.0f);
+    }
 }
 
 // --- Orbit ------------------------------------------------------------------------------------------------------------
@@ -74,17 +106,25 @@ void OrbitCamera::pan(Vec2 screens, f32 fovY, bool alongGround) {
 
 void OrbitCamera::frame(const Aabb& bounds, f32 fovY, f32 aspect) {
     target = bounds.center();
-    const f32 radius = length(bounds.max - bounds.min) * 0.5f, narrow = min(fovY, 2.0f * atan(tan(fovY * 0.5f) * aspect));
-    distance = clamp(radius / max(sin(narrow * 0.5f), 1e-3f), nearest, farthest);
+    const f32 half = length(bounds.max - bounds.min) * 0.5f, narrow = min(fovY, 2.0f * atan(tan(fovY * 0.5f) * aspect));
+    distance = clamp(half / max(sin(narrow * 0.5f), 1e-3f), nearest, farthest);
 }
 
 void OrbitCamera::update(f32 dt) {
+    const auto free = [](Vec3, Vec3, f32) { return 1.0f; };
+    update(dt, free);
+}
+
+void OrbitCamera::update(f32 dt, CameraBlocked blocked) {
     if (m_distance < 0.0f) jump();
     m_target.update(target, lag, dt);
     const f32 part = 1.0f - decay(lag, dt);
     m_distance += (distance - m_distance) * part;
     m_yaw = wrapAngle(m_yaw + wrapAngle(angles.yaw - m_yaw) * part);
     m_pitch += (angles.pitch - m_pitch) * part;
+    m_part = 1.0f;
+    const f32 most = saturate(blocked(m_target.value, pose().position, radius));
+    m_part = max(most, min(nearest * 0.25f / max(m_distance, 1e-3f), 1.0f));
 }
 
 void OrbitCamera::jump() {
@@ -92,12 +132,13 @@ void OrbitCamera::jump() {
     m_distance = distance;
     m_yaw = angles.yaw;
     m_pitch = angles.pitch;
+    m_part = 1.0f;
 }
 
 CameraPose OrbitCamera::pose() const {
     const bool started = m_distance >= 0.0f;
     const Quat turn = Quat::fromAxisAngle({0, 1, 0}, started ? m_yaw : angles.yaw) * Quat::fromAxisAngle({1, 0, 0}, started ? m_pitch : angles.pitch);
-    return {(started ? m_target.value : target) + turn.rotate({0, 0, started ? m_distance : distance}), turn};
+    return {(started ? m_target.value : target) + turn.rotate({0, 0, started ? m_distance * m_part : distance}), turn};
 }
 
 // --- Behind a character -----------------------------------------------------------------------------------------------
@@ -197,9 +238,16 @@ void FollowCamera2D::jump(Vec2 target, Vec2 view) {
 
 void FollowCamera2D::update(f32 dt, Vec2 target, Vec2 view) {
     if (!m_started) jump(target, view);
-    if (dt > 0.0f) m_ahead = lerp((target - m_before) * (lookAhead / dt), m_ahead, decay(0.5f, dt));
+    for (u32 i = 0; i < 2; ++i) {
+        const f32 aim = clamp(m_aim[i], target[i] - room[i], target[i] + room[i]);
+        if (dt > 0.0f && aim != m_aim[i]) {
+            // Slower in the same direction is no reason to go back
+            const f32 wanted = (target[i] - m_before[i]) * lookAhead[i] / dt;
+            if (wanted * m_ahead[i] <= 0.0f || abs(wanted) > abs(m_ahead[i])) m_ahead[i] = lerp(wanted, m_ahead[i], decay(lookAheadTime, dt));
+        }
+        m_aim[i] = aim;
+    }
     m_before = target;
-    for (u32 i = 0; i < 2; ++i) m_aim[i] = clamp(m_aim[i], target[i] - room[i], target[i] + room[i]);
     const Vec2 center = inside(m_aim + m_ahead, view);
     m_center.update({center.x, center.y, 0}, lag, dt);
 }

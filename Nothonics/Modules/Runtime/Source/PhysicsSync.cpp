@@ -122,7 +122,7 @@ bool PhysicsSync::shownAt(Entity entity, f32 alpha, Transform& out) {
     if (!record) record = m_bodies2D.find(entity);
     if (!record || !(out.translation == record->written.translation)) return false;
     out.translation = lerp(record->previous.translation, record->current.translation, alpha);
-    if (!character) out.rotation = slerp(record->previous.rotation, record->current.rotation, alpha);
+    if (!character || out.rotation == record->written.rotation) out.rotation = slerp(record->previous.rotation, record->current.rotation, alpha);
     return true;
 }
 
@@ -134,10 +134,11 @@ void PhysicsSync::showInterpolated(f32 alpha) {
         if (record.type != BodyType::Static) show(record, record.entity, alpha, record.type == BodyType::Kinematic);
     }
     for (CharacterRecord& record : m_characters.records()) {
-        // The game turns characters.
-        if (const LocalTransform* transform = m_world.get<LocalTransform>(record.entity)) {
-            record.previous.rotation = record.current.rotation =
-                ecs::parentOf(m_world, record.entity).isNull() ? transform->value.rotation : currentWorldTransform(m_world, record.entity).rotation;
+        // The game turns characters. When it has done so since the last step, that is seen at once.
+        const LocalTransform* transform = m_world.get<LocalTransform>(record.entity);
+        if (transform && !(transform->value.rotation == record.written.rotation)) {
+            const Quat rotation = ecs::parentOf(m_world, record.entity).isNull() ? transform->value.rotation : currentWorldTransform(m_world, record.entity).rotation;
+            record.previous.rotation = record.current.rotation = rotation;
         }
         show(record, record.entity, alpha, false);
     }
@@ -455,6 +456,7 @@ void PhysicsSync::beforeStep(f32 dt) {
         record.controller->moveWithGravity(character.velocity, dt);
         character.grounded = record.controller->grounded();
         character.achieved = record.controller->velocity();
+        record.turn = character.turned = character.turnsWithGround ? record.controller->groundTurn() : 0.0f;
     }
 }
 
@@ -477,7 +479,7 @@ void PhysicsSync::afterStep() {
     }
     for (CharacterRecord& record : m_characters.records()) {
         Transform at = currentWorldTransform(m_world, record.entity);
-        record.current.rotation = at.rotation;
+        if (record.turn != 0.0f) at.rotation = normalize(Quat::fromAxisAngle({0, 1, 0}, record.turn) * at.rotation);
         at.translation = record.controller->position();
         write(record, record.entity, at);
         record.written.rotation = m_world.get<LocalTransform>(record.entity)->value.rotation;

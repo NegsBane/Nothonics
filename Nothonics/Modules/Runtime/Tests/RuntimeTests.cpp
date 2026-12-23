@@ -291,6 +291,83 @@ NT_TEST(Runtime, JointsBreakAndZonesPush) {
     NT_EXPECT_EQ(h.engine.forceFields().count(), 0u);
 }
 
+NT_TEST(Runtime, CharactersTurnWithTheirGround) {
+    Headless h;
+    const Entity table = h.world->create(LocalTransform{Transform::fromTranslation({0, -0.1f, 0})}, Collider{.shape = Shape::makeBox({3, 0.1f, 3}), .material = {}, .filter = {}}, RigidBody{.type = BodyType::Kinematic});
+    Character character;
+    const Entity walker = h.world->create(LocalTransform{Transform::fromTranslation({1, 0.92f, 0})}, character);
+    h.run(10);
+    f32 turned = 0.0f;
+    for (u32 i = 1; i <= 100; ++i) {
+        h.world->getMut<LocalTransform>(table)->value.rotation = Quat::fromAxisAngle({0, 1, 0}, 0.01f * static_cast<f32>(i));
+        h.run(1);
+        turned += h.world->get<Character>(walker)->turned;
+    }
+    const Vec3 ahead = h.world->get<LocalTransform>(walker)->value.rotation.rotate({0, 0, -1});
+    NT_EXPECT_NEAR(atan2(-ahead.x, -ahead.z), 1.0f, 0.03f);
+    NT_EXPECT_NEAR(turned, 1.0f, 0.03f);
+    NT_EXPECT_NEAR(h.position(walker).x, cos(1.0f), 0.03f);
+    NT_EXPECT_NEAR(h.position(walker).z, -sin(1.0f), 0.03f);
+
+    // What the game turns in a step is shown between steps, what it turns after one at once.
+    const auto shown = [&] {
+        const Vec3 way = h.engine.shownTransform(walker).rotation.rotate({0, 0, -1});
+        return atan2(-way.x, -way.z);
+    };
+    h.world->destroy(table);
+    h.world->getMut<LocalTransform>(walker)->value.rotation = {};
+    NT_EXPECT_NEAR(shown(), 0.0f, 1e-4f);
+    h.run(2);
+    h.world->getMut<LocalTransform>(walker)->value.rotation = Quat::fromAxisAngle({0, 1, 0}, 0.4f);
+    NT_EXPECT_NEAR(shown(), 0.4f, 1e-4f);
+    h.engine.update(1.5 / 60.0);
+    NT_EXPECT(shown() > 0.1f && shown() < 0.3f);
+}
+
+NT_TEST(Runtime, RaysThroughPixelsNeedNoInterface) {
+    EngineDesc desc;
+    desc.ui = false;
+    Engine engine;
+    NT_REQUIRE(engine.initialize(nullptr, desc));
+    CameraView camera;
+    camera.lens.fovY = kPi * 0.5f;
+    engine.world().create(LocalTransform{Transform::fromTranslation({1, 2, 3})}, camera);
+    engine.update(1.0 / 60.0);
+    Ray ray;
+    NT_REQUIRE(engine.rayThrough({640.0f, 360.0f}, ray)); // the middle of 1280 x 720
+    NT_EXPECT(length(ray.origin - Vec3{1, 2, 3}) < 1e-4f && length(ray.direction - Vec3{0, 0, -1}) < 1e-4f);
+    NT_REQUIRE(engine.rayThrough({640.0f, 0.0f}, ray));
+    NT_EXPECT(length(ray.direction - normalize(Vec3{0, 1, -1})) < 1e-4f);
+}
+
+NT_TEST(Runtime, ThingsRideTheWaves) {
+    Headless h;
+    WaterSurface sea;
+    sea.look.size = 100.0f;
+    sea.sea = {.height = 0.8f, .length = 30.0f};
+    const Entity lake = h.world->create(LocalTransform{Transform::fromTranslation({0, 3, 0})}, sea);
+    const Entity cork = h.ball({4, 3, 0}, RigidBody{.type = BodyType::Dynamic, .mass = 100.0f});
+    h.run(300);
+    f32 lowest = 1e9f, highest = -1e9f, off = 0.0f;
+    for (u32 i = 0; i < 100; ++i) {
+        h.run(6);
+        const Vec3 at = h.position(cork);
+        f32 level = 0.0f;
+        NT_REQUIRE(h.engine.forceFields().fluidAt(at, level));
+        lowest = min(lowest, at.y), highest = max(highest, at.y);
+        off = max(off, abs(at.y - level));
+    }
+    NT_EXPECT(highest - lowest > 0.8f); // up and down with them
+    NT_EXPECT(off < 0.35f);             // and always at the surface
+    // The level can rise and fall, and water can be only to look at.
+    h.world->getMut<LocalTransform>(lake)->value.translation.y = 10.0f;
+    h.run(600);
+    NT_EXPECT_NEAR(h.position(cork).y, 10.0f, 1.5f);
+    h.world->getMut<WaterSurface>(lake)->floats = false;
+    h.run(1);
+    NT_EXPECT_EQ(h.engine.forceFields().count(), 0u);
+}
+
 NT_TEST(Runtime, ThingsBreak) {
     Headless h;
     h.ground();

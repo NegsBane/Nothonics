@@ -58,6 +58,8 @@ public:
     // Both feet leave the ground, and land that many seconds later.
     void leap(nt::f32 seconds, nt::f32 height = 0.12f);
     void translate(nt::Vec3 offset);
+    // The ground has moved: the feet go with it.
+    void carry(const nt::Transform& before, const nt::Transform& after);
     // Writes all joints, relative to a character that stands at the place given to update().
     void pose(const nt::animation::Skeleton& skeleton, nt::animation::Pose& pose, nt::Span<nt::Transform> model) const;
     // Only the legs, for a pose whose hips are where they should be.
@@ -85,7 +87,7 @@ private:
     void begin(nt::u32 side, nt::f32 seconds, nt::f32 height);
 
     Foot m_feet[2];
-    nt::Vec3 m_body{}, m_velocity{}, m_lean{};
+    nt::Vec3 m_body{}, m_velocity{}, m_slow{}, m_lean{};
     nt::f32 m_yaw = 0.0f, m_phase = 0.0f, m_time = 0.0f;
     nt::f32 m_height = 0.0f;             // of the ground, smoothed for stairs
     nt::f32 m_drop = 0.0f, m_bounce = 0.0f, m_bounceSpeed = 0.0f;

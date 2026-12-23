@@ -468,6 +468,42 @@ NT_TEST(World, ShiftedOriginChangesNothing) {
     NT_EXPECT(length(flat.position(bob) - (Vec2{5, 4} - Vec2{4096, 512})) < 0.01f);
 }
 
+NT_TEST(Character, IsNotCaughtBetweenAPlatformAndAWall) {
+    World world;
+    BodyDesc desc;
+    desc.type = BodyType::Static;
+    desc.shape = Shape::makeBox(Vec3{20, 0.5f, 20});
+    desc.position = Vec3{0, -0.5f, 0};
+    world.createBody(desc);
+    desc.shape = Shape::makeBox(Vec3{1.5f, 0.81f, 1.8f});
+    desc.position = Vec3{0, 0.81f, -2.7f};
+    world.createBody(desc);
+    desc.type = BodyType::Kinematic;
+    desc.shape = Shape::makeBox(Vec3{1.1f, 0.1f, 1.1f});
+    desc.position = Vec3{0, 1.52f, -8.0f};
+    const BodyId platform = world.createBody(desc);
+    CharacterDesc c;
+    c.radius = 0.28f, c.halfHeight = 0.62f;
+    c.position = Vec3{0.2f, 0.92f, -5.2f};
+    CharacterController who(world, c);
+    const auto step = [&](Vec3 wish, Vec3 goal) {
+        world.moveKinematic(platform, Pose{goal, {}}, kDt);
+        who.moveWithGravity(wish, kDt);
+        world.step(kDt);
+    };
+    // It pushes the character to the wall, and on.
+    for (u32 i = 0; i < 100; ++i) step({}, Vec3{0, 1.52f, min(-8.0f + 0.03f * static_cast<f32>(i), -5.7f)});
+    NT_EXPECT(who.crushed() && who.grounded());
+    NT_EXPECT_NEAR(who.position().y, 0.92f, 0.05f);
+    // It can walk away, along the wall, and is held by the platform again from then on.
+    for (u32 i = 0; i < 60; ++i) step(Vec3{3, 0, 0}, world.position(platform));
+    NT_EXPECT(!who.crushed());
+    NT_EXPECT(who.position().x > 2.8f);
+    for (u32 i = 0; i < 20; ++i) step(Vec3{0, 0, -3}, world.position(platform));
+    for (u32 i = 0; i < 90; ++i) step(Vec3{-3, 0, 0}, world.position(platform));
+    NT_EXPECT_NEAR(who.position().x, 1.4f, 0.05f);
+}
+
 NT_TEST(Character, WalksFromWhereItTouchesTheGround) {
     World world;
     addBody(world, BodyType::Static, Shape::makeBox(Vec3{100, 1, 100}), Vec3{0, -1, 0});

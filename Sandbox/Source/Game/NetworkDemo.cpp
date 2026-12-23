@@ -190,7 +190,13 @@ void NetworkDemo::onUi(DemoContext&, ui::Context& ui) {
     for (const arena::Wall& w : arena::walls()) box(w.center, w.half, ui::Color::hex(0x44506E), ui::Color::hex(0x5B6A90));
     for (const Flash& f : m_flashes) {
         const u8 left = static_cast<u8>(255.0f * (1.0f - f.age / 0.25f));
-        ground.line(toScreen(f.shot.from), toScreen(f.shot.to), ui::Color::hex(0xFFE9A8, left), s * 0.08f);
+        // It comes out of the cannon as long as it is seen, though the shooter goes on.
+        Vec2 from = f.shot.from;
+        if (const ecs::Entity shooter = m_client ? m_client->replication.replicas.entityOf(f.shot.who) : ecs::Entity{}; !shooter.isNull()) {
+            const Vec2 at = m_client->world.get<arena::Body>(shooter)->at, way = f.shot.to - at;
+            from = at + way * min(arena::kRadius / max(length(way), 0.01f), 1.0f);
+        }
+        ground.line(toScreen(from), toScreen(f.shot.to), ui::Color::hex(0xFFE9A8, left), s * 0.08f);
         if (f.shot.hit) ground.circle(toScreen(f.shot.to), s * (0.15f + f.age * 2.0f), ui::Color::hex(0xFF6B5E, static_cast<u8>(left / 2)));
     }
     struct Row {

@@ -17,6 +17,9 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Physics:** things that only tremble in place fall asleep, such as heaps of thin boards.
 - **Physics:** a destructible thing does not break under its own weight.
 
+### Fixed
+- **Physics:** characters were thrown into the air by loose things that tipped over under their feet. What a thing carries or throws now depends on its mass, and a small one no longer gets all of a character's weight at once.
+
 ## 2026-12-23: Better water, cameras and demos
 
 ### Added

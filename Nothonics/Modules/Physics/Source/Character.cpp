@@ -203,7 +203,18 @@ bool CharacterController::feelGround(f32 dt) {
     const Pose before{center, ground.rotation}, after{center + ground.velocity * dt, rotated(ground.rotation, ground.angularVelocity * dt)};
     m_groundVelocity = (after.toWorld(before.toLocal(feet)) - feet) / dt;
     m_groundTurn = ground.angularVelocity.y * dt;
-    if (ground.type == BodyType::Dynamic && m_desc.mass > 0.0f) m_world.applyForceAt(m_groundBody, m_world.gravity() * m_desc.mass, feet);
+    if (ground.type == BodyType::Dynamic && m_desc.mass > 0.0f) {
+        // A small thing underfoot tips over and slips away, but neither carries nor throws somebody who is much heavier:
+        // what counts is its mass as it is felt at the feet.
+        const Vec3 arm = feet - center, lever = conjugate(ground.rotation).rotate(cross(arm, Vec3{0, 1, 0}));
+        const f32 felt = 1.0f / (ground.inverseMass + dot(lever, ground.inverseInertia * lever));
+        const f32 carried = min(ground.mass() / m_desc.mass, 1.0f), thrown = min(felt / m_desc.mass, 1.0f);
+        m_groundVelocity.x *= carried, m_groundVelocity.z *= carried;
+        if (m_groundVelocity.y > 0.0f) m_groundVelocity.y *= thrown;
+        m_groundTurn *= carried;
+        // Nor does it get all the weight at once, which would hurl it away
+        m_world.applyForceAt(m_groundBody, m_world.gravity() * min(m_desc.mass, 4.0f * felt), feet);
+    }
     // Nothing pulls it down faster than gravity.
     const f32 falling = min(lastSpeed, 0.0f) + m_world.gravity().y * dt;
     if (ground.type != BodyType::Kinematic || m_groundVelocity.y >= falling - 0.5f) return true;

@@ -1,3 +1,5 @@
+#include <Nothonics/Core/Log.h>
+#include <Nothonics/Core/Random.h>
 #include <Nothonics/Geometry/EditableMesh.h>
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Physics/Character.h>
@@ -108,6 +110,46 @@ NT_TEST(Character, KicksDebrisOutOfItsWay) {
         NT_EXPECT(at.y > 0.0f && length(world.velocity(bricks[i])) < 5.0f);
     }
     NT_EXPECT(moved > 12);
+}
+
+// Loose chunks tip over and spring away under its feet. None of them is heavy enough to throw it into the air.
+NT_TEST(Character, IsNotThrownByRubble) {
+    f32 fastest = 0.0f, highest = 0.0f, tallest = 0.0f;
+    for (u32 seed = 0; seed < 12; ++seed) {
+        World world;
+        addGround(world);
+        Pcg32 random(seed + 1);
+        const auto part = [&](f32 least, f32 most) { return least + (most - least) * random.nextFloat(); };
+        Array<BodyId> chunks;
+        for (u32 i = 0; i < 70; ++i) {
+            BodyDesc chunk;
+            const Vec3 half = i % 3 == 0 ? Vec3{part(0.2f, 0.6f), part(0.01f, 0.03f), part(0.04f, 0.1f)} : Vec3{part(0.06f, 0.22f), part(0.05f, 0.15f), part(0.05f, 0.18f)};
+            chunk.shape = Shape::makeBox(half);
+            chunk.position = Vec3{part(-1.5f, 1.5f), 0.2f + 0.03f * static_cast<f32>(i), part(-1.5f, 1.5f)};
+            chunk.rotation = Quat::fromAxisAngle(normalize(Vec3{part(-1, 1), part(-1, 1), part(0.1f, 1)}), part(0, 6));
+            chunk.mass = 8.0f * half.x * half.y * half.z * (i % 3 == 0 ? 600.0f : 1500.0f) * (seed % 3 == 2 ? 8.0f : 1.0f); // some of it as heavy as somebody
+            chunks.push(world.createBody(chunk));
+        }
+        for (u32 i = 0; i < 180; ++i) world.step(kDt);
+        for (const BodyId chunk : chunks) tallest = max(tallest, world.body(chunk).bounds.max.y);
+        CharacterDesc desc;
+        desc.position = Vec3{-3, 0.92f, 0};
+        CharacterController character(world, desc);
+        for (u32 i = 0; i < 1500; ++i) {
+            // Back and forth across the heap, faster and slower
+            const f32 t = static_cast<f32>(i) * kDt;
+            const Vec3 goal{2.5f * sin(1.4f * t + 4.7f), 0, 1.3f * sin(0.9f * t)};
+            Vec3 way = goal - character.position();
+            way.y = 0.0f;
+            character.moveWithGravity(way * min(4.5f / max(length(way), 0.1f), 6.0f), kDt);
+            world.step(kDt);
+            fastest = max(fastest, character.fallSpeed());
+            highest = max(highest, character.position().y - 0.9f);
+        }
+    }
+    NT_LOG_INFO("PhysicsTests", "Rubble %.2f m high: thrown at %.2f m/s, feet %.2f m up", static_cast<f64>(tallest), static_cast<f64>(fastest), static_cast<f64>(highest));
+    NT_EXPECT(fastest < 0.5f);
+    NT_EXPECT(highest < tallest + 0.1f);
 }
 
 NT_TEST(Character, SlopesJumpsAndPlatforms) {

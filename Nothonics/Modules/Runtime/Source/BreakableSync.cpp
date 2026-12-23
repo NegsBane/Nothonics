@@ -9,13 +9,25 @@ using physics::Pose;
 bool BreakableModel::build(render::Scene* scene, const geometry::Mesh& mesh, const geometry::FractureSettings& settings, Span<const render::MaterialId> materials) {
     geometry::Fracture broken;
     if (!geometry::fractureMesh(mesh, settings, broken) || !m_data.build(broken)) return false;
-    if (!scene) return true;
+    draw(scene, mesh, broken, materials);
+    return true;
+}
+
+bool BreakableModel::build(render::Scene* scene, Span<const geometry::FracturePart> parts, const geometry::FractureSettings& settings, f32 gap, Span<const render::MaterialId> materials) {
+    geometry::Fracture broken;
+    geometry::Mesh whole;
+    if (!geometry::assembleFracture(parts, settings, gap, broken, &whole) || !m_data.build(broken)) return false;
+    draw(scene, whole, broken, materials);
+    return true;
+}
+
+void BreakableModel::draw(render::Scene* scene, const geometry::Mesh& whole, const geometry::Fracture& broken, Span<const render::MaterialId> materials) {
+    if (!scene) return;
     m_materials.clear();
     for (const render::MaterialId material : materials) m_materials.push(material);
-    m_whole = scene->addMesh(mesh, "Breakable");
+    m_whole = scene->addMesh(whole, "Breakable");
     m_pieces.clear();
     for (const geometry::FracturePiece& piece : broken.pieces) m_pieces.push(scene->addMesh(piece.mesh, "Piece"));
-    return true;
 }
 
 void BreakableModel::release(render::Scene& scene) {
@@ -38,8 +50,10 @@ physics::Destructible* BreakableSync::find(Entity entity) {
 }
 
 Entity BreakableSync::entityOf(BodyId body) const {
+    if (!m_physics.alive(body)) return Entity::null();
+    const u64 owner = m_physics.body(body).userData; // the entity, if it is one of these
     for (const Record& record : m_records.records()) {
-        if (!record.thing) continue;
+        if (!record.thing || record.entity.bits() != owner) continue;
         for (u32 g = 0; g < record.thing->groupCount(); ++g) {
             if (record.thing->group(g).body == body) return record.entity;
         }

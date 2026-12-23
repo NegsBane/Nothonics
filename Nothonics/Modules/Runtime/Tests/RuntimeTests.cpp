@@ -414,6 +414,32 @@ NT_TEST(Runtime, ThingsBreak) {
     h.run(2);
     NT_EXPECT_EQ(pieces.count(), 0u);
     NT_EXPECT_EQ(h.engine.physics().bodyCount(), 2u); // ground and ball
+
+    // Built of parts, and broken by the game instead of a collision
+    const geometry::Mesh plate = geometry::makeCube({0.5f, 0.1f, 0.5f}).toMesh();
+    geometry::FracturePart parts[6];
+    for (u32 i = 0; i < 6; ++i) {
+        parts[i].mesh = &plate;
+        parts[i].place = Mat4::translation({0, 0.05f + 0.1f * static_cast<f32>(i), 0});
+    }
+    BreakableModel stack;
+    NT_REQUIRE(stack.build(nullptr, parts, {}, 0.002f, {}));
+    breakable.model = &stack;
+    breakable.desc = {};
+    const Entity pile = h.world->create(LocalTransform{Transform::fromTranslation({5, 0, 0})}, breakable);
+    h.run(3);
+    physics::StrikeDesc blow;
+    blow.point = {5, 0.55f, 0.25f};
+    blow.impulse = {0, 0, -60};
+    blow.radius = 0.1f;
+    blow.pieces = 1;
+    NT_EXPECT_EQ(h.engine.destructibleOf(pile)->strike(blow).pieces, 1u);
+    h.run(1);
+    u32 told = 0;
+    h.world->read(cursor, [&](const BreakEvent& event) { told += event.entity == pile && event.first && event.parts >= 2 ? 1 : 0; });
+    NT_EXPECT_EQ(told, 1u);
+    NT_EXPECT_EQ(pieces.count(), 6u);
+    NT_EXPECT(h.engine.entityOf(h.engine.destructibleOf(pile)->body(5)) == pile);
 }
 
 NT_TEST(Runtime, OriginFollowsTheCamera) {

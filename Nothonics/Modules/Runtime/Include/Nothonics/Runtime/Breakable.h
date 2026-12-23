@@ -17,6 +17,8 @@ public:
     // The mesh must be closed. Materials by Submesh::material; settings.insideMaterial is that of the cracks. Without a
     // scene nothing is drawn.
     bool build(render::Scene* scene, const geometry::Mesh& mesh, const geometry::FractureSettings& settings, Span<const render::MaterialId> materials);
+    // Of parts that come off as such: see geometry::assembleFracture.
+    bool build(render::Scene* scene, Span<const geometry::FracturePart> parts, const geometry::FractureSettings& settings, f32 gap, Span<const render::MaterialId> materials);
     void release(render::Scene& scene); // after the last entity
 
     const physics::DestructibleData& data() const { return m_data; }
@@ -25,13 +27,16 @@ public:
     const Array<render::MaterialId>& materials() const { return m_materials; }
 
 private:
+    void draw(render::Scene* scene, const geometry::Mesh& whole, const geometry::Fracture& broken, Span<const render::MaterialId> materials);
+
     physics::DestructibleData m_data;
     render::MeshId m_whole = render::kInvalidMesh;
     Array<render::MeshId> m_pieces;
     Array<render::MaterialId> m_materials;
 };
 
-// The entity follows its largest part. See Engine::destructibleOf to damage it by other means than collisions.
+// The entity follows its largest part. Engine::destructibleOf is for damage by other means than collisions: a sword's
+// strike(), or release() for what hangs from something.
 struct Breakable {
     const BreakableModel* model = nullptr;
     physics::DestructibleDesc desc; // pose is the entity's
@@ -43,7 +48,7 @@ struct BreakablePiece {
     u32 index = 0;
 };
 
-// Sent in each fixed step in which bonds broke.
+// Sent in each fixed step in which bonds broke, or after which the game has broken some.
 struct BreakEvent {
     Entity entity;
     u32 parts = 0; // that move on their own now

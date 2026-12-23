@@ -114,6 +114,7 @@ inline constexpr u32 kCullShadow = 2;
 inline constexpr u32 kCullAll = 3;
 inline constexpr u32 kCascadeLayers = gpu::kMaxCascades;
 inline constexpr u32 kMaxShadowLayers = kCascadeLayers + 32; // cascades, then spot (1) and point (6) lights
+inline constexpr u64 kShadowMatricesSize = kMaxShadowLayers * (sizeof(Mat4) + sizeof(Vec4)); // ShadowMatrices of the shaders
 inline constexpr u32 kEnvironmentSize = 128;
 inline constexpr u32 kGiProbes[3] = {16, 8, 16};
 inline constexpr u32 kGiProbesPerRow = 64;

@@ -201,6 +201,49 @@ EditableMesh makeCone(f32 radius, f32 height, u32 segments, bool cap) {
     return revolve(Span<const ProfilePoint>(profile, 2), segments, false, cap);
 }
 
+EditableMesh makeLathe(Span<const Vec2> outline, u32 segments) {
+    if (outline.size() < 2) return {};
+    f32 total = 0.0f, along = 0.0f;
+    for (usize i = 1; i < outline.size(); ++i) total += length(outline[i] - outline[i - 1]);
+    Array<ProfilePoint> profile;
+    for (usize i = 0; i < outline.size(); ++i) {
+        if (i > 0) along += length(outline[i] - outline[i - 1]);
+        profile.push(ProfilePoint{max(outline[i].x, 0.0f), outline[i].y, total > 0.0f ? 1.0f - along / total : 0.0f});
+    }
+    return revolve(profile.span(), segments, true, true);
+}
+
+EditableMesh makePrism(Span<const Vec2> outline, f32 depth) {
+    EditableMesh m;
+    const u32 count = static_cast<u32>(outline.size());
+    if (count < 3) return m;
+    for (u32 side = 0; side < 2; ++side) {
+        for (const Vec2& p : outline) m.addVertex(Vec3{p.x, p.y, side ? 0.5f * depth : -0.5f * depth});
+    }
+    Array<u32> v;
+    Array<Vec2> t;
+    for (u32 side = 0; side < 2; ++side) {
+        v.clear();
+        t.clear();
+        for (u32 k = 0; k < count; ++k) {
+            const u32 i = side ? k : count - 1 - k;
+            v.push(i + side * count);
+            t.push(outline[i]);
+        }
+        m.addFace(v.span(), t.span(), 0, false);
+    }
+    f32 along = 0.0f;
+    for (u32 i = 0; i < count; ++i) {
+        const u32 n = (i + 1) % count;
+        const f32 next = along + length(outline[n] - outline[i]);
+        const u32 q[4] = {i, n, n + count, i + count};
+        const Vec2 uv[4] = {{along, 0}, {next, 0}, {next, depth}, {along, depth}};
+        m.addFace(Span<const u32>(q, 4), Span<const Vec2>(uv, 4), 0, true);
+        along = next;
+    }
+    return m;
+}
+
 EditableMesh makeTorus(f32 radius, f32 tube, u32 segments, u32 sides) {
     segments = max(segments, 3u);
     sides = max(sides, 3u);

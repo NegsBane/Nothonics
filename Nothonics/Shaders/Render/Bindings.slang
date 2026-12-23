@@ -12,7 +12,10 @@
 [[vk::binding(2, 0)]] StructuredBuffer<uint4> gClusterGrid;  // light offset, light count, decal offset, decal count
 [[vk::binding(3, 0)]] StructuredBuffer<uint> gClusterItems;
 [[vk::binding(4, 0)]] DepthTexture2DArray gShadowMaps;
-[[vk::binding(5, 0)]] cbuffer ShadowMatrices { float4x4 gShadowMatrices[36]; } // kMaxShadowLayers of the renderer
+[[vk::binding(5, 0)]] cbuffer ShadowMatrices {
+    float4x4 gShadowMatrices[36]; // kMaxShadowLayers of the renderer
+    float4 gShadowFractions[36];  // x: how much of the layer's width and height is in use
+}
 [[vk::binding(6, 0)]] SamplerComparisonState gShadowSampler;
 [[vk::binding(7, 0)]] SamplerState gLinearClamp;
 [[vk::binding(8, 0)]] SamplerState gLinearRepeat;

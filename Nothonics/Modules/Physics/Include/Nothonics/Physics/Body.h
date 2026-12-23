@@ -83,6 +83,9 @@ struct Body {
     u32 proxy = 0xFFFFFFFFu;
     u32 sleepNext = 0xFFFFFFFFu; // ring of bodies that fell asleep together
     f32 stillTime = 0.0f;
+    Vec3 stayPosition{};     // where it was when it last went anywhere, and for how long it has been about there since
+    Quat stayRotation{};
+    f32 stayTime = 0.0f;
     f32 innerRadius = 0.0f; // the shape cannot pass through anything thinner in one step below this
     Vec3 previousPosition{};
     Quat previousRotation{};

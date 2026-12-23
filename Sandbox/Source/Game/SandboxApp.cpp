@@ -17,6 +17,8 @@ namespace {
 constexpr const char* kLog = "Sandbox";
 CVar<bool> gHdr("r.hdr", false, "Present in HDR (HDR10 or scRGB) when the display supports it");
 CVar<f32> gUiScale("ui.scale", 1.0f, "Size of the user interface, on top of the display's scale (0.5 to 4)");
+CVar<bool> gMeasure("sandbox.measure", false, "Smoke runs: log the slowest profiler zones of the last frames (at most 200)");
+CVar<u32> gPictureEvery("sandbox.pictureEvery", 0, "With --pictures: also a numbered picture after every so many frames");
 CVar<bool> gVsync("r.vsync", true, "Wait for vertical sync when presenting");
 } // namespace
 
@@ -292,14 +294,16 @@ void SandboxApp::onFrame(platform::AppContext& context, f64 deltaSeconds) {
     if (!m_demo || !m_demo->loading()) ++m_framesShown;
     else if (m_smokeFrames > 0 && ++m_framesLoading > 100000) m_failed = true, m_framesShown = m_smokeFrames; // its files never come
 #if !defined(__wasm__)
-    if ((m_demo || m_smokeSelector) && !m_pictures.empty() && m_framesShown == m_smokeFrames) {
+    if ((m_demo || m_smokeSelector) && !m_pictures.empty() && (m_framesShown == m_smokeFrames || (gPictureEvery.get() > 0 && m_framesShown % gPictureEvery.get() == 0 && (!m_demo || !m_demo->loading())))) {
         render::TextureCapture capture;
         capture.start(m_device, commands, rhi::swapchainTexture(m_device), rhi::ResourceState::ColorAttachment);
         rhi::endFrame(m_device);
         rhi::waitIdle(m_device);
         render::Image image;
         String path = m_pictures;
-        path.appendFormat("/%s.png", m_demo ? demos()[m_demoIndex].name : "Selector");
+        path.appendFormat("/%s", m_demo ? demos()[m_demoIndex].name : "Selector");
+        if (m_framesShown != m_smokeFrames) path.appendFormat("-%u", m_framesShown);
+        path.append(".png");
         platform::createDirectory(m_pictures.cStr());
         if (!capture.poll(image) || !render::writePng(path.cStr(), image)) NT_LOG_WARNING(kLog, "Could not save %s", path.cStr());
         return;
@@ -307,6 +311,16 @@ void SandboxApp::onFrame(platform::AppContext& context, f64 deltaSeconds) {
 #endif
     rhi::endFrame(m_device);
     profiler::frameMark();
+    if (gMeasure.get() && m_smokeFrames > 0) {
+        const u32 frames = min(m_smokeFrames / 2, 200u);
+        if (m_framesShown == m_smokeFrames - frames && !profiler::isCapturing()) profiler::startCapture();
+        if (m_framesShown == m_smokeFrames && profiler::isCapturing()) {
+            const profiler::Capture capture = profiler::stopCapture();
+            NT_LOG_INFO(kLog, "%.2f ms per frame", capture.duration.milliseconds() / frames);
+            const Array<profiler::ZoneStatistics> zones = capture.zoneStatistics();
+            for (u32 i = 0; i < min(zones.size(), 30u); ++i) NT_LOG_INFO(kLog, "%8.3f ms %6.1f times: %s", zones[i].total.milliseconds() / frames, static_cast<f64>(zones[i].count) / frames, String(zones[i].name).cStr());
+        }
+    }
 }
 
 } // namespace sandbox

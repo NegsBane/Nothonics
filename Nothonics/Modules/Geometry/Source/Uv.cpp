@@ -519,4 +519,23 @@ bool generateLightmapUvs(Mesh& mesh, u32 resolution, const UnwrapSettings& unwra
     return true;
 }
 
+void projectUvs(EditableMesh& mesh, f32 repeats, Vec3 up) {
+    up = normalize(up);
+    for (u32 f = 0; f < mesh.faceCount(); ++f) {
+        const Vec3 n = mesh.faceNormal(f);
+        Vec3 rise = up - n * dot(up, n);
+        if (lengthSquared(rise) < 0.02f) { // looks along it: any other axis
+            const Vec3 other = abs(n.z) < 0.7f ? Vec3{0, 0, -1} : Vec3{1, 0, 0};
+            rise = other - n * dot(other, n);
+        }
+        rise = normalize(rise);
+        const Vec3 right = cross(rise, n);
+        const u32 first = mesh.faceHalfEdge(f);
+        for (u32 k = 0; k < mesh.faceSize(f); ++k) {
+            const Vec3 p = mesh.position(mesh.faceVertex(f, k));
+            mesh.setUv(first + k, Vec2{dot(p, right), dot(p, rise)} * repeats);
+        }
+    }
+}
+
 } // namespace nt::geometry

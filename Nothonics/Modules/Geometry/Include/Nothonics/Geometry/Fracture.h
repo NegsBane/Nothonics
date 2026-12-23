@@ -5,6 +5,12 @@
 //   Fracture broken;
 //   fractureMesh(vase, {.pieces = 30, .seed = 7, ...}, broken);
 //   physics::DestructibleData data;  data.build(broken);    // see Physics/Destructible.h
+//
+// Or puts together what was built of parts, which come off as such: the planks of a crate, the staves and hoops of a
+// barrel, the bricks of a wall.
+//
+//   Array<FracturePart> parts;  parts.push({&plank, Mat4::translation(...)}); ...
+//   assembleFracture(parts, {}, 0.004f, broken);
 
 #include <Nothonics/Geometry/Mesh.h>
 
@@ -25,6 +31,7 @@ struct FracturePiece {
     Vec3 center{};  // of mass, in the whole mesh
     f32 volume = 0.0f;
     u32 cell = 0;
+    u32 part = 0;   // of assembleFracture
 };
 // Where two pieces touch.
 struct FractureBond {
@@ -32,6 +39,7 @@ struct FractureBond {
     Vec3 center{};
     Vec3 normal{}; // from a toward b
     f32 area = 0.0f;
+    f32 strength = 1.0f; // per area, compared with others
 };
 struct Fracture {
     Array<FracturePiece> pieces;
@@ -40,5 +48,16 @@ struct Fracture {
 
 // False if the mesh is not closed.
 bool fractureMesh(const Mesh& mesh, const FractureSettings& settings, Fracture& out);
+
+struct FracturePart {
+    const Mesh* mesh = nullptr; // closed
+    Mat4 place = Mat4::identity(); // in the whole
+    u32 pieces = 1;           // that it breaks into itself
+    Vec3 stretch{1, 1, 1};    // of those, as in FractureSettings
+    f32 strength = 1.0f;      // of its bonds; between two parts the weaker one counts
+};
+// Bonds are where faces of two parts lie against each other, not more than `gap` apart, or where the parts reach into each
+// other. The settings' pieces, centers and stretch are not used. `whole`: all parts in one mesh. False if a part is not closed.
+bool assembleFracture(Span<const FracturePart> parts, const FractureSettings& settings, f32 gap, Fracture& out, Mesh* whole = nullptr);
 
 } // namespace nt::geometry

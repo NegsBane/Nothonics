@@ -15,6 +15,9 @@ namespace {
 
 constexpr f32 kSleepSpeed = 0.05f;        // m/s and rad/s
 constexpr f32 kSleepTime = 0.5f;          // seconds of rest before sleeping
+// What trembles without getting anywhere rests too: thin things that lie across others, wedged heaps.
+constexpr f32 kStayDistance = 0.003f, kStayAngle = 0.015f; // m, radians
+constexpr f32 kStayTime = 1.0f;           // seconds until that counts as rest
 constexpr f32 kMatchDistance = 0.03f;     // contact points this close to an old one take over its impulses
 constexpr u32 kColoredIslandSize = 512;   // islands with more constraints are solved color by color
 constexpr u32 kColors = 64;
@@ -448,6 +451,7 @@ void World::shiftOrigin(Vec3 offset) {
         if (!body.alive) continue;
         body.position -= offset;
         body.previousPosition -= offset;
+        body.stayPosition -= offset;
         body.bounds = body.shape.bounds(body.pose());
     }
     m_staticTree.translate(-offset);
@@ -1026,7 +1030,15 @@ void World::updateSleeping(f32 dt) {
         if (!body.alive || !moving(body)) continue;
         updateProxy(i, 0.0f); // the solver moved it a little
         if (body.type != BodyType::Dynamic) continue;
-        const bool still = lengthSquared(body.velocity) < kSleepSpeed * kSleepSpeed && lengthSquared(body.angularVelocity) < kSleepSpeed * kSleepSpeed;
+        if (body.supported && distanceSquared(body.position, body.stayPosition) < kStayDistance * kStayDistance &&
+            1.0f - abs(dot(body.rotation, body.stayRotation)) < kStayAngle * kStayAngle / 8.0f) {
+            body.stayTime += dt;
+        } else {
+            body.stayPosition = body.position;
+            body.stayRotation = body.rotation;
+            body.stayTime = 0.0f;
+        }
+        const bool still = body.stayTime >= kStayTime || (lengthSquared(body.velocity) < kSleepSpeed * kSleepSpeed && lengthSquared(body.angularVelocity) < kSleepSpeed * kSleepSpeed);
         body.stillTime = still && body.allowSleeping && !body.teleported ? body.stillTime + dt : 0.0f;
     }
     if (!m_desc.allowSleeping) return;

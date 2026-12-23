@@ -64,6 +64,7 @@ struct FrameContext {
     TransientAllocation shadowMatrices; // Mat4 per shadow layer (storage)
     Array<Mat4> shadowViews;            // matrices of the views to render this frame
     Array<u32> shadowLayers;            // their layers
+    Array<f32> shadowFractions;         // how much of the layer's width and height they fill, from the upper left corner
     Array<i32> lightShadowLayers;       // per GPU light: its first layer, -1 for none
     rhi::Texture* shadowMaps = nullptr; // null when nothing casts
     BindGroup* frameGroup = nullptr;

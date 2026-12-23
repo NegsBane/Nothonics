@@ -141,9 +141,14 @@ float localShadow(GpuLight light, Surface s, float2 pixel) {
         layer += face;
     }
     const float distance = length(s.position - light.position);
-    const float3 position = s.position + s.normal * distance * 0.004 * gFrame.shadow.w;
-    const float3 coord = projectShadow(gShadowMatrices[layer], position);
+    const float fraction = gShadowFractions[layer].x;
+    const float texel = 2.0 / (fraction * float(gFrame.shadowMapSize)); // at distance 1, for a right angle
+    const float3 position = s.position + s.normal * distance * max(texel, 0.004) * gFrame.shadow.w;
+    float3 coord = projectShadow(gShadowMatrices[layer], position);
     if (any(coord.xy < 0.0) || any(coord.xy > 1.0)) return 1.0;
+    // The filter stays in the part of the layer that belongs to this view
+    const float margin = (gFrame.shadow.y * 1.2 + 1.0) / float(gFrame.shadowMapSize);
+    coord.xy = clamp(coord.xy * fraction, margin, fraction - margin);
     return filterShadow(layer, coord, pixel, gFrame.shadow.y, 0.0);
 }
 

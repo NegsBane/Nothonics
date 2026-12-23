@@ -59,6 +59,17 @@ SurfaceTextures bake(u32 size, Surface&& surface) {
 }
 
 LinearColor shade(LinearColor c, f32 factor) { return {c.r * factor, c.g * factor, c.b * factor, 1.0f}; }
+LinearColor mix(LinearColor a, LinearColor b, f32 t) { return {lerp(a.r, b.r, t), lerp(a.g, b.g, t), lerp(a.b, b.b, t), 1.0f}; }
+
+// Smooth noise in [0, 1) that repeats after `cells` along each axis; u and v run from 0 to 1.
+f32 noise(f32 u, f32 v, u32 cellsU, u32 cellsV, u32 seed) {
+    const f32 x = u * static_cast<f32>(cellsU), y = v * static_cast<f32>(cellsV);
+    const u32 i = static_cast<u32>(x), k = static_cast<u32>(y);
+    const f32 s = smoothstep(0.0f, 1.0f, x - static_cast<f32>(i)), t = smoothstep(0.0f, 1.0f, y - static_cast<f32>(k));
+    const auto at = [&](u32 a, u32 b) { return random(a % cellsU + seed * 131, b % cellsV + seed * 57); };
+    return lerp(lerp(at(i, k), at(i + 1, k), s), lerp(at(i, k + 1), at(i + 1, k + 1), s), t);
+}
+f32 clouds(f32 u, f32 v, u32 cells, u32 seed) { return 0.55f * noise(u, v, cells, cells, seed) + 0.3f * noise(u, v, cells * 2, cells * 2, seed + 1) + 0.15f * noise(u, v, cells * 5, cells * 5, seed + 2); }
 
 } // namespace
 
@@ -79,6 +90,67 @@ SurfaceTextures makeBricks(u32 size, u32 columns, u32 rows, LinearColor brick, L
         t.height = raised * slope * 0.8f + grain * 0.35f;
         t.roughness = lerp(0.95f, 0.75f, raised);
         t.occlusion = lerp(0.6f, 1.0f, raised);
+        return t;
+    });
+}
+
+SurfaceTextures makeStones(u32 size, u32 columns, u32 rows, LinearColor stone, LinearColor mortar) {
+    const f32 width = static_cast<f32>(size) / static_cast<f32>(columns), depth = static_cast<f32>(size) / static_cast<f32>(rows);
+    const f32 joint = depth * 0.035f, slope = depth * 0.12f;
+    return bake(size, [&](u32 x, u32 y) {
+        const f32 tu = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), tv = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);
+        const u32 row = static_cast<u32>(tv * static_cast<f32>(rows));
+        // Rows are not shifted by the same amount, and edges are not straight
+        const f32 along = tu * static_cast<f32>(size) + width * (row % 2 ? 0.5f : 0.0f) + width * 0.2f * random(row, 77);
+        const u32 column = static_cast<u32>(along / width) % columns;
+        const f32 u = along - floor(along / width) * width, v = tv * static_cast<f32>(size) - static_cast<f32>(row) * depth;
+        const f32 rough = clouds(tu, tv, 12, 3), stain = clouds(tu, tv, 3, 9), pits = noise(tu, tv, 48, 48, 5);
+        const f32 edge = min(min(u, width - u), min(v, depth - v)) - joint - depth * 0.08f * (rough - 0.3f);
+        const f32 raised = clamp(edge / slope, 0.0f, 1.0f);
+        const f32 dent = pits > 0.82f ? (pits - 0.82f) * 5.0f : 0.0f;
+        const LinearColor body = shade(stone, (0.66f + 0.42f * random(column + 17, row + 31)) * (0.6f + 0.55f * rough) * (0.75f + 0.45f * stain) * (1.0f - 0.35f * dent));
+        Texel t;
+        t.color = mix(shade(mortar, 0.7f + 0.5f * rough), body, raised);
+        t.height = raised * slope * 0.55f + rough * 5.0f - dent * 2.0f + random(x, y) * 0.3f;
+        t.roughness = lerp(0.98f, 0.74f + 0.2f * rough, raised);
+        t.occlusion = lerp(0.5f, 1.0f, raised) * (1.0f - 0.3f * dent);
+        return t;
+    });
+}
+
+SurfaceTextures makeWood(u32 size, LinearColor light, LinearColor dark) {
+    return bake(size, [&](u32 x, u32 y) {
+        const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);
+        // Rings of the tree, cut lengthwise: wavy lines, some of them dark, with fine pores between them
+        const f32 bend = noise(u, v, 5, 2, 1) * 0.09f + noise(u, v, 12, 4, 2) * 0.025f;
+        const f32 rings = fract((u + bend) * 11.0f), line = smoothstep(0.0f, 0.75f, rings) * (1.0f - smoothstep(0.86f, 1.0f, rings));
+        const f32 pores = noise(u, v, 160, 8, 4), broad = noise(u, v, 7, 2, 6);
+        const f32 much = saturate(0.2f + 0.5f * line + 0.3f * (broad - 0.5f) + 0.35f * (pores - 0.5f));
+        Texel t;
+        t.color = shade(mix(light, dark, much), 0.86f + 0.24f * broad);
+        t.height = -1.6f * line - (pores > 0.7f ? 1.4f * (pores - 0.7f) * 3.0f : 0.0f);
+        t.roughness = 0.68f + 0.22f * much;
+        t.occlusion = 1.0f - 0.25f * line;
+        return t;
+    });
+}
+
+SurfaceTextures makeGlaze(u32 size, LinearColor clay, LinearColor paint) {
+    return bake(size, [&](u32 x, u32 y) {
+        const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);
+        const f32 worn = clouds(u, v, 6, 21);
+        // Two bands with a row of points between them, and a zigzag further down
+        const auto band = [&](f32 middle, f32 half) { return 1.0f - smoothstep(half - 0.004f, half + 0.004f, abs(v - middle)); };
+        const f32 cell = fract(u * 12.0f) - 0.5f, zig = abs(fract(u * 10.0f) - 0.5f) * 0.09f;
+        f32 much = max(band(0.27f, 0.011f), band(0.37f, 0.011f));
+        much = max(much, 1.0f - smoothstep(0.012f, 0.018f, sqrt(square(cell / 12.0f * 1.6f) + square(v - 0.32f))));
+        much = max(much, 1.0f - smoothstep(0.008f, 0.014f, abs(v - 0.22f + zig - 0.02f)));
+        much *= smoothstep(0.18f, 0.34f, worn);
+        Texel t;
+        t.color = mix(shade(clay, 0.78f + 0.4f * worn), shade(paint, 0.85f + 0.3f * worn), much);
+        t.height = 1.2f * worn + 0.4f * wrapAngle(v * 260.0f) * 0.2f;
+        t.roughness = lerp(0.62f, 0.38f, much);
+        t.occlusion = 1.0f;
         return t;
     });
 }

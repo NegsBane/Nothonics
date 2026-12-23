@@ -3,6 +3,7 @@
 #include <Nothonics/Core/Algorithm.h>
 #include <Nothonics/Geometry/Boolean.h>
 #include <Nothonics/Core/Random.h>
+#include <Nothonics/Math/Intersection.h>
 #include <Nothonics/Math/Scalar.h>
 
 namespace nt::geometry {
@@ -306,6 +307,140 @@ bool fractureMesh(const Mesh& mesh, const FractureSettings& settings, Fracture& 
         }
     }
     return true;
+}
+
+namespace {
+
+struct Facet {
+    Vec3 a, b, c, normal;
+    Aabb bounds;
+};
+
+// Where the surfaces of two pieces lie against each other.
+FractureBond contactOf(const Array<Facet>& a, const Array<Facet>& b, const Aabb& common, f32 gap) {
+    FractureBond bond;
+    Array<Vec3> pa, pb;
+    for (const Facet& fa : a) {
+        if (!overlaps(fa.bounds, common)) continue;
+        Aabb around = fa.bounds;
+        around.min -= Vec3{gap};
+        around.max += Vec3{gap};
+        for (const Facet& fb : b) {
+            if (dot(fa.normal, fb.normal) > -0.8f || !overlaps(fb.bounds, around)) continue;
+            if (abs(dot(fa.normal, (fb.a + fb.b + fb.c) / 3.0f - fa.a)) > gap && abs(dot(fb.normal, (fa.a + fa.b + fa.c) / 3.0f - fb.a)) > gap) continue;
+            pa.clear();
+            pb.clear();
+            pa.pushAll(fa.a, fa.b, fa.c);
+            pb.pushAll(fb.a, fb.b, fb.c);
+            Vec3 middle;
+            const f32 area = commonArea(pa, pb, fa.normal, middle);
+            bond.area += area;
+            bond.center += middle * area;
+            bond.normal += fa.normal * area;
+        }
+    }
+    if (bond.area > 0.0f) bond.center = bond.center / bond.area;
+    return bond;
+}
+
+} // namespace
+
+bool assembleFracture(Span<const FracturePart> parts, const FractureSettings& settings, f32 gap, Fracture& out, Mesh* whole) {
+    out.pieces.clear();
+    out.bonds.clear();
+    if (whole) whole->clear();
+    Array<f32> strength; // per piece
+    for (u32 p = 0; p < parts.size(); ++p) {
+        const FracturePart& part = parts[p];
+        Mesh mesh = *part.mesh;
+        mesh.transform(part.place);
+        if (whole) whole->append(mesh);
+        const u32 first = out.pieces.size();
+        if (part.pieces > 1) {
+            FractureSettings inner = settings;
+            inner.pieces = part.pieces;
+            inner.seed = settings.seed + p * 7919u;
+            inner.centers = {};
+            inner.stretch = part.stretch;
+            Fracture broken;
+            if (!fractureMesh(mesh, inner, broken)) return false;
+            for (FracturePiece& piece : broken.pieces) out.pieces.push(static_cast<FracturePiece&&>(piece));
+            for (FractureBond bond : broken.bonds) {
+                bond.a += first;
+                bond.b += first;
+                bond.strength = part.strength;
+                out.bonds.push(bond);
+            }
+        } else {
+            if (!EditableMesh::fromMesh(mesh).isClosed()) return false;
+            FracturePiece piece;
+            piece.center = solidCenter(mesh, piece.volume);
+            piece.mesh = static_cast<Mesh&&>(mesh);
+            for (Vec3& v : piece.mesh.positions) v -= piece.center;
+            out.pieces.push(static_cast<FracturePiece&&>(piece));
+        }
+        for (u32 i = first; i < out.pieces.size(); ++i) {
+            out.pieces[i].part = p;
+            strength.push(part.strength);
+        }
+    }
+
+    Array<Array<Facet>> facets;
+    Array<Aabb> bounds;
+    for (const FracturePiece& piece : out.pieces) {
+        Array<Facet> list;
+        const Array<u32>& indices = piece.mesh.indices;
+        for (u32 t = 0; t + 2 < indices.size(); t += 3) {
+            Facet facet;
+            facet.a = piece.mesh.positions[indices[t]] + piece.center;
+            facet.b = piece.mesh.positions[indices[t + 1]] + piece.center;
+            facet.c = piece.mesh.positions[indices[t + 2]] + piece.center;
+            const Vec3 n = cross(facet.b - facet.a, facet.c - facet.a);
+            const f32 size = length(n);
+            if (size <= 1e-12f) continue;
+            facet.normal = n / size;
+            facet.bounds = Aabb{min(facet.a, min(facet.b, facet.c)), max(facet.a, max(facet.b, facet.c))};
+            list.push(facet);
+        }
+        facets.push(static_cast<Array<Facet>&&>(list));
+        Aabb box = piece.mesh.bounds();
+        box.min += piece.center - Vec3{gap};
+        box.max += piece.center + Vec3{gap};
+        bounds.push(box);
+    }
+    for (u32 a = 0; a < out.pieces.size(); ++a) {
+        for (u32 b = a + 1; b < out.pieces.size(); ++b) {
+            if (out.pieces[a].part == out.pieces[b].part || !overlaps(bounds[a], bounds[b])) continue;
+            const Aabb common{max(bounds[a].min, bounds[b].min), min(bounds[a].max, bounds[b].max)};
+            FractureBond bond = contactOf(facets[a], facets[b], common, gap);
+            const Vec3 size = common.max - common.min;
+            if (bond.area <= square(0.1f * gap)) {
+                // Perhaps one reaches into the other: then there are places that belong to both.
+                constexpr u32 kSteps = 5;
+                u32 both = 0;
+                Vec3 middle{};
+                for (u32 i = 0; i < kSteps * kSteps * kSteps; ++i) {
+                    // (A little off the middle, so that rays do not run along edges.)
+                    const Vec3 t{(static_cast<f32>(i % kSteps) + 0.47f) / kSteps, (static_cast<f32>(i / kSteps % kSteps) + 0.52f) / kSteps, (static_cast<f32>(i / (kSteps * kSteps)) + 0.46f) / kSteps};
+                    const Vec3 p = common.min + size * t;
+                    if (!insideSolid(out.pieces[a].mesh, p - out.pieces[a].center) || !insideSolid(out.pieces[b].mesh, p - out.pieces[b].center)) continue;
+                    ++both;
+                    middle += p;
+                }
+                if (both == 0) continue;
+                // About the cross-section of what they share
+                bond.area = max(size.x * size.y, max(size.y * size.z, size.z * size.x)) * min(1.0f, 2.0f * static_cast<f32>(both) / (kSteps * kSteps * kSteps));
+                bond.center = middle / static_cast<f32>(both);
+                bond.normal = {};
+            }
+            bond.a = a;
+            bond.b = b;
+            bond.normal = lengthSquared(bond.normal) > 0.0f ? normalize(bond.normal) : normalize(out.pieces[b].center - out.pieces[a].center);
+            bond.strength = min(strength[a], strength[b]);
+            out.bonds.push(bond);
+        }
+    }
+    return !out.pieces.empty();
 }
 
 } // namespace nt::geometry

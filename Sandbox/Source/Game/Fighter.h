@@ -59,7 +59,9 @@ struct Command {
     bool run = false;
     bool block = false;          // as long as it is set; the first moment of it parries
     bool attack = false, thrust = false, dodge = false; // once
+    bool heavy = false;          // once: over the head and down
     nt::f32 aim = 0.0f;          // -1 legs, 0 chest, 1 head
+    nt::Vec3 face{};             // not 0: attacks go this way, when there is no opponent
 };
 
 // What a blade meets first on its way.
@@ -70,6 +72,15 @@ struct Contact {
     nt::Vec3 velocity{};  // of the blade there
     nt::f32 when = 1.0f;  // 0 to 1, of this frame
 };
+
+// Something else than a fighter in the way of the blade: a body of the physics.
+struct BladeHit {
+    nt::physics::BodyId body;
+    nt::Vec3 at{};
+    nt::Vec3 velocity{}; // of the blade there
+    bool first = false;  // it was there already when the blade set out
+};
+enum class BladePasses : nt::u8 { Through, Stops };
 
 // Somebody with a sword and a shield. Legs carry the body, the torso swings the arms, and the hands follow a path to
 // which the joints are solved, so all of it blends from any moment into any other.
@@ -101,6 +112,9 @@ public:
     void push(nt::Vec3 velocity) { m_push += velocity; }
     void meet(Fighter* other) { m_rival = other; } // whom the blade can hit; null: nobody
     Contact take();                                // what the blade has met in this frame, once
+    // Called while the blade is on its way, for every body in it, once per attack. Not the place to change the physics.
+    void (*meets)(void* user, const BladeHit& hit, BladePasses& passes) = nullptr;
+    void* meetsUser = nullptr;
 
     Act act() const { return m_act; }
     Attack attack() const { return m_attack; }
@@ -130,6 +144,7 @@ private:
     void solve(nt::animation::Pose& pose, nt::Span<nt::Transform> model, nt::f32 dt);
     void compose(nt::animation::Pose& pose, nt::Span<nt::Transform> model);
     Contact sweep(const FighterShape& next, nt::f32 dt) const;
+    nt::f32 sweepWorld(const FighterShape& next, nt::f32 dt); // 0 to 1: where it stops
     Stance faded() const; // what the act wants, with the rest of what was before
     void begin(Act act);
     void beginAttack(Attack attack);
@@ -154,6 +169,9 @@ private:
     nt::animation::Pose m_base; // of the legs alone
     Fighter* m_rival = nullptr;
     Contact m_contact;
+    nt::Array<nt::physics::BodyId> m_met; // by this attack
+    bool m_setsOut = false;
+    nt::Vec3 m_face{};
     nt::f32 m_clockBefore = 0.0f;
 };
 

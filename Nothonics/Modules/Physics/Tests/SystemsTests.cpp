@@ -77,6 +77,39 @@ NT_TEST(Character, WalksClimbsStepsAndStopsAtWalls) {
     NT_EXPECT_NEAR(character.position().x, 7.2f, 0.05f);
 }
 
+NT_TEST(Character, KicksDebrisOutOfItsWay) {
+    World world;
+    addGround(world);
+    Array<BodyId> bricks;
+    for (u32 i = 0; i < 24; ++i) {
+        BodyDesc brick;
+        brick.shape = Shape::makeBox(Vec3{0.1f, 0.05f, 0.05f});
+        brick.position = Vec3{2.0f + 0.12f * static_cast<f32>(i % 6), 0.06f + 0.11f * static_cast<f32>(i / 6), i % 2 ? 0.1f : -0.1f};
+        brick.mass = 2.0f;
+        brick.filter.layers = 2;
+        bricks.push(world.createBody(brick));
+    }
+    CharacterDesc desc;
+    desc.position = Vec3{0, 0.92f, 0};
+    desc.kickLayers = 2;
+    CharacterController character(world, desc);
+    f32 highest = 0.0f;
+    for (u32 i = 0; i < 150; ++i) {
+        character.moveWithGravity(Vec3{2, 0, 0}, kDt);
+        world.step(kDt);
+        highest = max(highest, character.position().y);
+    }
+    NT_EXPECT_NEAR(character.position().x, 5.0f, 0.02f); // nothing has stopped or lifted it
+    NT_EXPECT(highest < 0.95f);
+    u32 moved = 0;
+    for (u32 i = 0; i < bricks.size(); ++i) {
+        const Vec3 at = world.position(bricks[i]);
+        moved += distance(at, Vec3{2.0f + 0.12f * static_cast<f32>(i % 6), at.y, i % 2 ? 0.1f : -0.1f}) > 0.2f ? 1 : 0;
+        NT_EXPECT(at.y > 0.0f && length(world.velocity(bricks[i])) < 5.0f);
+    }
+    NT_EXPECT(moved > 12);
+}
+
 NT_TEST(Character, SlopesJumpsAndPlatforms) {
     World world;
     addGround(world);

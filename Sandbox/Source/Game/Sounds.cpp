@@ -118,6 +118,88 @@ audio::Sound makeStep(u32 seed) {
     return tape.sound(0.45f);
 }
 
+audio::Sound makeCrack(f32 pitch, u32 seed) {
+    Pcg32 rng{seed};
+    Tape tape(0.55f);
+    // One hard break, then fibers that give way one after the other, and the boards ring a little
+    const f32 tones[] = {240.0f, 390.0f, 655.0f};
+    for (const f32 tone : tones) {
+        const f32 frequency = tone * pitch * (1.0f + 0.08f * random(rng));
+        tape.add(0.0f, 0.3f, [&](f32 t) { return 0.5f * wave(frequency, t) * exp(-26.0f * t); });
+    }
+    f32 at = 0.0f;
+    for (u32 i = 0; i < 16; ++i) {
+        const f32 strength = i == 0 ? 1.6f : 0.35f + 0.5f * abs(random(rng)), sharp = 90.0f + 160.0f * abs(random(rng));
+        f32 low = 0.0f;
+        tape.add(at, 0.05f, [&](f32 t) {
+            low += 0.55f * (random(rng) - low);
+            return strength * low * exp(-sharp * t);
+        });
+        at += 0.004f + 0.034f * abs(random(rng));
+        if (at > 0.45f) break;
+    }
+    return tape.sound(0.85f);
+}
+
+audio::Sound makeShatter(f32 pitch, u32 seed) {
+    Pcg32 rng{seed};
+    Tape tape(0.9f);
+    tape.add(0.0f, 0.05f, [&](f32 t) { return 1.3f * random(rng) * exp(-70.0f * t); });
+    for (u32 i = 0; i < 26; ++i) {
+        // Shards that jump: later ones are quieter
+        const f32 at = i < 8 ? 0.012f * abs(random(rng)) : 0.62f * square(abs(random(rng))), strength = (i < 8 ? 0.6f : 0.4f) * exp(-3.0f * at);
+        const f32 frequency = (1500.0f + 2900.0f * abs(random(rng))) * pitch, decay = 38.0f + 40.0f * abs(random(rng));
+        tape.add(at, 0.2f, [&](f32 t) { return strength * (wave(frequency, t) + 0.5f * wave(frequency * 1.83f, t)) * exp(-decay * t); });
+    }
+    return tape.sound(0.7f);
+}
+
+audio::Sound makeCrumble(f32 seconds, u32 seed) {
+    Pcg32 rng{seed};
+    Tape tape(seconds);
+    f32 low = 0.0f;
+    tape.add(0.0f, seconds, [&](f32 t) {
+        low += 0.05f * (random(rng) - low);
+        return 5.0f * low * exp(-3.5f / seconds * t) * min(t * 80.0f, 1.0f) * (1.0f - t / seconds);
+    });
+    const u32 stones = static_cast<u32>(22.0f * seconds);
+    for (u32 i = 0; i < stones; ++i) {
+        const f32 at = seconds * 0.8f * square(abs(random(rng))), frequency = 85.0f + 210.0f * abs(random(rng)), strength = 0.5f + 0.6f * abs(random(rng));
+        f32 grit = 0.0f;
+        tape.add(at, 0.12f, [&](f32 t) {
+            grit += 0.3f * (random(rng) - grit);
+            return strength * (0.7f * wave(frequency, t) + 1.4f * grit) * exp(-40.0f * t) * (1.0f - at / seconds);
+        });
+    }
+    return tape.sound(0.9f);
+}
+
+audio::Sound makeCoins(u32 seed) {
+    Pcg32 rng{seed};
+    Tape tape(1.3f);
+    for (u32 i = 0; i < 34; ++i) {
+        const f32 at = 0.95f * abs(random(rng)) * abs(random(rng)), frequency = 3300.0f + 2600.0f * abs(random(rng)), strength = 0.3f + 0.5f * abs(random(rng));
+        tape.add(at, 0.3f, [&](f32 t) { return strength * (wave(frequency, t) + 0.6f * wave(frequency * 1.52f, t)) * exp(-24.0f * t); });
+    }
+    return tape.sound(0.5f);
+}
+
+audio::Sound makeFire() {
+    Pcg32 rng{19};
+    Tape tape(4.0f);
+    f32 low = 0.0f, slow = 0.0f;
+    tape.add(0.0f, 4.0f, [&](f32 t) {
+        low += 0.035f * (random(rng) - low);
+        slow += 0.0004f * (random(rng) - slow);
+        return 1.6f * low * (1.0f + 20.0f * slow) * min(min(t, 4.0f - t) * 8.0f, 1.0f); // no seam
+    });
+    for (u32 i = 0; i < 30; ++i) {
+        const f32 at = 1.95f * (random(rng) + 1.0f), strength = 0.15f + 0.5f * square(random(rng));
+        tape.add(at, 0.02f, [&](f32 t) { return strength * random(rng) * exp(-300.0f * t); });
+    }
+    return tape.sound(0.35f);
+}
+
 audio::Sound makeEngine() {
     // Whole periods in two seconds, so that the loop has no seam
     Tape tape(2.0f);

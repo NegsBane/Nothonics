@@ -40,7 +40,7 @@ struct RenderSettings {
     bool lodCrossFade = true; // dissolve one level into the next instead of switching
 
     ShadowMode shadows = ShadowMode::Maps;
-    u32 shadowMapSize = 2048;
+    u32 shadowMapSize = 2048; // of a cascade, and the most for a lamp: it gets what its place in the picture needs
     u32 cascades = 4;
     f32 cascadeDistance = 150.0f;
     f32 shadowFilterRadius = 1.5f; // texels
@@ -143,6 +143,7 @@ struct RenderStats {
     u32 instances = 0;
     u32 lights = 0;
     u32 shadowViews = 0;
+    u64 shadowTexels = 0; // of all of them
     RenderPath path = RenderPath::Forward;
     FrameGraph::Stats graph;
 };

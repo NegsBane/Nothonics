@@ -339,6 +339,8 @@ void Fighter::beginAttack(Attack next) {
     m_attack = next;
     ++m_attacks;
     landed = m_queued = false;
+    m_met.clear();
+    m_setsOut = true;
     m_blend = 0.16f;
     begin(Act::Attack);
 }
@@ -401,6 +403,7 @@ void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponen
     if (m_rest > 0.55f) stamina = min(stamina + (m_block ? 14.0f : 34.0f) * dt, 100.0f);
 
     m_move = command.move;
+    if (m_act != Act::Attack || m_clock < moveOf(m_attack).from) m_face = command.face;
     const bool raised = command.block && stamina > 1.0f;
     if (raised && !m_block) m_raised = 0.0f;
     m_block = raised;
@@ -423,13 +426,14 @@ void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponen
     case Act::Ready:
         if (command.dodge && dodge()) break;
         if (command.thrust) beginAttack(Attack::Thrust);
+        else if (command.heavy) beginAttack(Attack::Overhead);
         else if (command.attack) beginAttack(m_run ? Attack::Overhead : Attack::Slash);
         break;
     case Act::Attack:
         if (m_clock < move.from) m_aim += (command.aim - m_aim) * (1.0f - exp(-14.0f * dt));
-        if ((command.attack || command.thrust) && m_clock > move.from * 0.6f) {
+        if ((command.attack || command.thrust || command.heavy) && m_clock > move.from * 0.6f) {
             m_queued = true;
-            m_next = command.thrust ? Attack::Thrust : after(m_attack);
+            m_next = command.thrust ? Attack::Thrust : command.heavy ? Attack::Overhead : after(m_attack);
         }
         if (command.dodge && (m_clock < move.from * 0.7f || m_clock > move.to) && dodge()) break; // not in the middle of it
         if (m_queued && m_clock >= move.chain) beginAttack(m_next);
@@ -437,7 +441,7 @@ void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponen
         break;
     case Act::Rebound:
         if (command.dodge && m_clock > 0.18f && dodge()) break;
-        if (command.attack || command.thrust) m_queued = true, m_next = command.thrust ? Attack::Thrust : after(m_attack);
+        if (command.attack || command.thrust || command.heavy) m_queued = true, m_next = command.thrust ? Attack::Thrust : command.heavy ? Attack::Overhead : after(m_attack);
         if (m_queued && m_clock > 0.24f) {
             const u32 count = m_attacks;
             beginAttack(m_next);
@@ -515,6 +519,7 @@ void Fighter::step(f32 dt) {
     // Eyes on the other, unless running somewhere else
     const bool turns = !m_run || dot(m_move, to) > 0.0f;
     if (m_opponentStands && distance < 9.0f && turns) person.turn(atan2(-to.x, -to.z), turn, dt);
+    else if (m_act == Act::Attack && length(m_face) > 0.1f) person.turn(atan2(-m_face.x, -m_face.z), m_clock < moveOf(m_attack).from ? 11.0f : 1.2f, dt);
     else if (length(m_move) > 0.2f) person.turn(atan2(-m_move.x, -m_move.z), turn, dt);
     person.agility = agility;
     person.walk(wanted, dt);
@@ -594,7 +599,50 @@ void Fighter::solve(animation::Pose& pose, Span<Transform> model, f32 dt) {
             compose(pose, model);
         }
     }
+    if (striking() && !landed && meets && !m_fresh && dt > 0.0f) {
+        FighterShape next;
+        fill(next);
+        if (const f32 when = sweepWorld(next, dt); when < 1.0f) {
+            m_clock = m_clockBefore + (m_clock - m_clockBefore) * max(when - 0.03f, 0.0f);
+            m_shown = faded();
+            pose = m_base;
+            compose(pose, model);
+            strikes(); // and back
+        }
+    }
     m_clockBefore = m_clock;
+}
+
+f32 Fighter::sweepWorld(const FighterShape& next, f32 dt) {
+    const physics::World& bodies = m_engine->physics();
+    physics::QueryFilter filter;
+    filter.ignore = m_engine->bodyOf(person.entity);
+    const Vec3 hilt = next.blade.a - now.blade.a, tip = next.blade.b - now.blade.b;
+    // A little thicker than it is: what is nearly hit is hit
+    constexpr f32 kRadius = 0.03f;
+    const u32 steps = static_cast<u32>(clamp(ceil(max(length(hilt), length(tip)) / (1.6f * kRadius)), 1.0f, 24.0f));
+    f32 stopped = 1.0f;
+    for (u32 i = m_setsOut ? 0 : 1; i <= steps && stopped >= 1.0f; ++i) {
+        const f32 t = static_cast<f32>(i) / static_cast<f32>(steps);
+        const Vec3 a = now.blade.a + hilt * t, b = now.blade.b + tip * t, along = b - a;
+        const physics::Shape blade = physics::Shape::makeCapsule(0.5f * length(along) - kRadius, kRadius);
+        bodies.overlap(blade, physics::Pose{(a + b) * 0.5f, Quat::fromTo(kY, unit(along))}, [&](const physics::OverlapHit& hit) {
+            for (const physics::BodyId met : m_met) {
+                if (met == hit.body) return;
+            }
+            m_met.push(hit.body);
+            BladeHit found;
+            found.body = hit.body;
+            found.at = hit.position;
+            found.velocity = nt::lerp(hilt, tip, saturate(length(hit.position - a) / max(length(along), 1e-3f))) * (1.0f / dt);
+            found.first = m_setsOut && i == 0;
+            BladePasses passes = BladePasses::Through;
+            meets(meetsUser, found, passes);
+            if (passes == BladePasses::Stops) stopped = t;
+        }, filter);
+    }
+    m_setsOut = false;
+    return stopped;
 }
 
 Stance Fighter::faded() const {

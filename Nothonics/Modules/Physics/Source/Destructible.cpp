@@ -7,12 +7,15 @@ namespace nt::physics {
 bool DestructibleData::build(const geometry::Fracture& fracture, u32 maxHullVertices) {
     m_pieces.clear();
     m_bonds.clear();
+    m_volume = 0.0f;
     bool any = false;
     for (const geometry::FracturePiece& source : fracture.pieces) {
         Piece piece;
         piece.center = source.center;
         // (Hulls are never larger than the piece by much, but pieces of hollow things may be.)
         if (piece.hull.build(source.mesh.positions.span(), maxHullVertices)) piece.volume = source.volume;
+        piece.part = source.part;
+        m_volume += piece.volume;
         any = any || piece.volume > 0.0f;
         piece.bounds = source.mesh.bounds();
         piece.bounds.min += piece.center;
@@ -21,7 +24,7 @@ bool DestructibleData::build(const geometry::Fracture& fracture, u32 maxHullVert
     }
     f32 area = 0.0f;
     for (const geometry::FractureBond& bond : fracture.bonds) {
-        m_bonds.push(Bond{bond.a, bond.b, bond.center, bond.area});
+        m_bonds.push(Bond{bond.a, bond.b, bond.center, bond.area, max(bond.strength, 1e-3f)});
         area += bond.area;
     }
     // Where pieces barely touch, their neighbors help to hold: a tap does not crack those.
@@ -80,7 +83,7 @@ Destructible::Destructible(World& world, const DestructibleData& data, const Des
     for (const DestructibleData::Piece& piece : data.pieces()) volume += piece.volume;
     body.mass = max(volume * desc.density, 1e-3f);
     body.material = desc.material;
-    body.filter = desc.filter;
+    body.filter = filterOf(whole, body.mass);
     body.userData = desc.userData;
     whole.body = world.createBody(body);
     m_groups.push(static_cast<Group&&>(whole));
@@ -106,12 +109,124 @@ void Destructible::harm(u32 group, Vec3 point, f32 impulse, f32 radius) {
         if (m_damage[i] >= 1.0f || m_groupOf[bond.a] != group || m_groupOf[bond.b] != group) continue;
         const f32 away = max(distance(point, bond.center) - 0.5f * sqrt(bond.area), 0.0f);
         if (away >= radius) continue;
-        const f32 part = impulse * square(1.0f - away / radius) / max(m_desc.toughness * max(bond.area, m_data.m_smallestBond), 1e-6f);
+        const f32 part = impulse * square(1.0f - away / radius) / max(m_desc.toughness * bond.strength * max(bond.area, m_data.m_smallestBond), 1e-6f);
         if (part < kUnharmed) continue;
         m_damage[i] += part;
-        if (m_damage[i] < 1.0f) continue;
-        ++m_brokenBonds;
-        m_changed = true;
+        if (m_damage[i] >= 1.0f) breakBond(i);
+    }
+}
+
+void Destructible::breakBond(u32 bond) {
+    m_damage[bond] = 1.0f;
+    ++m_brokenBonds;
+    m_changed = m_broke = true;
+}
+
+CollisionFilter Destructible::filterOf(const Group& group, f32 mass) const {
+    return !group.anchored && group.pieces.size() < m_groupOf.size() && mass < m_desc.debrisMass ? m_desc.debrisFilter : m_desc.filter;
+}
+
+f32 Destructible::largestPart() const {
+    f32 most = 0.0f;
+    for (const Group& group : m_groups) {
+        f32 volume = 0.0f;
+        for (const u32 p : group.pieces) volume += m_data.pieces()[p].volume;
+        most = max(most, volume);
+    }
+    return m_data.volume() > 0.0f ? most / m_data.volume() : 0.0f;
+}
+
+StrikeResult Destructible::strike(const StrikeDesc& strike) {
+    StrikeResult result;
+    const u32 bonds = m_brokenBonds, before = m_groups.size();
+    const f32 impulse = length(strike.impulse), radius = max(strike.radius, 1e-3f);
+    const Vec3 along = impulse > 0.0f ? strike.impulse / impulse : Vec3{};
+    for (u32 g = 0; g < before; ++g) {
+        if (m_world.alive(m_groups[g].body)) harm(g, m_world.pose(m_groups[g].body).toLocal(strike.point), impulse, radius);
+    }
+    if (strike.pieces > 0) {
+        // The nearest that still belong to something. What holds nothing any more after the damage above is off already.
+        struct Near {
+            f32 away;
+            u32 piece;
+        };
+        Array<Near> near;
+        for (u32 g = 0; g < before; ++g) {
+            if (m_groups[g].pieces.size() < 2 || !m_world.alive(m_groups[g].body)) continue;
+            const Vec3 local = m_world.pose(m_groups[g].body).toLocal(strike.point);
+            for (const u32 p : m_groups[g].pieces) {
+                const DestructibleData::Piece& piece = m_data.pieces()[p];
+                const Vec3 closest = min(max(local, piece.bounds.min), piece.bounds.max);
+                near.push({distance(local, closest) + 0.25f * distance(local, piece.center), p});
+            }
+        }
+        const u32 count = min(strike.pieces, near.size());
+        for (u32 i = 0; i < count; ++i) { // (few of many)
+            u32 best = i;
+            for (u32 k = i + 1; k < near.size(); ++k) {
+                if (near[k].away < near[best].away) best = k;
+            }
+            swap(near[i], near[best]);
+            for (u32 b = 0; b < m_data.bonds().size(); ++b) {
+                const DestructibleData::Bond& bond = m_data.bonds()[b];
+                if ((bond.a == near[i].piece || bond.b == near[i].piece) && m_damage[b] < 1.0f) breakBond(b);
+            }
+        }
+    }
+    if (m_changed) separate();
+    result.bonds = m_brokenBonds - bonds;
+
+    // One push for all that it reaches, stronger near the point.
+    struct Pushed {
+        u32 group;
+        f32 part, mass;
+    };
+    Array<Pushed> pushed;
+    f32 mass = 0.0f;
+    for (u32 g = 0; g < m_groups.size(); ++g) {
+        const Group& group = m_groups[g];
+        if (g >= before) result.pieces += group.pieces.size();
+        if (group.anchored || !m_world.alive(group.body)) continue;
+        const Vec3 local = m_world.pose(group.body).toLocal(strike.point);
+        f32 away = kMaxF32;
+        for (const u32 p : group.pieces) {
+            const Aabb& box = m_data.pieces()[p].bounds;
+            away = min(away, distance(local, min(max(local, box.min), box.max)));
+        }
+        const f32 part = max(1.0f - away / radius, g >= before ? 0.25f : 0.0f);
+        if (part <= 0.0f) continue;
+        const f32 weight = m_world.body(group.body).mass();
+        pushed.push({g, part, weight});
+        mass += part * weight;
+    }
+    for (const Pushed& push : pushed) {
+        const BodyId id = m_groups[push.group].body;
+        const f32 speed = min(impulse / max(mass, 1e-3f), strike.maxSpeed) * push.part;
+        const Vec3 arm = m_world.body(id).centerOfMass() - strike.point;
+        const f32 reach = length(arm);
+        const Vec3 out = reach > 1e-4f ? arm / reach : -along;
+        const Vec3 gained = along * speed + out * (speed * strike.scatter);
+        // It is hit at the side that faces the point, and tumbles.
+        Vec3 spin = cross(arm, along) * (-speed / max(reach * reach, 0.02f));
+        if (const f32 fast = length(spin); fast > 12.0f) spin *= 12.0f / fast;
+        m_world.wake(id);
+        m_world.setVelocity(id, m_world.velocity(id) + gained);
+        m_world.setAngularVelocity(id, m_world.angularVelocity(id) + spin);
+    }
+    return result;
+}
+
+void Destructible::release() {
+    m_desc.anchors = Aabb::empty();
+    for (Group& group : m_groups) {
+        if (!group.anchored) continue;
+        group.anchored = false;
+        f32 volume = 0.0f;
+        for (const u32 p : group.pieces) volume += m_data.pieces()[p].volume;
+        const f32 mass = max(volume * m_desc.density, 1e-3f);
+        m_world.setType(group.body, BodyType::Dynamic, mass);
+        m_world.setFilter(group.body, filterOf(group, mass));
+        m_world.wake(group.body);
     }
 }
 
@@ -123,11 +238,8 @@ void Destructible::damage(Vec3 point, f32 impulse, f32 radius) {
 }
 
 void Destructible::shatter() {
-    for (f32& d : m_damage) {
-        if (d >= 1.0f) continue;
-        d = 1.0f;
-        ++m_brokenBonds;
-        m_changed = true;
+    for (u32 i = 0; i < m_damage.size(); ++i) {
+        if (m_damage[i] < 1.0f) breakBond(i);
     }
     separate();
 }
@@ -189,6 +301,7 @@ void Destructible::separate() {
                 part.body = old;
                 m_world.setShape(old, shape);
                 if (type != was.type || type == BodyType::Dynamic) m_world.setType(old, type, mass);
+                m_world.setFilter(old, filterOf(part, mass));
             } else {
                 BodyDesc desc;
                 desc.shape = shape;
@@ -197,7 +310,7 @@ void Destructible::separate() {
                 desc.rotation = was.rotation;
                 desc.mass = mass;
                 desc.material = m_desc.material;
-                desc.filter = was.filter;
+                desc.filter = filterOf(part, mass);
                 desc.userData = m_desc.userData;
                 part.body = m_world.createBody(desc);
             }
@@ -266,11 +379,15 @@ bool Destructible::update(f32 dt) {
             Vec3 point{};
             for (u32 k = 0; k < contact.pointCount; ++k) point += contact.points[k] / static_cast<f32>(contact.pointCount);
             m_hits.push({point, contact.normal * (side == 0 ? -contact.impulse : contact.impulse), id, side == 0 ? contact.b : contact.a});
-            harm(g, m_world.pose(id).toLocal(point), contact.impulse, m_desc.crackRadius);
+            // What it takes to carry its own weight is no hit, however fragile it is.
+            const Body& body = m_world.body(id);
+            const f32 rests = body.type == BodyType::Dynamic ? 1.5f * body.mass() * length(m_world.gravity()) * abs(body.gravityScale) * dt : 0.0f;
+            if (contact.impulse > rests) harm(g, m_world.pose(id).toLocal(point), contact.impulse - rests, m_desc.crackRadius);
         }
     }
-    const bool broke = m_changed;
-    if (broke) separate();
+    if (m_changed) separate();
+    const bool broke = m_broke;
+    m_broke = false;
     m_hits.clear();
     if (m_desc.debrisSeconds > 0.0f) {
         for (u32 g = 0; g < m_groups.size();) {

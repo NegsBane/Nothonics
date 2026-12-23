@@ -152,6 +152,7 @@ NT_TEST(GeometryPrimitives, ClosedAndCorrectVolumes) {
         i32 euler;
     };
     const f32 pi = kPi;
+    const Vec2 cup[] = {{0, 0.1f}, {0.4f, 0.1f}, {0.4f, 1.0f}, {0.5f, 1.0f}, {0.5f, 0.0f}, {0, 0}}; // hollow, from the inside out
     Case cases[] = {
         {"cube", makeCube({1, 2, 3}, 2), 6.0f, 1e-3f, 2},
         {"uv sphere", makeUvSphere(0.5f, 64, 32), 4.0f / 3.0f * pi * 0.125f, 0.01f, 2},
@@ -160,7 +161,20 @@ NT_TEST(GeometryPrimitives, ClosedAndCorrectVolumes) {
         {"cone", makeCone(0.5f, 1.0f, 64), pi * 0.25f / 3.0f, 0.01f, 2},
         {"torus", makeTorus(1.0f, 0.25f, 96, 48), 2.0f * pi * pi * 1.0f * 0.0625f, 0.01f, 0},
         {"capsule", makeCapsule(0.25f, 1.5f, 64, 16), pi * 0.0625f * 1.0f + 4.0f / 3.0f * pi * 0.015625f, 0.01f, 2},
+        {"cup", makeLathe(cup, 64), pi * (0.25f - 0.16f * 0.9f), 0.01f, 2},
     };
+    const Vec2 angle[] = {{0, 0}, {2, 0}, {2, 1}, {1, 1}, {1, 3}, {0, 3}}; // like an L
+    const EditableMesh prism = makePrism(angle, 0.5f);
+    NT_EXPECT(closedManifold(prism));
+    NT_EXPECT_NEAR(prism.volume(), 2.0f, 1e-4f);
+    NT_EXPECT_NEAR(prism.toMesh().volume(), 2.0f, 1e-4f);
+    EditableMesh wall = makeCube({3, 2, 0.5f});
+    projectUvs(wall, 2.0f);
+    for (u32 f = 0; f < wall.faceCount(); ++f) {
+        // As large on the texture as on the wall
+        const u32 h = wall.faceHalfEdge(f);
+        for (u32 k = 0; k < 4; ++k) NT_EXPECT_NEAR(length(wall.uv(h + (k + 1) % 4) - wall.uv(h + k)), 2.0f * distance(wall.position(wall.faceVertex(f, k)), wall.position(wall.faceVertex(f, (k + 1) % 4))), 1e-4f);
+    }
     for (Case& c : cases) {
         const bool ok = closedManifold(c.mesh);
         if (!ok) NT_LOG_ERROR("GeometryTests", "%s is not closed", c.name);
@@ -1140,4 +1154,53 @@ NT_TEST(GeometryFracture, PiecesFillTheSolid) {
     NT_REQUIRE(first.pieces.size() == second.pieces.size());
     for (u32 i = 0; i < first.pieces.size(); ++i) NT_EXPECT(first.pieces[i].center == second.pieces[i].center);
     NT_EXPECT(!fractureMesh(makePlane({1, 1}).toMesh(), {}, first)); // not closed
+}
+
+NT_TEST(GeometryFracture, PartsAreBondedWhereTheyTouch) {
+    const Mesh brick = makeCube({1, 0.5f, 0.5f}).toMesh(), post = makeCylinder(0.1f, 2.0f, 12).toMesh(), far = makeCube(Vec3{0.2f}).toMesh();
+    // Two bricks side by side, one half over each, a post stuck through that one, and something that touches nothing.
+    FracturePart parts[5];
+    parts[0].mesh = parts[1].mesh = parts[2].mesh = &brick;
+    parts[1].place = Mat4::translation({1.002f, 0, 0});
+    parts[2].place = Mat4::translation({0.5f, 0.501f, 0});
+    parts[2].strength = 0.5f;
+    parts[3].mesh = &post;
+    parts[3].place = Mat4::translation({0.5f, 1.4f, 0});
+    parts[4].mesh = &far;
+    parts[4].place = Mat4::translation({5, 0, 0});
+    Fracture broken;
+    Mesh whole;
+    NT_REQUIRE(assembleFracture(parts, {}, 0.005f, broken, &whole));
+    NT_EXPECT_EQ(broken.pieces.size(), 5u);
+    NT_EXPECT_EQ(whole.triangleCount(), brick.triangleCount() * 3 + post.triangleCount() + far.triangleCount());
+    NT_REQUIRE(broken.bonds.size() == 4u);
+    const auto bond = [&](u32 a, u32 b) {
+        for (const FractureBond& found : broken.bonds) {
+            if (found.a == a && found.b == b) return found;
+        }
+        return FractureBond{};
+    };
+    NT_EXPECT_NEAR(bond(0, 1).area, 0.25f, 1e-3f);
+    NT_EXPECT_NEAR(bond(0, 1).normal.x, 1.0f, 1e-3f);
+    NT_EXPECT_NEAR(bond(0, 1).center.x, 0.5f, 0.01f);
+    NT_EXPECT_EQ(bond(0, 1).strength, 1.0f);
+    NT_EXPECT_NEAR(bond(0, 2).area, 0.25f, 3e-3f);
+    NT_EXPECT_NEAR(bond(1, 2).area, 0.25f, 3e-3f);
+    NT_EXPECT_NEAR(bond(0, 2).normal.y, 1.0f, 1e-3f);
+    NT_EXPECT_EQ(bond(0, 2).strength, 0.5f);
+    NT_EXPECT(bond(2, 3).area > 0.005f && bond(2, 3).area < 0.2f);
+    // Parts that break further keep their number.
+    parts[0].pieces = 6;
+    NT_REQUIRE(assembleFracture(parts, {}, 0.005f, broken));
+    u32 ofFirst = 0;
+    f32 area = 0.0f;
+    for (const FracturePiece& piece : broken.pieces) ofFirst += piece.part == 0 ? 1 : 0;
+    for (const FractureBond& found : broken.bonds) {
+        if (broken.pieces[found.a].part == 0 && broken.pieces[found.b].part == 1) area += found.area;
+    }
+    NT_EXPECT(ofFirst >= 6 && broken.pieces.size() == ofFirst + 4);
+    NT_EXPECT_NEAR(area, 0.25f, 3e-3f);
+    const Mesh sheet = makePlane({1, 1}).toMesh();
+    parts[4].mesh = &sheet;
+    NT_EXPECT(!assembleFracture(parts, {}, 0.005f, broken));
 }

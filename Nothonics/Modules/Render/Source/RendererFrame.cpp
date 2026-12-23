@@ -26,7 +26,7 @@ BindGroup* makeFrameGroup(FrameContext& f, bool forShadowPass, BindGroupLayout* 
         bufferEntry(2, r.clusterGrid),
         bufferEntry(3, r.clusterItems),
         textureEntry(4, textureView(forShadowPass || !f.shadowMaps ? r.dummyShadow : f.shadowMaps)),
-        bufferEntry(5, f.shadowMatrices.buffer, f.shadowMatrices.offset, kMaxShadowLayers * sizeof(Mat4)),
+        bufferEntry(5, f.shadowMatrices.buffer, f.shadowMatrices.offset, kShadowMatricesSize),
         samplerEntry(6, r.shadowSampler),
         samplerEntry(7, r.linearClamp),
         samplerEntry(8, r.linearRepeat),
@@ -269,10 +269,15 @@ void createFrameData(FrameContext& f) {
     }
     f.frameBuffer = allocateTransient(r.device, sizeof(gpu::FrameConstants), 256);
     __builtin_memcpy(f.frameBuffer.cpu, &f.constants, sizeof(f.constants));
-    f.shadowMatrices = allocateTransient(r.device, kMaxShadowLayers * sizeof(Mat4), 256);
+    f.shadowMatrices = allocateTransient(r.device, kShadowMatricesSize, 256);
     Mat4* matrices = static_cast<Mat4*>(f.shadowMatrices.cpu);
     for (u32 i = 0; i < kMaxShadowLayers; ++i) matrices[i] = Mat4::identity();
-    for (u32 i = 0; i < f.shadowViews.size(); ++i) matrices[f.shadowLayers[i]] = f.shadowViews[i];
+    Vec4* fractions = reinterpret_cast<Vec4*>(matrices + kMaxShadowLayers);
+    for (u32 i = 0; i < kMaxShadowLayers; ++i) fractions[i] = Vec4{1.0f, 0, 0, 0};
+    for (u32 i = 0; i < f.shadowViews.size(); ++i) {
+        matrices[f.shadowLayers[i]] = f.shadowViews[i];
+        fractions[f.shadowLayers[i]].x = f.shadowFractions[i];
+    }
 
     buildFrameGroups(f);
     MeshPool& meshes = scene.meshes();
@@ -522,6 +527,11 @@ void Renderer::renderView(CommandList* commands, const RenderView& view, ViewSta
     state.stats.instances = f.instanceCount;
     state.stats.lights = scene.gpuLightCount();
     state.stats.shadowViews = f.shadowViews.size();
+    state.stats.shadowTexels = 0;
+    for (const f32 fraction : f.shadowFractions) {
+        const u64 across = static_cast<u64>(fraction * static_cast<f32>(f.settings.shadowMapSize));
+        state.stats.shadowTexels += across * across;
+    }
     state.stats.path = f.path;
     state.stats.graph = graph.stats();
 }

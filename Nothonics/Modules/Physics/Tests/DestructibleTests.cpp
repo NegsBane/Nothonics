@@ -135,3 +135,144 @@ NT_TEST(Destructible, FallsApartAndKeepsItsMotion) {
     NT_EXPECT_EQ(world.bodyCount(), 0u);
     NT_EXPECT_EQ(vase.groupOf(3), Destructible::kGone);
 }
+
+NT_TEST(Destructible, StrikesKnockPiecesOff) {
+    constexpr f32 kDt = 1.0f / 60.0f;
+    World world;
+    BodyDesc ground;
+    ground.type = BodyType::Static;
+    ground.shape = Shape::makeBox(Vec3{50, 1, 50});
+    ground.position = {0, -1, 0};
+    world.createBody(ground);
+    // A crate of 16 boards around nothing.
+    const geometry::Mesh board = geometry::makeCube({0.2f, 0.8f, 0.03f}).toMesh();
+    Array<geometry::FracturePart> parts;
+    for (u32 side = 0; side < 4; ++side) {
+        for (u32 i = 0; i < 4; ++i) {
+            geometry::FracturePart part;
+            part.mesh = &board;
+            part.place = Mat4::fromMat3(Mat3::rotationY(static_cast<f32>(side) * kHalfPi)) * Mat4::translation({-0.315f + 0.2f * static_cast<f32>(i), 0, 0.4f});
+            parts.push(part);
+        }
+    }
+    geometry::Fracture broken;
+    NT_REQUIRE(geometry::assembleFracture(parts, {}, 0.002f, broken));
+    DestructibleData data;
+    NT_REQUIRE(data.build(broken));
+    NT_EXPECT_EQ(data.pieces()[7].part, 7u);
+    DestructibleDesc desc;
+    desc.pose.position = {0, 0.4f, 0};
+    desc.density = 600.0f;
+    desc.toughness = 1e6f; // too much for a sword
+    desc.debrisMass = 3.0f; // a board has 2.9 kg
+    desc.debrisFilter.layers = 2;
+    Destructible crate(world, data, desc);
+    const auto run = [&](u32 steps) {
+        bool broke = false;
+        for (u32 i = 0; i < steps; ++i) {
+            world.step(kDt);
+            broke = crate.update(kDt) || broke;
+        }
+        return broke;
+    };
+    NT_EXPECT(!run(30));
+    NT_EXPECT_EQ(crate.groupCount(), 1u);
+
+    StrikeDesc blow;
+    blow.point = {0.1f, 0.4f, 0.42f};
+    blow.impulse = {0, 0, -30};
+    NT_EXPECT_EQ(crate.strike(blow).pieces, 0u); // it only moves
+    NT_EXPECT(crate.intact());
+    NT_EXPECT(world.velocity(crate.body(0)).z < -0.3f && world.velocity(crate.body(0)).z > -1.0f);
+    NT_EXPECT(!run(30));
+    blow.point = world.pose(crate.body(0)).toWorld(Vec3{0.1f, 0, 0.42f});
+    blow.pieces = 3;
+    const StrikeResult result = crate.strike(blow);
+    NT_EXPECT_EQ(result.pieces, 3u);
+    NT_EXPECT_EQ(result.bonds, crate.brokenBonds());
+    NT_EXPECT_EQ(crate.groupCount(), 4u);
+    NT_EXPECT_NEAR(crate.largestPart(), 13.0f / 16.0f, 1e-3f);
+    u32 loose = 0;
+    f32 fastest = 0.0f;
+    for (u32 g = 0; g < crate.groupCount(); ++g) {
+        const Body& body = world.body(crate.group(g).body);
+        if (crate.group(g).pieces.size() > 1) {
+            NT_EXPECT_EQ(body.filter.layers, 1u);
+            continue;
+        }
+        ++loose;
+        NT_EXPECT_EQ(body.filter.layers, 2u);
+        NT_EXPECT(body.velocity.z < 0.0f);
+        fastest = max(fastest, length(body.velocity));
+    }
+    NT_EXPECT_EQ(loose, 3u);
+    NT_EXPECT(fastest > 0.8f && fastest < blow.maxSpeed * (1.0f + blow.scatter));
+    NT_EXPECT(run(1)); // told of what the game broke
+    NT_EXPECT(!run(1) || crate.brokenBonds() > result.bonds);
+    // Nothing left
+    crate.shatter();
+    NT_EXPECT_NEAR(crate.largestPart(), 1.0f / 16.0f, 1e-3f);
+    run(400); // the boards lie across each other, and rest all the same
+    for (u32 p = 0; p < 16; ++p) {
+        NT_EXPECT(crate.piecePose(p).position.y > -0.05f && crate.piecePose(p).position.y < 0.9f);
+        NT_EXPECT(!world.awake(crate.body(p)));
+    }
+}
+
+NT_TEST(Destructible, CarriesItsOwnWeight) {
+    World world;
+    BodyDesc ground;
+    ground.type = BodyType::Static;
+    ground.shape = Shape::makeBox(Vec3{50, 1, 50});
+    ground.position = {0, -1, 0};
+    world.createBody(ground);
+    geometry::Fracture broken;
+    geometry::FractureSettings settings;
+    settings.pieces = 20;
+    NT_REQUIRE(geometry::fractureMesh(geometry::makeCylinder(0.3f, 0.8f, 16).toMesh(), settings, broken));
+    DestructibleData data;
+    NT_REQUIRE(data.build(broken));
+    DestructibleDesc desc;
+    desc.pose.position = {0, 0.401f, 0};
+    desc.toughness = 60.0f; // its weight pushes with 74 N s in each step, on bonds that hold much less
+    Destructible vase(world, data, desc);
+    const auto run = [&](u32 steps) {
+        for (u32 i = 0; i < steps; ++i) {
+            world.step(1.0f / 60.0f);
+            vase.update(1.0f / 60.0f);
+        }
+    };
+    run(300);
+    NT_EXPECT(vase.intact());
+    world.setPosition(vase.body(0), {0, 1.5f, 0}); // but not a fall
+    run(60);
+    NT_EXPECT(!vase.intact() && vase.groupCount() > 3);
+}
+
+NT_TEST(Destructible, FallsWhenItIsReleased) {
+    World world;
+    geometry::Fracture broken;
+    geometry::FractureSettings settings;
+    settings.pieces = 8;
+    NT_REQUIRE(geometry::fractureMesh(geometry::makeCube(Vec3{1}).toMesh(), settings, broken));
+    DestructibleData data;
+    NT_REQUIRE(data.build(broken));
+    DestructibleDesc desc;
+    desc.pose.position = {0, 10, 0};
+    desc.anchors = Aabb{{-1, 0.45f, -1}, {1, 1, 1}};
+    Destructible lamp(world, data, desc);
+    for (u32 i = 0; i < 30; ++i) {
+        world.step(1.0f / 60.0f);
+        lamp.update(1.0f / 60.0f);
+    }
+    NT_EXPECT_EQ(world.position(lamp.body(0)).y, 10.0f);
+    lamp.release();
+    NT_EXPECT(!lamp.group(0).anchored);
+    for (u32 i = 0; i < 60; ++i) {
+        world.step(1.0f / 60.0f);
+        lamp.update(1.0f / 60.0f);
+    }
+    NT_EXPECT_NEAR(world.position(lamp.body(0)).y, 5.1f, 0.3f);
+    NT_EXPECT_NEAR(world.body(lamp.body(0)).mass(), 2000.0f, 20.0f);
+    NT_EXPECT(lamp.intact());
+}

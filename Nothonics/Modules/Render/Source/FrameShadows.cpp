@@ -1,5 +1,6 @@
 #include "FrameContext.h"
 
+#include <Nothonics/Math/Intersection.h>
 #include <Nothonics/Math/Projection.h>
 #include <Nothonics/Math/Scalar.h>
 
@@ -89,25 +90,74 @@ void setupCascades(FrameContext& f, const Camera& camera) {
         f.constants.cascadeSplits[i] = split;
         f.shadowViews.push(m);
         f.shadowLayers.push(i);
+        f.shadowFractions.push(1.0f);
         previous = split;
     }
     f.constants.shadow = Vec4{static_cast<f32>(count), f.settings.shadowFilterRadius, f.settings.shadowSoftness, f.settings.shadowNormalBias};
 }
 
-void setupLocalShadows(FrameContext& f) {
+// What the camera sees: its place, and the directions to the corners of the picture.
+struct Sight {
+    Vec3 eye;
+    Vec3 corners[4];
+    bool cone; // false: parallel rays
+};
+
+// Can the picture show anything that is lit through this side of a point light? Rather yes than no.
+bool sees(const FrameContext& f, const Sight& sight, const gpu::GpuLight& light, Vec3 axis, Vec3 up) {
+    const Vec3 side = cross(axis, up);
+    const Vec3 points[5] = {light.position, light.position + (axis + up + side) * light.range, light.position + (axis + up - side) * light.range,
+                            light.position + (axis - up + side) * light.range, light.position + (axis - up - side) * light.range};
+    for (const Plane& plane : f.view.frustum.planes) {
+        bool outside = true;
+        for (const Vec3 point : points) outside = outside && plane.signedDistance(point) < 0.0f;
+        if (outside) return false;
+    }
+    if (!sight.cone) return true;
+    const Vec3 inward[4] = {axis + up, axis - up, axis + side, axis - side};
+    for (const Vec3 normal : inward) {
+        bool outside = dot(normal, sight.eye - light.position) < 0.0f;
+        for (const Vec3 corner : sight.corners) outside = outside && dot(normal, corner) <= 0.0f;
+        if (outside) return false;
+    }
+    return true;
+}
+
+// The part of a layer that a lamp needs, so that a texel of its shadow is about as large as a pixel where it lights.
+constexpr f32 kLeastFraction = 0.125f;
+f32 fractionFor(const FrameContext& f, const gpu::GpuLight& light, f32 tangent) {
+    const bool perspective = f.view.projection(3, 2) != 0.0f;
+    const f32 pixelsPerUnit = abs(f.view.projection(1, 1)) * 0.5f * static_cast<f32>(f.height); // at distance 1
+    const f32 lit = 0.35f * light.range; // from the lamp to most of what it lights
+    const f32 away = perspective ? max(length(light.position - f.view.position), lit) : 1.0f;
+    const f32 wanted = 1.5f * lit * tangent * pixelsPerUnit / away;
+    f32 fraction = 1.0f;
+    while (fraction > kLeastFraction && wanted < 0.75f * fraction * static_cast<f32>(f.settings.shadowMapSize)) fraction *= 0.5f;
+    return fraction;
+}
+
+void setupLocalShadows(FrameContext& f, const Camera& camera) {
     Scene& scene = *f.scene;
+    Sight sight;
+    sight.eye = f.view.position;
+    sight.cone = camera.projection == Projection::Perspective;
+    const f32 halfHeight = tan(camera.fovY * 0.5f), halfWidth = halfHeight * static_cast<f32>(f.width) / static_cast<f32>(max(f.height, 1u));
+    for (u32 i = 0; i < 4; ++i) sight.corners[i] = camera.forward() + camera.right() * (i & 1 ? halfWidth : -halfWidth) + camera.up() * (i & 2 ? halfHeight : -halfHeight);
     u32 layer = kCascadeLayers;
     u32 shadowed = 0;
     f.lightShadowLayers.resize(scene.gpuLightCount());
     for (i32& first : f.lightShadowLayers) first = -1;
-    // Nearest shadow-casting lights first.
+    // Shadow-casting lights that light something in the picture, nearest first, then the others: reflections and the
+    // light that surfaces pass on may still need them.
+    const auto rank = [&](u32 index) {
+        const gpu::GpuLight& light = scene.gpuLight(index);
+        return lengthSquared(light.position - f.view.position) + (overlaps(f.view.frustum, Sphere{light.position, light.range}) ? 0.0f : 1e12f);
+    };
     Array<u32> lights;
     for (u32 index : scene.shadowLights()) lights.push(index);
     for (u32 i = 1; i < lights.size(); ++i) {
         for (u32 j = i; j > 0; --j) {
-            const f32 a = lengthSquared(scene.gpuLight(lights[j - 1]).position - f.view.position);
-            const f32 b = lengthSquared(scene.gpuLight(lights[j]).position - f.view.position);
-            if (a <= b) break;
+            if (rank(lights[j - 1]) <= rank(lights[j])) break;
             const u32 t = lights[j - 1];
             lights[j - 1] = lights[j];
             lights[j] = t;
@@ -126,7 +176,9 @@ void setupLocalShadows(FrameContext& f) {
                            lookAt(light.position, light.position + light.direction, up);
             f.shadowViews.push(m);
             f.shadowLayers.push(layer);
+            f.shadowFractions.push(overlaps(f.view.frustum, Sphere{light.position, light.range}) ? fractionFor(f, light, tan(min(outer, 1.5f))) : kLeastFraction);
         } else {
+            const f32 fraction = fractionFor(f, light, 1.0f);
             const Vec3 axes[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
             const Vec3 ups[6] = {{0, 1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {0, 1, 0}, {0, 1, 0}};
             for (u32 face = 0; face < 6; ++face) {
@@ -134,6 +186,7 @@ void setupLocalShadows(FrameContext& f) {
                                lookAt(light.position, light.position + axes[face], ups[face]);
                 f.shadowViews.push(m);
                 f.shadowLayers.push(layer + face);
+                f.shadowFractions.push(sees(f, sight, light, axes[face], ups[face]) ? fraction : kLeastFraction);
             }
         }
         layer += layers;
@@ -145,7 +198,7 @@ void setupLocalShadows(FrameContext& f) {
 
 void setupShadows(FrameContext& f, const Camera& camera) {
     if (f.settings.shadows != ShadowMode::Off) setupCascades(f, camera);
-    setupLocalShadows(f);
+    setupLocalShadows(f, camera);
     u32 layers = 0;
     for (u32 layer : f.shadowLayers) layers = max(layers, layer + 1);
     if (layers > 0) f.shadowMaps = shadowMapsOf(*f.r, f.settings.shadowMapSize, layers, f.frame);
@@ -190,6 +243,11 @@ void addShadowMaps(FrameContext& f) {
                 pass.depth.view = view;
                 pass.depth.load = LoadOp::Clear;
                 cmdBeginRendering(cmd, pass);
+                if (fc.shadowFractions[v] < 1.0f) {
+                    const u32 across = static_cast<u32>(fc.shadowFractions[v] * static_cast<f32>(fc.settings.shadowMapSize));
+                    cmdSetViewport(cmd, 0, 0, static_cast<f32>(across), static_cast<f32>(across));
+                    cmdSetScissor(cmd, 0, 0, across, across);
+                }
                 drawInstances(fc, ctx, DrawPass::Shadow, 2 + v, 1, fc.shadowLayers[v]);
                 for (RenderFeature* feature : fc.features) {
                     if (!feature->castsShadows()) continue;

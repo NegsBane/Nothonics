@@ -3,6 +3,7 @@
 #include <Game/Demo.h>
 #include <Game/CharacterDemo.h>
 #include <Game/DuelDemo.h>
+#include <Game/DungeonDemo.h>
 #include <Game/GravityDemo.h>
 #include <Game/InputDemo.h>
 #include <Game/LanternGame.h>
@@ -33,6 +34,7 @@ nt::Span<const DemoInfo> demos() {
     static constexpr const char* kSystem = "Interface, sound and system";
     static const DemoInfo kDemos[] = {
         makeDemoInfo<DuelDemo>(kGames, "Duel", "A fight with sword and shield, with hit boxes for every part of the body"),
+        makeDemoInfo<DungeonDemo>(kGames, "Dungeon", "A knight smashes a dungeon to pieces: crates, vases, torches, walls and machines"),
         makeDemoInfo<SkywardGame>(kGames, "Skyward", "A small 3D game: collect the crystals of three groups of floating islands"),
         makeDemoInfo<LanternGame>(kGames, "Lantern", "A small 2D game: through hills, dusk and a dark cave, with slimes in the way"),
         makeDemoInfo<PhysicsDemo>(kMotion, "Physics", "Shapes, joints, stacks and rays: take things with the mouse, and knock them over"),

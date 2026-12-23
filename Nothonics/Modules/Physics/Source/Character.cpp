@@ -21,8 +21,9 @@ CharacterController::CharacterController(World& world, const CharacterDesc& desc
     body.shape = capsule();
     body.position = desc.position;
     body.filter = desc.filter;
+    body.filter.mask &= ~desc.kickLayers;
     m_body = world.createBody(body);
-    m_filter.layers = desc.filter.mask;
+    m_filter.layers = body.filter.mask;
     m_filter.ignore = m_body;
     m_filter.ignoreGroup = desc.filter.group;
     findGround(2.0f * desc.skin);
@@ -44,6 +45,31 @@ void CharacterController::push(const ShapeHit& hit, Vec3 displacement, f32 dt) {
     if (wanted <= current) return;
     const f32 impulse = min((wanted - current) * body.mass(), m_desc.pushForce * dt);
     m_world.applyImpulseAt(hit.body, hit.normal * -impulse, hit.position);
+}
+
+void CharacterController::kick(Vec3 displacement, f32 dt) {
+    const Vec3 way{displacement.x, 0, displacement.z};
+    const f32 speed = length(way) / dt;
+    if (m_desc.kickLayers == 0 || speed < 0.05f) return;
+    QueryFilter filter;
+    filter.layers = m_desc.kickLayers;
+    filter.statics = filter.kinematics = false;
+    filter.ignore = m_body;
+    m_world.overlap(capsule(), Pose{m_position, {}}, [&](const OverlapHit& hit) {
+        const Body& body = m_world.body(hit.body);
+        // To the side that it is on, and ahead: nothing is kicked by who walks away from it.
+        Vec3 away = body.centerOfMass() - m_position;
+        away.y = 0.0f;
+        const f32 far = length(away);
+        const Vec3 ahead = way / (speed * dt);
+        if (dot(away, ahead) < -0.1f * far) return;
+        away = far > 1e-3f ? normalize(away / far + ahead) : ahead;
+        const f32 missing = 1.1f * speed - dot(body.velocity, away);
+        if (missing <= 0.0f) return;
+        const Vec3 impulse = (away + Vec3{0, 0.25f, 0}) * min(missing * body.mass(), m_desc.pushForce * dt);
+        m_world.applyImpulse(hit.body, impulse);
+        m_world.applyAngularImpulse(hit.body, cross(Vec3{0, 0.05f, 0}, impulse)); // it rolls over
+    }, filter);
 }
 
 Vec3 CharacterController::slide(Vec3 from, Vec3 displacement, f32 dt, bool pushing, bool& blockedBySteep) {
@@ -285,6 +311,7 @@ void CharacterController::move(Vec3 displacement, f32 dt) {
         m_groundBody = ground;
     }
     if (dt > 0.0f) {
+        kick(displacement, dt);
         m_velocity = (m_position - start) / dt;
         m_world.setPosition(m_body, start);
         m_world.moveKinematic(m_body, Pose{m_position, {}}, dt);

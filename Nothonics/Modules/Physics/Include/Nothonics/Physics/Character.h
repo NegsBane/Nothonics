@@ -15,6 +15,7 @@ struct CharacterDesc {
     f32 mass = 80.0f;          // its weight rests on dynamic bodies it stands on, kg
     bool keepsMomentum = true; // of a moving platform it jumps or falls off (moveWithGravity)
     CollisionFilter filter;    // of the character's own body, and for what blocks it
+    u32 kickLayers = 0;        // bodies on these layers do not stop it: it walks through, and kicks them out of its way. For debris
 };
 
 // A capsule moved by hand: it slides along walls, climbs steps, stays on slopes, rides on moving
@@ -64,6 +65,7 @@ private:
     // Moves along displacement, sliding along what is in the way. Returns the new position.
     Vec3 slide(Vec3 from, Vec3 displacement, f32 dt, bool push, bool& blockedBySteep);
     void push(const ShapeHit& hit, Vec3 displacement, f32 dt);
+    void kick(Vec3 displacement, f32 dt);
     void resolveOverlaps(f32 dt);
     void leaveThrough(f32 dt);
     bool feelGround(f32 dt); // false: it falls away

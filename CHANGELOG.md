@@ -2,6 +2,21 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-23: A dungeon to smash
+
+### Added
+- **Sandbox, Dungeon:** a knight in a dungeon in which 97 things break: crates, boxes, barrels, vases, urns, jugs, torches, braziers, tables, stools, bookcases, chests, a door, a brick wall, columns, an idol, a chandelier with its winch, and the gears that hold a gate shut. They lose parts with each blow, and what falls breaks what it falls on.
+- **Geometry:** `assembleFracture` makes a breakable thing of parts, such as the boards of a crate, that hold together where they touch, each with its own strength. `makeLathe` (vases, barrels, columns), `makePrism` and `projectUvs`.
+- **Physics:** `Destructible::strike`, a blow of a weapon that is no body itself: it knocks pieces off and throws them. `release`, `largestPart`, and a collision filter for light debris.
+- **Physics:** `CharacterDesc::kickLayers`: things that a character kicks aside instead of stopping at them.
+- **Runtime:** `BreakableModel::build` from parts, each with its material.
+- **Sandbox:** `+sandbox.measure=true` logs the slowest profiler zones of a smoke run, and `+sandbox.pictureEvery=n` saves numbered pictures.
+
+### Changed
+- **Render:** the shadow maps of lamps are as large as their place in the picture needs, and tiny on the sides that light nothing in it. Lamps in the picture come first when there are more than `maxShadowedLights`. In the dungeon, a picture takes the GPU half as long.
+- **Physics:** things that only tremble in place fall asleep, such as heaps of thin boards.
+- **Physics:** a destructible thing does not break under its own weight.
+
 ## 2026-12-23: Better water, cameras and demos
 
 ### Added

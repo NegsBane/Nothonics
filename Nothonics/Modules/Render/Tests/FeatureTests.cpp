@@ -959,6 +959,69 @@ NT_TEST(RenderFeatures, TransformedInstancesAreLitLikeTransformedMeshes) {
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
 }
 
+// The maps of a lamp are as large as the picture needs them, and tiny on the sides that nothing in it is lit from.
+NT_TEST(RenderFeatures, LampShadowsAreAsLargeAsNeeded) {
+    Gpu gpu;
+    if (!gpu) return;
+    Scene scene;
+    NT_REQUIRE(scene.initialize(gpu.device, Scene::Desc{}));
+    scene.sun.illuminance = 0.0f;
+    scene.ambient = {0, 0, 0, 1};
+    MaterialDesc plaster;
+    plaster.baseColor = {0.8f, 0.8f, 0.8f, 1.0f};
+    plaster.roughness = 1.0f;
+    const MaterialId white = scene.addMaterial(plaster);
+    scene.addInstance(scene.addMesh(plane(20.0f, 1)), white, Mat4::identity());
+    scene.addInstance(scene.addMesh(rendertest::cube(1.0f)), white, trs({1.5f, 1.0f, 0.0f}));
+    LightDesc lamp;
+    lamp.position = {0.0f, 2.5f, 0.0f};
+    lamp.intensity = 400.0f;
+    lamp.range = 12.0f;
+    lamp.castShadows = true;
+    scene.addLight(lamp);
+    Renderer renderer;
+    NT_REQUIRE(static_cast<bool>(renderer.initialize(gpu.device, {rhi::Format::RGBA8Srgb})));
+    RenderSettings& s = renderer.settings;
+    s.shadows = ShadowMode::Off; // no cascades
+    s.autoExposure = s.taa = s.bloom = s.ibl = s.globalIllumination = false;
+    s.ambientOcclusion = AmbientOcclusionMode::Off;
+    s.reflections = ReflectionMode::Off;
+    s.manualEv100 = 5.0f;
+    rhi::Texture* target = makeTarget(gpu.device, 320, 180);
+    Camera camera;
+    camera.position = {3.0f, 6.0f, 5.0f};
+    camera.lookAt({3.0f, 0, 0});
+    renderFrames(gpu.device, renderer, scene, camera, target, 3);
+    Image image;
+    NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image));
+    savePng(image, "lamp_shadow");
+    const ViewMatrices view = makeViewMatrices(camera, 320, 180, 0, false, nullptr);
+    const auto at = [&](Vec3 p) {
+        const Vec4 clip = view.viewProjection * Vec4{p, 1.0f};
+        return brightness(image, static_cast<u32>((clip.x / clip.w * 0.5f + 0.5f) * 320.0f), static_cast<u32>((0.5f - clip.y / clip.w * 0.5f) * 180.0f));
+    };
+    NT_EXPECT(at({3.0f, 0, 0}) < 0.05f); // behind the cube
+    NT_EXPECT(at({3.0f, 0, 2.5f}) > 0.15f && at({3.0f, 0, -2.5f}) > 0.15f);
+    const u64 whole = static_cast<u64>(s.shadowMapSize) * s.shadowMapSize;
+    NT_EXPECT_EQ(renderer.stats().shadowViews, 6u);
+    NT_EXPECT(renderer.stats().shadowTexels < whole);
+    // Larger in a larger picture
+    const u64 small = renderer.stats().shadowTexels;
+    rhi::Texture* large = makeTarget(gpu.device, 1280, 720);
+    renderFrames(gpu.device, renderer, scene, camera, large, 1);
+    NT_EXPECT(renderer.stats().shadowTexels > small && renderer.stats().shadowTexels < 6 * whole);
+    // The lamp is behind the camera, and lights nothing that is seen
+    camera.position = {30.0f, 3.0f, 0.0f};
+    camera.lookAt({40.0f, 0, 0});
+    renderFrames(gpu.device, renderer, scene, camera, large, 1);
+    NT_EXPECT_EQ(renderer.stats().shadowTexels, 6 * whole / 64);
+    rhi::destroyTexture(gpu.device, target);
+    rhi::destroyTexture(gpu.device, large);
+    renderer.shutdown();
+    scene.shutdown();
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
+}
+
 // What a mirror shows is as bright as the thing itself, by lamplight too; a lamp's own bulb, set not
 // to cast shadows, doesn't darken it.
 NT_TEST(RenderFeatures, TracedReflectionsShowLampLight) {

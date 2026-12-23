@@ -32,4 +32,8 @@ bool generateLightmapUvs(Mesh& mesh, u32 resolution = 256, const UnwrapSettings&
 // UV charts: chart index per face; returns the chart count.
 u32 findUvCharts(const EditableMesh& mesh, Array<u32>& chartOfFace);
 
+// Lays a texture flat onto every face, from the side that the face looks to, with `up` upwards. For what is built of flat parts
+// and repeats its texture: walls, planks (`up` along the grain). `repeats`: per meter.
+void projectUvs(EditableMesh& mesh, f32 repeats, Vec3 up = {0, 1, 0});
+
 } // namespace nt::geometry

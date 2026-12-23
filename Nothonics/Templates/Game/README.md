@@ -12,6 +12,7 @@ A game made with Nothonics. It starts as a small one: roll the ball with WASD, t
 | Build | `cmake --build --preset windows-debug` |
 | Build the code while the game runs | `cmake --build --preset windows-debug --target @NAME@Code` |
 | Run | `%LOCALAPPDATA%\Nothonics\games\@NAME@\windows-debug\@NAME@.exe` |
+| Edit scenes, and play them | `%LOCALAPPDATA%\Nothonics\games\@NAME@\windows-debug\@NAME@Editor.exe`: see the engine's `Docs/Editor.md` |
 | See it in a browser | `cmake --preset web-debug`, then `cmake --build --preset web-debug --target @NAME@_serve` |
 | Setup program for players | `cmake --preset windows-shipping`, then `cmake --build --preset windows-shipping --target @NAME@_package` |
 | Files for a Web server | `cmake --preset web-shipping`, then `cmake --build --preset web-shipping --target @NAME@_package` |

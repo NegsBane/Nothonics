@@ -301,6 +301,21 @@ NT_TEST(Ui, TextField) {
     hand.key(Key::Enter);
     NT_EXPECT_EQ(submitted, 1u);
     NT_EXPECT(!hand.ui.editingText());
+    // Several keys within one slow frame, in their order
+    hand.click(field.center());
+    {
+        Event keys[4]{};
+        keys[0].type = keys[2].type = EventType::KeyDown;
+        keys[1].type = keys[3].type = EventType::TextInput;
+        keys[0].key = {Key::A, false, kControl};
+        keys[2].key = {Key::Enter, false, 0};
+        keys[1].text.utf8[0] = 'q', keys[1].text.codepoint = 'q';
+        keys[3].text.utf8[0] = 'r', keys[3].text.codepoint = 'r';
+        for (const Event& e : keys) hand.ui.handleEvent(e);
+        hand.frame();
+    }
+    NT_EXPECT(text == "q" && submitted == 2);
+    text = "ab";
     // Escape takes the old text back
     hand.click(field.center());
     hand.type("zzz");
@@ -491,6 +506,80 @@ NT_TEST(Ui, Keyboard) {
     NT_EXPECT_EQ(clicked, 13u);
     hand.key(Key::Escape);
     NT_EXPECT(!hand.key(Key::Enter));
+}
+
+NT_TEST(Ui, DragAndDrop) {
+    Rect source, box, behind{{600, 400}, {780, 580}};
+    String inBox, inScene;
+    u32 clicks = 0, drops = 0;
+    Context* context = nullptr;
+    Hand hand([&] {
+        Context& ui = *context;
+        if (ui.beginWindow("Things", {.position = {20, 20}, .size = {300, 300}})) {
+            clicks += ui.selectable("Lamp") ? 1 : 0;
+            source = ui.lastRect();
+            ui.dragSource("thing", "lamp.prefab", "Lamp");
+            ui.button("Here");
+            box = ui.lastRect();
+            drops += ui.dropTarget("thing", inBox) ? 1 : 0;
+            drops += ui.dropTarget("other", inBox) ? 1 : 0;
+        }
+        ui.endWindow();
+        drops += ui.dropTarget("thing", behind, inScene) ? 1 : 0;
+    });
+    context = &hand.ui;
+    hand.frames(2);
+    hand.click(source.center());
+    NT_EXPECT(clicks == 1 && drops == 0);
+    hand.drag(source.center(), box.center());
+    NT_EXPECT(clicks == 1 && drops == 1 && inBox == "lamp.prefab" && inScene.empty());
+    hand.drag(source.center(), behind.center());
+    NT_EXPECT(drops == 2 && inScene == "lamp.prefab");
+    hand.drag(source.center(), {500, 100}); // nobody there
+    hand.drag(source.center(), source.center() + Vec2{0, 1}); // held still: a click
+    NT_EXPECT(drops == 2 && clicks == 2 && hand.ui.dragged().empty());
+    // Escape calls it off
+    hand.move(source.center());
+    hand.frame();
+    hand.button(source.center(), true);
+    hand.frame();
+    hand.move(box.center());
+    hand.frame();
+    NT_EXPECT(hand.ui.dragged() == "thing" && hand.ui.busy());
+    NT_EXPECT(hand.key(Key::Escape));
+    hand.frame();
+    NT_EXPECT(hand.ui.dragged().empty());
+    hand.button(box.center(), false);
+    hand.frames(2);
+    NT_EXPECT(drops == 2 && clicks == 2 && !hand.ui.busy());
+}
+
+NT_TEST(Ui, Reveal) {
+    u32 wanted = kMaxU32;
+    RowRange seen;
+    Context* context = nullptr;
+    Hand hand([&] {
+        Context& ui = *context;
+        if (ui.beginWindow("List", {.position = {20, 20}, .size = {300, 300}})) {
+            ui.beginScroll("rows");
+            const f32 top = ui.allocate({1, 0}).min.y;
+            seen = ui.beginRows(1000, 20);
+            for (u32 i = seen.begin; i < seen.end; ++i) ui.allocate({0, 20});
+            ui.endRows();
+            const f32 step = 20.0f + ui.style().spacing;
+            if (wanted != kMaxU32) ui.reveal(top + static_cast<f32>(wanted) * step, top + static_cast<f32>(wanted + 1) * step);
+            ui.endScroll();
+        }
+        ui.endWindow();
+    });
+    context = &hand.ui;
+    hand.frames(3);
+    NT_EXPECT(seen.begin == 0 && seen.end < 30);
+    wanted = 500;
+    hand.frame();
+    wanted = kMaxU32;
+    hand.frames(60);
+    NT_EXPECT(seen.begin <= 500 && seen.end > 500);
 }
 
 NT_TEST(Ui, Scrolling) {

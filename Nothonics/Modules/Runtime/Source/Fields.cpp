@@ -134,7 +134,7 @@ void Fields::leave() {
 }
 
 void Fields::operator()(const char* name, bool& value) {
-    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Bool, &value});
+    if (m_mode == Mode::Visit) return visit({name, FieldRef::Kind::Bool, &value});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -147,7 +147,7 @@ void Fields::operator()(const char* name, bool& value) {
 }
 
 void Fields::operator()(const char* name, i32& value) {
-    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Int, &value});
+    if (m_mode == Mode::Visit) return visit({name, FieldRef::Kind::Int, &value});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -160,7 +160,7 @@ void Fields::operator()(const char* name, i32& value) {
 }
 
 void Fields::operator()(const char* name, u32& value) {
-    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::UInt, &value});
+    if (m_mode == Mode::Visit) return visit({name, FieldRef::Kind::UInt, &value});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -173,7 +173,7 @@ void Fields::operator()(const char* name, u32& value) {
 }
 
 void Fields::operator()(const char* name, f32& value) {
-    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Number, &value});
+    if (m_mode == Mode::Visit) return visit({name, FieldRef::Kind::Number, &value});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -186,7 +186,7 @@ void Fields::operator()(const char* name, f32& value) {
 }
 
 void Fields::operator()(const char* name, String& value) {
-    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Text, &value});
+    if (m_mode == Mode::Visit) return visit({name, FieldRef::Kind::Text, &value});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -203,7 +203,7 @@ void Fields::operator()(const char* name, String& value) {
 }
 
 void Fields::operator()(const char* name, Name& value) {
-    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Name, &value});
+    if (m_mode == Mode::Visit) return visit({name, FieldRef::Kind::Name, &value});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -216,7 +216,7 @@ void Fields::operator()(const char* name, Name& value) {
 }
 
 void Fields::numbers(const char* name, f32* values, u32 count, u32 least) {
-    if (m_mode == Mode::Visit) return m_visitor->field({name, count == 4 && least == 3 ? FieldRef::Kind::Color : FieldRef::Kind::Numbers, values, count});
+    if (m_mode == Mode::Visit) return visit({name, count == 4 && least == 3 ? FieldRef::Kind::Color : FieldRef::Kind::Numbers, values, count});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -234,7 +234,7 @@ void Fields::numbers(const char* name, f32* values, u32 count, u32 least) {
 }
 
 void Fields::operator()(const char* name, Quat& value) {
-    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Rotation, &value});
+    if (m_mode == Mode::Visit) return visit({name, FieldRef::Kind::Rotation, &value});
     if (m_mode == Mode::Read) {
         for (const JsonMember& m : m_levels.back().json->members()) {
             if (!(m.key == name) || m.value.size() != 3) continue;
@@ -254,7 +254,7 @@ void Fields::operator()(const char* name, Quat& value) {
 }
 
 void Fields::operator()(const char* name, ecs::Entity& value) {
-    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Entity, &value});
+    if (m_mode == Mode::Visit) return visit({name, FieldRef::Kind::Entity, &value});
     if (m_mode == Mode::Entities) {
         String unused;
         if (!value.isNull()) (*m_entities)(value, unused);
@@ -289,7 +289,8 @@ void Fields::asset(const char* name, const String& path, const AnyHandle& handle
         const FunctionRef<void(StringView)> load = change;
         FieldRef ref{name, FieldRef::Kind::Asset, const_cast<String*>(&path)};
         ref.load = &load;
-        return m_visitor->field(ref);
+        ref.asset = handle.type;
+        return visit(ref);
     }
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
@@ -304,7 +305,7 @@ void Fields::asset(const char* name, const String& path, const AnyHandle& handle
 }
 
 void Fields::choose(const char* name, u32& value, const char* const* names, u32 count, const void* where) {
-    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Choice, &value, count, names});
+    if (m_mode == Mode::Visit) return visit({name, FieldRef::Kind::Choice, &value, count, names});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;
@@ -322,11 +323,17 @@ void Fields::choose(const char* name, u32& value, const char* const* names, u32 
     }
 }
 
-void Fields::reflected(const char* name, void* value, const TypeInfo& type) {
+void Fields::visit(FieldRef field) {
+    field.info = m_info;
+    m_visitor->field(field);
+}
+
+void Fields::reflected(const char* name, void* value, const TypeInfo& type, const FieldInfo* info) {
+    m_info = info;
     if (m_mode == Mode::Visit && type.kind != TypeKind::Struct && type.kind != TypeKind::String) {
         FieldRef ref{name, FieldRef::Kind::Reflected, value};
         ref.type = &type;
-        return m_visitor->field(ref);
+        return visit(ref);
     }
     if (type.id == typeIdOf<ecs::Entity>()) return (*this)(name, *static_cast<ecs::Entity*>(value));
     if (type.kind == TypeKind::Struct) {
@@ -334,8 +341,9 @@ void Fields::reflected(const char* name, void* value, const TypeInfo& type) {
         for (const FieldInfo& field : type.fields) vector = vector && field.type->kind == TypeKind::Float && field.type->size == 4;
         if (vector) return numbers(name, static_cast<f32*>(value), static_cast<u32>(type.fields.size()), static_cast<u32>(type.fields.size()));
         if (!enter(name)) return;
-        for (const FieldInfo& field : type.fields) reflected(field.name.data(), field.pointer(value), *field.type);
+        for (const FieldInfo& field : type.fields) reflected(field.name.data(), field.pointer(value), *field.type, &field);
         leave();
+        m_info = nullptr;
         return;
     }
     if (type.kind == TypeKind::String) return (*this)(name, *static_cast<String*>(value));
@@ -452,7 +460,7 @@ void Fields::eachEntity(Data& data) {
 }
 
 void Fields::operator()(const char* name, Data& value) {
-    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::Data, &value});
+    if (m_mode == Mode::Visit) return visit({name, FieldRef::Kind::Data, &value});
     if (m_mode == Mode::Entities) return eachEntity(value);
     if (m_mode == Mode::Read) {
         if (const JsonValue* json = member(name)) value = dataOf(*json, name);
@@ -463,7 +471,7 @@ void Fields::operator()(const char* name, Data& value) {
 }
 
 void Fields::operator()(const char* name, Array<Vec2>& points) {
-    if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::List});
+    if (m_mode == Mode::Visit) return visit({name, FieldRef::Kind::List});
     if (m_mode == Mode::Read) {
         const JsonValue* json = member(name);
         if (!json) return;

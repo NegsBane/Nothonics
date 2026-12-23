@@ -64,6 +64,9 @@ struct EngineDesc {
     asset::AssetManagerDesc assets;
     audio::AudioSystemDesc audio; // headless ones never open a device
     bool ui = true; // false: the program draws its own, or none
+    // For editors: the world only shows itself. No time passes, no scripts run, no entity makes a sound, UiScreens are not
+    // there, and only cameras with EditorCamera draw.
+    bool editing = false;
 };
 
 // A place in a world of any size, in meters: 0.1 mm exact at the distance of the moon.
@@ -97,6 +100,7 @@ public:
     // Destroys the entities and stops everything, last started first.
     void shutdown();
     bool headless() const { return m_device == nullptr; }
+    bool editing() const { return m_editing; }
 
     // --- Frames -------------------------------------------------------------------------------------------------
     // True if it was for the user interface: the game's input does not get it.
@@ -117,6 +121,7 @@ public:
     void stepOnce() { m_stepOnce = true; }
     void setTimeScale(f64 scale) { m_timeScale = scale > 0.0 ? scale : 0.0; } // 0.5: slow motion
     f64 timeScale() const { return m_timeScale; }
+    void setFixedStep(f64 seconds); // instead of EngineDesc::fixedStep
     const GameTime& time() const { return m_time; }
     gameplay::Timers timers;     // in the time of the game, at fixed steps
     gameplay::Timers realTimers; // go on while it is paused
@@ -150,6 +155,7 @@ public:
     // multiples of 64 m. Nothing is seen, heard or felt of it. OriginShifted tells the game, whose own positions must
     // follow (navigation meshes, camera controllers, saved places).
     void shiftOrigin(Vec3 offset);
+    void setMaxOriginDistance(f32 distance) { m_maxOriginDistance = distance; } // instead of EngineDesc::maxOriginDistance
     WorldPosition toWorld(Vec3 position) const;
     Vec3 fromWorld(const WorldPosition& position) const;
 
@@ -296,8 +302,10 @@ private:
     WorldPosition m_origin;
     Vec3 m_originShift{}; // to do
     f32 m_maxOriginDistance = 0.0f;
+    u32 m_maxSteps = 8;
     f64 m_timeScale = 1.0;
     bool m_paused = false;
+    bool m_editing = false;
     bool m_stepOnce = false;
 };
 

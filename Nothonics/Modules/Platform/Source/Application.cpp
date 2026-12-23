@@ -65,8 +65,9 @@ bool tickApplication() {
         Window* window = windowAt(i);
         Event event;
         while (pollWindowEvent(window, event)) {
+            context.stayOpen = false;
             application.onEvent(context, event);
-            if (event.type == EventType::CloseRequested && window == context.window) {
+            if (event.type == EventType::CloseRequested && window == context.window && !context.stayOpen) {
                 context.requestQuit();
             }
             if (windowAt(i) != window) {

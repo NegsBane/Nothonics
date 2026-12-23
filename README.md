@@ -17,6 +17,8 @@ ctest --preset windows-x64-debug
 
 **A new game:** `cmake -DNAME=MyGame -DTO=C:/Code/MyGame -DTITLE="My Game" -P Nothonics/Templates/NewGame.cmake` makes a project with a small game to start from. Its own README says how to build it and how to pack it for players.
 
+**The editor:** `NtEditor <asset folder> [scene]` shows, changes and plays scenes; `NtEditor Sandbox/Assets Levels/Island.scene` opens the Sandbox's island. `nt_add_game(... EDITOR)` makes one that knows the components of a game. [Docs/Editor.md](Docs/Editor.md) is the guide.
+
 Build trees go to `%LOCALAPPDATA%\Nothonics\build\<preset>` (outside OneDrive). In VS Code, CMake Tools picks up the presets, and `F5` runs **Sandbox (Windows, Debug)**.
 
 | Presets | Target | Notes |
@@ -72,6 +74,7 @@ When a drawn picture differs from its golden image, `RenderTestOutput` in the fo
 | `.navmesh` | Where characters can walk: a model that was drawn for it, or found in a whole level | [NavMeshFile.h](Nothonics/Modules/Navigation/Include/Nothonics/Navigation/NavMeshFile.h) |
 | `.ui` | An interface, for the screen or for a panel in the world, with its pictures | [View.h](Nothonics/Modules/UI/Include/Nothonics/UI/View.h), [Assets.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/Assets.h) |
 | `.strings` | The texts of a game in one language | [Localization.h](Nothonics/Modules/Gameplay/Include/Nothonics/Gameplay/Localization.h) |
+| `Project.settings` | Title, first scene, window and gravity of the game | [Project.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/Project.h) |
 | `.script` | What an entity does, in the engine's own language: see the [guide](Docs/Scripting.md) | [Scripts.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/Scripts.h) |
 | `.font` | A font with only the characters that a game needs | [FontFile.h](Nothonics/Modules/UI/Include/Nothonics/UI/FontFile.h) |
 
@@ -147,7 +150,7 @@ Nothonics/                  repository root: high-level documents
 ├── README.md
 ├── TECH_STACK.md           technology decision record
 ├── ENGINE_CHECKLIST.md     checklist of every engine part to build
-├── Docs/                   guides: Scripting.md, Networking.md
+├── Docs/                   guides: Editor.md, Scripting.md, Networking.md
 ├── CHANGELOG.md            history of changes
 ├── CMakeLists.txt, CMakePresets.json
 ├── Profiles/               PGO training profiles (*.profdata)
@@ -156,7 +159,7 @@ Nothonics/                  repository root: high-level documents
 │   ├── CMake/              build helpers: toolchains, compiler flags, module/shader/web/PGO helpers, web loader templates
 │   ├── Modules/            one folder per engine subsystem (see below)
 │   ├── Shaders/            engine Slang shaders
-│   ├── Editor/             desktop editor: model builder, terrain maker
+│   ├── Editor/             the scene editor, NtEditor
 │   ├── Resources/          the default icon
 │   ├── Templates/          the project that new games start from
 │   └── Tools/              NtCook (assets), NtPackage and NtSetup (installers), NtPerf (performance), NtDocs (API pages), NtReflect (type descriptions), NtServe (local Web server), NtTexture (pictures and textures)
@@ -203,7 +206,7 @@ Modules/<Module>/
 | **Cook** | Turns a folder of source assets into a package for one platform: a graph of what needs what, checks for missing files and circles, conversion of every kind of asset, and a cache that follows changes. Desktop only; used by the `NtCook` tool |
 | **Network** | Games for several players, see the [guide](Docs/Networking.md):<br>• encrypted connections over UDP and WebSockets, with reliable and fast channels; a simulated bad network<br>• replication of entities with priorities, prediction, interpolation, lag compensation, replays<br>• rollback for games without a server<br>• lobbies, matchmaking, ways through routers, a relay, games in the local network |
 | **Gameplay** | What most games need besides their rules:<br>• the game loop with fixed steps, timers, and game states that lie on top of each other<br>• cameras: free, orbit, behind a character, first person, 2D, with shake and blends<br>• saved games that survive a damaged file, options, and texts in many languages with their plurals |
-| **Runtime** | Ties the modules together, so a game describes its world as entities and components:<br>• `Engine` owns the world, input, physics (3D and 2D) and renderer, and runs them in order: input, fixed steps, frame systems, animation, transforms, sound, rendering; pause, time scale, single step<br>• components for meshes, lights, cameras, decals, probes, particles, sprites, bodies, colliders, joints, characters, animation, terrain, sounds and listeners; drawn positions are interpolated between physics steps<br>• collision, trigger and animation events as ECS events; models as entities<br>• scenes and prefabs, and components for materials, colliders, terrain and more from files<br>• cutscenes, panels of the user interface in the world, breakable things, color-blind modes<br>• levels that follow each other or stream in and out, saved states, and texts in the language of the player<br>• scripts on entities, which take over changes while the game runs<br>• `runGame` for a game in a window, `runHeadless` for servers and tests |
+| **Runtime** | Ties the modules together, so a game describes its world as entities and components:<br>• `Engine` owns the world, input, physics (3D and 2D) and renderer, and runs them in order: input, fixed steps, frame systems, animation, transforms, sound, rendering; pause, time scale, single step<br>• components for meshes, lights, cameras, decals, probes, particles, sprites, bodies, colliders, joints, characters, animation, terrain, sounds and listeners; drawn positions are interpolated between physics steps<br>• collision, trigger and animation events as ECS events; models as entities<br>• scenes and prefabs, and components for materials, colliders, terrain and more from files<br>• cutscenes, panels of the user interface in the world, breakable things, color-blind modes<br>• levels that follow each other or stream in and out, saved states, and texts in the language of the player<br>• scripts on entities, which take over changes while the game runs<br>• settings of the project in a file, and games without any C++<br>• `runGame` for a game in a window, `runHeadless` for servers and tests |
 | **Test** | In-house unit test framework and micro-benchmark harness |
 
 **Dependency rule:** a module depends only on modules listed above it in this table, and never on Editor, Tools or Sandbox. Core depends on nothing.

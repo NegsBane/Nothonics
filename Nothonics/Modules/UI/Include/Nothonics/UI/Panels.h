@@ -25,7 +25,7 @@ public:
     void print(StringView text, LogLevel level = LogLevel::Info); // from any thread
     void clear();
 
-    void setOpen(bool open);
+    void setOpen(bool open, bool takeFocus = true); // focus: what is typed goes to it
     bool open() const { return m_open; }
     void toggle() { setOpen(!m_open); }
     void draw(Context& ui);

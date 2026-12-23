@@ -192,6 +192,9 @@ public:
     RowRange beginRows(u32 count, f32 rowHeight = 0.0f); // pixels; 0: of a selectable
     void endRows();
 
+    // The innermost scrolling part shows this place, if it does not yet: of a row that beginRows left out, for example.
+    void reveal(f32 top, f32 bottom); // pixels
+
     void pushId(StringView id);
     void pushId(u64 id);
     void popId();
@@ -200,6 +203,24 @@ public:
     void endDisabled();
     // Moves the keyboard focus to the next widget.
     void focusNext() { m_focusNext = true; }
+
+    // --- Drag and drop --------------------------------------------------------------------------------------------
+    // The last widget can be dragged to a place that takes this kind of thing. `data` is for that place; `shown` goes along
+    // with the pointer. True while it is on its way.
+    bool dragSource(StringView kind, StringView data, StringView shown);
+    // The last widget takes such things: it gets a frame while one is over it. True once, when it is let go there.
+    bool dropTarget(StringView kind, String& data) { return dropTarget(kind, m_lastRect, data); }
+    // The same for a place, in pixels: in the window, or outside of all windows in the scene behind them
+    bool dropTarget(StringView kind, const Rect& rect, String& data);
+    StringView dragged() const { return m_dragKind; } // the kind of what is on its way; empty: nothing
+    StringView draggedData() const { return m_dragData; }
+
+    // --- Pointer and keys, for widgets of one's own -----------------------------------------------------------------
+    Vec2 mouse() const { return m_mouse; } // pixels
+    u8 modifiers() const { return m_modifiers; } // platform::KeyModifier
+    // A widget is held or edited: changes until then belong together, for undo.
+    bool busy() const { return m_active != 0 || m_edit.id != 0; }
+    void setCursor(platform::CursorShape shape) { m_nextCursor = shape; } // in this frame
 
     const Response& lastItem() const { return m_lastItem; }
     const Rect& lastRect() const { return m_lastRect; }
@@ -233,6 +254,7 @@ public:
     bool drag(StringView label, i32& value, f32 speed = 0.2f, i32 low = -2147483647, i32 high = 2147483647);
     bool drag(StringView label, Vec2& value, f32 speed = 0.01f);
     bool drag(StringView label, Vec3& value, f32 speed = 0.01f);
+    bool drag(StringView label, Vec4& value, f32 speed = 0.01f);
 
     // True when the text changes. `hint` shows while it is empty.
     bool textField(StringView label, String& text, StringView hint = {}, bool password = false);
@@ -360,6 +382,7 @@ private:
     struct KeyPress {
         platform::Key key;
         u8 modifiers;
+        u32 typed; // how much of m_typed came before it
     };
     struct Edit { // the text field being edited
         Id id = 0;
@@ -461,6 +484,7 @@ private:
     void plot(StringView label, Span<const f32> values, f32 low, f32 high, f32 height, bool bars);
     void finishNavigation();
     void finishScrolling();
+    void finishDragging();
 
     Context* m_parent = nullptr;
     bool m_ownFonts = false; // set, rather than those of the parent
@@ -532,6 +556,9 @@ private:
     bool m_activeKeepsTouch = false, m_activeSeen = false;
     Vec2 m_grab;            // where in the item the pointer took it
     f64 m_dragStart = 0.0, m_dragSum = 0.0;
+    String m_dragKind, m_dragData, m_dragShown; // see dragSource
+    Id m_dragFrom = 0;
+    bool m_dragCancelled = false; // until the button is released
     Id m_hovered = 0;
     f64 m_hoverStart = 0.0;
     u32 m_disabled = 0;

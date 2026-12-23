@@ -6,7 +6,7 @@
 #include <Nothonics/Runtime/Assets.h>
 #include <Nothonics/Runtime/SceneFile.h>
 
-#include "ComponentText.h"
+#include <Nothonics/Runtime/ComponentText.h>
 #include "LoadHelpers.h"
 
 namespace nt::runtime {
@@ -33,7 +33,7 @@ void ComponentText::describe(const ComponentTypes::Type& type, Fields& f, void* 
         if (type.function) type.describe(type.function, f, component);
         return;
     }
-    for (const FieldInfo& field : type.info().reflection->fields) f.reflected(field.name.data(), field.pointer(component), *field.type);
+    for (const FieldInfo& field : type.info().reflection->fields) f.reflected(field.name.data(), field.pointer(component), *field.type, &field);
 }
 
 void ComponentText::read(const JsonValue& json, const ComponentTypes::Type& type, u32 version, void* component, asset::LoadContext* context, asset::AssetManager* assets, EntityIds entities, Problem problem) {
@@ -49,7 +49,7 @@ void ComponentText::read(const JsonValue& json, const ComponentTypes::Type& type
     f.leave();
 }
 
-void ComponentText::write(JsonWriter& json, const ComponentTypes::Type& type, void* component, EntityIds ids, Problem problem, bool all) {
+void ComponentText::write(JsonWriter& json, const ComponentTypes::Type& type, void* component, EntityIds ids, Problem problem, bool all, const void* usual) {
     json.beginObject();
     const ecs::ComponentInfo& info = type.info();
     if (component && info.size > 0) {
@@ -64,7 +64,7 @@ void ComponentText::write(JsonWriter& json, const ComponentTypes::Type& type, vo
         Fields::Level& level = f.m_levels.emplace();
         if (!all) {
             level.object = static_cast<const u8*>(component);
-            level.fresh = static_cast<const u8*>(fresh);
+            level.fresh = static_cast<const u8*>(usual ? usual : fresh);
             level.size = info.size;
         }
         level.begun = true;

@@ -24,6 +24,7 @@ endforeach()
 
 # Tools run on the desktop, for every target.
 if(NOT NT_PLATFORM STREQUAL "Web")
+    add_subdirectory(Editor)
     add_subdirectory(Tools/Cook)
     add_subdirectory(Tools/Perf)
     add_subdirectory(Tools/Docs)

@@ -8,6 +8,7 @@
 #include <Nothonics/Platform/FileSystem.h>
 #include <Nothonics/Platform/Path.h>
 #include <Nothonics/Platform/Time.h>
+#include <Nothonics/Runtime/Project.h>
 
 namespace nt::runtime {
 
@@ -75,7 +76,8 @@ public:
         return m_started;
     }
 
-    void onEvent(platform::AppContext&, const platform::Event& event) override {
+    void onEvent(platform::AppContext& context, const platform::Event& event) override {
+        if (m_started && event.type == platform::EventType::CloseRequested && !m_game.onClose(m_engine)) context.stayOpen = true;
         if (m_started && !m_engine.handleEvent(event)) m_game.onEvent(m_engine, event);
     }
 
@@ -110,6 +112,7 @@ public:
         m_shaders.update();
         if (rhi::CommandList* commands = rhi::beginFrame(m_device)) {
             rhi::Texture* target = rhi::swapchainTexture(m_device);
+            m_game.onPrepare(m_engine, commands);
             m_engine.render(commands, target);
             m_game.onRender(m_engine, commands, target);
             rhi::endFrame(m_device);
@@ -164,7 +167,26 @@ bool mountGameAssets(asset::AssetManager& assets, const char* package, const cha
 #endif
 }
 
-int runGame(Game& game, const GameDesc& desc) {
+int runGame(Game& game, const GameDesc& given) {
+    GameDesc desc = given;
+    ProjectSettings project;
+    project.title = desc.title;
+    project.width = desc.width;
+    project.height = desc.height;
+    project.vsync = desc.vsync;
+    project.hdr = desc.hdr;
+    project.stepsPerSecond = static_cast<f32>(1.0 / desc.engine.fixedStep);
+    project.maxOriginDistance = desc.engine.maxOriginDistance;
+    project.gravity = desc.engine.physics.gravity;
+    project.gravity2D = desc.engine.physics2D.gravity;
+    if (loadProject(desc.assetPackage, desc.assetFolder, project)) {
+        desc.title = project.title.cStr();
+        desc.width = project.width;
+        desc.height = project.height;
+        desc.vsync = project.vsync;
+        desc.hdr = project.hdr;
+        configure(desc.engine, project);
+    }
     GameApplication application(game, desc);
     platform::AppDesc app;
     app.window.title = desc.title;

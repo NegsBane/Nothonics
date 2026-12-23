@@ -136,9 +136,13 @@ bool Context::handleEvent(const platform::Event& event) {
         const Key key = event.key.key;
         m_modifiers = event.key.modifiers;
         const bool shift = m_modifiers & platform::kModifierShift;
+        if (key == Key::Escape && !m_dragKind.empty()) {
+            m_dragCancelled = true;
+            return true;
+        }
         if (m_edit.id != 0) {
             if (key == Key::Tab) m_sequence += shift ? -1 : 1;
-            else m_keys.push({key, m_modifiers});
+            else m_keys.push({key, m_modifiers, m_typed.size()});
             return true;
         }
         if (key == Key::Tab) {
@@ -367,6 +371,7 @@ void Context::endFrame() {
     }
     finishNavigation();
     finishScrolling();
+    finishDragging();
 
     finishDocking();
 
@@ -764,7 +769,7 @@ bool Context::beginFloating(Popup& popup, bool modal, StringView title, f32 widt
     m_windowStack.back().contents = true;
 
     const f32 gap = floor(2.0f * m_scale);
-    Vec2 size{max(max(w.content.x, popup.width), 40.0f * m_scale), w.content.y};
+    Vec2 size{max(max(w.content.x, popup.width), 40.0f * m_scale), w.content.y + m_style.borderWidth}; // the content counts only the border below it
     if (modal) size.x = min(max(width, 0.0f), m_screen.x);
     size.y = min(size.y, m_screen.y - 2.0f * gap);
     Vec2 position = popup.position;
@@ -842,6 +847,58 @@ bool Context::beginContextMenu(StringView name) {
         if (index >= 0) m_popups[static_cast<u32>(index)].menu = true;
     }
     return beginPopup(name);
+}
+
+// --- Drag and drop -----------------------------------------------------------------------------------------------
+
+bool Context::dragSource(StringView kind, StringView data, StringView shown) {
+    if (m_dragKind.empty() && !m_dragCancelled && m_active == m_lastId && m_active != 0 && m_down[0] && !m_touch) {
+        const Vec2 moved = m_mouse - m_pressPosition;
+        if (abs(moved.x) + abs(moved.y) > 6.0f * m_scale) {
+            m_dragKind = kind;
+            m_dragData = data;
+            m_dragShown = shown;
+            m_dragFrom = m_lastId;
+        }
+    }
+    return m_dragFrom == m_lastId && m_dragFrom != 0;
+}
+
+bool Context::dropTarget(StringView kind, const Rect& rect, String& data) {
+    if (m_dragKind != kind || m_dragCancelled || m_hoveredWindow != m_window || m_disabled > 0) return false;
+    const Rect seen = m_window ? rect.intersected(m_window->list.clip()) : rect;
+    if (!seen.contains(m_mouse) || (m_window && m_lastId == m_dragFrom && rect == m_lastRect)) return false;
+    (m_window ? m_window->list : m_foreground).frame(seen, m_style.accent, 2.0f * m_scale, m_style.radius);
+    if (!m_released[0]) return false;
+    data = m_dragData;
+    return true;
+}
+
+void Context::finishDragging() {
+    if (m_dragKind.empty()) {
+        if (!m_down[0]) m_dragCancelled = false;
+        return;
+    }
+    if (m_released[0] || !m_down[0] || m_dragCancelled) {
+        m_dragKind.clear();
+        m_dragData.clear();
+        m_dragShown.clear();
+        m_dragFrom = 0;
+        m_dragCancelled = m_dragCancelled && m_down[0];
+        return;
+    }
+    const Vec2 size = measureText(textStyle(), m_dragShown), pad = m_style.itemPadding;
+    const Rect box = Rect::at(m_mouse + Vec2{14.0f, 10.0f} * m_scale, size + pad * 2.0f);
+    m_foreground.box(box, {.fill = m_style.popup.faded(0.9f), .border = m_style.accent, .borderWidth = m_style.borderWidth, .radius = m_style.radius});
+    m_foreground.text(box.min + pad, textStyle(), m_dragShown, m_style.text);
+}
+
+void Context::reveal(f32 top, f32 bottom) {
+    Scroll* s = m_scrolls.find(m_region.scroll);
+    if (!s) return;
+    const f32 above = top - m_style.spacing - s->top, below = bottom + m_style.spacing - (s->top + s->view);
+    if (above < 0.0f) s->target = s->offset + above;
+    else if (below > 0.0f) s->target = s->offset + below;
 }
 
 // --- Layout ------------------------------------------------------------------------------------------------------
@@ -1102,7 +1159,7 @@ Response Context::interactId(Id id, const Rect& rect, bool focusable, bool keeps
         m_activeSeen = true;
         r.held = m_down[0];
         if (m_released[0]) {
-            r.clicked = over;
+            r.clicked = over && m_dragFrom != id;
             m_active = 0;
         }
     }

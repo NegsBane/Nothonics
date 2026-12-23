@@ -1,0 +1,461 @@
+#include "Stage.h"
+
+#include <Nothonics/Editor/Editor.h>
+#include <Nothonics/Render/Image.h>
+#include <Nothonics/Test/Test.h>
+
+using namespace nt;
+using namespace nt::editor;
+using platform::Event, platform::EventType, platform::Key, platform::MouseButton;
+
+namespace {
+
+// The whole editor in a window that nobody sees, with hands on the mouse and the keyboard
+struct Hands final : runtime::Game {
+    Editor editor;
+    runtime::Engine* engine = nullptr;
+    ::nt::test::Context* context = nullptr;
+    void (*script)(Hands& hands) = nullptr; // called once per frame
+    u32 frame = 0;
+    u32 step = 0, wait = 0;
+    bool finished = false;
+    String picture; // to take at the end of this frame
+    render::TextureCapture capture;
+    String waiting;
+
+    Hands(EditorDesc desc, void (*s)(Hands&)) : editor(move(desc)), script(s) {}
+    void onTypes(runtime::ComponentTypes& types) override { editor.onTypes(types); }
+    bool onStart(runtime::Engine& e) override { return engine = &e, editor.onStart(e); }
+    void onEvent(runtime::Engine& e, const Event& event) override {
+        // Not those of the real mouse, which may be anywhere
+        if (event.window && (event.type == EventType::MouseMove || event.type == EventType::MouseEnter || event.type == EventType::MouseLeave)) return;
+        editor.onEvent(e, event);
+    }
+    void onUpdate(runtime::Engine& e, f64) override {
+        ++frame;
+        if (wait > 0) --wait;
+        else if (!finished) script(*this);
+        if (finished && waiting.empty()) requestQuit();
+        editor.onUpdate(e, 1.0 / 60.0);
+        if (editor.quitRequested()) requestQuit();
+    }
+    void onUi(runtime::Engine& e, ui::Context& ui) override {
+        if (ui.scale() != 1.0f) uiScale /= ui.scale(); // the places below are in pixels
+        editor.onUi(e, ui);
+    }
+    void onPrepare(runtime::Engine& e, rhi::CommandList* commands) override {
+        editor.onPrepare(e, commands);
+        render::Image image;
+        if (!waiting.empty() && capture.poll(image)) {
+            platform::createDirectory("RenderTestOutput");
+            render::writePng(String::format("RenderTestOutput/editor_%s.png", waiting.cStr()).cStr(), image);
+            waiting.clear();
+        }
+    }
+    void onRender(runtime::Engine& e, rhi::CommandList* commands, rhi::Texture* target) override {
+        if (picture.empty() || !waiting.empty()) return;
+        capture.start(e.device(), commands, target, rhi::ResourceState::ColorAttachment);
+        waiting = move(picture);
+        picture.clear();
+    }
+    void onStop(runtime::Engine& e) override { editor.onStop(e); }
+
+    void send(const Event& event) {
+        if (!engine->handleEvent(event)) editor.onEvent(*engine, event);
+    }
+    void move_(Vec2 p) {
+        Event e{};
+        e.type = EventType::MouseMove;
+        e.mouseMove = {static_cast<i32>(p.x), static_cast<i32>(p.y)};
+        send(e);
+    }
+    void button(Vec2 p, bool down, MouseButton which = MouseButton::Left, u8 modifiers = 0) {
+        Event e{};
+        e.type = down ? EventType::MouseButtonDown : EventType::MouseButtonUp;
+        e.mouseButton = {which, modifiers, static_cast<i32>(p.x), static_cast<i32>(p.y)};
+        send(e);
+    }
+    void key(Key k, u8 modifiers = 0) {
+        Event e{};
+        e.type = EventType::KeyDown;
+        e.key = {k, false, modifiers};
+        send(e);
+        e.type = EventType::KeyUp;
+        send(e);
+    }
+    Vec2 onScreen(Vec3 point) {
+        Vec2 pixel{-1, -1};
+        editor.viewport(0).project(point, pixel);
+        return pixel;
+    }
+    Document& document() { return editor.work().document; }
+    void type(const char* ascii) {
+        for (; *ascii; ++ascii) {
+            Event e{};
+            e.type = EventType::TextInput;
+            e.text.codepoint = static_cast<u8>(*ascii);
+            e.text.utf8[0] = *ascii;
+            send(e);
+        }
+    }
+    void next(u32 frames = 0) { ++step, wait = frames; }
+    void take(const char* name) { picture = name; }
+};
+
+bool runHands(Hands& hands) {
+    runtime::GameDesc desc;
+    desc.title = "Editor test";
+    desc.width = 1400;
+    desc.height = 860;
+    desc.hidden = true;
+    desc.shaderReload = false;
+    desc.frames = 4000;
+    desc.engine.editing = true;
+    desc.engine.audio.device = false;
+    static String folder;
+    folder = hands.editor.folder();
+    desc.assetFolder = folder.cStr();
+    return runtime::runGame(hands, desc) == 0;
+}
+
+void fill(TestFolder& folder) {
+    folder.writeCrate("Models/Crate.glb");
+    folder.write("Materials/Red.material", R"({"baseColor": [0.8, 0.05, 0.03], "roughness": 0.4})");
+    folder.write("Scripts/Spin.script", "prop speed = 90\nprop label = \"round\"\nfn update(dt) { self.rotation.y = self.rotation.y + speed * dt }\n");
+    folder.write("Levels/First.scene", R"({"entities": [
+        {"name": "Sun", "rotation": [-50, 35, 0], "position": [-3, 5, 0], "components": {"Sun": {}}},
+        {"name": "Ground", "position": [0, -0.5, 0], "components": {"Primitive": {"size": [40, 1, 40]}, "Collider": {"shape": "Box", "halfExtents": [20, 0.5, 20]}}},
+        {"name": "Camera", "position": [0, 3, 12], "rotation": [-12, 0, 0], "components": {"Camera": {}}},
+        {"name": "Ball", "position": [0, 1, 0], "components": {"Primitive": {"shape": "Sphere", "size": [2, 2, 2], "material": "@Materials/Red.material"}, "Collider": {"shape": "Sphere", "radius": 1}, "RigidBody": {}}},
+        {"name": "Tower", "position": [4, 0, -3], "children": [
+            {"name": "Lower", "position": [0, 1, 0], "components": {"Primitive": {"size": [2, 2, 2]}, "Script": {"script": "@Scripts/Spin.script"}}},
+            {"name": "Upper", "position": [0, 3, 0], "components": {"Primitive": {"shape": "Cone", "size": [2, 2, 2]}}}]}]})");
+}
+
+} // namespace
+
+NT_TEST(Editor, WorkInTheScene) {
+    TestFolder folder("NothonicsEditorTests");
+    fill(folder);
+    EditorDesc desc;
+    desc.folder = folder.path;
+    desc.scene = "Levels/First.scene";
+    desc.remember = false;
+    static bool passed;
+    passed = false;
+    Hands hands(move(desc), [](Hands& h) {
+        ::nt::test::Context& ntTestContext = *h.context;
+        Workspace& work = h.editor.work();
+        const auto named = [&](StringView name) {
+            Array<NodeId> all;
+            h.document().all(all);
+            for (const NodeId node : all) {
+                if (h.document().find(node)->name == name) return node;
+            }
+            return kNoNode;
+        };
+        const NodeId ball = named("Ball");
+        static Vec2 from, to;
+        static f32 height;
+        switch (h.step) {
+        case 0: return h.next(30);
+        case 1:
+            h.take("first");
+            return h.next(3);
+        case 2: // selects with a click
+            from = h.onScreen({0, 1, 0});
+            h.move_(from);
+            h.button(from, true);
+            h.button(from, false);
+            return h.next(2);
+        case 3: {
+            NT_EXPECT(work.selection().size() == 1 && work.primary() == ball);
+            h.take("selected");
+            // The arrow to the right
+            const Viewport& view = h.editor.viewport(0);
+            const f32 size = Gizmo::kSize * view.scale * view.unitsPerPixel({0, 1, 0});
+            from = h.onScreen({size * 0.8f, 1, 0});
+            to = h.onScreen({size * 0.8f + 3.0f, 1, 0});
+            h.move_(from);
+            h.button(from, true);
+            return h.next(1);
+        }
+        case 4:
+            h.move_((from + to) * 0.5f);
+            return h.next(1);
+        case 5:
+            h.move_(to);
+            return h.next(1);
+        case 6:
+            h.take("dragging");
+            h.button(to, false);
+            return h.next(2);
+        case 7:
+            NT_EXPECT_NEAR(distance(h.document().find(ball)->place.translation, Vec3{3, 1, 0}), 0.0f, 0.05f);
+            NT_EXPECT(h.document().undoLabel() == "Move" && h.document().stepsDone() == 1);
+            h.key(Key::Z, platform::kModifierControl);
+            NT_EXPECT_NEAR(distance(h.document().find(ball)->place.translation, Vec3{0, 1, 0}), 0.0f, 1e-6f);
+            NT_EXPECT(!h.document().modified());
+            // Up it goes, and plays: it falls there, not here
+            h.document().edit(ball).place.translation.y = 6.0f;
+            h.document().commit("Up");
+            h.key(Key::F5);
+            NT_EXPECT(h.editor.play().running());
+            return h.next(90);
+        case 8: {
+            NT_REQUIRE(h.editor.play().running());
+            height = 1e6f;
+            f32 turned = 0.0f;
+            h.editor.play().engine().world().query(ecs::QueryDesc().read<runtime::EntityName>().read<ecs::LocalTransform>()).each<const runtime::EntityName, const ecs::LocalTransform>([&](Entity, const runtime::EntityName& name, const ecs::LocalTransform& at) {
+                if (name.name.view() == "Ball") height = at.value.translation.y;
+                if (name.name.view() == "Lower") turned = abs(at.value.rotation.y);
+            });
+            NT_EXPECT(height < 5.0f && turned > 0.1f);
+            NT_EXPECT_NEAR(h.document().find(ball)->place.translation.y, 6.0f, 0.0f);
+            h.take("playing");
+            return h.next(3);
+        }
+        case 9:
+            h.key(Key::F6);
+            NT_EXPECT(h.editor.play().paused());
+            h.key(Key::F5);
+            NT_EXPECT(!h.editor.play().running());
+            // Four views, everything selected, turning
+            h.editor.setViewCount(4);
+            h.key(Key::A, platform::kModifierControl);
+            h.key(Key::E);
+            h.key(Key::F);
+            work.select(named("Lower"));
+            return h.next(30);
+        case 10:
+            h.take("four_views");
+            return h.next(3);
+        default:
+            passed = true;
+            h.finished = true;
+            return;
+        }
+    });
+    hands.context = &ntTestContext;
+    if (!runHands(hands)) return test::skipTest("no GPU");
+    NT_EXPECT(passed);
+}
+
+NT_TEST(Editor, Panels) {
+    TestFolder folder("NothonicsEditorPanelTests");
+    fill(folder);
+    EditorDesc desc;
+    desc.folder = folder.path;
+    desc.scene = "Levels/First.scene";
+    desc.remember = false;
+    static bool passed;
+    passed = false;
+    static TestFolder* files;
+    files = &folder;
+    // What the mouse has yet to do: a drag from one place to another (or a click, if they are the same)
+    static Vec2 from, to;
+    static u32 mouse, clicks;
+    static MouseButton which;
+    mouse = 0;
+    Hands hands(move(desc), [](Hands& h) {
+        ::nt::test::Context& ntTestContext = *h.context;
+        Workspace& work = h.editor.work();
+        if (mouse > 0) {
+            const u32 step = 7 - mouse--;
+            if (step == 1) h.move_(from);
+            if (step == 2) h.button(from, true, which);
+            if (step == 3 && !(from == to)) h.move_((from + to) * 0.5f);
+            if (step == 4 && !(from == to)) h.move_(to);
+            if (step == 5) h.button(to, false, which);
+            if (step == 6 && clicks > 1) --clicks, mouse = 5;
+            else if (step == 6) h.wait = from == to && clicks == 1 ? 40 : 2; // no second click by chance
+            return;
+        }
+        const auto drag = [&](Vec2 a, Vec2 b) { from = a, to = b, mouse = 6, clicks = 1, which = MouseButton::Left, ++h.step; };
+        const auto click = [&](Vec2 a, u32 count = 1, MouseButton button = MouseButton::Left) { from = to = a, mouse = 6, clicks = count, which = button, ++h.step; };
+        const auto named = [&](StringView name) {
+            Array<NodeId> all;
+            h.document().all(all);
+            for (const NodeId node : all) {
+                if (h.document().find(node)->name == name) return node;
+            }
+            return kNoNode;
+        };
+        static NodeId ball, tower;
+        static u32 count;
+        const auto component = [&](NodeId node, StringView type) {
+            for (const NodeComponent& c : h.document().find(node)->components) {
+                if (c.type == type) return c.json;
+            }
+            return String();
+        };
+        switch (h.step) {
+        case 0:
+            ball = named("Ball"), tower = named("Tower");
+            return h.next(20);
+        case 1: return click({43, 244}); // in the tree
+        case 2:
+            NT_EXPECT(work.primary() == ball);
+            return click({1215, 206}, 2); // the position along x
+        case 3:
+            h.take("inspector");
+            h.type("-3.5");
+            h.key(Key::Enter);
+            return h.next(2);
+        case 4:
+            NT_EXPECT_NEAR(h.document().find(ball)->place.translation.x, -3.5f, 1e-5f);
+            return click({1074, 462}); // Cast shadows
+        case 5:
+            NT_EXPECT(component(ball, "Primitive").view().contains("\"castShadows\""));
+            return drag({43, 244}, {52, 268}); // the ball into the tower
+        case 6:
+            NT_EXPECT(h.document().find(ball)->parent == tower);
+            NT_EXPECT_NEAR(distance(h.document().worldPlace(ball).translation, Vec3{-3.5f, 1, 0}), 0.0f, 1e-4f); // where it was
+            return click({58, 747}, 2); // the folder of materials
+        case 7:
+            NT_EXPECT(work.files.has("Materials/Red.material"));
+            h.take("materials");
+            return h.next(3);
+        case 8: return drag({58, 716}, h.onScreen({4, 1.2f, -2})); // on the lower box
+        case 9:
+            NT_EXPECT(component(named("Lower"), "Primitive").view().contains("Red.material"));
+            return click({400, 678}); // up again
+        case 10: return click({52, 779}, 2); // the folder of models
+        case 11:
+            count = h.document().count();
+            return drag({58, 716}, h.onScreen({-6, 0, 3}));
+        case 12: {
+            NT_EXPECT_EQ(h.document().count(), count + 1);
+            const NodeId crate = work.primary();
+            NT_REQUIRE(crate != kNoNode);
+            NT_EXPECT_NEAR(distance(h.document().worldPlace(crate).translation, Vec3{-6, 0, 3}), 0.0f, 0.1f);
+            h.key(Key::F2);
+            return h.next(3);
+        }
+        case 13:
+            h.key(Key::A, platform::kModifierControl);
+            h.type("Box of tea");
+            h.key(Key::Enter);
+            return h.next(3);
+        case 14:
+            NT_EXPECT(named("Box of tea") != kNoNode);
+            NT_EXPECT(h.document().modified());
+            h.key(Key::S, platform::kModifierControl);
+            NT_EXPECT(!h.document().modified());
+            NT_EXPECT(files->read("Levels/First.scene").view().contains("Box of tea"));
+            return click(h.onScreen({-6, 4, 3}), 1, MouseButton::Right);
+        case 15:
+            h.take("context_menu");
+            return h.next(3);
+        case 16:
+            h.key(Key::Escape);
+            work.duplicate();
+            return h.next(3);
+        case 17:
+            NT_EXPECT(!h.editor.onClose(*h.engine)); // there are changes
+            return h.next(5);
+        case 18:
+            h.take("close");
+            return h.next(3);
+        default:
+            passed = true;
+            h.finished = true;
+            return;
+        }
+    });
+    hands.context = &ntTestContext;
+    if (!runHands(hands)) return test::skipTest("no GPU");
+    NT_EXPECT(passed);
+}
+
+namespace {
+
+// A game with something of its own
+struct Hopper {
+    f32 height = 2.0f;
+    u32 hops = 0;
+};
+void describeHopper(runtime::Fields& f, Hopper& h) { f("height", h.height); }
+
+struct HoppingGame final : runtime::Game {
+    void onTypes(runtime::ComponentTypes& types) override { types.add<Hopper>("Hopper", &describeHopper); }
+    bool onStart(runtime::Engine& engine) override { return engine.levels().change(startScene.empty() ? "Levels/First.scene" : startScene.view(), {.fadeOut = 0.0f, .fadeIn = 0.0f}), true; }
+    void onUpdate(runtime::Engine& engine, f64) override {
+        engine.world().query(ecs::QueryDesc().write<Hopper>().write<ecs::LocalTransform>()).each<Hopper, ecs::LocalTransform>([&](Entity, Hopper& h, ecs::LocalTransform& at) {
+            at.value.translation.y = h.height;
+            ++h.hops;
+        });
+        ++updates;
+    }
+    static inline u32 made = 0, gone = 0, updates = 0;
+};
+
+} // namespace
+
+NT_TEST(Editor, GameWithComponents) {
+    TestFolder folder("NothonicsEditorGameTests");
+    fill(folder);
+    EditorDesc desc;
+    desc.folder = folder.path;
+    desc.remember = false;
+    desc.game = {[]() -> runtime::Game* { return ++HoppingGame::made, newObject<HoppingGame>(heapAllocator()); },
+                 [](runtime::Game* game) { ++HoppingGame::gone, deleteObject(heapAllocator(), static_cast<HoppingGame*>(game)); }};
+    folder.write(runtime::kProjectFile, R"({"title": "Hopping", "firstScene": "Levels/First.scene"})");
+    static bool passed;
+    passed = false;
+    Hands hands(move(desc), [](Hands& h) {
+        ::nt::test::Context& ntTestContext = *h.context;
+        Workspace& work = h.editor.work();
+        switch (h.step) {
+        case 0:
+            NT_EXPECT(work.path() == "Levels/First.scene"); // the project's first one
+            work.create("Hare", R"({"Primitive": {}, "Hopper": {"height": 3}})", {});
+            return h.next(10);
+        case 1:
+            h.take("own_component");
+            h.key(Key::F5);
+            return h.next(20);
+        case 2: {
+            NT_REQUIRE(h.editor.play().running());
+            u32 found = 0;
+            h.editor.play().engine().world().query(ecs::QueryDesc().read<Hopper>().read<ecs::LocalTransform>()).each<const Hopper, const ecs::LocalTransform>([&](Entity, const Hopper& hopper, const ecs::LocalTransform& at) {
+                ++found;
+                NT_EXPECT(hopper.hops > 5);
+                NT_EXPECT_NEAR(at.value.translation.y, 3.0f, 1e-6f);
+            });
+            NT_EXPECT_EQ(found, 1u);
+            // One frame at a time
+            h.key(Key::F6);
+            HoppingGame::updates = 0;
+            return h.next(5);
+        }
+        case 3:
+            NT_EXPECT_EQ(HoppingGame::updates, 0u);
+            h.key(Key::F7);
+            return h.next(5);
+        case 4:
+            NT_EXPECT_EQ(HoppingGame::updates, 1u);
+            h.key(Key::F5);
+            NT_EXPECT(!h.editor.play().running());
+            // Cooks what is saved
+            h.editor.cooking().launches = false;
+            h.editor.startCooking();
+            NT_EXPECT(!h.editor.cooking().running());
+            h.key(Key::S, platform::kModifierControl);
+            h.editor.startCooking();
+            NT_EXPECT(h.editor.cooking().running());
+            return h.next(1);
+        default:
+            if (h.editor.cooking().running()) return;
+            platform::FileInfo info;
+            NT_EXPECT(platform::fileInfo(h.editor.cooking().package().cStr(), info) == platform::FileError::None && info.size > 1000);
+            passed = true;
+            h.finished = true;
+            return;
+        }
+    });
+    hands.context = &ntTestContext;
+    if (!runHands(hands)) return test::skipTest("no GPU");
+    NT_EXPECT(passed);
+    NT_EXPECT(HoppingGame::made == 2 && HoppingGame::gone == 2); // for its types, and to play
+}

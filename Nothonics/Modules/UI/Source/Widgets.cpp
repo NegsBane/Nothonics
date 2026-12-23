@@ -410,6 +410,13 @@ bool Context::drag(StringView label, Vec3& value, f32 speed) {
     return changed;
 }
 
+bool Context::drag(StringView label, Vec4& value, f32 speed) {
+    f32 values[] = {value.x, value.y, value.z, value.w};
+    const bool changed = dragVector(label, values, speed);
+    value = {values[0], values[1], values[2], values[3]};
+    return changed;
+}
+
 // --- Colors ------------------------------------------------------------------------------------------------------
 
 bool Context::colorEdit(StringView label, LinearColor& color, bool alpha) {

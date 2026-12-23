@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[92% Complete] [713 of 768 Items Complete]
+[94% Complete] [728 of 768 Items Complete]
 
 ## Build & Infrastructure
 
@@ -766,16 +766,16 @@
 
 ## Editor
 
-- [ ] Editor application shell
-- [ ] Docking layout
-- [ ] Viewports and camera navigation
-- [ ] Scene hierarchy panel
-- [ ] Inspector (reflection-driven)
-- [ ] Asset browser
-- [ ] Selection and picking
-- [ ] Transform gizmos (translate, rotate, scale)
-- [ ] Undo / redo
-- [ ] Play-in-editor
+- [x] Editor application shell
+- [x] Docking layout
+- [x] Viewports and camera navigation
+- [x] Scene hierarchy panel
+- [x] Inspector (reflection-driven)
+- [x] Asset browser
+- [x] Selection and picking
+- [x] Transform gizmos (translate, rotate, scale)
+- [x] Undo / redo
+- [x] Play-in-editor
 - [ ] Model builder
   - [ ] Primitive creation
   - [ ] Vertex / edge / face selection
@@ -797,11 +797,11 @@
 - [ ] Material editor
 - [ ] Animation preview
 - [ ] Particle editor
-- [ ] Profiler viewer
-- [ ] Log and console panel
-- [ ] Project settings
-- [ ] Cook and launch
-- [ ] Multiple viewports
+- [x] Profiler viewer
+- [x] Log and console panel
+- [x] Project settings
+- [x] Cook and launch
+- [x] Multiple viewports
 - [ ] Timeline editor
 - [ ] UI editor
 - [ ] Navigation mesh tools

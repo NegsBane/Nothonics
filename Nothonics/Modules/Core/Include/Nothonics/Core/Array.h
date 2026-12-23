@@ -146,6 +146,20 @@ public:
         m_data[--m_size].~T();
     }
 
+    // Removes those for which the function says true, and keeps the order of the others. Returns how many are gone.
+    template <typename F>
+    u32 removeIf(F&& gone) {
+        u32 kept = 0;
+        const u32 before = m_size;
+        for (u32 i = 0; i < before; ++i) {
+            if (gone(m_data[i])) continue;
+            if (kept != i) m_data[kept] = nt::move(m_data[i]);
+            ++kept;
+        }
+        while (m_size > kept) pop();
+        return before - kept;
+    }
+
     // Removes an element by moving the last element into its place (order not preserved).
     void removeAtSwap(u32 index) {
         NT_ASSERT(index < m_size, "Array index out of range");

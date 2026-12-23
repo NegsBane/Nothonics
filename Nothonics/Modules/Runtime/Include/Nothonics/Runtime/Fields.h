@@ -53,6 +53,8 @@ struct FieldRef {
     const char* const* names = nullptr;
     const TypeInfo* type = nullptr;
     const FunctionRef<void(StringView path)>* load = nullptr;
+    StringView asset = {}; // of an Asset: the name of its type, "nt::runtime::Model"
+    const FieldInfo* info = nullptr; // of types with reflection: its attributes, such as the range
 };
 // Sees every member that a component's function describes, one after the other. What it writes to them counts, if it says so.
 class FieldVisitor {
@@ -97,7 +99,7 @@ public:
                                    if (path.empty()) h.reset();
                                    else if (context) h = context->require<T>(path, false);
                                    else if (assets) h = assets->load<T>(path);
-                               }, &value};
+                               }, &value, typeName<T>()};
         asset(name, path, handle);
     }
     // Lists: of points, and of assets, where null stands for none.
@@ -121,7 +123,7 @@ public:
                 }
             }
         } else if (m_mode == Mode::Visit) {
-            m_visitor->field({name, FieldRef::Kind::List});
+            visit({name, FieldRef::Kind::List});
         } else if (m_mode == Mode::Write && !values.empty()) {
             beginList(name);
             for (const asset::AssetHandle<T>& handle : values) listItem(handle.path());
@@ -163,7 +165,7 @@ public:
             }
             return;
         }
-        if (m_mode == Mode::Visit) return m_visitor->field({name, FieldRef::Kind::List});
+        if (m_mode == Mode::Visit) return visit({name, FieldRef::Kind::List});
         if (values.empty()) return;
         if (m_mode == Mode::Write) beginList(name);
         for (T& value : values) {
@@ -193,6 +195,7 @@ private:
     struct AnyHandle {
         void (*load)(void* handle, StringView path, asset::LoadContext* context, asset::AssetManager* assets);
         void* handle;
+        StringView type;
     };
     struct Level {
         // Reading
@@ -218,7 +221,8 @@ private:
     void key(const char* name);
     void numbers(const char* name, f32* values, u32 count, u32 least);
     void asset(const char* name, const String& path, const AnyHandle& handle);
-    void reflected(const char* name, void* value, const TypeInfo& type);
+    void reflected(const char* name, void* value, const TypeInfo& type, const FieldInfo* info = nullptr);
+    void visit(FieldRef field);
     void choose(const char* name, u32& value, const char* const* names, u32 count, const void* where);
     bool enter(const char* name);
     void enterItem(const JsonValue& json);
@@ -232,6 +236,7 @@ private:
     Mode m_mode = Mode::Read;
     bool m_changes = false; // while visiting
     FieldVisitor* m_visitor = nullptr;
+    const FieldInfo* m_info = nullptr; // of the member being visited
     u32 m_version = 1;
     Array<Level> m_levels;
     Array<Rename> m_renames;

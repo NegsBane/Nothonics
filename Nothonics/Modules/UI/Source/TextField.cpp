@@ -133,7 +133,16 @@ u8 Context::editText(Id id, const Rect& rect, const Response& response, String& 
         }
         if (!m_down[0]) m_edit.justStarted = false;
 
-        // Keys and typed text, in the order: keys first, as they rarely mix within a frame
+        // Keys and typed text in their order: in a slow frame there may be both
+        u32 inserted = 0;
+        const auto insertUntil = [&](u32 end) {
+            if (end <= inserted) return;
+            replaceSelection(text, m_typed.view().substr(inserted, end - inserted));
+            inserted = end;
+            m_edit.blink = m_time;
+            m_edit.wantedX = -1.0f;
+            events |= kEditChanged;
+        };
         const auto jump = [&](u32 to, bool select) {
             m_edit.cursor = to;
             if (!select) m_edit.anchor = to;
@@ -141,6 +150,7 @@ u8 Context::editText(Id id, const Rect& rect, const Response& response, String& 
         };
         for (u32 k = 0; k < m_keys.size() && !(events & kEditEnded); ++k) {
             const KeyPress press = m_keys[k];
+            insertUntil(press.typed);
             const bool shift = press.modifiers & platform::kModifierShift, control = press.modifiers & (platform::kModifierControl | platform::kModifierSuper);
             const bool selected = m_edit.cursor != m_edit.anchor;
             m_edit.blink = m_time;
@@ -234,12 +244,7 @@ u8 Context::editText(Id id, const Rect& rect, const Response& response, String& 
             default: break;
             }
         }
-        if (!m_typed.empty() && !(events & kEditEnded)) {
-            replaceSelection(text, m_typed);
-            m_edit.blink = m_time;
-            m_edit.wantedX = -1.0f;
-            events |= kEditChanged;
-        }
+        if (!(events & kEditEnded)) insertUntil(m_typed.size());
         m_keys.clear();
         m_typed.clear();
         if ((m_pressedNow && !response.pressed && !rect.contains(m_mouse)) || m_sequence != 0) events |= kEditEnded;

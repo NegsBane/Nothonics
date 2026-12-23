@@ -115,8 +115,8 @@ void Console::complete(StringView start, Array<StringView>& names) const {
     sort(names.span(), [](StringView a, StringView b) { return a < b; });
 }
 
-void Console::setOpen(bool open) {
-    m_takeFocus = open && !m_open;
+void Console::setOpen(bool open, bool takeFocus) {
+    m_takeFocus = takeFocus && open && !m_open;
     m_open = open;
 }
 

@@ -5,7 +5,7 @@
 
 namespace nt::runtime {
 
-// One component as a JSON object, for scenes and saved games.
+// One component as a JSON object: for scenes and saved games, and for editors.
 struct ComponentText {
     using Problem = FunctionRef<void(String message)>;
     using EntityIds = FunctionRef<void(Entity& entity, String& id)>; // from one to the other
@@ -15,8 +15,8 @@ struct ComponentText {
     static void describe(const ComponentTypes::Type& type, Fields& f, void* component);
     // `component` keeps what the text does not have. `context` or `assets`: where assets come from.
     static void read(const JsonValue& json, const ComponentTypes::Type& type, u32 version, void* component, asset::LoadContext* context, asset::AssetManager* assets, EntityIds entities, Problem problem);
-    // `all`: also members that have their default values
-    static void write(JsonWriter& json, const ComponentTypes::Type& type, void* component, EntityIds ids, Problem problem, bool all = false);
+    // `all`: also members that have their default values. `usual`: what to compare with instead of a fresh component.
+    static void write(JsonWriter& json, const ComponentTypes::Type& type, void* component, EntityIds ids, Problem problem, bool all = false, const void* usual = nullptr);
     // The same for anything that is described by a function
     using Description = FunctionRef<void(Fields& f)>;
     static void read(const JsonValue& json, Description describe, asset::AssetManager* assets, EntityIds entities, Problem problem);

@@ -111,6 +111,24 @@ NT_TEST(RenderViews, TargetsScenesAndLayersArrays) { testStage(ntTestContext, rh
 NT_TEST(RenderViews, SplitScreen) { testSplitScreen(ntTestContext, "split_screen", false); }
 NT_TEST(RenderViews, SplitScreenRayTraced) { testSplitScreen(ntTestContext, "split_screen_rt", true); }
 
+// The jitter of the anti-aliasing moves everything by the same part of a pixel, however far away it is.
+NT_TEST(RenderViews, Jitter) {
+    const Projection projections[] = {Projection::Perspective, Projection::Orthographic};
+    for (const Projection projection : projections) {
+        Camera camera;
+        camera.projection = projection;
+        camera.farPlane = 10000.0f;
+        const ViewMatrices m = makeViewMatrices(camera, 640, 360, 3, true, nullptr);
+        NT_EXPECT(length(m.jitter) > 0.05f && length(m.jitter) < 0.75f);
+        const f32 depths[] = {1.0f, 20.0f, 5000.0f};
+        for (const f32 depth : depths) {
+            const Vec4 steady = m.viewProjection * Vec4{0.3f, 0.2f, -depth, 1}, moved = m.jitteredViewProjection * Vec4{0.3f, 0.2f, -depth, 1};
+            NT_EXPECT_NEAR((moved.x / moved.w - steady.x / steady.w) * 320.0f, -m.jitter.x, 1e-3f);
+            NT_EXPECT_NEAR((moved.y / moved.w - steady.y / steady.w) * 180.0f, -m.jitter.y, 1e-3f);
+        }
+    }
+}
+
 // Light clusters and shadows of an orthographic camera.
 NT_TEST(RenderViews, OrthographicLights) {
     Gpu gpu;

@@ -1,6 +1,6 @@
 #include "WorldState.h"
 
-#include "ComponentText.h"
+#include <Nothonics/Runtime/ComponentText.h>
 #include "PhysicsSync.h"
 
 #include <Nothonics/Core/Algorithm.h>

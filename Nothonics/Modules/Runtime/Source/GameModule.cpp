@@ -1,4 +1,4 @@
-#include "ComponentText.h"
+#include <Nothonics/Runtime/ComponentText.h>
 
 #include <Nothonics/Core/CVar.h>
 #include <Nothonics/Core/Log.h>

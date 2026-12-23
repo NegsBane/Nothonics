@@ -1,5 +1,7 @@
 #include "RenderSync.h"
 
+#include "Editing.h"
+
 #include <Nothonics/Core/Algorithm.h>
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Math/Scalar.h>
@@ -331,7 +333,7 @@ void RenderSync::render(rhi::CommandList* commands, rhi::Texture* target, rhi::R
     Array<Ordered> cameras;
     bool covered = false;
     m_allCameras.each<const CameraView, const WorldTransform>([&](Entity entity, const CameraView& camera, const WorldTransform& world) {
-        if (!camera.active) return;
+        if (!draws(m_world, entity) || !camera.active) return;
         Ordered item{};
         item.order = camera.order;
         item.toTexture = camera.texture != kNoTexture;
@@ -390,8 +392,8 @@ void RenderSync::drawSprites(rhi::CommandList* commands, rhi::Texture* target, b
     Camera2D camera;
     bool found = false;
     LinearColor ambient{1, 1, 1, 1};
-    m_cameras2D.each<const Camera2DView, const WorldTransform>([&](Entity, const Camera2DView& view, const WorldTransform& world) {
-        if (!view.active || found) return;
+    m_cameras2D.each<const Camera2DView, const WorldTransform>([&](Entity entity, const Camera2DView& view, const WorldTransform& world) {
+        if (!draws(m_world, entity) || !view.active || found) return;
         found = true;
         camera.center = world.matrix.translation().xy();
         camera.viewHeight = view.viewHeight;

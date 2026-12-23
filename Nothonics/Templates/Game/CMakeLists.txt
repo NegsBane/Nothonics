@@ -24,7 +24,8 @@ nt_add_game(@NAME@
     VERSION ${PROJECT_VERSION}
     COMPANY ""
     ICON Icon.png
-    ASSETS Assets)
+    ASSETS Assets
+    EDITOR)
 
 # Starts the game unseen, and fails if it reports a problem.
 nt_add_game_test(@NAME@ --frames=60 --hidden)

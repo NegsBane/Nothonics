@@ -98,6 +98,7 @@ struct Primitive {
     bool castShadows = true;
     bool visible = true;
 };
+geometry::Mesh primitiveMesh(PrimitiveShape shape, Vec3 size);
 
 // --- 2D ---------------------------------------------------------------------------------------------------------------
 

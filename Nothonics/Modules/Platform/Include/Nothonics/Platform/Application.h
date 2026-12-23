@@ -11,6 +11,8 @@ struct AppContext {
     bool quitRequested = false;
     int exitCode = 0; // of the program; may be set until onShutdown returns
 
+    bool stayOpen = false; // set while handling a CloseRequested of the main window: the program goes on
+
     void requestQuit() { quitRequested = true; }
 };
 
@@ -24,7 +26,7 @@ public:
     // Return false to abort startup.
     virtual bool onInit(AppContext& context) = 0;
     // Events from every window (event.window says which) and device events (window is null).
-    // A CloseRequested from the main window ends the run after this returns.
+    // A CloseRequested from the main window ends the run after this returns, unless context.stayOpen.
     virtual void onEvent(AppContext& context, const Event& event) {
         NT_UNUSED(context);
         NT_UNUSED(event);

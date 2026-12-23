@@ -1,9 +1,11 @@
 #include <Nothonics/Runtime/Engine.h>
+#include <Nothonics/Runtime/Project.h>
 
 #include "AudioSync.h"
 #include "BreakableSync.h"
 #include "CutsceneSync.h"
 #include "AssetSync.h"
+#include "Editing.h"
 #include "ModelSync.h"
 #include "SceneSync.h"
 #include "NavigationSync.h"
@@ -44,7 +46,22 @@ void registerScriptLoader(asset::AssetManager& assets) {
     assets.registerLoader<ScriptFile>(loader);
 }
 
+void registerProjectLoader(asset::AssetManager& assets) {
+    asset::AssetLoader<ProjectSettings> loader;
+    loader.load = [](ProjectSettings& settings, asset::LoadContext& context) {
+        const Span<const u8> data = context.data();
+        String error;
+        return readProject(StringView(reinterpret_cast<const char*>(data.data()), data.size()), settings, &error) || context.fail("%s", error.cStr());
+    };
+    assets.registerLoader<ProjectSettings>(loader);
+}
+
 } // namespace
+
+void Engine::setFixedStep(f64 seconds) {
+    m_timestep = gameplay::FixedTimestep(seconds, m_maxSteps);
+    m_time.fixedStep = seconds;
+}
 
 Engine::Engine() { addEngineComponents(m_components); }
 Engine::~Engine() { shutdown(); }
@@ -52,6 +69,7 @@ Engine::~Engine() { shutdown(); }
 Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     shutdown();
     m_device = device;
+    m_editing = desc.editing;
     if (device) {
         m_graphics = makeUnique<Graphics>();
         Graphics& g = *m_graphics;
@@ -121,6 +139,7 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     registerLoaders(*m_assets, *m_sceneSync);
     registerTextLoader(*m_assets);
     registerScriptLoader(*m_assets);
+    registerProjectLoader(*m_assets);
     m_physicsSync = makeUnique<PhysicsSync>(*m_world, *m_physics, *m_physics2D);
     m_worldState = makeUnique<WorldState>(*m_world, m_components, *m_assets, *m_physicsSync, *m_physics, *m_physics2D, m_origin);
     m_levels = makeUnique<Levels>(*this, *m_worldState);
@@ -147,9 +166,9 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_subtitles.clear();
     m_spoken = {};
     m_cutsceneEvents = {};
-    m_timestep = gameplay::FixedTimestep(desc.fixedStep, desc.maxStepsPerFrame);
+    m_maxSteps = desc.maxStepsPerFrame;
     m_time = {};
-    m_time.fixedStep = desc.fixedStep;
+    setFixedStep(desc.fixedStep);
     m_origin = {};
     m_originShift = {};
     m_maxOriginDistance = desc.maxOriginDistance;
@@ -226,6 +245,11 @@ bool Engine::handleEvent(const platform::Event& event) {
     finishUi(); // events are for the next frame, also if the last one was not rendered
     if (m_ui) {
         bool taken = m_ui->handleEvent(event);
+        if (m_editing) {
+            if (taken) return true;
+            m_input.handleEvent(event);
+            return false;
+        }
         if (taken || m_ui->wantsMouse()) m_screenSync->pointerGone();
         else taken = m_screenSync->handleEvent(event);
         if (taken || m_ui->wantsMouse() || m_screenSync->covered()) m_panelSync->pointerGone();
@@ -269,8 +293,8 @@ bool Engine::screenCamera(Vec3& position) const {
     i32 order = 0x7FFFFFFF;
     bool found = false;
     ecs::Query cameras = m_world->query(ecs::QueryDesc().read<CameraView>().read<WorldTransform>());
-    cameras.each<const CameraView, const WorldTransform>([&](Entity, const CameraView& camera, const WorldTransform& world) {
-        if (!camera.active || camera.texture != render::kNoTexture || camera.order >= order) return;
+    cameras.each<const CameraView, const WorldTransform>([&](Entity entity, const CameraView& camera, const WorldTransform& world) {
+        if (!camera.active || !draws(*m_world, entity) || camera.texture != render::kNoTexture || camera.order >= order) return;
         order = camera.order;
         position = world.matrix.translation();
         found = true;
@@ -321,7 +345,7 @@ void Engine::update(f64 deltaSeconds) {
 
     u32 steps = 0;
     f64 delta = 0.0;
-    if (m_levels->standsStill()) {
+    if (m_levels->standsStill() || m_editing) {
         m_stepOnce = false;
     } else if (!m_paused) {
         delta = deltaSeconds * m_timeScale;
@@ -340,15 +364,15 @@ void Engine::update(f64 deltaSeconds) {
         finishUi();
         m_ui->beginFrame(m_screen, deltaSeconds);
         m_panelSync->beginFrames(m_screen, deltaSeconds, panelPointerInCenter);
-        m_screenSync->update(m_screen, m_ui->scale(), deltaSeconds);
+        if (!m_editing) m_screenSync->update(m_screen, m_ui->scale(), deltaSeconds);
         m_uiOpen = true;
     }
 
     realTimers.update(deltaSeconds);
     states.update(deltaSeconds);
-    m_scripts->begin();
+    if (!m_editing) m_scripts->begin();
     for (u32 i = 0; i < steps; ++i) fixedStep();
-    m_scripts->update(delta, m_levels->standsStill() ? 0.0 : deltaSeconds);
+    if (!m_editing) m_scripts->update(delta, m_levels->standsStill() ? 0.0 : deltaSeconds);
     frameSystems.run(*m_world, delta);
     m_subtitles.update(static_cast<f32>(delta));
     m_cutsceneSync->update(static_cast<f32>(delta));
@@ -369,7 +393,7 @@ void Engine::update(f64 deltaSeconds) {
     }
     m_physicsSync->restore();
     m_navigationSync->restore();
-    m_audioSync->update(static_cast<f32>(deltaSeconds), (m_paused || m_levels->standsStill()) && steps == 0);
+    if (!m_editing) m_audioSync->update(static_cast<f32>(deltaSeconds), (m_paused || m_levels->standsStill()) && steps == 0);
     m_audio->update(deltaSeconds);
     if (m_renderSync) {
         m_terrainSync->update(); // sculpting shows even while paused

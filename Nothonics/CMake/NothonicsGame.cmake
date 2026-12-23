@@ -6,6 +6,8 @@
 #                              the game runs: see Runtime/GameModule.h
 #     [SERVER <file>...]       those with the main() of a dedicated server, which calls runtime::runHeadless: for the program
 #                              <name>Server, with the same SOURCES and NT_GAME_SERVER=1. Not for the Web
+#     [EDITOR]                 the program <name>Editor: the scene editor, which knows the components of the game and plays it.
+#                              One of the SOURCES needs NT_GAME(YourGame). Not for the Web and Shipping
 #     [TITLE <text>] [VERSION <1.2.3>] [COMPANY <text>] [COPYRIGHT <text>]
 #     [ICON <picture.png>]     the engine's if missing
 #     [REFLECT <header>...]    types marked with NT_REFLECT in them are described in <name of the header>.reflect.h
@@ -13,6 +15,7 @@
 #     [MODULES <module>...])   besides Runtime
 #   Targets: <name>, <name>Code with HOST, and <name>_package for players: on Windows <name>Setup.exe, on the Web a folder for the server.
 #   For the Web, <name>_serve shows the game in a browser on this computer.
+#   With EDITOR also <name>Editor: Docs/Editor.md.
 #   With SERVER also <name>Server, and <name>Server_package: a folder to copy to the computer that serves.
 #
 # nt_windows_resources(<target> ICON ... TITLE ... VERSION ... COMPANY ... COPYRIGHT ...)
@@ -238,7 +241,7 @@ function(nt_game_code NAME PROGRAM)
 endfunction()
 
 function(nt_add_game NAME)
-    cmake_parse_arguments(ARG "" "TITLE;VERSION;COMPANY;COPYRIGHT;ICON;ASSETS" "SOURCES;HOST;SERVER;MODULES;REFLECT" ${ARGN})
+    cmake_parse_arguments(ARG "EDITOR" "TITLE;VERSION;COMPANY;COPYRIGHT;ICON;ASSETS" "SOURCES;HOST;SERVER;MODULES;REFLECT" ${ARGN})
     # As in a GLOB, so that they are found among the sources however they are written
     foreach(files SOURCES HOST SERVER)
         set(whole)
@@ -308,7 +311,25 @@ function(nt_add_game NAME)
     if(ARG_SERVER AND NOT NT_PLATFORM STREQUAL "Web")
         _nt_game_server(${NAME})
     endif()
+    if(ARG_EDITOR AND NOT NT_PLATFORM STREQUAL "Web" AND NOT CMAKE_BUILD_TYPE STREQUAL "Shipping")
+        _nt_game_editor(${NAME})
+    endif()
 endfunction()
+
+# For nt_add_game: the editor with the code of the game in it.
+macro(_nt_game_editor GAME)
+    set(editor ${GAME}Editor)
+    add_executable(${editor} ${ARG_SOURCES} ${NT_ENGINE_DIR}/Editor/Program/Main.cpp)
+    target_link_libraries(${editor} PRIVATE Nothonics::Editor ${ARG_MODULES} Nothonics::CompilerOptions)
+    target_compile_definitions(${editor} PRIVATE NT_EDITOR_GAME=1 "NT_GAME_TITLE=\"${ARG_TITLE}\"" "NT_GAME_VERSION=\"${ARG_VERSION}\"" "NT_GAME_PACKAGE=\"${GAME}.ntpak\"")
+    if(ARG_REFLECT)
+        nt_reflect(${editor} ${ARG_REFLECT})
+    endif()
+    if(ARG_ASSETS)
+        target_compile_definitions(${editor} PRIVATE "NT_GAME_ASSETS=\"${assets}\"")
+    endif()
+    nt_windows_resources(${editor} ICON ${ARG_ICON} TITLE "${ARG_TITLE} Editor" VERSION ${ARG_VERSION} COMPANY ${ARG_COMPANY} COPYRIGHT ${ARG_COPYRIGHT})
+endmacro()
 
 # For nt_add_game: the same game without window and GPU, in a console.
 macro(_nt_game_server GAME)

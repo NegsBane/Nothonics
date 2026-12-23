@@ -80,14 +80,10 @@ void AssetSync::sync(Table<Component>& table, Find&& find, Make&& make, Release&
     table.records.removeIf([&](const Record& record) { return !m_world->has<Component>(record.entity); }, release);
 }
 
-render::MeshId AssetSync::meshOf(const Primitive& primitive) {
-    for (const SharedMesh& known : m_meshes) {
-        if (known.shape == primitive.shape && known.size.x == primitive.size.x && known.size.y == primitive.size.y && known.size.z == primitive.size.z) return known.mesh;
-    }
-    const Vec3 size = primitive.size;
+geometry::Mesh primitiveMesh(PrimitiveShape shape, Vec3 size) {
     geometry::Mesh mesh;
     Vec3 stretch{1, 1, 1};
-    switch (primitive.shape) {
+    switch (shape) {
     case PrimitiveShape::Box: mesh = geometry::makeCube(size).toMesh(); break;
     case PrimitiveShape::Plane: mesh = geometry::makePlane({size.x, size.z}).toMesh(); break;
     case PrimitiveShape::Sphere: mesh = geometry::makeUvSphere(0.5f, 48, 24).toMesh(), stretch = size; break;
@@ -108,7 +104,14 @@ render::MeshId AssetSync::meshOf(const Primitive& primitive) {
         for (Vec3& p : mesh.positions) p = p * stretch;
         for (Vec3& n : mesh.normals) n = normalize(Vec3{n.x * stretch.y * stretch.z, n.y * stretch.x * stretch.z, n.z * stretch.x * stretch.y});
     }
-    m_meshes.push({primitive.shape, size, m_scene->addMesh(mesh, "Primitive")});
+    return mesh;
+}
+
+render::MeshId AssetSync::meshOf(const Primitive& primitive) {
+    for (const SharedMesh& known : m_meshes) {
+        if (known.shape == primitive.shape && known.size.x == primitive.size.x && known.size.y == primitive.size.y && known.size.z == primitive.size.z) return known.mesh;
+    }
+    m_meshes.push({primitive.shape, primitive.size, m_scene->addMesh(primitiveMesh(primitive.shape, primitive.size), "Primitive")});
     return m_meshes.back().mesh;
 }
 

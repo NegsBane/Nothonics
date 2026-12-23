@@ -2,6 +2,26 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-22: The editor
+
+[Docs/Editor.md](Docs/Editor.md) is the guide.
+
+### Added
+- **NtEditor:** shows and changes scenes. It has a tree of the objects, an inspector for all components, the files of the project, up to four views, arrows and rings to move, rotate and scale, undo without limit, prefabs, copy and paste, and a console and profiler. Windows dock where one likes.
+- **Playing in the editor:** the scene runs as it is, in a copy, with pause and single steps.
+- **Cook and launch:** packs the assets and starts the game from the package.
+- **`nt_add_game(... EDITOR)`:** the same editor with the code and the components of a game. Projects from the template have it.
+- **Runtime:** `Project.settings` holds the title, first scene, window, steps and gravity of a game. `SceneGame` runs games that have only scenes and scripts.
+- **UI:** drag and drop between widgets, `reveal` to scroll to a place, `busy`, and four numbers in one `drag`.
+- **Core:** `Array::removeIf`.
+
+### Fixed
+- **Render:** with TAA, orthographic cameras shook by an amount that grew with the distance to the camera. Pictures were blurred, and far away nothing was seen at all.
+- **Render:** `TextureCapture::poll` could return a picture that was only partly copied.
+- **UI:** when a slow frame brought text and keys together, the keys came first, so Enter lost what was typed before it.
+- **UI:** menus and other popups were one pixel too small and had a scroll bar for it.
+- **ECS:** two component types with the same name but different sizes are reported now; before, they overwrote each other.
+
 ## 2026-12-22: Tools
 
 ### Added

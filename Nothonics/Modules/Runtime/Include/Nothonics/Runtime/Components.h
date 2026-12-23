@@ -116,6 +116,9 @@ struct CameraView {
     bool active = true;
 };
 
+// In a world that is edited (EngineDesc::editing), only cameras with this draw.
+struct EditorCamera {};
+
 // Projects along the entity's -y axis into its unit box.
 struct DecalProjector {
     render::DecalDesc decal; // transform is the entity's

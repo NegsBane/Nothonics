@@ -47,9 +47,20 @@ public:
     virtual void onUpdate(Engine& engine, f64 deltaSeconds) { NT_UNUSED(engine), NT_UNUSED(deltaSeconds); }
     // After Engine::update: the place for menus and displays, with engine.ui().
     virtual void onUi(Engine& engine, ui::Context& ui) { NT_UNUSED(engine), NT_UNUSED(ui); }
+    // Before the engine draws, outside a pass: for pictures that it shows.
+    virtual void onPrepare(Engine& engine, rhi::CommandList* commands) { NT_UNUSED(engine), NT_UNUSED(commands); }
     // After the engine's picture, outside a pass: the target is in ColorAttachment.
     virtual void onRender(Engine& engine, rhi::CommandList* commands, rhi::Texture* target) { NT_UNUSED(engine), NT_UNUSED(commands), NT_UNUSED(target); }
     virtual void onStop(Engine& engine) { NT_UNUSED(engine); }
+    // The user closes the window. False: not now, the game may ask first. (Not on the Web, where pages just go.)
+    virtual bool onClose(Engine& engine) {
+        NT_UNUSED(engine);
+        return true;
+    }
+
+    // The scene that an editor wants to see played; empty: the game begins as always. For onStart:
+    //   engine.levels().change(startScene.empty() ? "Levels/First.scene" : startScene.view());
+    String startScene;
 
     // When the code of the game has changed while it runs: see GameModule.h.
     virtual bool canReload() const { return false; }

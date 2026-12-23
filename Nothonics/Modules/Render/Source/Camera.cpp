@@ -43,12 +43,14 @@ ViewMatrices makeViewMatrices(const Camera& camera, u32 width, u32 height, u64 f
     if (jitter && width && height) {
         const u32 index = static_cast<u32>(frameIndex % 8) + 1;
         m.jitter = Vec2{halton(index, 2) - 0.5f, halton(index, 3) - 0.5f};
-        // Offset in clip space: one pixel is 2 / size; applied to x/w and y/w.
-        m.jitteredProjection.columns[2].x += m.jitter.x * 2.0f / static_cast<f32>(width);
-        m.jitteredProjection.columns[2].y += m.jitter.y * 2.0f / static_cast<f32>(height);
+        // Everything moves by -jitter pixels (one is 2 / size) at any depth: w is -z in perspective, and 1 without.
+        const Vec2 offset{m.jitter.x * 2.0f / static_cast<f32>(width), m.jitter.y * 2.0f / static_cast<f32>(height)};
         if (camera.projection == Projection::Orthographic) {
-            m.jitteredProjection.columns[3].x += m.jitter.x * 2.0f / static_cast<f32>(width);
-            m.jitteredProjection.columns[3].y += m.jitter.y * 2.0f / static_cast<f32>(height);
+            m.jitteredProjection.columns[3].x -= offset.x;
+            m.jitteredProjection.columns[3].y -= offset.y;
+        } else {
+            m.jitteredProjection.columns[2].x += offset.x;
+            m.jitteredProjection.columns[2].y += offset.y;
         }
     }
     m.viewProjection = m.projection * m.view;

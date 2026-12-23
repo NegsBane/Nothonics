@@ -25,6 +25,7 @@ void TextureCapture::start(rhi::Device* device, rhi::CommandList* commands, rhi:
     if (m_buffer) rhi::destroyBuffer(m_device, m_buffer);
     const rhi::TextureDesc& desc = rhi::textureDesc(texture);
     m_device = device;
+    m_value = 0;
     m_format = desc.format;
     m_width = desc.width;
     m_height = desc.height;
@@ -43,6 +44,8 @@ void TextureCapture::start(rhi::Device* device, rhi::CommandList* commands, rhi:
 
 bool TextureCapture::poll(Image& image) {
     if (!m_buffer) return false;
+    if (m_value == 0) m_value = rhi::lastSubmittedValue(m_device, rhi::QueueType::Graphics);
+    if (!rhi::isComplete(m_device, rhi::QueueType::Graphics, m_value)) return false;
     const u8* data = static_cast<const u8*>(rhi::readbackData(m_device, m_buffer));
     if (!data) return false;
     image = Image{}; // 8-bit RGBA

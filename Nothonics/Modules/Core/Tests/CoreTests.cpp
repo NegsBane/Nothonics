@@ -97,6 +97,13 @@ NT_TEST(Array, ResizeAndRemove) {
     values.removeAtSwap(0);
     NT_EXPECT_EQ(values[0], 40);
     NT_EXPECT_EQ(values.size(), 2u);
+
+    Array<String> names;
+    for (int i = 0; i < 10; ++i) names.push(String::format("a name that needs memory of its own %d", i));
+    NT_EXPECT_EQ(names.removeIf([](const String& name) { return name[name.size() - 1] % 3 == 0; }), 4u); // 0, 3, 6, 9
+    NT_EXPECT_EQ(names.size(), 6u);
+    NT_EXPECT(names[0].view().endsWith("1") && names[2].view().endsWith("4") && names[5].view().endsWith("8"));
+    NT_EXPECT(names.removeIf([](const String&) { return false; }) == 0 && names.removeIf([](const String&) { return true; }) == 6 && names.empty());
 }
 
 NT_TEST(Array, ConstructsAndDestroysElements) {

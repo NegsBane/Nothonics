@@ -1,4 +1,6 @@
 #include "PanelSync.h"
+
+#include "Editing.h"
 #include "ScreenSync.h"
 
 #include <Nothonics/Core/Hash.h>
@@ -90,8 +92,8 @@ void PanelSync::place() {
     if (!m_panels) return;
     Quat toCamera{};
     i32 order = -0x7FFFFFFF - 1;
-    m_cameras.each<const CameraView, const WorldTransform>([&](Entity, const CameraView& camera, const WorldTransform& world) {
-        if (!camera.active || camera.texture != render::kNoTexture || camera.order <= order) return;
+    m_cameras.each<const CameraView, const WorldTransform>([&](Entity entity, const CameraView& camera, const WorldTransform& world) {
+        if (!draws(m_world, entity) || !camera.active || camera.texture != render::kNoTexture || camera.order <= order) return;
         order = camera.order;
         toCamera = Transform::fromMat4(world.matrix.toMat4()).rotation;
     });
@@ -156,9 +158,9 @@ bool PanelSync::ray(Vec2 pixel, Ray& out) const {
     bool found = false;
     i32 order = 0;
     const Vec2 p{pixel.x / max(m_screen.x, 1.0f), pixel.y / max(m_screen.y, 1.0f)};
-    m_cameras.each<const CameraView, const WorldTransform>([&](Entity, const CameraView& camera, const WorldTransform& world) {
+    m_cameras.each<const CameraView, const WorldTransform>([&](Entity entity, const CameraView& camera, const WorldTransform& world) {
         const Vec4& v = camera.viewport;
-        if (!camera.active || camera.texture != render::kNoTexture || (found && camera.order < order)) return;
+        if (!draws(m_world, entity) || !camera.active || camera.texture != render::kNoTexture || (found && camera.order < order)) return;
         if (p.x < v.x || p.y < v.y || p.x >= v.x + v.z || p.y >= v.y + v.w) return;
         found = true;
         order = camera.order;

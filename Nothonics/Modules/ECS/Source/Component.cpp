@@ -1,5 +1,6 @@
 #include <Nothonics/Core/Assert.h>
 #include <Nothonics/Core/Atomic.h>
+#include <Nothonics/Core/Log.h>
 #include <Nothonics/ECS/Component.h>
 
 namespace nt::ecs {
@@ -30,7 +31,12 @@ ComponentId registerComponentType(const ComponentInfo& info) {
         }
         if (known == kInvalidComponent) return addType(info);
     }
-    return g_hook ? g_hook(known, info) : known;
+    if (g_hook) return g_hook(known, info);
+    // Types are known by their names: those of unnamed namespaces in two files can be the same.
+    const bool same = g_components[known].size == info.size && g_components[known].alignment == info.alignment;
+    if (!same) NT_LOG_ERROR("ECS", "Two component types are called '%.*s': give one of them another name", static_cast<int>(info.name.size()), info.name.data());
+    NT_ASSERT(same, "two component types have the same name");
+    return known;
 }
 
 void setKnownTypeHook(ComponentId (*hook)(ComponentId, const ComponentInfo&)) { g_hook = hook; }

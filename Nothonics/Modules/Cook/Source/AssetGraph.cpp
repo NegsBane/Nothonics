@@ -44,7 +44,7 @@ CookedKind kindByName(StringView path) {
         {".gltf", CookedKind::Model},    {".obj", CookedKind::Model},     {".font", CookedKind::Font},        {".material", CookedKind::Material}, {".shader", CookedKind::Shader},
         {".scene", CookedKind::Scene},   {".prefab", CookedKind::Scene},  {".collider", CookedKind::Collider}, {".skeleton", CookedKind::Skeleton}, {".clip", CookedKind::Clip},
         {".terrain", CookedKind::Terrain}, {".navmesh", CookedKind::NavMesh},     {".ui", CookedKind::Layout},  {".strings", CookedKind::Strings},
-        {".script", CookedKind::Script},
+        {".script", CookedKind::Script}, {".settings", CookedKind::Scene}, // (of the project: names its first scene)
     };
     const String extension = lowercase(platform::pathExtension(path));
     for (const Kind& k : kKinds) {

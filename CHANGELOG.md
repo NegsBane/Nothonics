@@ -11,7 +11,7 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Runtime:** characters turn with the platform that they stand on (`Character::turnsWithGround`).
 - **Network:** `ReplicationClient::whenShown` runs an event when the others are shown where they were at that time, so that a shot leaves the barrel and not the place where it was before. See [Docs/Networking.md](Docs/Networking.md).
 - **UI:** `Crosshair`. **Render:** `fitText` and `wrapText` for bitmap text.
-- **Geometry:** `toFlatMesh` draws convex hulls. **Physics:** `ConvexHullData::buildCylinder`, `QueryFilter::ignoreAlso`.
+- **Geometry:** `toFlatMesh` draws convex hulls. **Physics:** `ConvexHullData::buildCylinder`, `QueryFilter::ignoreAlso`, a density for each part of a compound, and `Vehicle::overturned`, `findUpright` and `reset`, which put a car that has turned over back on its wheels where there is room.
 - **VS Code:** a launch entry for the Development build, which is the best one to play.
 
 ### Changed
@@ -20,7 +20,7 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Render:** water has irregular waves with ripples in gusts and foam, detail near the camera, and a view from below.
 - **Gameplay:** `FollowCamera2D::lookAhead` has a part across and one upwards. The view stays ahead when the player stops, and no longer swings back at each stop.
 - **Sandbox, Navigation:** the player starts hidden, walks with **WASD** too, and **R** starts over.
-- **Sandbox, Vehicle:** a fence that cars cannot jump over, solid ramps, and a car that comes back if it gets out anyway.
+- **Sandbox, Vehicle:** a fence that cars cannot jump over, solid ramps, and a car that comes back if it gets out anyway. **R** puts it back on its wheels, and **Backspace** starts over.
 - **Sandbox:** Physics and Ragdoll show where the ball will go. In Animation, a hand carries the ball and passes it to the other. **Left Alt** frees the mouse, as **Tab** does.
 
 ### Fixed
@@ -28,7 +28,7 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Runtime:** a character that the game turns in fixed steps was drawn without the turns between them, which made it shake on screens faster than 60 Hz. This was why the heads in the duel wagged.
 - **Physics:** a character between a moving platform and a wall got stuck in the platform.
 - **Render:** cracks in the terrain, and trees above it, where levels of detail meet.
-- **Sandbox:** legs that swung around when a runner turned back, heads in the ceiling when crouching, and text in Gravity that was cut off.
+- **Sandbox:** legs that swung around when a runner turned back, heads in the ceiling when crouching, text in Gravity that was cut off, and a car whose windows things could pass through.
 
 ## 2026-12-23: A new start screen for the Sandbox
 

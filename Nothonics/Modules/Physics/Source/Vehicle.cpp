@@ -28,6 +28,77 @@ Pose Vehicle::wheelPose(u32 index) const {
     return m_world.pose(m_desc.chassis) * Pose{w.desc.mount - Vec3{0, w.length, 0}, steer * roll};
 }
 
+Vec3 Vehicle::up() const {
+    const Vec3 gravity = m_world.gravity();
+    const f32 strength = length(gravity);
+    return strength > 0.0f ? gravity * (-1.0f / strength) : Vec3{0, 1, 0};
+}
+
+bool Vehicle::overturned() const { return dot(m_world.rotation(m_desc.chassis).rotate(Vec3{0, 1, 0}), up()) < 0.4f; }
+
+void Vehicle::reset() {
+    for (Wheel& w : m_wheels) {
+        const WheelDesc desc = w.desc;
+        w = {};
+        w.desc = desc;
+        w.length = desc.suspensionLength;
+    }
+    m_gear = 1;
+    m_rpm = m_desc.idleRpm;
+    m_shiftDelay = 0.0f;
+}
+
+bool Vehicle::findUpright(Pose& pose, f32 radius) const {
+    const Body& chassis = m_world.body(m_desc.chassis);
+    const Vec3 y = up();
+    Vec3 forward = chassis.rotation.rotate(Vec3{0, 0, -1});
+    forward -= y * dot(forward, y);
+    if (length(forward) < 0.3f) forward = cross(y, chassis.rotation.rotate(Vec3{1, 0, 0})); // it stands on its nose
+    if (length(forward) < 1e-3f) return false;
+    const Quat rotation = Quat::lookRotation(normalize(forward), y);
+    // Of its origin above the ground, with relaxed springs
+    f32 height = 0.0f;
+    for (const Wheel& w : m_wheels) height = max(height, w.desc.suspensionLength + w.desc.radius - w.desc.mount.y);
+    QueryFilter walls = m_desc.filter, ground = m_desc.filter, all;
+    walls.dynamics = walls.kinematics = false;
+    ground.dynamics = false; // not on top of something that may roll away
+    all.ignore = m_desc.chassis;
+
+    constexpr f32 kStep = 1.5f, kSteepest = 0.6f;
+    const auto fits = [&](Vec3 at, f32 lift) {
+        // The ground under the middle and all wheels, about level
+        f32 lowest = kMaxF32, highest = -kMaxF32;
+        for (u32 i = 0; i <= m_wheels.size(); ++i) {
+            Vec3 mount = i ? m_wheels[i - 1].desc.mount : Vec3{};
+            mount.y = 0.0f;
+            const Vec3 from = at + rotation.rotate(mount) + y * lift;
+            RayHit hit;
+            if (!m_world.raycast(from, -y, lift + height + 3.0f, hit, ground) || dot(hit.normal, y) < kSteepest) return false;
+            const f32 level = dot(hit.position - at, y);
+            lowest = min(lowest, level), highest = max(highest, level);
+        }
+        if (highest - lowest > 0.6f) return false;
+        pose = Pose{at + y * (highest + height + 0.02f), rotation};
+        return !m_world.overlaps(chassis.shape, pose, all);
+    };
+    const Vec3 side = cross(forward = normalize(forward), y);
+    const f32 lifts[] = {0.5f, 3.0f}; // first from below what is above it, then also uphill
+    for (const f32 lift : lifts) {
+        if (fits(chassis.position, lift)) return true;
+        for (f32 away = kStep; away <= radius; away += kStep) {
+            const u32 places = 8 * static_cast<u32>(away / kStep);
+            for (u32 i = 0; i < places; ++i) {
+                const f32 angle = kTwoPi * static_cast<f32>(i) / static_cast<f32>(places);
+                const Vec3 direction = side * cos(angle) + forward * sin(angle);
+                RayHit wall;
+                if (m_world.raycast(chassis.position + y * lift, direction, away, wall, walls)) continue;
+                if (fits(chassis.position + direction * away, lift)) return true;
+            }
+        }
+    }
+    return false;
+}
+
 void Vehicle::update(const VehicleInput& input, f32 dt) {
     if (dt <= 0.0f || m_wheels.empty()) return;
     if (input.throttle != 0.0f || input.steer != 0.0f) m_world.wake(m_desc.chassis);

@@ -147,6 +147,76 @@ NT_TEST(Character, SlopesJumpsAndPlatforms) {
 
 // --- Vehicle ----------------------------------------------------------------------------------------------
 
+NT_TEST(Vehicle, IsPutBackOnItsWheels) {
+    World world;
+    addGround(world);
+    CompoundData shape;
+    shape.add(Shape::makeBox(Vec3{0.9f, 0.25f, 2.0f}));
+    shape.add(Shape::makeBox(Vec3{0.7f, 0.25f, 0.8f}), Pose{{0, 0.5f, 0}, {}}, 0.1f);
+    shape.finish();
+    // What is light counts little
+    const MassProperties mass = computeMassProperties(Shape::makeCompound(shape), 1.0f);
+    NT_EXPECT_NEAR(mass.mass, 3.6f + 0.112f, 1e-3f);
+    NT_EXPECT_NEAR(mass.center.y, 0.5f * 0.112f / 3.712f, 1e-3f);
+
+    const Quat over = Quat::fromAxisAngle(Vec3{0, 1, 0}, 0.7f) * Quat::fromAxisAngle(Vec3{0, 0, 1}, kPi);
+    BodyDesc body;
+    body.shape = Shape::makeCompound(shape);
+    body.position = Vec3{0, 0.8f, 0};
+    body.rotation = over;
+    body.mass = 1200.0f;
+    const BodyId chassis = world.createBody(body);
+    WheelDesc wheels[4];
+    for (u32 i = 0; i < 4; ++i) wheels[i].mount = Vec3{(i & 1) ? 0.8f : -0.8f, 0.0f, i < 2 ? -1.3f : 1.3f};
+    VehicleDesc desc;
+    desc.chassis = chassis;
+    Vehicle car(world, desc, wheels);
+    const auto run = [&] {
+        for (u32 i = 0; i < 120; ++i) car.update({}, kDt), world.step(kDt);
+    };
+    const auto stands = [&] {
+        for (const Vehicle::Wheel& w : car.wheels()) {
+            if (!w.grounded) return false;
+        }
+        return !car.overturned();
+    };
+    const auto put = [&](const Pose& pose) {
+        world.setPose(chassis, pose);
+        world.setVelocity(chassis, {});
+        world.setAngularVelocity(chassis, {});
+        world.wake(chassis);
+        car.reset();
+    };
+    run();
+    NT_EXPECT(car.overturned() && !stands());
+    // In the open: where it lies, with the same heading
+    Pose pose;
+    NT_REQUIRE(car.findUpright(pose));
+    const Vec3 lay = world.position(chassis);
+    NT_EXPECT(abs(pose.position.x - lay.x) < 1e-3f && abs(pose.position.z - lay.z) < 1e-3f);
+    const Vec3 ahead = pose.rotation.rotate(Vec3{0, 0, -1});
+    NT_EXPECT_NEAR(ahead.x, -sin(0.7f), 0.02f);
+    NT_EXPECT_NEAR(ahead.z, -cos(0.7f), 0.02f);
+    put(pose);
+    run();
+    NT_EXPECT(stands());
+    // Under a low roof, with a wall on one side: outside, on the other side of which there is room
+    const BodyId roof = addStatic(world, Shape::makeBox(Vec3{3, 0.1f, 3}), Vec3{0, 1.25f, 0});
+    const BodyId wall = addStatic(world, Shape::makeBox(Vec3{0.2f, 6, 30}), Vec3{4.0f, 6, 0});
+    put(Pose{{0, 0.6f, 0}, over});
+    NT_REQUIRE(car.findUpright(pose));
+    NT_EXPECT(max(abs(pose.position.x), abs(pose.position.z)) > 2.0f && pose.position.x < 3.0f && pose.position.y < 1.5f);
+    put(pose);
+    run();
+    NT_EXPECT(stands());
+    // No room at all
+    world.destroyBody(roof);
+    world.destroyBody(wall);
+    addStatic(world, Shape::makeBox(Vec3{30, 0.1f, 30}), Vec3{0, 1.2f, 0});
+    put(Pose{{0, 0.6f, 0}, over});
+    NT_EXPECT(!car.findUpright(pose, 3.0f) || pose.position.y > 1.3f);
+}
+
 NT_TEST(Vehicle, DrivesBrakesAndSteers) {
     World world;
     addGround(world);

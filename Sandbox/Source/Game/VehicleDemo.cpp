@@ -34,7 +34,8 @@ bool VehicleDemo::build() {
     m_pedals->bindComposite1D(Control::key(Key::Down), Control::key(Key::Up));
     m_pedals->bindComposite1D(Control::gamepadAxis(GamepadAxis::LeftTrigger), Control::gamepadAxis(GamepadAxis::RightTrigger));
     m_handbrake = button("handbrake", Key::Space, GamepadButton::A);
-    m_again = button("again", Key::R, GamepadButton::Y);
+    m_upright = button("upright", Key::R, GamepadButton::Y);
+    m_again = button("again", Key::Backspace, GamepadButton::X);
     m_follow.pivot = {0, 1.3f, 0};
     m_follow.shoulder = {};
     m_follow.distance = 6.5f;
@@ -77,14 +78,18 @@ void VehicleDemo::buildGround() {
     // A bank to drive along at an angle
     block({-32, 1.6f, -8}, {10.0f, 0.5f, 44.0f}, stone, 0.0f, about({0, 0, 1}, -0.42f));
     // Cones, and a wall of boxes
+    m_loose.clear();
+    const auto loose = [&](Entity entity) { m_loose.push({entity, world().get<LocalTransform>(entity)->value}); };
     for (u32 i = 0; i < 12; ++i) {
         const Entity cone = thing({18.0f + (i % 2 ? 1.6f : -1.6f), 0.36f, 24.0f - 8.0f * static_cast<f32>(i)}, Shape::makeBox({0.17f, 0.35f, 0.17f}), cylinder(0.12f, 0.7f), orange, 3.0f);
         ecs::setParent(world(), decor({0, -0.33f, 0}, cube({0.42f, 0.05f, 0.42f}), orange), cone);
         ecs::setParent(world(), decor({0, 0.1f, 0}, cylinder(0.125f, 0.14f), white), cone);
+        loose(cone);
     }
-    for (u32 i = 0; i < 30; ++i) block({34.0f + 1.05f * static_cast<f32>(i % 6), 0.5f + static_cast<f32>(i / 6), -20.0f}, Vec3{1.0f}, i % 3 ? wood : warm, 25.0f);
+    for (u32 i = 0; i < 30; ++i) loose(block({34.0f + 1.05f * static_cast<f32>(i % 6), 0.5f + static_cast<f32>(i / 6), -20.0f}, Vec3{1.0f}, i % 3 ? wood : warm, 25.0f));
     // A plank on an axle
     const Entity plank = block({32.0f, 1.0f, 14.0f}, {4.0f, 0.2f, 12.0f}, wood, 600.0f);
+    loose(plank);
     block({32.0f, 0.4f, 14.0f}, {3.0f, 0.8f, 0.5f}, stone);
     BodyJoint axle;
     axle.b = plank;
@@ -97,8 +102,11 @@ void VehicleDemo::buildCar() {
     m_dark = paint(0x5A1010, 0.4f);
     m_red = glow(0xFF1A10, 6000.0f);
     m_shape = {};
-    m_shape.add(Shape::makeBox({0.86f, 0.24f, 2.05f}), {{0, -0.08f, 0}, {}});
-    m_shape.add(Shape::makeBox({0.7f, 0.06f, 0.9f}), {{0, 0.5f, 0.25f}, {}});
+    m_shape.add(Shape::makeBox({0.86f, 0.26f, 2.05f}), {{0, -0.06f, 0}, {}});
+    // Windows and roof: solid, but light
+    const Vec3 cabin[] = {{-0.71f, 0.18f, -0.93f}, {0.71f, 0.18f, -0.93f}, {-0.71f, 0.18f, 1.48f}, {0.71f, 0.18f, 1.48f}, {-0.69f, 0.63f, -0.4f}, {0.69f, 0.63f, -0.4f}, {-0.69f, 0.63f, 1.0f}, {0.69f, 0.63f, 1.0f}};
+    m_cabin.build(cabin);
+    m_shape.add(Shape::makeConvexHull(m_cabin), {}, 0.05f);
     m_shape.finish();
     m_chassis = world().create(LocalTransform{Transform::fromTranslation(kStart)}, Collider{Shape::makeCompound(m_shape), {}, {}, false});
     world().getMut<Collider>(m_chassis)->material.friction = 0.3f;
@@ -158,20 +166,38 @@ void VehicleDemo::buildCar() {
 
 static bool outside(Vec3 at) { return at.y < -2.0f || max(abs(at.x), abs(at.z)) > kFence + 1.0f; }
 
-void VehicleDemo::place() {
+void VehicleDemo::moveCar(const Transform& at) {
     const physics::BodyId body = engine().bodyOf(m_chassis);
-    if (!body.valid()) return;
-    Transform at = world().get<LocalTransform>(m_chassis)->value;
-    const Vec3 ahead = at.rotation.rotate({0, 0, -1});
-    at.translation = outside(at.translation) ? kStart : at.translation + Vec3{0, 1.0f, 0};
-    at.rotation = about({0, 1, 0}, atan2(-ahead.x, -ahead.z));
+    if (!body.valid() || !m_vehicle) return;
     world().getMut<LocalTransform>(m_chassis)->value = at;
     physics().setVelocity(body, {});
     physics().setAngularVelocity(body, {});
+    m_vehicle->reset();
+    m_steering = m_lain = 0.0f;
+}
+
+void VehicleDemo::putUpright() {
+    physics::Pose pose;
+    const bool found = m_vehicle && !outside(world().get<LocalTransform>(m_chassis)->value.translation) && m_vehicle->findUpright(pose);
+    moveCar(found ? Transform{pose.position, pose.rotation, Vec3{1.0f}} : Transform::fromTranslation(kStart));
+}
+
+void VehicleDemo::startOver() {
+    for (const Loose& thing : m_loose) {
+        world().getMut<LocalTransform>(thing.entity)->value = thing.start;
+        const physics::BodyId body = engine().bodyOf(thing.entity);
+        if (!body.valid()) continue;
+        physics().setVelocity(body, {});
+        physics().setAngularVelocity(body, {});
+    }
+    moveCar(Transform::fromTranslation(kStart));
+    m_follow.jump(kStart);
 }
 
 void VehicleDemo::frame(f32 dt) {
-    if (m_again->pressed() || outside(world().get<LocalTransform>(m_chassis)->value.translation)) place();
+    if (m_again->pressed()) startOver();
+    else if (m_upright->pressed() || outside(world().get<LocalTransform>(m_chassis)->value.translation)) putUpright();
+    m_lain = m_vehicle && m_vehicle->overturned() && length(physics().velocity(engine().bodyOf(m_chassis))) < 2.0f ? m_lain + dt : 0.0f;
     engine().drawPhysics = m_drawing;
     m_follow.rotate(lookInput(dt));
     const f32 speed = m_vehicle ? m_vehicle->forwardSpeed() : 0.0f;
@@ -230,6 +256,10 @@ void VehicleDemo::follow(f32 dt) {
     lens().fovY = 1.0f + min(abs(m_vehicle->forwardSpeed()) * 0.006f, 0.25f);
 }
 
+void VehicleDemo::overlay(ui::Context& ui) {
+    if (m_lain > 0.7f) write(ui, {screenSize().x * 0.5f, screenSize().y * 0.3f}, 44.0f, "Press R to put the car back on its wheels");
+}
+
 void VehicleDemo::widgets(ui::Context& ui) {
     if (!m_vehicle) return ui.label("...");
     const i32 gear = m_vehicle->gear();
@@ -244,7 +274,10 @@ void VehicleDemo::widgets(ui::Context& ui) {
         m_vehicle.reset();
     }
     ui.checkbox("Colliders", m_drawing);
-    ui.paragraph("W and S: go and brake, or back. A and D: steer. Space: handbrake. R: back on the wheels. Right mouse button: look around.");
+    if (ui.button("Back on its wheels")) putUpright();
+    ui.sameLine();
+    if (ui.button("Start over")) startOver();
+    ui.paragraph("W and S: go and brake, or back. A and D: steer. Space: handbrake. R: back on the wheels. Backspace: start over. Right mouse button: look around.");
 }
 
 } // namespace sandbox

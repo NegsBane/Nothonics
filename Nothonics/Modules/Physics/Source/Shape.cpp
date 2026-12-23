@@ -150,13 +150,13 @@ MassProperties computeMassProperties(const Shape& shape, f32 density) {
     case Shape::Type::Compound: {
         out.inertia = Mat3::scale(Vec3{});
         for (const CompoundData::Child& child : shape.compound->children()) {
-            const MassProperties m = computeMassProperties(child.shape, density);
+            const MassProperties m = computeMassProperties(child.shape, density * child.density);
             out.mass += m.mass;
             out.center += child.pose.toWorld(m.center) * m.mass;
         }
         if (out.mass > 0.0f) out.center = out.center / out.mass;
         for (const CompoundData::Child& child : shape.compound->children()) {
-            const MassProperties m = computeMassProperties(child.shape, density);
+            const MassProperties m = computeMassProperties(child.shape, density * child.density);
             if (m.mass <= 0.0f) continue;
             const Mat3 r = child.pose.rotation.toMat3();
             out.inertia = add(out.inertia, r * m.inertia * transpose(r));
@@ -453,9 +453,9 @@ bool TriangleMeshData::build(Span<const Vec3> positions, Span<const u32> indices
 
 // --- Compounds --------------------------------------------------------------------------------------------
 
-void CompoundData::add(const Shape& shape, const Pose& pose) {
+void CompoundData::add(const Shape& shape, const Pose& pose, f32 density) {
     NT_ASSERT(shape.type != Shape::Type::Compound, "Compounds cannot contain compounds");
-    Child child{shape, pose, shape.bounds(pose)};
+    const Child child{shape, pose, shape.bounds(pose), density};
     m_bounds.expand(child.bounds);
     m_children.push(child);
 }

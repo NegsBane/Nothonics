@@ -179,10 +179,13 @@ public:
         Shape shape;
         Pose pose;
         Aabb bounds; // in the compound's space
+        f32 density = 1.0f;
     };
 
     // Any shape except another compound. Dynamic bodies need every child to be convex.
-    void add(const Shape& shape, const Pose& pose = {});
+    // Density: against that of the other children. The empty cabin of a car weighs less than what is below it, and so
+    // the car does not tip over.
+    void add(const Shape& shape, const Pose& pose = {}, f32 density = 1.0f);
     // Call after the last add().
     void finish();
 

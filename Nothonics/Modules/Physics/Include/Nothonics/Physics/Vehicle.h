@@ -71,7 +71,16 @@ public:
     f32 rpm() const { return m_rpm; }
     i32 gear() const { return m_gear; } // -1: reverse, 1 is the lowest
 
+    // On its side or its roof, where the wheels do not help.
+    bool overturned() const;
+    // Where the chassis could stand on its wheels with the same heading: here, or as near as there is room for it, at most
+    // `radius` meters away and not behind a wall. False without such a place. Move it there, and call reset().
+    bool findUpright(Pose& pose, f32 radius = 10.0f) const;
+    void reset(); // the wheels stand still, in the first gear
+
 private:
+    Vec3 up() const; // against gravity
+
     World& m_world;
     VehicleDesc m_desc;
     Array<Wheel> m_wheels;

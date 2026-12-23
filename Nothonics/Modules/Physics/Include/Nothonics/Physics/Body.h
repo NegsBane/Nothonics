@@ -61,6 +61,7 @@ struct Body {
     bool alive = false;
     bool awake = true;     // dynamic bodies that have come to rest sleep until something touches them
     bool supported = false; // held by a contact or a joint during the last step
+    bool floats = true;    // false: water and wind of ForceFields leave it alone, because something else does that for it, such as a Vessel
     Shape shape;
     Vec3 position{};       // of the shape's origin
     Quat rotation{};

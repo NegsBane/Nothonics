@@ -211,11 +211,18 @@ void Renderer::shiftOrigin(Scene& scene, Vec3 offset) {
     }
 }
 
+void Renderer::addFeature(RenderFeature* feature, const Scene* scene) {
+    m_features.push(FeatureSlot{feature, scene});
+    for (u32 i = m_features.size() - 1; i > 0 && m_features[i].feature->order() < m_features[i - 1].feature->order(); --i) {
+        const FeatureSlot before = m_features[i - 1];
+        m_features[i - 1] = m_features[i], m_features[i] = before;
+    }
+}
+
 void Renderer::removeFeature(RenderFeature* feature) {
     for (u32 i = 0; i < m_features.size(); ++i) {
         if (m_features[i].feature == feature) {
-            m_features[i] = m_features.back();
-            m_features.pop();
+            m_features.removeAt(i);
             return;
         }
     }

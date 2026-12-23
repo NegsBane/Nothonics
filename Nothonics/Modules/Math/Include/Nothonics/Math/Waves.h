@@ -18,6 +18,8 @@ struct WaterWave {
     f32 speed = 0.0f;      // m/s; 0: that of deep water waves of this length
     f32 steepness = 0.0f;  // 0 to 1: how pointed the crests are (Gerstner waves: points move back and forth too)
     f32 phase = 0.0f;      // radians, where it begins
+    f32 variation = 0.0f;  // 0 to 1: how much its height comes and goes, in half a minute or more
+    f32 rhythm = 0.0f;     // radians: waves with about the same one are high together
 };
 inline constexpr u32 kMaxWaves = 16;
 
@@ -28,6 +30,7 @@ struct SeaState {
     f32 length = 16.0f;     // of the largest waves, m
     f32 spread = 0.7f;      // 0: all waves go with the wind; 1: they come from everywhere
     f32 steepness = 0.7f;   // 0 to 1
+    f32 variation = 0.0f;   // 0: always like this; 1: calm for a while, then a row of waves up to twice as high. Nobody knows when
     u32 seed = 1;
 
     bool operator==(const SeaState&) const = default;

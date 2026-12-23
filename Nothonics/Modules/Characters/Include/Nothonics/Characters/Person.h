@@ -12,6 +12,16 @@ struct PersonKit {
     geometry::Mesh mesh;
     Array<render::MaterialId> materials;
     HumanoidLook look;
+    // What they wear besides, each at a joint: hats, belts with weapons.
+    struct Extra {
+        Joint joint = kHead;
+        render::MeshId mesh = render::kInvalidMesh;
+        Array<render::MaterialId> materials;
+        Transform offset;
+    };
+    Array<Extra> extras;
+    void dress(ecs::World& world, ecs::Entity body) const; // makes them, below the entity with the animation
+
     // For ragdolls: LimpBody.h
     Array<physics::RagdollBone> bones;
     Array<physics::Pose> restBones;
@@ -68,7 +78,8 @@ private:
     animation::Pose m_pose;
     Array<Transform> m_model;
     Vec3 m_velocity{};
-    f32 m_halfHeight = 0.0f, m_crouch = 0.0f;
+    void swimming(f32 dt, bool swims, const animation::Skeleton& skeleton);
+    f32 m_halfHeight = 0.0f, m_crouch = 0.0f, m_swims = 0.0f, m_stroke = 0.0f, m_ahead = 0.0f;
     bool m_crouches = false;
     ecs::Entity m_ground; // that it stood on in the last frame, and where that was
     Transform m_groundPlace;

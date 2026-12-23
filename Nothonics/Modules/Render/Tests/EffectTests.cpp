@@ -4,6 +4,7 @@
 
 #if !defined(__wasm__)
 #include "RenderTestUtil.h"
+#include <Nothonics/Render/Water.h>
 #endif
 
 using namespace nt;
@@ -258,6 +259,43 @@ NT_TEST(RenderEffects, Drawing) {
     effects.remove(id);
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(s.gpu.device), 0u);
     s.renderer.removeFeature(&effects);
+    effects.shutdown();
+}
+
+// Water replaces what is behind it, so it comes before particles even when it is added after them.
+NT_TEST(RenderEffects, OverWater) {
+    rendertest::Stage s;
+    if (!s) return;
+    const Vec3 center = rendertest::Stage::kCenter;
+    s.renderer.settings.manualEv100 = 14.0f; // daylight
+    ParticleEffects effects;
+    NT_REQUIRE(effects.initialize(s.renderer, &s.t.scene));
+    s.renderer.addFeature(&effects, &s.t.scene);
+    WaterRenderer water;
+    NT_REQUIRE(water.initialize(s.renderer));
+    WaterDesc desc;
+    desc.center = center - Vec3{0, 1.5f, 0};
+    desc.size = 60.0f;
+    water.add(desc);
+    s.renderer.addFeature(&water);
+    EffectDesc puff;
+    puff.loops = true;
+    EffectEmitter e = still();
+    e.additive = false;
+    e.color = LifeCurve<LinearColor>(LinearColor{1, 0, 0, 1});
+    e.intensity = 10000.0f;
+    e.size = LifeCurve<f32>(1.5f);
+    puff.emitters.push(e);
+    const EffectId id = effects.play(puff, Vec3{});
+    NT_REQUIRE(effects.spawn(id, 0, center, {}));
+    effects.update(0.01f);
+    NT_REQUIRE(s.draw({0, 2.0f, 3.0f}, center, 2));
+    rendertest::savePng(s.image, "effects_over_water");
+    NT_EXPECT_EQ(s.channels(center), 1u);
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(s.gpu.device), 0u);
+    s.renderer.removeFeature(&water);
+    s.renderer.removeFeature(&effects);
+    water.shutdown();
     effects.shutdown();
 }
 

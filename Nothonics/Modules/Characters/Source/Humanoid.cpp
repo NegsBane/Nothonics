@@ -316,7 +316,7 @@ void makeHumanMesh(const Skeleton& skeleton, const HumanoidLook& look, geometry:
     }
     Array<Layer> layers;
     const auto layer = [&](Part part, f32 step, f32 thicker) -> Layer& { return layers.emplace(Layer{part, step, thicker, {}, {}, -1}); };
-    layers.reserve(48);
+    layers.reserve(64);
 
     { // Face
         Layer& face = layer(Part::Skin, 0.0055f, 0.0f);
@@ -354,6 +354,29 @@ void makeHumanMesh(const Skeleton& skeleton, const HumanoidLook& look, geometry:
         hair.cut(kHead, {0, 0.045f, 0.0f}, {0, -1, -0.25f});
         hair.rigid = kHead;
     }
+    if (look.longHair) {
+        Layer& locks = layer(Part::Hair, 0.0075f, 0.0f);
+        locks.egg(kHead, {0, 0.1f, 0.045f}, {0.083f, 0.1f, 0.068f});
+        for (u32 i = 0; i < 7; ++i) { // strands that fall to the shoulders
+            const f32 a = (static_cast<f32>(i) - 3.0f) * 0.46f, wave = i % 2 ? 0.012f : -0.004f;
+            locks.cone(kHead, {sin(a) * 0.07f, 0.07f, 0.02f + cos(a) * 0.072f}, 0.028f, {sin(a) * 0.08f, -0.05f - wave, 0.016f + cos(a) * 0.08f + wave}, 0.019f, 0.03f);
+        }
+        locks.cut(kHead, {0, 0, -0.012f}, {0, 0.1f, -1});
+    }
+    if (look.beard) {
+        Layer& beard = layer(Part::Hair, 0.005f, 0.0f);
+        beard.egg(kHead, {0, 0.032f, -0.045f}, {0.0625f, 0.048f, 0.055f});
+        beard.cone(kHead, {0, 0.008f, -0.078f}, 0.034f, {0, -0.062f, -0.092f}, 0.011f, 0.03f);
+        for (u32 side = 0; side < 2; ++side) {
+            const f32 m = mirrored(side);
+            beard.cone(kHead, {m * 0.066f, 0.095f, -0.012f}, 0.011f, {m * 0.052f, 0.035f, -0.045f}, 0.018f, 0.02f);     // to the ears
+            beard.cone(kHead, {m * 0.005f, 0.0605f, -0.1f}, 0.0075f, {m * 0.034f, 0.05f, -0.088f}, 0.008f, 0.006f);     // the moustache
+            beard.cone(kHead, {m * 0.034f, 0.05f, -0.088f}, 0.008f, {m * 0.057f, 0.057f, -0.075f}, 0.0035f, 0.006f);
+        }
+        beard.ball(kHead, {0, 0.0445f, -0.108f}, 0.0125f, -0.006f); // the mouth
+        beard.cut(kHead, {0, 0.066f, -0.06f}, {0, 0.93f, -0.36f});
+        beard.rigid = kHead;
+    }
 
     { // Body
         Layer& shirt = layer(Part::Shirt, 0.013f, 0.008f);
@@ -363,6 +386,10 @@ void makeHumanMesh(const Skeleton& skeleton, const HumanoidLook& look, geometry:
             shirt.cut(side ? kShoulderR : kShoulderL, {0, -0.2f, 0}, {0, -1, 0});
         }
         shirt.cut(kHips, {0, -0.045f, 0}, {0, -1, 0});
+        if (look.coat) { // the rest is not seen
+            for (u32 side = 0; side < 2; ++side) shirt.cut(kChest, {mirrored(side) * 0.115f, 0, 0}, {mirrored(side), 0, 0});
+            shirt.cut(kChest, {0, 0, 0.0f}, {0, -0.9f, 1});
+        }
         Layer& trousers = layer(Part::Trousers, 0.013f, 0.006f);
         trousers.egg(kHips, {0, 0.0f, 0.004f}, {0.15f * look.build, 0.115f, 0.106f * look.build});
         for (u32 side = 0; side < 2; ++side) {
@@ -385,7 +412,8 @@ void makeHumanMesh(const Skeleton& skeleton, const HumanoidLook& look, geometry:
         Layer& arm = layer(Part::Skin, 0.0065f, 0.0f);
         addArm(arm, side, true, true);
         addHand(arm, side, look.fists);
-        arm.cut(s, {0, -0.17f, 0}, {0, 1, 0});
+        if (look.coat) arm.cut(e, {0, -0.1f, 0}, {0, 1, 0});
+        else arm.cut(s, {0, -0.17f, 0}, {0, 1, 0});
         Layer& boot = layer(Part::Leather, 0.0085f, 0.012f);
         boot.cone(k, {0, -0.12f, 0.01f}, 0.048f, {0, -0.415f, 0}, 0.036f);
         boot.ball(a, {0, -0.042f, 0.025f}, 0.032f);
@@ -393,6 +421,20 @@ void makeHumanMesh(const Skeleton& skeleton, const HumanoidLook& look, geometry:
         boot.egg(a, {out * 0.004f, -0.06f, -0.09f}, {0.037f, 0.028f, 0.07f}, 0.02f);
         boot.cut(k, {0, -0.21f, 0}, {0, 1, 0});
         boot.cut(a, {0, -kAnkleHeight, 0}, {0, -1, 0});
+        if (look.coat) {
+            Layer& cuff = layer(Part::Cloth, 0.0075f, 0.0f);
+            cuff.cone(e, {0, -0.135f, 0}, 0.062f, {0, -0.245f, 0}, 0.069f);
+            cuff.cut(e, {0, -0.14f, 0}, {0, 1, 0}), cuff.cut(e, {0, -0.232f, 0}, {0, -1, 0});
+            cuff.rigid = static_cast<i32>(e);
+            Layer& braid = layer(Part::Trim, 0.006f, 0.0025f);
+            braid.cone(e, {0, -0.135f, 0}, 0.062f, {0, -0.245f, 0}, 0.069f);
+            braid.cut(e, {0, -0.139f, 0}, {0, 1, 0}), braid.cut(e, {0, -0.153f, 0}, {0, -1, 0});
+            braid.rigid = static_cast<i32>(e);
+            Layer& top = layer(Part::Leather, 0.0085f, 0.0f); // the boot, turned over at the knee
+            top.cone(k, {0, -0.07f, 0.004f}, 0.078f, {0, -0.21f, 0.008f}, 0.06f);
+            top.cut(k, {0, -0.075f, 0}, {0, 1, 0}), top.cut(k, {0, -0.17f, 0}, {0, -1, 0});
+            top.rigid = static_cast<i32>(k);
+        }
         if (!look.armor) continue;
 
         Layer& pauldron = layer(Part::Metal, 0.008f, 0.0f);
@@ -424,6 +466,47 @@ void makeHumanMesh(const Skeleton& skeleton, const HumanoidLook& look, geometry:
         for (u32 side = 0; side < 2; ++side) skirt.cone(side ? kThighR : kThighL, {0, -0.02f, 0.0f}, 0.092f, {mirrored(side) * 0.01f, -0.3f, 0.0f}, 0.092f, 0.1f);
         skirt.cut(kHips, {0, 0.01f, 0}, {0, 1, 0});
         for (u32 side = 0; side < 2; ++side) skirt.cut(side ? kThighR : kThighL, {0, -0.17f, 0}, {0, -1, 0});
+    }
+
+    if (look.coat) {
+        const f32 b = look.build;
+        const auto opened = [&](Layer& of) { // in front, wider towards the ground
+            of.egg(kChest, {0, 0.02f, -0.19f}, {0.105f, 0.32f, 0.155f}, -0.008f);
+            of.cone(kHips, {0, 0.06f, -0.175f}, 0.082f, {0, -0.62f, -0.24f}, 0.2f, -0.012f);
+        };
+        Layer& coat = layer(Part::Cloth, 0.0115f, 0.024f);
+        addTorso(coat, b);
+        coat.cone(kChest, {0, 0.17f, 0.012f}, 0.075f, {0, 0.275f, 0.024f}, 0.07f, 0.03f); // the collar
+        coat.egg(kHips, {0, -0.02f, 0.006f}, {0.16f * b, 0.14f, 0.118f * b}, 0.06f);
+        for (u32 side = 0; side < 2; ++side) {
+            const u32 t = side ? kThighR : kThighL;
+            coat.cone(t, {0, -0.02f, 0.01f}, 0.1f, {mirrored(side) * 0.045f, -0.4f, 0.03f}, 0.135f, 0.12f);
+            addArm(coat, side, true, true);
+        }
+        coat.cone(kHips, {0, -0.05f, 0.05f}, 0.1f, {0, -0.45f, 0.1f}, 0.13f, 0.1f); // behind
+        coat.cone(kNeck, {0, -0.05f, 0.0f}, 0.052f, {0, 0.2f, -0.02f}, 0.066f, -0.008f);
+        opened(coat);
+        coat.cut(kChest, {0, 0.285f, 0.02f}, {0, 1, -0.45f});
+        for (u32 side = 0; side < 2; ++side) {
+            coat.cut(side ? kElbowR : kElbowL, {0, -0.19f, 0}, {0, -1, 0});
+            coat.cut(side ? kThighR : kThighL, {0, -0.4f, 0}, {0, -1, 0});
+        }
+        // Gold along both edges
+        Layer& braid = layer(Part::Trim, 0.0075f, 0.0275f);
+        addTorso(braid, b);
+        braid.egg(kHips, {0, -0.02f, 0.006f}, {0.16f * b, 0.14f, 0.118f * b}, 0.06f);
+        opened(braid);
+        braid.cut(kChest, {0, 0.13f, 0}, {0, 1, 0}), braid.cut(kHips, {0, -0.02f, 0}, {0, -1, 0});
+        braid.cut(kChest, {0, 0, -0.045f}, {0, 0, 1});
+        braid.cone(kChest, {-0.215f * b, 0.2f, -0.08f}, 0.125f, {-0.215f * b, -0.4f, -0.08f}, 0.12f, -0.001f);
+        braid.cone(kChest, {0.215f * b, 0.2f, -0.08f}, 0.125f, {0.215f * b, -0.4f, -0.08f}, 0.12f, -0.001f);
+        Layer& sash = layer(Part::Sash, 0.0085f, 0.021f);
+        sash.egg(kHips, {0, 0.0f, 0.004f}, {0.152f * b, 0.115f, 0.108f * b});
+        sash.egg(kSpine, {0, 0.03f, 0}, {0.132f * b, 0.17f, 0.095f * b}, 0.06f);
+        sash.cut(kHips, {0, 0.085f, 0}, {0, 1, 0.1f}), sash.cut(kHips, {0, -0.012f, 0}, {0, -1, 0.1f});
+        Layer& ends = layer(Part::Sash, 0.0075f, 0.0f);
+        ends.cone(kHips, {-0.062f, 0.03f, -0.128f * b}, 0.024f, {-0.07f, -0.17f, -0.135f * b}, 0.03f, 0.01f);
+        ends.cone(kHips, {-0.045f, 0.03f, -0.13f * b}, 0.02f, {-0.03f, -0.12f, -0.14f * b}, 0.026f, 0.006f);
     }
 
     Array<geometry::Mesh> parts;

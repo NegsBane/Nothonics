@@ -1,5 +1,6 @@
 #include "SoftSync.h"
 
+#include <Nothonics/Core/Profiler.h>
 #include <Nothonics/Physics/Deformable.h>
 
 namespace nt::runtime {
@@ -18,6 +19,7 @@ void SoftSync::release(Record& record) {
 }
 
 void SoftSync::step(f32 dt) {
+    NT_PROFILE_ZONE("soft bodies");
     m_all.each<const SoftBody>([&](Entity entity, const SoftBody& soft) {
         Record& record = m_records.at(entity);
         if (!soft.body) return;
@@ -34,7 +36,7 @@ void SoftSync::show(f32 alpha) {
     m_all.each<const SoftBody>([&](Entity entity, const SoftBody& soft) {
         Record& record = m_records.at(entity);
         const bool shown = soft.body && soft.visible && !soft.materials.empty();
-        if (!shown || record.body != soft.body || record.mesh != soft.mesh || record.castShadows != soft.castShadows) release(record);
+        if (!shown || record.body != soft.body || record.mesh != soft.mesh || record.version != soft.body->version() || record.castShadows != soft.castShadows) release(record);
         if (!shown) return;
         const Span<const Vec3> now = soft.body->positions();
         const bool between = record.body == soft.body && record.previous.size() == now.size();
@@ -87,6 +89,7 @@ void SoftSync::show(f32 alpha) {
         }
         record.body = soft.body;
         record.mesh = soft.mesh;
+        record.version = soft.body->version();
         record.castShadows = soft.castShadows;
         m_skinning->setShape(record.drawn, m_positions, m_normals);
         const render::InstanceId instance = m_skinning->instance(record.drawn);

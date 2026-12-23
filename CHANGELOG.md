@@ -2,6 +2,28 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-23: Ships that sail, fight and sink
+
+### Added
+- **Sandbox, Broadside:** a pirate on a sailing ship, with a second ship and an island. Walk about, take the wheel, set and turn the sails, man the cannons, fire broadsides, and swim. Hits knock parts off, holes let water in, and ships sink to the sea floor. `R` starts again.
+- **Asset pack Seafaring:** the ship (`ShipKit`, `Ship`), `Captain`, who sails and fights a ship, and `makeSailor` (pirate, officer, deckhand).
+- **Physics:** `Vessel`: hulls that float by their shape, sails that the wind drives by their angle, keel and rudder, and holds that fill with water through holes.
+- **Physics:** cloth tears (`Deformable::tear`) and can be taken in (`setRest`). `CharacterController::swim`. `BodyDesc::floats`.
+- **Runtime:** `SailingVessel`: a `Breakable` whose lost planks let water in. `Wake` and `Engine::foam`: foam behind ships and around splashes.
+- **Runtime:** `Engine::shots()`: cannonballs, bullets and arrows that fly, break things, tear sails, skip off water and splash. `Shots::aimAt` and `landsAt` aim them.
+- **Runtime:** characters swim (`Character::swimsAt`). `Breakable::materials` shows the same model in other colors. `Engine::pieceOf` finds a piece that has come off.
+- **Characters:** coats, beards and long hair, things worn at a joint (`PersonKit::extras`), and swimming.
+- **Math:** seas of varying height (`variation`): calm for a while, then a row of high waves.
+- **Packs:** Basics has planks, canvas, cannon shots, splashes, creaking wood and the sound of the sea. Nature has palms.
+
+### Changed
+- **Render:** features have an order (`RenderFeature::order`), and water comes before particles.
+- **Runtime:** breakable things are shown between steps, as other bodies are, so they move smoothly at any frame rate.
+
+### Fixed
+- **Render:** smoke, sparks and splashes in front of water were not to be seen when the water was added after them, as it always was in games made with the Runtime.
+- **Characters:** people on a moving floor walked and slid as if the floor stood still.
+
 ## 2026-12-23: From the Sandbox into the engine
 
 What the demos had made for themselves is now part of the engine or of asset packs, for all games. The demos look and play as before.

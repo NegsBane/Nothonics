@@ -160,6 +160,52 @@ EffectDesc makeExplosion(MeshId piece, MaterialId material) {
     return effect;
 }
 
+EffectDesc makeGunBlast(f32 size) {
+    EffectDesc effect;
+    EffectEmitter& flash = effect.emitters.emplace();
+    flash.bursts.push({0.0f, 9}), flash.capacity = 12, flash.extent = {0.05f, 0, 0}, flash.spread = 0.16f, flash.speed = {4.0f * size, 16.0f * size}, flash.lifetime = {0.05f, 0.13f}, flash.size = {0.5f * size, 0.9f * size}, flash.gravity = {};
+    flash.color = {LinearColor{1, 0.72f, 0.35f, 1}, LinearColor{1, 0.35f, 0.08f, 0}}, flash.intensity = 26000.0f;
+    // Pressed out of the barrel, then it stops and grows, and the wind takes it
+    EffectEmitter& jet = effect.emitters.emplace();
+    jet.bursts.push({0.0f, 26}), jet.capacity = 40, jet.extent = {0.08f, 0, 0}, jet.spread = 0.2f, jet.speed = {2.0f * size, 24.0f * size}, jet.drag = 4.2f, jet.lifetime = {1.8f, 4.6f}, jet.spin = {-0.7f, 0.7f};
+    const Sizes growing[] = {{0, 0.35f * size}, {0.12f, 1.3f * size}, {1, 3.6f * size}};
+    jet.size.set(growing);
+    constexpr Colors kPowder[] = {{0, {0.8f, 0.78f, 0.74f, 0}}, {0.03f, {0.8f, 0.78f, 0.74f, 0.62f}}, {0.3f, {0.72f, 0.72f, 0.72f, 0.34f}}, {1, {0.7f, 0.7f, 0.72f, 0}}};
+    jet.color.set(kPowder);
+    jet.gravity = {0, 0.25f, 0}, jet.turbulence = 1.4f, jet.turbulenceScale = 1.5f, jet.additive = false, jet.lit = true;
+    EffectEmitter& sparks = effect.emitters.emplace();
+    sparks.bursts.push({0.0f, 30}), sparks.spread = 0.35f, sparks.speed = {8.0f * size, 26.0f * size}, sparks.lifetime = {0.15f, 0.6f}, sparks.size = {0.03f, 0.01f}, sparks.drag = 2.5f, sparks.draw = EffectDraw::Streaks, sparks.stretch = 0.025f;
+    sparks.color = {LinearColor{1, 0.7f, 0.3f, 1}, LinearColor{1, 0.25f, 0.03f, 0}}, sparks.intensity = 22000.0f;
+    return effect;
+}
+
+// --- Water --------------------------------------------------------------------------------------------------------------------------
+
+EffectDesc makeSplash(f32 size) {
+    EffectDesc effect;
+    constexpr Colors kFoam[] = {{0, {0.8f, 0.88f, 0.92f, 0}}, {0.06f, {0.82f, 0.9f, 0.94f, 0.75f}}, {0.6f, {0.78f, 0.86f, 0.9f, 0.4f}}, {1, {0.75f, 0.84f, 0.9f, 0}}};
+    EffectEmitter& column = effect.emitters.emplace();
+    column.bursts.push({0.0f, 34}), column.capacity = 40, column.extent = {0.16f * size, 0, 0}, column.spread = 0.13f, column.speed = {1.5f * size, 8.4f * sqrt(size)}, column.lifetime = {0.9f, 1.7f}, column.spin = {-0.8f, 0.8f};
+    const Sizes growing[] = {{0, 0.25f * size}, {0.4f, 0.75f * size}, {1, 1.1f * size}};
+    column.size.set(growing);
+    column.color.set(kFoam), column.additive = false, column.lit = true, column.drag = 0.4f;
+    EffectEmitter& drops = effect.emitters.emplace();
+    drops.bursts.push({0.0f, 60}), drops.capacity = 60, drops.extent = {0.2f * size, 0, 0}, drops.spread = 0.5f, drops.speed = {2.0f * size, 8.5f * sqrt(size)}, drops.lifetime = {0.7f, 1.6f}, drops.size = {0.06f * size, 0.03f * size}, drops.draw = EffectDraw::Streaks, drops.stretch = 0.03f;
+    drops.color = {LinearColor{0.8f, 0.9f, 0.95f, 0.8f}, LinearColor{0.8f, 0.9f, 0.95f, 0}}, drops.additive = false, drops.lit = true;
+    EffectEmitter& mist = effect.emitters.emplace();
+    mist.bursts.push({0.05f, 12}), mist.capacity = 12, mist.shape = EffectShape::Sphere, mist.extent = {0.5f * size, 0, 0}, mist.speed = {0.4f, 1.6f}, mist.lifetime = {1.2f, 2.4f}, mist.size = {0.7f * size, 2.0f * size}, mist.drag = 1.5f, mist.gravity = {0, -0.4f, 0};
+    mist.color = {LinearColor{0.85f, 0.92f, 0.95f, 0.22f}, LinearColor{0.85f, 0.92f, 0.95f, 0}}, mist.additive = false, mist.lit = true;
+    return effect;
+}
+
+EffectDesc makeSpray() {
+    EffectDesc effect;
+    EffectEmitter& spray = effect.emitters.emplace();
+    spray.bursts.push({0.0f, 16}), spray.capacity = 16, spray.shape = EffectShape::Box, spray.extent = {0.5f, 0.1f, 0.5f}, spray.speed = {1.0f, 3.6f}, spray.lifetime = {0.6f, 1.2f}, spray.size = {0.25f, 0.95f}, spray.spin = {-1.0f, 1.0f};
+    spray.color = {LinearColor{0.85f, 0.92f, 0.95f, 0.38f}, LinearColor{0.85f, 0.92f, 0.95f, 0}}, spray.additive = false, spray.lit = true;
+    return effect;
+}
+
 // --- Magic and prizes ---------------------------------------------------------------------------------------------------------------
 
 EffectDesc makeGlitter() {

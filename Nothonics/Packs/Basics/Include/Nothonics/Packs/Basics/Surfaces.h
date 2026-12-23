@@ -22,6 +22,10 @@ SurfaceTextures makeTiles(u32 size, u32 count, LinearColor light, LinearColor da
 SurfaceTextures makeStones(u32 size, u32 columns, u32 rows, LinearColor stone, LinearColor mortar);
 // Wood with its grain upwards. Repeats.
 SurfaceTextures makeWood(u32 size, LinearColor light, LinearColor dark);
+// Boards side by side along the texture's width, with dark seams, ends that meet and nails: `rows` of them. Repeats.
+SurfaceTextures makePlanks(u32 size, u32 rows, LinearColor light, LinearColor dark, f32 worn = 0.5f);
+// Sailcloth: strips that are sewn together, weathered. Repeats.
+SurfaceTextures makeCanvas(u32 size, u32 strips, LinearColor cloth);
 // Painted pottery: bands around the outside of a vase, whose outline runs down the texture.
 SurfaceTextures makeGlaze(u32 size, LinearColor clay, LinearColor paint);
 

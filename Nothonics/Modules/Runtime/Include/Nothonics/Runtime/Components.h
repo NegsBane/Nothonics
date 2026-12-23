@@ -280,6 +280,7 @@ struct SoftBody {
     // Instead of its own surface: a mesh with a vertex for each particle, or bound by physics::makeSoftMesh.
     const geometry::Mesh* mesh = nullptr;
     const Array<physics::SoftBinding>* binding = nullptr;
+    bool tears = false; // Shots make holes
     u32 layers = 1;
     bool castShadows = true;
     bool visible = true;
@@ -308,9 +309,12 @@ struct Character {
     Vec3 velocity{};             // wanted, horizontal; gravity is added
     f32 jumpSpeed = 0.0f;        // jumps with this speed when on the ground, then becomes 0
     bool turnsWithGround = true; // the entity turns with a platform that it stands on
+    // Swims in fluids that are deep enough: so far below the surface is the middle of the capsule then, m. 0: walks on the ground.
+    f32 swimsAt = 0.0f;
     // Results of the last step
     bool grounded = false;
     Vec3 achieved{};
+    bool swimming = false;
     f32 turned = 0.0f; // with the ground, radians: for games that keep the direction themselves
 };
 

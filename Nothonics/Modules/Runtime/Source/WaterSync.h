@@ -4,7 +4,7 @@
 
 #include <Nothonics/Physics/ForceFields.h>
 #include <Nothonics/Render/Renderer.h>
-#include <Nothonics/Runtime/Components.h>
+#include <Nothonics/Runtime/Sailing.h>
 
 namespace nt::runtime {
 
@@ -15,7 +15,8 @@ public:
     WaterSync(ecs::World& world, physics::ForceFields& fields, render::Renderer* renderer);
     ~WaterSync();
 
-    void step();                              // before the bodies'
+    void step(f32 dt);                        // before the bodies'
+    void foam(const FoamRing& ring);
     void show(f32 alpha, f32 stepSeconds);    // between the last two steps
     void shiftOrigin(Vec3 offset);
 
@@ -29,6 +30,20 @@ private:
     };
     Record& recordOf(Entity entity, const WaterSurface& water);
     void sweep();
+    void leaveWakes(f32 dt);
+
+    struct Mark { // of foam: a line, from its older to its newer end
+        Vec2 from, to;
+        f32 width, spreads, strength, seconds;
+        f32 ageFrom = 0.0f, ageTo = 0.0f;
+        bool hollow = false;
+    };
+    struct Trail {
+        Entity entity;
+        u32 mark = ~0u; // that still grows
+        Vec2 at{};
+    };
+    void forgetMark(u32 index);
 
     ecs::World& m_world;
     physics::ForceFields& m_fields;
@@ -37,7 +52,9 @@ private:
     bool m_ready = false, m_failed = false;
     Vec3 m_origin{};
     EntityTable<Record> m_records;
-    ecs::Query m_all;
+    ecs::Query m_all, m_wakes;
+    Array<Mark> m_marks;
+    EntityTable<Trail> m_trails;
 };
 
 } // namespace nt::runtime

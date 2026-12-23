@@ -12,6 +12,7 @@ namespace nt::physics {
 // --- Building ---------------------------------------------------------------------------------------------
 
 void Deformable::clear() {
+    ++m_version;
     m_positions.clear();
     m_previous.clear();
     m_velocities.clear();
@@ -69,6 +70,35 @@ void Deformable::attach(u32 particle, const World& world, BodyId body) {
     release(particle);
     m_attachments.push(Attachment{particle, body, world.pose(body).toLocal(m_positions[particle]), m_inverseMass[particle]});
     m_inverseMass[particle] = 0.0f;
+}
+
+u32 Deformable::tear(Vec3 point, f32 radius) {
+    u32 kept = 0;
+    const u32 before = m_triangles.size();
+    for (u32 t = 0; t + 2 < before; t += 3) {
+        const u32 a = m_triangles[t], b = m_triangles[t + 1], c = m_triangles[t + 2];
+        if (distanceSquared((m_positions[a] + m_positions[b] + m_positions[c]) / 3.0f, point) < radius * radius) continue;
+        m_triangles[kept++] = a, m_triangles[kept++] = b, m_triangles[kept++] = c;
+    }
+    if (kept == before) return 0;
+    m_triangles.resize(kept);
+    ++m_version;
+    return (before - kept) / 3;
+}
+
+f32 Deformable::crossing(Vec3 from, Vec3 to) const {
+    f32 first = 2.0f;
+    const Vec3 way = to - from;
+    if (!overlaps(bounds().inflated(0.01f), Aabb{min(from, to), max(from, to)})) return first;
+    for (u32 t = 0; t + 2 < m_triangles.size(); t += 3) {
+        const Vec3 a = m_positions[m_triangles[t]], u = m_positions[m_triangles[t + 1]] - a, v = m_positions[m_triangles[t + 2]] - a;
+        const Vec3 p = cross(way, v), s = from - a, q = cross(s, u);
+        const f32 det = dot(u, p);
+        if (abs(det) < 1e-9f) continue;
+        const f32 x = dot(s, p) / det, y = dot(way, q) / det, part = dot(v, q) / det;
+        if (x >= 0.0f && y >= 0.0f && x + y <= 1.0f && part >= 0.0f && part <= 1.0f) first = min(first, part);
+    }
+    return first;
 }
 
 void Deformable::applyImpulse(u32 particle, Vec3 impulse) { m_velocities[particle] += impulse * m_inverseMass[particle]; }

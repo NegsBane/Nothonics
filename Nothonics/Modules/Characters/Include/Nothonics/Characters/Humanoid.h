@@ -19,12 +19,15 @@ enum Joint : u32 {
 };
 
 // Materials of the mesh.
-enum class Part : u32 { Skin, Hair, Eyes, Shirt, Trousers, Leather, Metal, Cloth, Count };
+enum class Part : u32 { Skin, Hair, Eyes, Shirt, Trousers, Leather, Metal, Cloth, Trim, Sash, Count };
 
 struct HumanoidLook {
     bool armor = false;  // cuirass, pauldrons, bracers, greaves and a helmet
     bool fists = false;  // hands closed around something, along -z of the wrist
     f32 build = 1.0f; // how broad
+    bool coat = false;   // a long one of Cloth, open in front, with cuffs and buttons of Trim, a Sash and high boots
+    bool beard = false;
+    bool longHair = false;
 };
 
 inline constexpr f32 kHumanHeight = 1.8f;

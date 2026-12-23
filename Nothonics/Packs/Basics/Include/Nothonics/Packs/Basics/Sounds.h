@@ -17,6 +17,10 @@ audio::Sound makeCrack(f32 pitch, u32 seed);  // wood that breaks
 audio::Sound makeShatter(f32 pitch, u32 seed); // pottery in pieces
 audio::Sound makeCrumble(f32 seconds, u32 seed); // stones that come down
 audio::Sound makeCoins(u32 seed);                 // many small ones
+audio::Sound makeCannon(f32 pitch, u32 seed); // a gun that is fired, with the echo of open water
+audio::Sound makeSplash(f32 seconds, u32 seed); // something that falls into water; the longer, the larger
+audio::Sound makeCreak(f32 pitch, u32 seed);  // timber that works
+audio::Sound makeSea();                               // waves and wind, in a loop
 audio::Sound makeFire();                              // crackles on in a loop
 audio::Sound makeEngine();                            // hums on in a loop
 audio::Sound makeSpeech();                            // someone babbling behind a door

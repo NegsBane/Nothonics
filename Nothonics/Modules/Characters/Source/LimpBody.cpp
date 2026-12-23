@@ -36,11 +36,12 @@ void LimpBody::create(Engine& engine, const PersonKit& kit, Span<const physics::
     AnimationPlayer player;
     player.skeleton = &kit.skeleton;
     entity = engine.world().create(LocalTransform{}, move(renderer), move(player), PoseModifier{&LimpBody::posed, this});
+    kit.dress(engine.world(), entity);
 }
 
 void LimpBody::destroy() {
     if (!m_ragdoll) return;
-    if (m_engine->world().alive(entity)) m_engine->world().destroy(entity);
+    if (m_engine->world().alive(entity)) m_engine->world().destroyRecursive(entity);
     m_ragdoll.reset();
     entity = {};
 }

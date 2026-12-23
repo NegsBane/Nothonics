@@ -41,8 +41,10 @@
 #include <Nothonics/Runtime/Driving.h>
 #include <Nothonics/Runtime/Levels.h>
 #include <Nothonics/Runtime/Overlay.h>
+#include <Nothonics/Runtime/Sailing.h>
 #include <Nothonics/Runtime/SceneFile.h>
 #include <Nothonics/Runtime/Scripts.h>
+#include <Nothonics/Runtime/Shots.h>
 #include <Nothonics/Runtime/Smashing.h>
 #include <Nothonics/UI/Context.h>
 #include <Nothonics/UI/Subtitles.h>
@@ -203,6 +205,10 @@ public:
     Overlay& overlay() { return m_overlay; }
     // Blows on things with Smashable.
     Smashing& smashing() { return m_smashing; }
+    // Cannonballs, bullets, arrows.
+    Shots& shots() { return m_shots; }
+    // Foam on the WaterSurfaces for a while.
+    void foam(const FoamRing& ring);
     // A sound at a place, with everything else as usual.
     audio::VoiceId playAt(Vec3 at, const audio::Sound& sound, f32 volume = 1.0f, f32 pitch = 1.0f, f32 minDistance = 2.5f);
     // What is in the way of a camera, for those in Cameras.h: bodies, Characters and terrain. `ignore`: whom it follows.
@@ -229,7 +235,9 @@ public:
     physics::JointId jointOf(Entity entity) const;
     physics::CharacterController* characterOf(Entity entity) const;
     physics::Destructible* destructibleOf(Entity entity) const; // of a Breakable
+    Entity pieceOf(Entity breakable, u32 piece) const; // the entity with BreakablePiece; null while it is whole or when it is gone
     physics::Vehicle* vehicleOf(Entity entity) const; // of a WheeledVehicle, from its second step on
+    physics::Vessel* vesselOf(Entity entity) const;   // of a SailingVessel, as soon as it has a body
     Entity entityOf(physics::BodyId body) const;   // for ray casts
     Entity entityOf2D(physics::BodyId body) const;
     navigation::AgentId agentOf(Entity entity) const; // of a NavAgent
@@ -316,6 +324,7 @@ private:
     UniquePtr<class NavigationSync> m_navigationSync;
     UniquePtr<class BreakableSync> m_breakableSync;
     UniquePtr<class VehicleSync> m_vehicleSync;
+    UniquePtr<class VesselSync> m_vesselSync;
     UniquePtr<class SoftSync> m_softSync;
     UniquePtr<class WaterSync> m_waterSync;
     UniquePtr<class TerrainSync> m_terrainSync;
@@ -329,6 +338,7 @@ private:
     ui::Subtitles m_subtitles;
     Overlay m_overlay;
     Smashing m_smashing{*this};
+    Shots m_shots{*this};
     ecs::EventCursor<SubtitleEvent> m_spoken;
     ecs::EventCursor<CutsceneEvent> m_cutsceneEvents;
 

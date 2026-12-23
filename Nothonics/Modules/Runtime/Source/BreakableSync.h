@@ -13,7 +13,10 @@ public:
 
     void beforeStep();
     void afterStep(f32 dt);
-    void show(f32 alpha); // pieces between the last two steps
+    void show(f32 alpha); // everything between the last two steps,
+    void restore();       // and back
+    bool shownAt(Entity entity, f32 alpha, Transform& out) const;
+    Entity pieceOf(Entity whole, u32 index) const; // null before it is broken
     void shiftOrigin(Vec3 offset);
     physics::Destructible* find(Entity entity);
     Entity entityOf(physics::BodyId body) const;
@@ -29,7 +32,8 @@ private:
         UniquePtr<physics::Destructible> thing;
         Array<Piece> pieces; // once it is broken
         Transform previous, current; // of the whole
-        Transform written;
+        Transform written, saved;
+        bool shown = false;
     };
     void breakUp(Record& record);
     void place(Entity entity, const Transform& world);

@@ -40,6 +40,7 @@ private:
 struct Breakable {
     const BreakableModel* model = nullptr;
     physics::DestructibleDesc desc; // pose is the entity's
+    Array<render::MaterialId> materials{}; // instead of the model's: the same thing in other colors
 };
 
 // Every piece of a broken thing is an entity with a transform and a mesh. They go when the Breakable goes.

@@ -26,6 +26,9 @@ struct alignas(16) WaterParams { // must match Water.slang
     Vec4 misc;
     Vec4 ripples;
     Vec4 more;
+    Vec4 foamBox;
+    Vec4 foamCount;
+    Vec4 foam[kMaxFoam * 2];
 };
 } // namespace
 
@@ -100,6 +103,17 @@ void WaterRenderer::remove(u32 index) {
     m_free.push(index);
 }
 
+void WaterRenderer::setFoam(Span<const WaterFoam> foam) {
+    m_foam.clear();
+    m_foamBox = {1e9f, 1e9f, -1e9f, -1e9f};
+    for (const WaterFoam& f : foam) {
+        if (m_foam.size() >= kMaxFoam) break;
+        m_foam.push(f);
+        const f32 wide = max(abs(f.widthA), abs(f.widthB));
+        m_foamBox = {min(m_foamBox.x, min(f.a.x, f.b.x) - wide), min(m_foamBox.y, min(f.a.y, f.b.y) - wide), max(m_foamBox.z, max(f.a.x, f.b.x) + wide), max(m_foamBox.w, max(f.a.y, f.b.y) + wide)};
+    }
+}
+
 f32 WaterRenderer::heightAt(u32 index, f32 x, f32 z) const {
     const WaterDesc& w = m_bodies[index];
     return w.center.y + WaveField(w.waves, m_time, m_origin[0], m_origin[1]).heightAt({x, z});
@@ -109,6 +123,9 @@ void WaterRenderer::shiftOrigin(Vec3 offset) {
     m_origin[0] += static_cast<f64>(offset.x);
     m_origin[1] += static_cast<f64>(offset.z);
     for (WaterDesc& w : m_bodies) w.center -= offset;
+    const Vec2 aside{offset.x, offset.z};
+    for (WaterFoam& f : m_foam) f.a -= aside, f.b -= aside;
+    m_foamBox = m_foamBox - Vec4{aside.x, aside.y, aside.x, aside.y};
 }
 
 void WaterRenderer::prepare(FeatureContext& context) {
@@ -140,6 +157,13 @@ void WaterRenderer::draw(FeatureContext& context, Pipeline* pipeline, u32 index,
     const f32 half = w.size * 0.5f * 0.98f;
     p.more = Vec4{clamp(context.constants->cameraPosition.x, w.center.x - half, w.center.x + half), clamp(context.constants->cameraPosition.z, w.center.z - half, w.center.z + half),
                   field.highest(), static_cast<f32>(field.count)};
+    p.foamBox = m_foamBox;
+    p.foamCount = Vec4{static_cast<f32>(m_foam.size()), 0, 0, 0};
+    for (u32 i = 0; i < m_foam.size(); ++i) {
+        const WaterFoam& f = m_foam[i];
+        p.foam[i * 2] = Vec4{f.a.x, f.a.y, f.b.x, f.b.y};
+        p.foam[i * 2 + 1] = Vec4{f.widthA, f.widthB, f.strengthA, f.strengthB};
+    }
     const TransientAllocation params = allocateTransient(m_device, sizeof(p), 256);
     if (!params.cpu) return;
     __builtin_memcpy(params.cpu, &p, sizeof(p));

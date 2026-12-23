@@ -91,6 +91,8 @@ public:
     virtual void shadow(FeatureContext&) {}
     virtual void opaque(FeatureContext&) {}
     virtual void transparent(FeatureContext&) {}
+    // Lower ones come first, whenever they were added: water replaces what is behind it, so particles must come after it.
+    virtual i32 order() const { return 0; }
     // See Renderer::shiftOrigin.
     virtual void shiftOrigin(Vec3) {}
     // Whether shadow() has anything to draw (skips the hook otherwise).

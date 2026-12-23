@@ -182,6 +182,81 @@ audio::Sound makeCoins(u32 seed) {
     return tape.sound(0.5f);
 }
 
+audio::Sound makeCannon(f32 pitch, u32 seed) {
+    Pcg32 rng{seed};
+    Tape tape(3.2f);
+    f32 low = 0.0f, mid = 0.0f, far = 0.0f;
+    // The crack of the powder, a blow that is felt more than heard, and what comes back over the water
+    tape.add(0.0f, 0.12f, [&](f32 t) { return 1.1f * random(rng) * exp(-55.0f * t); });
+    tape.add(0.0f, 0.9f, [&](f32 t) { return 1.9f * wave(pitch * (58.0f - 24.0f * min(t * 3.0f, 1.0f)), t) * exp(-5.5f * t); });
+    tape.add(0.0f, 1.6f, [&](f32 t) {
+        low += 0.035f * pitch * (random(rng) - low), mid += 0.14f * pitch * (random(rng) - mid);
+        return (7.0f * low * exp(-3.4f * t) + 1.6f * mid * exp(-9.0f * t)) * min(t * 400.0f, 1.0f);
+    });
+    tape.add(0.35f, 2.8f, [&](f32 t) {
+        far += 0.018f * (random(rng) - far);
+        return 3.2f * far * min(t * 6.0f, 1.0f) * exp(-1.7f * t) * (1.0f - t / 2.8f) * (1.0f + 0.4f * wave(2.3f, t));
+    });
+    return tape.sound(0.95f);
+}
+
+audio::Sound makeSplash(f32 seconds, u32 seed) {
+    Pcg32 rng{seed};
+    Tape tape(seconds);
+    f32 low = 0.0f, band = 0.0f;
+    tape.add(0.0f, min(seconds, 0.25f), [&](f32 t) { return 0.9f * wave(95.0f - 120.0f * t, t) * exp(-18.0f * t); });
+    tape.add(0.0f, seconds, [&](f32 t) {
+        const f32 open = 0.35f * exp(-2.2f * t / seconds) + 0.05f;
+        low += open * band, band += open * (random(rng) - low - 0.8f * band);
+        return band * min(t * 60.0f, 1.0f) * exp(-3.6f * t / seconds) * (1.0f - t / seconds);
+    });
+    const u32 drops = static_cast<u32>(26.0f * seconds);
+    for (u32 i = 0; i < drops; ++i) {
+        const f32 at = seconds * (0.15f + 0.6f * abs(random(rng))), frequency = 700.0f + 1700.0f * abs(random(rng)), strength = 0.05f + 0.1f * abs(random(rng));
+        tape.add(at, 0.05f, [&](f32 t) { return strength * wave(frequency * (1.0f + 6.0f * t), t) * exp(-70.0f * t); });
+    }
+    return tape.sound(0.8f);
+}
+
+audio::Sound makeCreak(f32 pitch, u32 seed) {
+    Pcg32 rng{seed};
+    const f32 seconds = 1.1f + 0.5f * abs(random(rng));
+    Tape tape(seconds);
+    // It sticks and slips, faster and slower, and the board rings each time
+    f32 at = 0.03f;
+    while (at < seconds - 0.12f) {
+        const f32 part = at / seconds, strength = sin(kPi * part) * (0.6f + 0.4f * abs(random(rng)));
+        const f32 frequency = pitch * (310.0f + 120.0f * sin(4.0f * part)) * (1.0f + 0.02f * random(rng));
+        tape.add(at, 0.09f, [&](f32 t) { return strength * (wave(frequency, t) + 0.6f * wave(frequency * 2.31f, t) + 0.3f * wave(frequency * 3.9f, t)) * exp(-60.0f * t); });
+        at += (0.011f + 0.02f * square(2.0f * part - 0.9f)) * (1.0f + 0.25f * random(rng));
+    }
+    return tape.sound(0.5f);
+}
+
+audio::Sound makeSea() {
+    Pcg32 rng{77};
+    constexpr f32 kSeconds = 12.0f;
+    Tape tape(kSeconds);
+    // Waves that roll by, each going over into the next, and the wind above them
+    const f32 starts[] = {0.0f, 2.7f, 5.1f, 8.2f, 10.0f};
+    for (const f32 start : starts) {
+        const f32 length = 5.0f + 1.5f * random(rng), strength = 0.7f + 0.3f * random(rng);
+        f32 low = 0.0f, high = 0.0f;
+        tape.add(start, length, [&](f32 t) {
+            const f32 part = t / length, swell = square(sin(kPi * pow(part, 0.7f)));
+            low += (0.03f + 0.12f * swell) * (random(rng) - low), high += 0.5f * (random(rng) - high);
+            return strength * swell * (1.8f * low + 0.1f * swell * high);
+        });
+    }
+    f32 low = 0.0f, band = 0.0f;
+    tape.add(0.0f, kSeconds, [&](f32 t) {
+        const f32 open = 0.045f + 0.02f * wave(1.0f / 6.0f, t) + 0.012f * wave(0.25f, t);
+        low += open * band, band += open * (random(rng) - low - 0.25f * band);
+        return 0.32f * band * min(min(t, kSeconds - t) * 4.0f, 1.0f);
+    });
+    return tape.sound(0.5f);
+}
+
 audio::Sound makeFire() {
     Pcg32 rng{19};
     Tape tape(4.0f);

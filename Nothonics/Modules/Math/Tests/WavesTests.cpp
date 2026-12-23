@@ -39,3 +39,22 @@ NT_TEST(Waves, SeaIsAsHighAsItSaysAndNeverRepeats) {
         NT_EXPECT_NEAR(sea.heightAt(at(i * 7) + Vec2{moved.x, moved.z}), moved.y, 0.02f);
     }
 }
+
+NT_TEST(Waves, RowsOfLargeWavesComeAndGo) {
+    WaterWave waves[kMaxWaves];
+    makeSea(waves, {.height = 0.6f, .length = 25.0f, .variation = 1.0f});
+    // How far the surface is off its level, minute by minute
+    f32 least = 1e9f, most = 0.0f, mean = 0.0f;
+    for (u32 i = 0; i < 120; ++i) {
+        const WaveField sea(waves, static_cast<f64>(i) * 5.0);
+        f32 squares = 0.0f;
+        for (u32 k = 0; k < 200; ++k) squares += square(sea.heightAt({static_cast<f32>(k % 20) * 9.1f, static_cast<f32>(k / 20) * 11.3f})) / 200.0f;
+        const f32 height = 2.0f * sqrt(squares);
+        least = min(least, height), most = max(most, height), mean += height / 120.0f;
+    }
+    NT_EXPECT(least < 0.42f && most > 0.9f);
+    NT_EXPECT(mean > 0.5f && mean < 0.9f);
+    // And smoothly: no jumps from one step to the next
+    const WaveField a(waves, 100.0), b(waves, 100.0 + 1.0 / 60.0);
+    for (u32 k = 0; k < 50; ++k) NT_EXPECT_NEAR(a.heightAt({static_cast<f32>(k) * 3.0f, 0}), b.heightAt({static_cast<f32>(k) * 3.0f, 0}), 0.08f);
+}

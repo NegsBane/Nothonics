@@ -31,6 +31,14 @@ struct WaterDesc {
     WaterDesc() { makeSea(waves, SeaState{}); }
 };
 
+// Foam that lies on all water: a line with round ends, as wide and as strong as said at each of them.
+inline constexpr u32 kMaxFoam = 112;
+struct WaterFoam {
+    Vec2 a, b;
+    f32 widthA = 1.0f, widthB = 1.0f;       // half of it, m; below 0: only its edges
+    f32 strengthA = 1.0f, strengthB = 1.0f; // 0 to 1
+};
+
 class WaterRenderer : public RenderFeature {
 public:
     bool initialize(Renderer& renderer);
@@ -43,6 +51,8 @@ public:
     u32 count() const { return m_bodies.size() - m_free.size(); }
     // The surface height at a point of body `index` (waves included), for buoyancy and gameplay.
     f32 heightAt(u32 index, f32 x, f32 z) const;
+    // Wakes and splashes, from now on; no more than kMaxFoam.
+    void setFoam(Span<const WaterFoam> foam);
     f64 time() const { return m_time; }
     // The time of the waves is the caller's from now on, for example that of physics::ForceFields.
     void setTime(f64 seconds) { m_time = seconds, m_ownTime = false; }
@@ -50,6 +60,7 @@ public:
     void shiftOrigin(Vec3 offset) override;
     void prepare(FeatureContext& context) override;
     void transparent(FeatureContext& context) override;
+    i32 order() const override { return -1; }
 
 private:
     rhi::Device* m_device = nullptr;
@@ -65,6 +76,8 @@ private:
     rhi::Pipeline* m_veil = nullptr; // what is seen from inside
     Array<WaterDesc> m_bodies;
     Array<u32> m_free;
+    Array<WaterFoam> m_foam;
+    Vec4 m_foamBox{1, 1, -1, -1}; // around all of it: low and high x, z
     f64 m_time = 0.0;
     bool m_ownTime = true;
     f64 m_origin[2] = {}; // x, z: shifted so far; waves run on across it

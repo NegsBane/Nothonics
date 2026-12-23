@@ -17,6 +17,7 @@
 #include "FlickerSync.h"
 #include "MoverSync.h"
 #include "VehicleSync.h"
+#include "VesselSync.h"
 #include "WaterSync.h"
 #include "DetailSync.h"
 #include "TerrainSync.h"
@@ -158,6 +159,7 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_navigationSync = makeUnique<NavigationSync>(*m_world, *m_ground, *m_crowd, *m_physicsSync);
     m_breakableSync = makeUnique<BreakableSync>(*m_world, *m_physics);
     m_vehicleSync = makeUnique<VehicleSync>(*m_world, *m_physics, *m_physicsSync);
+    m_vesselSync = makeUnique<VesselSync>(*m_world, *m_physics, *m_physicsSync, *m_breakableSync);
     m_softSync = makeUnique<SoftSync>(*m_world, *m_physics, device ? &m_graphics->scene : nullptr, device ? &m_graphics->skinning : nullptr);
     m_waterSync = makeUnique<WaterSync>(*m_world, m_physicsSync->fields(), device ? &m_graphics->renderer : nullptr);
     m_terrainSync = makeUnique<TerrainSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
@@ -182,6 +184,7 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_subtitles.clear();
     m_overlay.clear();
     m_smashing.m_breaks = {};
+    m_shots.m_shots.clear();
     m_spoken = {};
     m_cutsceneEvents = {};
     m_maxSteps = desc.maxStepsPerFrame;
@@ -220,6 +223,7 @@ void Engine::shutdown() {
     m_terrainSync.reset();
     m_softSync.reset();
     m_waterSync.reset();
+    m_vesselSync.reset();
     m_vehicleSync.reset();
     m_breakableSync.reset();
     m_navigationSync.reset();
@@ -296,9 +300,12 @@ void Engine::fixedStep() {
     m_detailSync->update();
     m_breakableSync->beforeStep();
     m_vehicleSync->step(static_cast<f32>(step));
-    m_waterSync->step();
+    m_waterSync->step(static_cast<f32>(step));
+    m_vesselSync->step(static_cast<f32>(step));
     m_physicsSync->step(static_cast<f32>(step));
     m_breakableSync->afterStep(static_cast<f32>(step));
+    m_shots.step(static_cast<f32>(step));
+    m_vesselSync->afterStep();
     m_softSync->step(static_cast<f32>(step));
     ++m_time.fixedSteps;
     m_time.simulated = static_cast<f64>(m_time.fixedSteps) * step;
@@ -355,6 +362,7 @@ void Engine::applyOriginShift() {
     m_breakableSync->shiftOrigin(offset);
     m_softSync->shiftOrigin(offset);
     m_waterSync->shiftOrigin(offset);
+    m_shots.shiftOrigin(offset);
     m_terrainSync->shiftOrigin(offset);
     m_audioSync->shiftOrigin(offset);
     m_cutsceneSync->shiftOrigin(offset);
@@ -430,6 +438,7 @@ void Engine::update(f64 deltaSeconds) {
     m_navigationSync->showInterpolated(static_cast<f32>(m_timestep.alpha()));
     m_breakableSync->show(static_cast<f32>(m_timestep.alpha()));
     m_vehicleSync->show();
+    m_shots.show(static_cast<f32>(m_timestep.alpha()));
     m_softSync->show(static_cast<f32>(m_timestep.alpha()));
     m_waterSync->show(static_cast<f32>(m_timestep.alpha()), static_cast<f32>(m_time.fixedStep));
     ecs::propagateTransforms(*m_world);
@@ -439,6 +448,7 @@ void Engine::update(f64 deltaSeconds) {
         ecs::propagateTransforms(*m_world);
     }
     m_physicsSync->restore();
+    m_breakableSync->restore();
     m_navigationSync->restore();
     if (!m_editing) m_audioSync->update(static_cast<f32>(deltaSeconds), (m_paused || m_levels->standsStill()) && steps == 0);
     m_audio->update(deltaSeconds);
@@ -637,6 +647,9 @@ physics::JointId Engine::jointOf(Entity entity) const { return m_physicsSync->jo
 physics::CharacterController* Engine::characterOf(Entity entity) const { return m_physicsSync->characterOf(entity); }
 physics::Destructible* Engine::destructibleOf(Entity entity) const { return m_breakableSync->find(entity); }
 physics::Vehicle* Engine::vehicleOf(Entity entity) const { return m_vehicleSync->find(entity); }
+Entity Engine::pieceOf(Entity breakable, u32 piece) const { return m_breakableSync->pieceOf(breakable, piece); }
+physics::Vessel* Engine::vesselOf(Entity entity) const { return m_vesselSync->find(entity); }
+void Engine::foam(const FoamRing& ring) { m_waterSync->foam(ring); }
 physics::ForceFields& Engine::forceFields() { return m_physicsSync->fields(); }
 Entity Engine::entityOf(physics::BodyId body) const {
     const Entity entity = m_physicsSync->entityOf(body);
@@ -661,7 +674,7 @@ const animation::Pose* Engine::poseOf(Entity entity) const {
 }
 Transform Engine::shownTransform(Entity entity) const {
     Transform at = currentWorldTransform(*m_world, entity);
-    if (ecs::parentOf(*m_world, entity).isNull()) m_physicsSync->shownAt(entity, static_cast<f32>(m_timestep.alpha()), at);
+    if (ecs::parentOf(*m_world, entity).isNull() && !m_physicsSync->shownAt(entity, static_cast<f32>(m_timestep.alpha()), at)) m_breakableSync->shownAt(entity, static_cast<f32>(m_timestep.alpha()), at);
     return at;
 }
 Transform Engine::jointTransform(Entity entity, u32 joint) const {

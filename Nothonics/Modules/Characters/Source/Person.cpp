@@ -14,7 +14,7 @@ void PersonKit::make(Engine& engine, const HumanoidLook& how, Span<const u32> co
     static constexpr struct {
         u32 color;
         f32 roughness, metallic;
-    } kUsual[static_cast<u32>(Part::Count)] = {{0xC98F6B, 0.5f, 0}, {0x3A2618, 0.7f, 0}, {0x20242A, 0.15f, 0}, {0x4F6D8F, 0.85f, 0}, {0x3C3F46, 0.9f, 0}, {0x4A2F1D, 0.6f, 0}, {0xB9BEC6, 0.32f, 1}, {0x8C2F2B, 0.9f, 0}};
+    } kUsual[static_cast<u32>(Part::Count)] = {{0xC98F6B, 0.5f, 0}, {0x3A2618, 0.7f, 0}, {0x20242A, 0.15f, 0}, {0x4F6D8F, 0.85f, 0}, {0x3C3F46, 0.9f, 0}, {0x4A2F1D, 0.6f, 0}, {0xB9BEC6, 0.32f, 1}, {0x8C2F2B, 0.9f, 0}, {0xC9A145, 0.35f, 1}, {0x9A2A24, 0.85f, 0}};
     look = how;
     skeleton = makeHumanSkeleton();
     makeHumanMesh(skeleton, look, mesh);
@@ -32,17 +32,27 @@ void PersonKit::make(Engine& engine, const HumanoidLook& how, Span<const u32> co
     }
 }
 
+void PersonKit::dress(ecs::World& world, ecs::Entity wearer) const {
+    for (const Extra& extra : extras) {
+        MeshRenderer shown;
+        shown.mesh = extra.mesh;
+        shown.materials = extra.materials;
+        ecs::setParent(world, world.create(LocalTransform{extra.offset}, JointAttachment{extra.joint, extra.offset}, move(shown)), wearer);
+    }
+}
+
 void Person::create(Engine& engine, const PersonKit& kit, Vec3 feet, f32 facingYaw) {
     m_engine = &engine;
     m_kit = &kit;
     m_halfHeight = kStanding;
     m_crouches = false;
-    m_crouch = 0.0f;
+    m_crouch = m_swims = m_stroke = m_ahead = 0.0f;
     m_velocity = {};
     yaw = facingYaw;
     Character character;
     character.desc.radius = kRadius;
     character.desc.halfHeight = kStanding;
+    character.swimsAt = 0.6f;
     ecs::World& world = engine.world();
     entity = world.create(LocalTransform{Transform{feet + Vec3{0, kStanding + kRadius, 0}, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}}}, move(character));
     SkinnedMeshRenderer renderer;
@@ -52,6 +62,7 @@ void Person::create(Engine& engine, const PersonKit& kit, Vec3 feet, f32 facingY
     player.skeleton = &kit.skeleton;
     body = world.create(LocalTransform{Transform::fromTranslation({0, -(kStanding + kRadius), 0})}, move(renderer), move(player), PoseModifier{&Person::posed, this});
     ecs::setParent(world, body, entity);
+    kit.dress(world, body);
     m_model.resize(kJointCount);
     gait.reset(feet, yaw);
 }
@@ -109,6 +120,30 @@ Transform Person::shownPlace() const {
 }
 bool Person::grounded() const { return m_engine->world().get<Character>(entity)->grounded; }
 
+// Breaststroke, lying in the water when they go somewhere, or upright when they do not.
+void Person::swimming(f32 dt, bool swims, const animation::Skeleton& skeleton) {
+    m_swims += ((swims ? 1.0f : 0.0f) - m_swims) * (1.0f - exp(-5.0f * dt));
+    if (m_swims < 0.01f) return;
+    const f32 speed = saturate(length(m_velocity) / 1.4f);
+    m_ahead += (speed - m_ahead) * (1.0f - exp(-3.0f * dt));
+    m_stroke = modulo(m_stroke + dt * lerp(3.2f, 4.6f, m_ahead), kTwoPi);
+    const auto turned = [](f32 x, f32 z = 0.0f) { return Quat::fromAxisAngle({0, 0, 1}, z) * Quat::fromAxisAngle({1, 0, 0}, x); };
+    const auto put = [&](u32 joint, Quat rotation) { m_pose.joints[joint].rotation = slerp(m_pose.joints[joint].rotation, rotation, m_swims); };
+    const f32 lies = lerp(0.18f, 1.25f, m_ahead), pulls = max(sin(m_stroke), 0.0f), reach = 0.5f + 0.5f * cos(m_stroke);
+    put(kHips, turned(-lies)), put(kSpine, turned(0.06f)), put(kChest, turned(0.1f)), put(kNeck, turned(lies * 0.35f)), put(kHead, turned(lies * 0.4f));
+    m_pose.joints[kHips].translation.y += m_swims * (0.3f * m_ahead + 0.03f * sin(m_stroke));
+    for (u32 side = 0; side < 2; ++side) {
+        const f32 out = side ? 1.0f : -1.0f, kick = sin(m_stroke * 2.0f + (side ? kPi : 0.0f));
+        const f32 raised = lerp(0.9f + 0.25f * reach, 1.5f + 1.35f * reach, m_ahead), aside = lerp(0.55f + 0.35f * sin(m_stroke), 0.12f + 1.0f * pulls, m_ahead);
+        put(side ? kShoulderR : kShoulderL, turned(raised, out * aside));
+        put(side ? kElbowR : kElbowL, turned(lerp(0.7f, 0.15f + 0.9f * pulls, m_ahead)));
+        put(side ? kThighR : kThighL, turned(lerp(0.35f + 0.3f * kick, 0.12f + 0.28f * kick, m_ahead), out * 0.08f));
+        put(side ? kKneeR : kKneeL, turned(lerp(-0.7f + 0.3f * kick, -0.25f + 0.2f * kick, m_ahead)));
+        put(side ? kAnkleR : kAnkleL, turned(-0.7f * m_ahead));
+    }
+    animation::localToModel(skeleton, m_pose.joints.span(), m_model.span());
+}
+
 void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton, Span<Transform> local, void* user) {
     Person& person = *static_cast<Person*>(user);
     Engine& engine = *person.m_engine;
@@ -133,10 +168,13 @@ void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton
         physics::QueryFilter filter;
         filter.dynamics = false;
         filter.ignore = walker->body();
+        const physics::BodyId under = walker->groundBody();
+        filter.dynamics = walker->grounded() && engine.physics().alive(under) && engine.physics().body(under).type == physics::BodyType::Dynamic; // ships, rafts
         const auto height = [&](Vec3 at) {
             physics::RayHit hit;
             const bool found = engine.physics().raycast({at.x, feet.y + 0.45f, at.z}, {0, -1, 0}, 0.9f, hit, filter);
-            return found && hit.normal.y > 0.6f ? hit.position.y : feet.y;
+            const bool holds = found && (hit.body == under || engine.physics().body(hit.body).type != physics::BodyType::Dynamic);
+            return holds && hit.normal.y > 0.6f ? hit.position.y : feet.y;
         };
         person.m_crouch += ((person.m_crouches ? 0.47f : 0.0f) - person.m_crouch) * (1.0f - exp(-12.0f * dt));
         const f32 crouch = person.gait.settings.crouch;
@@ -145,6 +183,7 @@ void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton
         person.gait.settings.crouch = crouch;
     }
     person.gait.pose(skeleton, person.m_pose, person.m_model.span());
+    person.swimming(dt, engine.world().get<Character>(person.entity)->swimming, skeleton);
     if (person.adjust) person.adjust(person, person.m_pose, person.m_model.span(), dt, person.user);
     for (u32 i = 0; i < local.size(); ++i) local[i] = person.m_pose.joints[i];
 }

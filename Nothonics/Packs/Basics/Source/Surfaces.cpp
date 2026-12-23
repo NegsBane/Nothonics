@@ -134,6 +134,50 @@ SurfaceTextures makeWood(u32 size, LinearColor light, LinearColor dark) {
     });
 }
 
+SurfaceTextures makePlanks(u32 size, u32 rows, LinearColor light, LinearColor dark, f32 worn) {
+    const f32 deep = static_cast<f32>(size) / static_cast<f32>(rows);
+    return bake(size, [&](u32 x, u32 y) {
+        const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);
+        const u32 row = min(static_cast<u32>(v * static_cast<f32>(rows)), rows - 1);
+        const f32 inside = fract(v * static_cast<f32>(rows)) * deep, own = random(row + 3, 51), joint = fract(u - random(row, 19));
+        const f32 side = min(inside, deep - inside), end = min(joint, 1.0f - joint) * static_cast<f32>(size), edge = min(side, end);
+        const f32 raised = smoothstep(0.6f, 2.6f, edge);
+        // The grain runs along the board; every board is of another tree
+        const f32 bend = noise(u, v, 3, rows * 2, 5) * 0.5f + noise(u, v, 7, rows * 3, 8) * 0.2f;
+        const f32 grain = fract((v * static_cast<f32>(rows) * 1.6f + bend + own * 7.0f) * 2.0f), line = smoothstep(0.1f, 0.8f, grain) * (1.0f - smoothstep(0.88f, 1.0f, grain));
+        const f32 fine = noise(u, v, 10, rows * 30, 13), stain = clouds(u, v, 4, 23);
+        const f32 much = saturate(0.12f + 0.42f * line + 0.4f * (fine - 0.35f) + worn * (0.75f - stain));
+        // Two nails at each end, dark, with a streak of rust
+        const f32 along = min(joint, 1.0f - joint) * static_cast<f32>(size) - deep * 0.32f, across = min(abs(inside - deep * 0.25f), abs(inside - deep * 0.75f));
+        const f32 nail = 1.0f - smoothstep(deep * 0.045f, deep * 0.07f, sqrt(along * along + across * across));
+        Texel t;
+        t.color = shade(mix(light, dark, much), (0.82f + 0.3f * own) * (0.9f + 0.2f * fine));
+        t.color = mix(shade(dark, 0.22f), t.color, raised);
+        t.color = mix(t.color, LinearColor{0.03f, 0.022f, 0.018f, 1}, nail * 0.85f);
+        t.height = raised * 3.0f - 0.9f * line - fine * 0.5f + nail * 0.8f;
+        t.roughness = lerp(0.95f, 0.62f + 0.25f * much, raised);
+        t.occlusion = lerp(0.45f, 1.0f, smoothstep(0.0f, 5.0f, edge));
+        return t;
+    });
+}
+
+SurfaceTextures makeCanvas(u32 size, u32 strips, LinearColor cloth) {
+    const f32 wide = static_cast<f32>(size) / static_cast<f32>(strips);
+    return bake(size, [&](u32 x, u32 y) {
+        const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);
+        const u32 strip = static_cast<u32>(u * static_cast<f32>(strips));
+        const f32 at = fract(u * static_cast<f32>(strips)) * wide, seam = min(at, wide - at);
+        const f32 hem = 1.0f - smoothstep(1.5f, 3.5f, seam), stitch = (y / 3) % 2 ? 1.0f - smoothstep(0.6f, 1.6f, abs(seam - 4.5f)) : 0.0f;
+        const f32 stain = clouds(u, v, 3, 41), dirt = clouds(u, v, 9, 43), weave = random(x, y);
+        Texel t;
+        t.color = shade(cloth, (0.9f + 0.1f * random(strip, 7)) * (0.78f + 0.3f * stain) * (0.93f + 0.1f * dirt) * (0.97f + 0.05f * weave) * (1.0f - 0.25f * hem - 0.16f * stitch));
+        t.height = 1.6f * hem + weave * 0.35f + 1.2f * dirt;
+        t.roughness = 0.92f;
+        t.occlusion = 1.0f - 0.15f * hem;
+        return t;
+    });
+}
+
 SurfaceTextures makeGlaze(u32 size, LinearColor clay, LinearColor paint) {
     return bake(size, [&](u32 x, u32 y) {
         const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);

@@ -1,6 +1,7 @@
 #include <Game/AnimationDemo.h>
 #include <Game/AudioDemo.h>
 #include <Game/Demo.h>
+#include <Game/BroadsideDemo.h>
 #include <Game/CharacterDemo.h>
 #include <Game/DuelDemo.h>
 #include <Game/DungeonDemo.h>
@@ -35,6 +36,7 @@ nt::Span<const DemoInfo> demos() {
     static const DemoInfo kDemos[] = {
         makeDemoInfo<DuelDemo>(kGames, "Duel", "A fight with sword and shield, with hit boxes for every part of the body"),
         makeDemoInfo<DungeonDemo>(kGames, "Dungeon", "A knight smashes a dungeon to pieces: crates, vases, torches, walls and machines"),
+        makeDemoInfo<BroadsideDemo>(kGames, "Broadside", "Pirates: sail a ship by the wind, aim its cannons, and send another one to the bottom of the sea"),
         makeDemoInfo<SkywardGame>(kGames, "Skyward", "A small 3D game: collect the crystals of three groups of floating islands"),
         makeDemoInfo<LanternGame>(kGames, "Lantern", "A small 2D game: through hills, dusk and a dark cave, with slimes in the way"),
         makeDemoInfo<PhysicsDemo>(kMotion, "Physics", "Shapes, joints, stacks and rays: take things with the mouse, and knock them over"),

@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[100% Complete] [786 of 786 Items Complete]
+[100% Complete] [793 of 793 Items Complete]
 
 ## Build & Infrastructure
 
@@ -358,6 +358,7 @@
 - [x] Decals
 - [x] Fog and volumetrics
 - [x] Water
+- [x] Foam on water (wakes, splashes)
 - [x] Skinned mesh rendering
 - [x] Morph target rendering
 - [x] Terrain rendering
@@ -512,6 +513,9 @@
 - [x] Physics debug drawing
 - [x] Breakable joints
 - [x] Buoyancy
+- [x] Vessels (hull, sails, rudder, flooding)
+- [x] Cloth that tears
+- [x] Swimming
 - [x] Force fields and wind
 - [x] Moving platforms for the character controller
 - [x] Large worlds (origin shifting)
@@ -748,6 +752,7 @@
 - [x] Audio components (listener, source)
 - [x] UI and navigation components
 - [x] Collision and trigger events as ECS events
+- [x] Shots (cannonballs, bullets, arrows)
 - [x] glTF scene to entities
 - [x] Headless mode
 
@@ -782,6 +787,7 @@
 - [x] Packs that games name one by one (`nt_add_game(... PACKS ...)`)
 - [x] Basics (surfaces, sounds, effects)
 - [x] Medieval
+- [x] Seafaring
 - [x] Nature
 - [x] Vehicles
 - [x] Pixels (2D pictures)
@@ -863,5 +869,6 @@
   - [x] Networking
   - [x] Sword and shield duel (hit boxes per body part, attack, block, parry, dodge)
   - [x] Dungeon to smash
+  - [x] Sea battle (sailing, cannons, damage, sinking)
 - [x] Complete small 3D game
 - [x] Complete small 2D game

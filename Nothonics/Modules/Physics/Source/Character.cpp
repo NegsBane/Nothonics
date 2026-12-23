@@ -169,7 +169,7 @@ void CharacterController::resolveOverlaps(f32 dt) {
                 // Where platforms will be after the step.
                 const Body& body = m_world.body(hit.body);
                 if (body.type == BodyType::Kinematic) {
-                    if (!(m_grounded && hit.body == m_groundBody)) depth += dot(body.velocityAt(hit.position), hit.normal) * dt;
+                    if (!(m_grounded && hit.body == m_groundBody)) depth += dot(body.velocityAt(hit.position) - m_groundVelocity, hit.normal) * dt; // compared with the ground: a ship and what stands on it
                     if (depth > 1e-4f && !isIn(movers, hit.body)) movers.push(hit.body);
                 }
                 depth += least;
@@ -350,6 +350,13 @@ void CharacterController::moveWithGravity(Vec3 horizontalVelocity, f32 dt) {
     const f32 climbed = m_position.y - before.y - (wasGrounded ? m_groundVelocity.y * dt : 0.0f);
     // Hit the ceiling.
     if (fall > 0.0f && climbed < 0.5f * fall) m_verticalSpeed = min(m_verticalSpeed, 0.0f);
+}
+
+void CharacterController::swim(Vec3 velocity, f32 dt) {
+    m_verticalSpeed += (velocity.y - m_verticalSpeed) * (1.0f - exp(-4.0f * dt)); // who falls in goes under first
+    m_inherited = {};
+    m_grounded = false;
+    move(Vec3{velocity.x, m_verticalSpeed, velocity.z} * dt, dt);
 }
 
 void CharacterController::jump(f32 speed) {

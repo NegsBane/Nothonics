@@ -453,7 +453,14 @@ void PhysicsSync::beforeStep(f32 dt) {
         Character& character = *m_world.getMut<Character>(record.entity);
         if (character.jumpSpeed > 0.0f) record.controller->jump(character.jumpSpeed);
         character.jumpSpeed = 0.0f;
-        record.controller->moveWithGravity(character.velocity, dt);
+        f32 surface;
+        Vec3 flow{};
+        const Vec3 middle = record.controller->position();
+        // Out of the water again only when the ground is high enough to stand on
+        const f32 deep = character.swimsAt > 0.0f && m_fields.fluidAt(middle, surface, &flow) ? surface - middle.y : -1e9f;
+        character.swimming = deep > character.swimsAt + (character.swimming ? -0.3f : 0.1f) && !(character.swimming && record.controller->grounded() && deep < character.swimsAt);
+        if (character.swimming) record.controller->swim(Vec3{character.velocity.x, clamp((deep - character.swimsAt) * 3.0f, -1.5f, 2.2f), character.velocity.z} + flow, dt);
+        else record.controller->moveWithGravity(character.velocity, dt);
         character.grounded = record.controller->grounded();
         character.achieved = record.controller->velocity();
         record.turn = character.turned = character.turnsWithGround ? record.controller->groundTurn() : 0.0f;

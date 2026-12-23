@@ -23,6 +23,7 @@ private:
         Entity entity;
         const physics::Deformable* body = nullptr;
         const geometry::Mesh* mesh = nullptr;
+        u32 version = 0; // of the body
         bool castShadows = true;
         render::DeformableId drawn = render::kInvalidDeformable;
         geometry::Mesh own;   // if the entity has none

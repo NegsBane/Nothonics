@@ -224,6 +224,7 @@ void ForceFields::clear() {
 void ForceFields::shiftOrigin(Vec3 offset) {
     m_origin += offset;
     for (Slot& slot : m_fields) {
+        slot.wavesTime = -1.0;
         slot.field.pose.position -= offset;
         slot.last.pose.position -= offset;
     }
@@ -399,7 +400,7 @@ bool differs(const ForceField& a, const ForceField& b) {
 ForceFields::Region ForceFields::regionOf(const ForceField& f) {
     if (f.everywhere) return {{}, true};
     Aabb box = f.volume.bounds(f.pose);
-    for (const Wave& wave : f.waves) box.max.y += f.type == ForceField::Type::Fluid ? abs(wave.height) : 0.0f;
+    for (const Wave& wave : f.waves) box.max.y += f.type == ForceField::Type::Fluid ? abs(wave.height) * (1.0f + 1.3f * wave.variation) : 0.0f;
     return {box, false};
 }
 
@@ -429,15 +430,16 @@ void ForceFields::apply(World& world, f32 dt) {
     }
     m_left.clear();
     if (m_count == 0) return;
-    for (const Slot& slot : m_fields) {
+    for (Slot& slot : m_fields) {
         const ForceField& f = slot.field;
         if (!slot.used || !f.enabled) continue;
-        const WaveField waves = f.type == ForceField::Type::Fluid ? wavesOf(f) : WaveField();
+        if (f.type == ForceField::Type::Fluid) slot.waves = wavesOf(f), slot.wavesTime = time;
+        const WaveField& waves = slot.waves;
         auto act = [&](BodyId id) {
             Body& body = world.body(id);
             if (body.type != BodyType::Dynamic || body.trigger || body.inverseMass <= 0.0f || (body.filter.layers & f.layers) == 0) return;
             if (f.type == ForceField::Type::Wind) {
-                if (f.everywhere || insideShape(f.volume, f.pose, body.centerOfMass())) applyWind(world, f, id, dt);
+                if (body.floats && (f.everywhere || insideShape(f.volume, f.pose, body.centerOfMass()))) applyWind(world, f, id, dt);
                 return;
             }
             if (!body.awake) {
@@ -445,7 +447,7 @@ void ForceFields::apply(World& world, f32 dt) {
                 world.wake(id);
             }
             if (f.type == ForceField::Type::Fluid) {
-                applyFluid(world, f, waves, id, dt);
+                if (body.floats) applyFluid(world, f, waves, id, dt);
                 return;
             }
             const Vec3 field = fieldAt(f, body.centerOfMass() + body.velocity * (0.5f * dt)); // halfway: keeps orbits closed
@@ -479,7 +481,7 @@ bool ForceFields::fluidAt(Vec3 position, f32& surfaceHeight, Vec3* flow) const {
     for (const Slot& slot : m_fields) {
         const ForceField& f = slot.field;
         if (!slot.used || !f.enabled || f.type != ForceField::Type::Fluid) continue;
-        const f32 level = levelAtRest(f) + wavesOf(f).heightAt({position.x, position.z});
+        const f32 level = levelAtRest(f) + (slot.wavesTime == time ? slot.waves : wavesOf(f)).heightAt({position.x, position.z});
         if (!f.everywhere) {
             const Aabb box = f.volume.bounds(f.pose);
             // Waves reach above the volume.

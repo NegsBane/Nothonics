@@ -1,9 +1,13 @@
 #include "WaterSync.h"
 
+#include <Nothonics/Core/Profiler.h>
+#include <Nothonics/Math/Scalar.h>
+
 namespace nt::runtime {
 
 WaterSync::WaterSync(ecs::World& world, physics::ForceFields& fields, render::Renderer* renderer) : m_world(world), m_fields(fields), m_renderer(renderer) {
     m_all = world.query(ecs::QueryDesc().read<WaterSurface>().read<LocalTransform>());
+    m_wakes = world.query(ecs::QueryDesc().read<Wake>().read<LocalTransform>());
 }
 
 WaterSync::~WaterSync() {
@@ -29,7 +33,62 @@ void WaterSync::sweep() {
     });
 }
 
-void WaterSync::step() {
+// --- Foam ---------------------------------------------------------------------------------------------------------------------------
+
+void WaterSync::forgetMark(u32 index) {
+    m_marks.removeAt(index);
+    for (Trail& trail : m_trails.records()) {
+        if (trail.mark == index) trail.mark = ~0u;
+        else if (trail.mark != ~0u && trail.mark > index) --trail.mark;
+    }
+}
+
+void WaterSync::foam(const FoamRing& ring) {
+    if (m_marks.size() >= render::kMaxFoam) forgetMark(0);
+    const Vec2 at{ring.at.x, ring.at.z};
+    m_marks.push({.from = at, .to = at, .width = ring.radius, .spreads = ring.spreads, .strength = ring.strength, .seconds = max(ring.seconds, 0.05f), .hollow = ring.hollow});
+}
+
+void WaterSync::leaveWakes(f32 dt) {
+    for (u32 i = 0; i < m_marks.size();) {
+        Mark& mark = m_marks[i];
+        mark.ageFrom += dt, mark.ageTo += dt;
+        if (mark.ageTo >= mark.seconds) forgetMark(i);
+        else ++i;
+    }
+    if (m_all.count() == 0) return;
+    m_wakes.each<const Wake>([&](Entity entity, const Wake& wake) {
+        Trail& trail = m_trails.at(entity);
+        const Vec3 place = currentWorldTransform(m_world, entity).translation;
+        const Vec2 at{place.x, place.z};
+        const f32 speed = dt > 0.0f ? length(at - trail.at) / dt : 0.0f;
+        trail.at = at;
+        f32 surface;
+        const bool swims = m_fields.fluidAt(place, surface) && abs(place.y - surface) < 1.6f;
+        const f32 strength = wake.strength * saturate(speed / max(wake.speed, 0.1f) * 1.15f - 0.15f);
+        if (!swims || speed > 40.0f || strength <= 0.02f) {
+            trail.mark = ~0u;
+            return;
+        }
+        // Long pieces, as long as they are straight and even enough
+        const f32 longest = max(wake.width * 2.0f, 3.5f);
+        if (trail.mark == ~0u || length(at - m_marks[trail.mark].from) > longest) {
+            const Vec2 from = trail.mark == ~0u ? at : m_marks[trail.mark].to;
+            const f32 age = trail.mark == ~0u ? 0.0f : m_marks[trail.mark].ageTo;
+            if (m_marks.size() >= render::kMaxFoam) forgetMark(0);
+            trail.mark = m_marks.size();
+            m_marks.push({.from = from, .to = at, .width = wake.width, .spreads = wake.spreads, .strength = strength, .seconds = max(wake.seconds, 0.1f), .ageFrom = age, .hollow = wake.hollow});
+        }
+        Mark& mark = m_marks[trail.mark];
+        mark.to = at;
+        mark.ageTo = 0.0f;
+    });
+    m_trails.sweep<Wake, LocalTransform>(m_world, m_wakes, [](Trail&) {});
+}
+
+void WaterSync::step(f32 dt) {
+    NT_PROFILE_ZONE("water");
+    leaveWakes(dt);
     m_all.each<const WaterSurface>([&](Entity entity, const WaterSurface& water) {
         Record& record = recordOf(entity, water);
         if (!water.floats) {
@@ -68,6 +127,13 @@ void WaterSync::show(f32 alpha, f32 stepSeconds) {
         m_water.shiftOrigin(m_origin); // that the fields have seen
         m_renderer->addFeature(&m_water);
     }
+    Array<render::WaterFoam> foam;
+    for (const Mark& mark : m_marks) {
+        const auto left = [&](f32 age) { return mark.strength * square(saturate(1.0f - age / mark.seconds)); };
+        const f32 sign = mark.hollow ? -1.0f : 1.0f;
+        foam.push({mark.from, mark.to, sign * (mark.width + mark.spreads * mark.ageFrom), sign * (mark.width + mark.spreads * mark.ageTo), left(mark.ageFrom), left(mark.ageTo)});
+    }
+    m_water.setFoam(foam.span());
     // Bodies are shown a little behind the last step, and so are the waves that carry them.
     m_water.setTime(m_fields.time - static_cast<f64>((1.0f - alpha) * stepSeconds));
     m_all.each<const WaterSurface>([&](Entity entity, const WaterSurface& water) {
@@ -82,6 +148,9 @@ void WaterSync::show(f32 alpha, f32 stepSeconds) {
 
 void WaterSync::shiftOrigin(Vec3 offset) {
     m_origin += offset;
+    const Vec2 aside{offset.x, offset.z};
+    for (Mark& mark : m_marks) mark.from -= aside, mark.to -= aside;
+    for (Trail& trail : m_trails.records()) trail.at -= aside;
     // (The renderer shifts its features itself, m_water too.)
 }
 

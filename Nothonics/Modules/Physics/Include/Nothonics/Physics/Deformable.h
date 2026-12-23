@@ -46,6 +46,12 @@ public:
     void pinTo(u32 particle, Vec3 position);     // and moves it there during the next step
     void attach(u32 particle, const World& world, BodyId body); // follows the body, and pulls on it
     void release(u32 particle);
+    // Another length for a distance, by its number in the order of addDistance: sails that are taken in, muscles.
+    void setRest(u32 distanceConstraint, f32 length) { m_distances[distanceConstraint].rest = length; }
+    // A hole: the triangles around a point go, and the wind blows through. Returns how many went.
+    u32 tear(Vec3 point, f32 radius);
+    // Where a line goes through the surface first: 0 to 1 of the way; more than 1 if it does not.
+    f32 crossing(Vec3 from, Vec3 to) const;
 
     // --- Simulation ---
     void step(World& world, f32 dt);
@@ -57,6 +63,7 @@ public:
     Span<const Vec3> positions() const { return m_positions.span(); }
     Span<const Vec3> velocities() const { return m_velocities.span(); }
     Span<const u32> triangles() const { return m_triangles.span(); }
+    u32 version() const { return m_version; } // another number when the triangles have changed
     // Smooth vertex normals of the surface.
     Span<const Vec3> normals();
     Aabb bounds() const;
@@ -99,6 +106,7 @@ private:
     Array<Distance> m_distances;
     Array<Tetrahedron> m_tetrahedra;
     Array<u32> m_triangles;
+    u32 m_version = 0;
     Array<Attachment> m_attachments;
     Array<Vec3> m_normals;
     Array<Collision> m_collisions;

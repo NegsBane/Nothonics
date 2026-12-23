@@ -99,6 +99,8 @@ private:
         bool used = false;
         ForceField last; // as it was applied, to notice changes
         bool applied = false;
+        WaveField waves; // at wavesTime: many ask for the same moment
+        f64 wavesTime = -1.0;
     };
     struct Region {
         Aabb box;

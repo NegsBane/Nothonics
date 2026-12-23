@@ -30,6 +30,11 @@ render::EffectDesc makeSplinters(LinearColor color, u32 count, f32 size, f32 spe
 void addDust(render::EffectDesc& effect, LinearColor color, u32 count, f32 size, f32 wide, f32 seconds, f32 opacity, f32 nits = 9.0f);
 render::EffectDesc makeFootDust();   // lit by the sky
 render::EffectDesc makeExplosion(render::MeshId piece, render::MaterialId material); // pieces fly out of it, bounce and spark
+render::EffectDesc makeGunBlast(f32 size = 1.0f); // a cannon that fires towards +y: a flash, and smoke that rolls away and hangs there
+
+// --- Water
+render::EffectDesc makeSplash(f32 size = 1.0f); // a column of water that falls back; 1: 3 m high
+render::EffectDesc makeSpray();      // a wave that breaks against something
 
 // --- Magic and prizes
 render::EffectDesc makeGlitter();    // gold that jumps out of a chest

@@ -1,5 +1,7 @@
 #include "BreakableSync.h"
 
+#include <Nothonics/Core/Profiler.h>
+
 namespace nt::runtime {
 
 using ecs::QueryDesc;
@@ -97,7 +99,7 @@ void BreakableSync::beforeStep() {
         if (breakable.model->whole() != render::kInvalidMesh) {
             MeshRenderer mesh;
             mesh.mesh = breakable.model->whole();
-            for (const render::MaterialId material : breakable.model->materials()) mesh.materials.push(material);
+            for (const render::MaterialId material : breakable.materials.empty() ? breakable.model->materials() : breakable.materials) mesh.materials.push(material);
             m_world.add<MeshRenderer>(entity, move(mesh));
         }
     }
@@ -116,6 +118,8 @@ void BreakableSync::beforeStep() {
 
 void BreakableSync::breakUp(Record& record) {
     if (MeshRenderer* mesh = m_world.getMut<MeshRenderer>(record.entity)) mesh->visible = false;
+    const Breakable* const breakable = m_world.get<Breakable>(record.entity);
+    const Array<render::MaterialId> materials = breakable && !breakable->materials.empty() ? breakable->materials : record.model->materials();
     for (u32 i = 0; i < record.model->data().pieces().size(); ++i) {
         Piece piece;
         const Pose pose = record.thing->piecePose(i);
@@ -124,7 +128,7 @@ void BreakableSync::breakUp(Record& record) {
         if (record.model->piece(i) != render::kInvalidMesh) {
             MeshRenderer mesh;
             mesh.mesh = record.model->piece(i);
-            for (const render::MaterialId material : record.model->materials()) mesh.materials.push(material);
+            for (const render::MaterialId material : materials) mesh.materials.push(material);
             m_world.add<MeshRenderer>(piece.entity, move(mesh));
         }
         record.pieces.push(piece);
@@ -132,6 +136,7 @@ void BreakableSync::breakUp(Record& record) {
 }
 
 void BreakableSync::afterStep(f32 dt) {
+    NT_PROFILE_ZONE("breakables");
     for (Record& record : m_records.records()) {
         if (!record.thing) continue;
         physics::Destructible& thing = *record.thing;
@@ -162,8 +167,40 @@ void BreakableSync::afterStep(f32 dt) {
     }
 }
 
+bool BreakableSync::shownAt(Entity entity, f32 alpha, Transform& out) const {
+    const Record* const record = m_records.find(entity);
+    if (!record || !record->thing || !(out.translation == record->written.translation)) return false;
+    out.translation = lerp(record->previous.translation, record->current.translation, alpha);
+    out.rotation = slerp(record->previous.rotation, record->current.rotation, alpha);
+    return true;
+}
+
+Entity BreakableSync::pieceOf(Entity whole, u32 index) const {
+    const Record* const record = m_records.find(whole);
+    return record && index < record->pieces.size() ? record->pieces[index].entity : Entity{};
+}
+
+void BreakableSync::restore() {
+    for (Record& record : m_records.records()) {
+        if (!record.shown) continue;
+        record.shown = false;
+        if (LocalTransform* const at = m_world.alive(record.entity) ? m_world.getMut<LocalTransform>(record.entity) : nullptr) at->value = record.saved;
+    }
+}
+
 void BreakableSync::show(f32 alpha) {
     for (Record& record : m_records.records()) {
+        // The whole, for all that is fixed to it
+        const LocalTransform* const whole = m_world.alive(record.entity) ? m_world.get<LocalTransform>(record.entity) : nullptr;
+        if (whole && record.thing && !record.shown && whole->value.translation == record.written.translation && whole->value.rotation == record.written.rotation &&
+            !(record.previous.translation == record.current.translation && record.previous.rotation == record.current.rotation)) {
+            record.saved = whole->value;
+            Transform at = record.current;
+            at.translation = lerp(record.previous.translation, record.current.translation, alpha);
+            at.rotation = slerp(record.previous.rotation, record.current.rotation, alpha);
+            place(record.entity, at);
+            record.shown = true;
+        }
         for (const Piece& piece : record.pieces) {
             if (piece.entity.isNull() || !m_world.alive(piece.entity)) continue;
             const LocalTransform* now = m_world.get<LocalTransform>(piece.entity);

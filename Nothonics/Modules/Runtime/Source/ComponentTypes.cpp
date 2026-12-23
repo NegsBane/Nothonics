@@ -452,6 +452,7 @@ void waterSurface(Fields& f, WaterSurface& w) {
     f("waveLength", w.sea.length);
     f("waveSpread", w.sea.spread);
     f("steepness", w.sea.steepness);
+    f("variation", w.sea.variation);
     f("seed", w.sea.seed);
     f("resolution", w.look.resolution);
     f("scattering", w.look.scattering);
@@ -480,6 +481,7 @@ void character(Fields& f, Character& c) {
     f("mass", c.desc.mass);
     f("keepsMomentum", c.desc.keepsMomentum);
     f("turnsWithGround", c.turnsWithGround);
+    f("swimsAt", c.swimsAt);
     f.group("filter", [&](Fields& in) { describe(in, c.desc.filter); });
 }
 

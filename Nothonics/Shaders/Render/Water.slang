@@ -5,6 +5,7 @@
 #include "Render/Lighting.slang"
 
 static const uint kMaxWaves = 16; // Waves.h
+static const uint kMaxFoam = 112; // Water.h
 
 struct WaterParams {
     float4 area;                // center x, z, size, surface height
@@ -15,6 +16,9 @@ struct WaterParams {
     float4 misc;                // grid resolution, time, foam strength, how far the surface is off its level on average
     float4 ripples;             // where the ripples begin (xz), their strength, density from inside
     float4 more;                // where the grid is finest (xz), highest crest, number of waves
+    float4 foamBox;             // around all foam: low and high xz
+    float4 foamCount;
+    float4 foam[kMaxFoam * 2];  // both ends; how wide and how strong it is there
 };
 [[vk::binding(0, 2)]] ConstantBuffer<WaterParams> gWater;
 [[vk::binding(1, 2)]] Texture2D<float4> gSceneColor;
@@ -86,6 +90,23 @@ float2 rippleSlope(float2 flat, float pixel, inout float lost) {
     const float3 size = float3(0.05, 0.022, 0.0085) * gWater.ripples.z * gust;
     lost += dot((1.0 - much * much) * size * size, float3(0.35, 1.7, 8.0));
     return sa * size.x * much.x + sb * size.y * much.y + sc * size.z * much.z;
+}
+
+// Wakes and splashes: how much foam there is, 0 to 1.
+float foamAt(float2 xz) {
+    if (any(xz < gWater.foamBox.xy) || any(xz > gWater.foamBox.zw)) return 0.0;
+    float most = 0.0;
+    const uint count = uint(gWater.foamCount.x);
+    for (uint i = 0; i < count; ++i) {
+        const float4 ends = gWater.foam[i * 2], how = gWater.foam[i * 2 + 1];
+        const float2 along = ends.zw - ends.xy, from = xz - ends.xy;
+        const float t = saturate(dot(from, along) / max(dot(along, along), 1e-4)), wide = lerp(how.x, how.y, t);
+        const float off = length(from - along * t) / max(abs(wide), 1e-3);
+        if (off >= 1.0) continue;
+        const float shape = wide < 0.0 ? smoothstep(0.45, 0.8, off) * (1.0 - smoothstep(0.82, 1.0, off)) : 1.0 - off * off * off;
+        most = max(most, shape * lerp(how.z, how.w, t));
+    }
+    return most;
 }
 
 struct WaterOut {
@@ -221,7 +242,9 @@ WaterTargets waterFragment(WaterOut input) {
     const float2 q = (input.flat + gWater.ripples.xy) * 0.8;
     const float shreds = noiseSlope(float2(2.0 * q.x + q.y, 2.0 * q.y - q.x) + 0.15 * gWater.misc.y).x + 0.6 * noiseSlope(float2(3.0 * q.x + 4.0 * q.y, 3.0 * q.y - 4.0 * q.x)).x;
     const float crest = (input.world.y - gWater.area.w) / gWater.misc.w;
-    const float foam = smoothstep(2.0, 3.3, crest + shreds * 1.2) * gWater.misc.z * saturate(0.6 / pixel);
+    const float crests = smoothstep(2.0, 3.3, crest + shreds * 1.2) * gWater.misc.z * saturate(0.6 / pixel);
+    const float churned = foamAt(input.world.xz);
+    const float foam = max(crests, smoothstep(0.12, 0.85, churned * (1.0 + 1.3 * shreds * saturate(1.0 / pixel))));
     const float3 ambient = irradianceSH(float3(0.0, 1.0, 0.0)) * gFrame.ambient.w / kPi;
     const float3 sunIrradiance = gFrame.sunColor.rgb * gFrame.sunDirection.w * saturate(gFrame.sunDirection.y) / kPi;
     float3 color = lerp(refraction, reflection, fresnel) + highlight;

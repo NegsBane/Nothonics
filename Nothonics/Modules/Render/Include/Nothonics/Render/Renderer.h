@@ -183,7 +183,7 @@ public:
     void shiftOrigin(Scene& scene, Vec3 offset);
 
     // Features add geometry and effects to the passes (see RenderFeature.h), of every scene or just one; not owned.
-    void addFeature(RenderFeature* feature, const Scene* scene = nullptr) { m_features.push(FeatureSlot{feature, scene}); }
+    void addFeature(RenderFeature* feature, const Scene* scene = nullptr);
     void removeFeature(RenderFeature* feature);
 
     // Materials with a shader of their own (MaterialShader.h), in scenes that this renderer draws. kStandardShader

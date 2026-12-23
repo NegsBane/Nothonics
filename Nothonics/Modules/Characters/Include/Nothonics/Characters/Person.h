@@ -59,6 +59,9 @@ public:
     Vec3 facing() const { return Quat::fromAxisAngle({0, 1, 0}, yaw).rotate({0, 0, -1}); }
     bool grounded() const;
     physics::CharacterController* controller() const { return m_engine->characterOf(entity); }
+    Span<const Transform> joints() const { return m_model.span(); } // of the last frame, from the feet: by Joint
+    const HumanoidLook& look() const { return m_kit->look; }
+    f32 height() const { return m_halfHeight + kRadius; }          // of the entity above the feet
 
     ecs::Entity entity; // the Character
     ecs::Entity body;   // the mesh, below it

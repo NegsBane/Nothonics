@@ -25,6 +25,7 @@ void SoftSync::step(f32 dt) {
         if (!soft.body) return;
         record.previous.clear();
         for (const Vec3 p : soft.body->positions()) record.previous.push(p);
+        if (soft.before) soft.before(dt, soft.user);
         soft.body->step(m_physics, dt);
     });
     m_records.sweep<SoftBody>(m_world, m_all, [&](Record& record) { release(record); });
@@ -42,6 +43,7 @@ void SoftSync::show(f32 alpha) {
         const bool between = record.body == soft.body && record.previous.size() == now.size();
         m_particles.resize(static_cast<u32>(now.size()));
         for (u32 i = 0; i < now.size(); ++i) m_particles[i] = between ? lerp(record.previous[i], now[i], alpha) : now[i];
+        if (soft.shown) soft.shown(m_particles.span(), soft.user);
 
         // Its own surface, or a mesh that is bound to it
         const geometry::Mesh* mesh = soft.mesh;

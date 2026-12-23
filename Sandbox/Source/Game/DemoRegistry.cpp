@@ -2,6 +2,7 @@
 #include <Game/AudioDemo.h>
 #include <Game/Demo.h>
 #include <Game/BroadsideDemo.h>
+#include <Game/CapesDemo.h>
 #include <Game/CharacterDemo.h>
 #include <Game/DuelDemo.h>
 #include <Game/DungeonDemo.h>
@@ -41,6 +42,7 @@ nt::Span<const DemoInfo> demos() {
         makeDemoInfo<LanternGame>(kGames, "Lantern", "A small 2D game: through hills, dusk and a dark cave, with slimes in the way"),
         makeDemoInfo<PhysicsDemo>(kMotion, "Physics", "Shapes, joints, stacks and rays: take things with the mouse, and knock them over"),
         makeDemoInfo<CharacterDemo>(kMotion, "Character", "Walk, run, jump and crouch over stairs, slopes and moving platforms"),
+        makeDemoInfo<CapesDemo>(kMotion, "Capes", "Capes that trail, fly and stir in the wind: many cuts and designs, or a picture of your own"),
         makeDemoInfo<VehicleDemo>(kMotion, "Vehicle", "A car with springs, gears and tires that slide, over ramps and through boxes"),
         makeDemoInfo<RagdollDemo>(kMotion, "Ragdoll", "People who fall, cloth that catches them, a flag in the wind, and jelly"),
         makeDemoInfo<GravityDemo>(kMotion, "Gravity", "Free fall on the Moon, Mars, Earth and Jupiter, timed against theory"),

@@ -284,6 +284,11 @@ struct SoftBody {
     u32 layers = 1;
     bool castShadows = true;
     bool visible = true;
+    // For what holds on to something that moves. `before`: each fixed step, when the bodies have moved and before the cloth
+    // does. `shown`: the particles as they are about to be drawn, between two steps; the last chance to set them right.
+    void (*before)(f32 dt, void* user) = nullptr;
+    void (*shown)(Span<Vec3> particles, void* user) = nullptr;
+    void* user = nullptr;
 };
 
 // Water, wind, gravity of its own, whirls: acts on the bodies around while the component is there. For fields that are

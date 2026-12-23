@@ -63,7 +63,9 @@ void Person::create(Engine& engine, const PersonKit& kit, Vec3 feet, f32 facingY
     body = world.create(LocalTransform{Transform::fromTranslation({0, -(kStanding + kRadius), 0})}, move(renderer), move(player), PoseModifier{&Person::posed, this});
     ecs::setParent(world, body, entity);
     kit.dress(world, body);
+    m_pose = kit.skeleton.restPose();
     m_model.resize(kJointCount);
+    animation::localToModel(kit.skeleton, m_pose.joints.span(), m_model.span());
     gait.reset(feet, yaw);
 }
 

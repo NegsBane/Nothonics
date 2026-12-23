@@ -25,6 +25,9 @@ void Deformable::clear() {
     m_normals.clear();
     m_collisions.clear();
     m_nearPairs.clear();
+    m_limbs.clear();
+    m_limbsBefore.clear();
+    m_nearLimbs.clear();
 }
 
 u32 Deformable::addParticle(Vec3 position, f32 mass) {
@@ -36,6 +39,8 @@ u32 Deformable::addParticle(Vec3 position, f32 mass) {
 }
 
 void Deformable::addDistance(u32 a, u32 b, f32 compliance) { m_distances.push(Distance{a, b, distance(m_positions[a], m_positions[b]), compliance}); }
+
+void Deformable::addStrut(u32 a, u32 b, f32 least, f32 compliance) { m_distances.push(Distance{a, b, least, compliance, 0.0f, true}); }
 
 void Deformable::addVolume(u32 a, u32 b, u32 c, u32 d, f32 compliance) {
     const Vec3 p = m_positions[a];
@@ -109,6 +114,25 @@ void Deformable::translate(Vec3 offset) {
     for (Attachment& a : m_attachments) {
         if (!a.body.valid()) a.point += offset;
     }
+    for (RoundedCone& c : m_limbs) c.a += offset, c.b += offset;
+    for (RoundedCone& c : m_limbsBefore) c.a += offset, c.b += offset;
+}
+
+void Deformable::place(Span<const Vec3> positions) {
+    const u32 count = min(m_positions.size(), static_cast<u32>(positions.size()));
+    for (u32 i = 0; i < count; ++i) {
+        m_positions[i] = m_previous[i] = positions[i];
+        m_velocities[i] = {};
+    }
+    for (Attachment& a : m_attachments) {
+        if (!a.body.valid()) a.point = m_positions[a.particle];
+    }
+    m_limbsBefore.clear();
+}
+
+void Deformable::setLimbs(Span<const RoundedCone> limbs) {
+    m_limbs.clear();
+    for (const RoundedCone& c : limbs) m_limbs.push(c);
 }
 
 // --- Simulation -------------------------------------------------------------------------------------------
@@ -131,6 +155,7 @@ void Deformable::findCollisions(const World& world, f32 dt) {
     QueryFilter filter;
     filter.layers = settings.filter.mask;
     filter.ignoreGroup = settings.filter.group;
+    filter.ignore = settings.ignore;
     world.overlapBounds(box, [&](BodyId id) {
         const Body& body = world.body(id);
         if ((body.filter.mask & settings.filter.layers) == 0) return;
@@ -150,6 +175,36 @@ void Deformable::findCollisions(const World& world, f32 dt) {
             }
         }
     }, filter);
+}
+
+bool pushOut(const RoundedCone& cone, f32 margin, Vec3& point, Vec3* normal, f32* along) {
+    const Vec3 axis = cone.b - cone.a;
+    const f32 size = lengthSquared(axis), t = size > 0.0f ? saturate(dot(point - cone.a, axis) / size) : 0.0f;
+    const Vec3 center = cone.a + axis * t, out = point - center;
+    const f32 radius = nt::lerp(cone.radiusA, cone.radiusB, t) + margin, d2 = lengthSquared(out);
+    if (d2 >= radius * radius) return false;
+    const f32 d = sqrt(d2);
+    const Vec3 n = d > 1e-6f ? out / d : Vec3{0, 1, 0};
+    point = center + n * radius;
+    if (normal) *normal = n;
+    if (along) *along = t;
+    return true;
+}
+
+// Which particles could touch which limbs during this step.
+void Deformable::findLimbs(f32 dt) {
+    m_nearLimbs.clear();
+    if (m_limbsBefore.size() != m_limbs.size()) m_limbsBefore = m_limbs;
+    for (u32 l = 0; l < m_limbs.size(); ++l) {
+        const RoundedCone &from = m_limbsBefore[l], &to = m_limbs[l];
+        const f32 radius = max(max(from.radiusA, from.radiusB), max(to.radiusA, to.radiusB)) + settings.thickness;
+        Aabb box = Aabb::empty();
+        box.expand(from.a), box.expand(from.b), box.expand(to.a), box.expand(to.b);
+        box = box.inflated(radius);
+        for (u32 i = 0; i < m_positions.size(); ++i) {
+            if (m_inverseMass[i] > 0.0f && box.inflated(::nt::length(m_velocities[i]) * dt + 0.02f).contains(m_positions[i])) m_nearLimbs.push(NearLimb{i, l});
+        }
+    }
 }
 
 void Deformable::findSelfCollisions(f32 dt) {
@@ -205,6 +260,8 @@ void Deformable::step(World& world, f32 dt) {
     if (dt <= 0.0f || m_positions.empty()) return;
     findCollisions(world, dt);
     findSelfCollisions(dt);
+    findLimbs(dt);
+    m_time = modulo(m_time + dt, 1000.0f);
     const u32 substeps = max(settings.substeps, 1u);
     const f32 h = dt / static_cast<f32>(substeps);
     const f32 keep = 1.0f / (1.0f + settings.damping * h);
@@ -283,7 +340,15 @@ void Deformable::step(World& world, f32 dt) {
         if (settings.airResistance > 0.0f && settings.wind != Vec3{}) {
             for (u32 t = 0; t + 2 < m_triangles.size(); t += 3) {
                 const u32 a = m_triangles[t], b = m_triangles[t + 1], c = m_triangles[t + 2];
-                const Vec3 air = settings.wind - (m_velocities[a] + m_velocities[b] + m_velocities[c]) / 3.0f;
+                Vec3 air = settings.wind - (m_velocities[a] + m_velocities[b] + m_velocities[c]) / 3.0f;
+                if (settings.turbulence > 0.0f) {
+                    // Whirls that drift along: a few waves that never meet in the same way
+                    const Vec3 p = m_positions[a];
+                    const f32 w = m_time * kTwoPi, strength = settings.turbulence * ::nt::length(air);
+                    air += Vec3{sin(p.x * 3.1f + p.y * 5.3f + p.z * 2.3f + w * 1.31f) + sin(p.y * 9.7f - p.z * 4.1f - w * 2.17f),
+                                0.4f * sin(p.x * 4.7f - p.y * 3.9f + w * 1.73f),
+                                sin(p.z * 3.7f + p.y * 4.9f - p.x * 2.9f + w * 1.57f) + sin(p.x * 8.3f + p.y * 6.1f - w * 2.41f)} * (0.5f * strength);
+                }
                 const Vec3 scaled = cross(m_positions[b] - m_positions[a], m_positions[c] - m_positions[a]); // twice the area
                 const f32 size = ::nt::length(scaled);
                 if (size <= 0.0f) continue;
@@ -324,7 +389,7 @@ void Deformable::step(World& world, f32 dt) {
             const f32 wa = m_inverseMass[c.a], wb = m_inverseMass[c.b];
             const Vec3 d = m_positions[c.b] - m_positions[c.a];
             const f32 l = ::nt::length(d);
-            if (l <= 0.0f || wa + wb == 0.0f) return;
+            if (l <= 0.0f || wa + wb == 0.0f || (c.least && l >= c.rest)) return;
             const f32 alpha = c.compliance * inverseH2;
             const f32 change = (l - c.rest - alpha * c.lambda) / (wa + wb + alpha);
             c.lambda += change;
@@ -372,6 +437,21 @@ void Deformable::step(World& world, f32 dt) {
             m_positions[pair.a] -= move * wa;
             m_positions[pair.b] += move * wb;
         }
+        for (const NearLimb& near : m_nearLimbs) {
+            const RoundedCone &from = m_limbsBefore[near.limb], &to = m_limbs[near.limb];
+            const auto at = [&](f32 when) { return RoundedCone{nt::lerp(from.a, to.a, when), nt::lerp(from.b, to.b, when), nt::lerp(from.radiusA, to.radiusA, when), nt::lerp(from.radiusB, to.radiusB, when)}; };
+            Vec3& p = m_positions[near.particle];
+            const Vec3 before = p;
+            Vec3 normal;
+            f32 along = 0.0f;
+            if (!pushOut(at(t), settings.thickness, p, &normal, &along)) continue;
+            // It drags the cloth along by friction.
+            const Vec3 carried = nt::lerp(to.a - from.a, to.b - from.b, along) / static_cast<f32>(substeps);
+            Vec3 sliding = p - m_previous[near.particle] - carried;
+            sliding -= normal * dot(sliding, normal);
+            const f32 slides = ::nt::length(sliding), holds = settings.friction * ::nt::length(p - before);
+            if (slides > 0.0f) p -= sliding * min(1.0f, holds / slides);
+        }
         for (u32 i = 0; i < m_collisions.size(); ++i) {
             const Collision& c = m_collisions[i];
             Mover* m = collisionMover[i] == kMaxU32 ? nullptr : &movers[collisionMover[i]];
@@ -398,6 +478,7 @@ void Deformable::step(World& world, f32 dt) {
         }
         for (u32 i = 0; i < count; ++i) m_velocities[i] = (m_positions[i] - m_previous[i]) / h;
     }
+    m_limbsBefore = m_limbs;
     for (const Mover& m : movers) {
         // A body at rest is not woken by the weight of a cloth lying on it.
         const Body& body = world.body(m.body);

@@ -1,1 +1,1 @@
-nt_add_pack(Medieval PACKS Basics DEPENDS Core Math Geometry Physics Render Runtime Characters)
+nt_add_pack(Medieval PACKS Basics DEPENDS Core Math Jobs Asset Geometry Physics Render Runtime Characters)

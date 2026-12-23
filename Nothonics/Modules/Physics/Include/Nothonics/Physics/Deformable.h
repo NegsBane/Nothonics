@@ -21,8 +21,18 @@ struct DeformableSettings {
     bool selfCollision = false;
     Vec3 wind{};              // air velocity, m/s
     f32 airResistance = 0.1f; // force per area and air speed; 0: no wind
+    f32 turbulence = 0.0f;    // of the air that goes past, as a share of its speed: cloth that flutters
     CollisionFilter filter;
+    BodyId ignore;            // passes through this one: the body of who wears it
 };
+
+// A ball at each end and what is between: a limb.
+struct RoundedCone {
+    Vec3 a{}, b{};
+    f32 radiusA = 0.1f, radiusB = 0.1f;
+};
+// Moves a point that is inside, or nearer than the margin, out of it. True if it was; `along`: how far from a to b.
+bool pushOut(const RoundedCone& cone, f32 margin, Vec3& point, Vec3* normal = nullptr, f32* along = nullptr);
 
 class Deformable {
 public:
@@ -34,6 +44,8 @@ public:
     u32 addParticle(Vec3 position, f32 mass);
     // Compliance: meters of stretch per newton (0: as stiff as the substeps allow).
     void addDistance(u32 a, u32 b, f32 compliance = 0.0f);
+    // Keeps two apart, at least so far: cloth that does not stay folded over. It counts as a distance for setRest().
+    void addStrut(u32 a, u32 b, f32 least, f32 compliance = 0.0f);
     // Keeps the volume of a tetrahedron.
     void addVolume(u32 a, u32 b, u32 c, u32 d, f32 compliance = 0.0f);
     // Surface triangles, for wind, normals and drawing.
@@ -46,6 +58,9 @@ public:
     void pinTo(u32 particle, Vec3 position);     // and moves it there during the next step
     void attach(u32 particle, const World& world, BodyId body); // follows the body, and pulls on it
     void release(u32 particle);
+    // What the cloth stays out of, besides the bodies of the world: the limbs of who wears it. During the next step they
+    // move from where they were to here. It is fast and holds on to nothing: they do not feel the cloth.
+    void setLimbs(Span<const RoundedCone> limbs);
     // Another length for a distance, by its number in the order of addDistance: sails that are taken in, muscles.
     void setRest(u32 distanceConstraint, f32 length) { m_distances[distanceConstraint].rest = length; }
     // A hole: the triangles around a point go, and the wind blows through. Returns how many went.
@@ -57,6 +72,7 @@ public:
     void step(World& world, f32 dt);
     void applyImpulse(u32 particle, Vec3 impulse);
     void translate(Vec3 offset);
+    void place(Span<const Vec3> positions); // all of them, at rest there; pinned ones too
 
     // --- Results ---
     u32 particleCount() const { return m_positions.size(); }
@@ -77,6 +93,7 @@ private:
         f32 rest;
         f32 compliance;
         f32 lambda = 0.0f; // of this substep
+        bool least = false; // may be longer
     };
     struct Tetrahedron {
         u32 v[4];
@@ -100,6 +117,7 @@ private:
 
     void findCollisions(const World& world, f32 dt);
     void findSelfCollisions(f32 dt);
+    void findLimbs(f32 dt);
 
     Array<Vec3> m_positions, m_previous, m_velocities, m_rest;
     Array<f32> m_inverseMass;
@@ -114,6 +132,12 @@ private:
         u32 a, b;
     };
     Array<NearPair> m_nearPairs;
+    Array<RoundedCone> m_limbs, m_limbsBefore;
+    struct NearLimb {
+        u32 particle, limb;
+    };
+    Array<NearLimb> m_nearLimbs;
+    f32 m_time = 0.0f; // of the whirls
 };
 
 // A rectangular cloth of columns x rows particles in the pose's XY plane, hanging down (-y) from its

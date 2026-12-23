@@ -95,6 +95,8 @@ protected:
     static nt::String timeText(nt::f32 seconds);
     void showMouse(); // for menus: clicks do not take the mouse again
 
+    nt::Vec2 panel{16, 16}; // where the window opens
+
     // --- Hands. The left mouse button takes loose bodies and drags them along, when `takes` is set.
     bool takes = false;
     nt::physics::RayHit pointed;  // what the mouse is over

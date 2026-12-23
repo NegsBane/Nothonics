@@ -1,0 +1,801 @@
+#include <Game/Fighter.h>
+
+#include <Nothonics/Animation/IK.h>
+#include <Nothonics/Geometry/Primitives.h>
+#include <Nothonics/Math/Intersection.h>
+#include <Nothonics/Math/Scalar.h>
+
+namespace sandbox {
+
+using namespace nt;
+using namespace nt::runtime;
+
+namespace {
+constexpr Vec3 kX{1, 0, 0}, kY{0, 1, 0}, kZ{0, 0, 1};
+Quat about(Vec3 axis, f32 angle) { return Quat::fromAxisAngle(axis, angle); }
+
+// --- Stances ------------------------------------------------------------------------------------------------------------------------
+
+constexpr Stance kReady{.hand = {0.22f, -0.2f, -0.31f}, .blade = {-0.16f, 0.8f, -0.58f}, .shield = {-0.2f, -0.2f, -0.35f}, .normal = {-0.3f, 0.08f, -1}, .twist = -0.38f, .bend = 0.08f, .sink = 0.035f};
+constexpr Stance kBlock{.hand = {0.27f, -0.24f, -0.16f}, .blade = {0.05f, 0.8f, -0.45f}, .shield = {-0.05f, 0.06f, -0.44f}, .normal = {0, 0.05f, -1}, .twist = -0.3f, .bend = 0.14f, .sink = 0.07f};
+constexpr Stance kRunning{.hand = {0.3f, -0.36f, -0.12f}, .blade = {0.1f, 0.35f, -0.9f}, .shield = {-0.33f, -0.22f, -0.18f}, .normal = {-0.9f, 0.1f, -0.5f}, .twist = -0.05f, .bend = 0.1f};
+constexpr Stance kDodging{.hand = {0.27f, -0.18f, -0.2f}, .blade = {0.2f, 0.75f, -0.4f}, .shield = {-0.1f, 0.0f, -0.4f}, .normal = {-0.15f, 0.05f, -1}, .twist = -0.25f, .bend = 0.26f, .sink = 0.17f};
+constexpr Stance kStaggered{.hand = {0.46f, -0.2f, 0.02f}, .blade = {0.7f, 0.1f, 0.25f}, .shield = {-0.42f, -0.2f, 0.0f}, .normal = {-1, 0.1f, -0.2f}, .twist = 0.25f, .bend = -0.24f, .sink = 0.1f};
+
+struct Key {
+    f32 time;
+    Stance stance;
+};
+constexpr Vec3 kAway{-0.42f, -0.12f, -0.1f}, kAside{-0.88f, 0.05f, -0.45f}; // the shield while the sword swings
+
+// From the right shoulder down to the left
+constexpr Key kSlash[] = {
+    {0.0f, kReady},
+    {0.24f, {.hand = {0.42f, 0.2f, 0.03f}, .blade = {0.35f, 0.75f, 0.55f}, .edge = {0.5f, 0.3f, 0.8f}, .shield = {-0.2f, -0.02f, -0.36f}, .normal = {-0.3f, 0, -1}, .twist = -0.75f, .bend = -0.03f, .side = 0.08f, .sink = 0.06f}},
+    {0.31f, {.hand = {0.46f, 0.19f, -0.12f}, .blade = {0.75f, 0.6f, -0.05f}, .edge = {0.6f, 0.3f, 0.7f}, .shield = {-0.3f, -0.06f, -0.28f}, .normal = {-0.6f, 0, -0.8f}, .twist = -0.55f, .bend = 0.02f, .side = 0.04f, .sink = 0.07f}},
+    {0.38f, {.hand = {0.26f, 0.13f, -0.46f}, .blade = {0.42f, 0.2f, -0.88f}, .edge = {0.9f, 0.3f, 0.2f}, .shield = kAway, .normal = kAside, .twist = -0.05f, .bend = 0.1f, .sink = 0.08f}},
+    {0.44f, {.hand = {0.02f, 0.05f, -0.52f}, .blade = {-0.36f, 0.0f, -0.93f}, .edge = {0.9f, 0.3f, 0.1f}, .shield = kAway, .normal = kAside, .twist = 0.3f, .bend = 0.14f, .side = -0.04f, .sink = 0.08f}},
+    {0.51f, {.hand = {-0.2f, -0.06f, -0.4f}, .blade = {-0.88f, -0.2f, -0.42f}, .edge = {0.5f, 0.4f, -0.6f}, .shield = kAway, .normal = kAside, .twist = 0.55f, .bend = 0.14f, .side = -0.05f, .sink = 0.07f}},
+    {0.66f, {.hand = {-0.2f, -0.05f, -0.36f}, .blade = {-0.85f, 0.15f, -0.3f}, .edge = {0.3f, 0.5f, -0.6f}, .shield = kAway, .normal = kAside, .twist = 0.5f, .bend = 0.1f, .sink = 0.05f}},
+    {1.0f, kReady},
+};
+// Back from the left to the right
+constexpr Key kBackhand[] = {
+    {0.0f, {.hand = {-0.2f, -0.03f, -0.36f}, .blade = {-0.85f, 0.1f, -0.3f}, .edge = {0.3f, 0.5f, -0.6f}, .shield = kAway, .normal = kAside, .twist = 0.5f, .bend = 0.1f, .sink = 0.05f}},
+    {0.17f, {.hand = {-0.22f, 0.1f, -0.3f}, .blade = {-0.8f, 0.5f, 0.15f}, .edge = {-0.3f, -0.2f, -0.9f}, .shield = kAway, .normal = kAside, .twist = 0.62f, .bend = 0.04f, .sink = 0.07f}},
+    {0.25f, {.hand = {-0.16f, 0.12f, -0.42f}, .blade = {-0.8f, 0.2f, -0.55f}, .edge = {-0.7f, -0.2f, -0.2f}, .shield = kAway, .normal = kAside, .twist = 0.42f, .bend = 0.08f, .sink = 0.08f}},
+    {0.31f, {.hand = {0.08f, 0.13f, -0.53f}, .blade = {-0.15f, 0.08f, -0.98f}, .edge = {-0.8f, -0.4f, 0.2f}, .shield = kAway, .normal = kAside, .twist = 0.0f, .bend = 0.12f, .sink = 0.08f}},
+    {0.37f, {.hand = {0.34f, 0.1f, -0.44f}, .blade = {0.6f, 0.05f, -0.78f}, .edge = {-0.6f, -0.5f, -0.1f}, .shield = kAway, .normal = kAside, .twist = -0.4f, .bend = 0.1f, .sink = 0.07f}},
+    {0.45f, {.hand = {0.5f, 0.05f, -0.2f}, .blade = {0.97f, 0.1f, 0.1f}, .edge = {-0.1f, -0.5f, -0.8f}, .shield = {-0.32f, -0.12f, -0.26f}, .normal = {-0.6f, 0.05f, -0.8f}, .twist = -0.65f, .bend = 0.04f, .sink = 0.05f}},
+    {0.88f, kReady},
+};
+// Over the head and down
+constexpr Key kOverhead[] = {
+    {0.0f, kReady},
+    {0.3f, {.hand = {0.18f, 0.42f, -0.04f}, .blade = {0.12f, 0.45f, 0.88f}, .edge = {0.05f, -0.4f, 0.6f}, .shield = {-0.2f, 0.04f, -0.36f}, .normal = {-0.2f, 0, -1}, .twist = -0.5f, .bend = -0.12f, .sink = 0.02f}},
+    {0.38f, {.hand = {0.16f, 0.45f, -0.22f}, .blade = {0.04f, 0.98f, 0.15f}, .edge = {0.05f, -0.1f, 1}, .shield = {-0.3f, -0.05f, -0.28f}, .normal = {-0.6f, 0, -0.8f}, .twist = -0.3f, .bend = 0.0f, .sink = 0.04f}},
+    {0.45f, {.hand = {0.1f, 0.24f, -0.5f}, .blade = {-0.02f, 0.45f, -0.9f}, .edge = {0.05f, 0.9f, 0.4f}, .shield = kAway, .normal = kAside, .twist = 0.05f, .bend = 0.16f, .sink = 0.09f}},
+    {0.51f, {.hand = {0.05f, -0.04f, -0.53f}, .blade = {-0.05f, -0.22f, -0.97f}, .edge = {0.05f, 0.95f, 0.1f}, .shield = kAway, .normal = kAside, .twist = 0.22f, .bend = 0.3f, .sink = 0.14f}},
+    {0.58f, {.hand = {0.0f, -0.26f, -0.42f}, .blade = {-0.12f, -0.7f, -0.7f}, .edge = {0.05f, 0.8f, -0.4f}, .shield = kAway, .normal = kAside, .twist = 0.3f, .bend = 0.36f, .sink = 0.15f}},
+    {0.74f, {.hand = {0.02f, -0.28f, -0.38f}, .blade = {-0.1f, -0.6f, -0.75f}, .edge = {0.05f, 0.8f, -0.3f}, .shield = kAway, .normal = kAside, .twist = 0.2f, .bend = 0.3f, .sink = 0.12f}},
+    {1.15f, kReady},
+};
+// Straight ahead
+constexpr Key kThrust[] = {
+    {0.0f, kReady},
+    {0.26f, {.hand = {0.3f, -0.06f, 0.0f}, .blade = {-0.12f, 0.1f, -0.99f}, .edge = {0.5f, -0.8f, 0.2f}, .shield = {-0.14f, -0.02f, -0.4f}, .normal = {-0.2f, 0, -1}, .twist = -0.8f, .bend = 0.04f, .sink = 0.09f}},
+    {0.33f, {.hand = {0.26f, 0.0f, -0.2f}, .blade = {-0.1f, 0.06f, -0.99f}, .edge = {0.5f, -0.8f, 0.2f}, .shield = {-0.3f, -0.06f, -0.28f}, .normal = {-0.6f, 0, -0.8f}, .twist = -0.45f, .bend = 0.08f, .sink = 0.1f}},
+    {0.41f, {.hand = {0.08f, 0.08f, -0.6f}, .blade = {-0.04f, 0.02f, -1.0f}, .edge = {0.4f, -0.9f, 0.1f}, .shield = kAway, .normal = kAside, .twist = 0.35f, .bend = 0.2f, .sink = 0.12f}},
+    {0.5f, {.hand = {0.07f, 0.08f, -0.62f}, .blade = {-0.04f, 0.02f, -1.0f}, .edge = {0.4f, -0.9f, 0.1f}, .shield = kAway, .normal = kAside, .twist = 0.4f, .bend = 0.22f, .sink = 0.12f}},
+    {0.7f, {.hand = {0.24f, -0.06f, -0.24f}, .blade = {-0.12f, 0.3f, -0.95f}, .edge = {0.5f, -0.7f, 0.2f}, .shield = {-0.3f, -0.1f, -0.28f}, .normal = {-0.6f, 0, -0.8f}, .twist = -0.2f, .bend = 0.1f, .sink = 0.07f}},
+    {1.0f, kReady},
+};
+struct Move {
+    Span<const Key> keys;
+    f32 from, to; // when the blade is on its way
+    f32 chain;    // from here the next attack may begin
+    f32 lunge;    // meters
+    f32 damage, stamina;
+};
+const Move& moveOf(Attack attack) {
+    static constexpr Move kMoves[] = {
+        {kSlash, 0.29f, 0.54f, 0.52f, 0.42f, 21.0f, 13.0f},
+        {kBackhand, 0.2f, 0.44f, 0.5f, 0.32f, 19.0f, 12.0f},
+        {kOverhead, 0.36f, 0.6f, 0.8f, 0.5f, 31.0f, 19.0f},
+        {kThrust, 0.3f, 0.5f, 0.68f, 0.7f, 27.0f, 17.0f},
+    };
+    return kMoves[static_cast<u32>(attack)];
+}
+
+// In a row, each begins where the one before has ended
+Attack after(Attack attack) { return attack == Attack::Slash ? Attack::Backhand : attack == Attack::Backhand ? Attack::Overhead : Attack::Slash; }
+
+// One function of all numbers in stances
+template <typename F>
+Stance combine(const Stance& a, const Stance& b, F&& f) {
+    const auto each = [&](Vec3 p, Vec3 q) { return Vec3{f(p.x, q.x), f(p.y, q.y), f(p.z, q.z)}; };
+    return {.hand = each(a.hand, b.hand), .blade = each(a.blade, b.blade), .edge = each(a.edge, b.edge), .shield = each(a.shield, b.shield), .normal = each(a.normal, b.normal),
+            .twist = f(a.twist, b.twist), .bend = f(a.bend, b.bend), .side = f(a.side, b.side), .sink = f(a.sink, b.sink)};
+}
+Stance lerp(const Stance& a, const Stance& b, f32 t) {
+    return combine(a, b, [t](f32 p, f32 q) { return p + (q - p) * t; });
+}
+
+// A smooth way through the keys, without stops: cubic curves whose slopes come from the neighbors.
+Stance sample(Span<const Key> keys, f32 time) {
+    u32 k = 0;
+    while (k + 2 < keys.size() && keys[k + 1].time <= time) ++k;
+    const Key &a = keys[k], &b = keys[k + 1];
+    const f32 length = b.time - a.time, t = saturate((time - a.time) / length);
+    const auto slope = [&](u32 i) {
+        const u32 p = i > 0 ? i - 1 : i, q = min(i + 1, static_cast<u32>(keys.size()) - 1);
+        const f32 span = keys[q].time - keys[p].time;
+        const f32 scale = i == 0 || i + 1 == keys.size() ? 0.0f : 1.0f / span; // rests at both ends
+        return combine(keys[p].stance, keys[q].stance, [scale](f32 u, f32 v) { return (v - u) * scale; });
+    };
+    const Stance from = slope(k), to = slope(k + 1);
+    const f32 t2 = t * t, t3 = t2 * t;
+    const Stance places = combine(a.stance, b.stance, [&](f32 p, f32 q) { return p * (2 * t3 - 3 * t2 + 1) + q * (3 * t2 - 2 * t3); });
+    const Stance slopes = combine(from, to, [&](f32 p, f32 q) { return (p * (t3 - 2 * t2 + t) + q * (t3 - t2)) * length; });
+    return combine(places, slopes, [](f32 p, f32 q) { return p + q; });
+}
+
+Vec3 unit(Vec3 v, Vec3 otherwise = {0, 0, -1}) {
+    const f32 size = length(v);
+    return size > 1e-4f ? v * (1.0f / size) : otherwise;
+}
+} // namespace
+
+// --- Shapes -------------------------------------------------------------------------------------------------------------------------
+
+const char* partName(BodyPart part) {
+    static constexpr const char* kNames[kBodyParts] = {"Head", "Neck", "Chest", "Belly", "Upper arm", "Upper arm", "Forearm", "Forearm", "Thigh", "Thigh", "Shin", "Shin", "Foot", "Foot"};
+    return kNames[static_cast<u32>(part)];
+}
+
+f32 partDamage(BodyPart part) {
+    static constexpr f32 kFactors[kBodyParts] = {1.5f, 1.6f, 1.0f, 1.1f, 0.65f, 0.65f, 0.55f, 0.55f, 0.75f, 0.75f, 0.6f, 0.6f, 0.4f, 0.4f};
+    return kFactors[static_cast<u32>(part)];
+}
+
+FighterShape lerp(const FighterShape& a, const FighterShape& b, f32 t) {
+    FighterShape shape = b; // the axes of the boxes turn little between frames
+    for (u32 i = 0; i < kBodyParts; ++i) {
+        HitBox& part = shape.parts[i];
+        part.obb.center = nt::lerp(a.parts[i].obb.center, b.parts[i].obb.center, t);
+        part.capsule.a = nt::lerp(a.parts[i].capsule.a, b.parts[i].capsule.a, t);
+        part.capsule.b = nt::lerp(a.parts[i].capsule.b, b.parts[i].capsule.b, t);
+    }
+    shape.blade = {nt::lerp(a.blade.a, b.blade.a, t), nt::lerp(a.blade.b, b.blade.b, t)};
+    shape.shield = {nt::lerp(a.shield.at, b.shield.at, t), unit(nt::lerp(a.shield.normal, b.shield.normal, t))};
+    return shape;
+}
+
+bool touches(const Segment& blade, const HitBox& part, Vec3& at) {
+    if (!part.box) {
+        f32 s, t;
+        Vec3 onBlade, onBone;
+        closestPoints(blade, part.capsule.segment(), s, t, onBlade, onBone);
+        const f32 reach = part.capsule.radius + kBladeRadius;
+        if (lengthSquared(onBlade - onBone) > reach * reach) return false;
+        at = onBone + unit(onBlade - onBone) * part.capsule.radius;
+        return true;
+    }
+    // What is left of the blade between the sides of the box
+    const Vec3 a = part.obb.toLocal(blade.a), d = part.obb.toLocal(blade.b) - a, half = part.obb.halfExtents + Vec3{kBladeRadius};
+    f32 from = 0.0f, to = 1.0f;
+    for (u32 axis = 0; axis < 3; ++axis) {
+        if (abs(d[axis]) < 1e-6f) {
+            if (abs(a[axis]) > half[axis]) return false;
+            continue;
+        }
+        const f32 p = (-half[axis] - a[axis]) / d[axis], q = (half[axis] - a[axis]) / d[axis];
+        from = max(from, min(p, q));
+        to = min(to, max(p, q));
+    }
+    if (from > to) return false;
+    at = blade.at(from);
+    return true;
+}
+
+bool touches(const Segment& blade, const Shield& shield, Vec3& at) {
+    const Vec3 a = blade.a - shield.at, d = blade.b - blade.a;
+    const f32 height = dot(a, shield.normal), rise = dot(d, shield.normal), half = Shield::kThickness * 0.5f + kBladeRadius;
+    f32 from = 0.0f, to = 1.0f;
+    if (abs(rise) < 1e-6f) {
+        if (abs(height) > half) return false;
+    } else {
+        const f32 p = (-half - height) / rise, q = (half - height) / rise;
+        from = max(from, min(p, q));
+        to = min(to, max(p, q));
+        if (from > to) return false;
+    }
+    // Between the two faces: how near to the middle?
+    const Vec3 flat = a - shield.normal * height, along = d - shield.normal * rise;
+    const f32 size = lengthSquared(along), t = clamp(size > 1e-8f ? -dot(flat, along) / size : from, from, to);
+    if (lengthSquared(flat + along * t) > Shield::kRadius * Shield::kRadius) return false;
+    at = blade.at(t);
+    return true;
+}
+
+// --- Gear ---------------------------------------------------------------------------------------------------------------------------
+
+Fighter::Gear Fighter::makeGear(Engine& engine) {
+    render::Scene& scene = engine.scene();
+    Gear gear;
+    const auto part = [](geometry::Mesh& all, geometry::Mesh piece, u32 material, const Mat4& where) {
+        piece.submeshes.clear();
+        piece.submeshes.push(geometry::Submesh{0, piece.indices.size(), material});
+        all.append(piece, where);
+    };
+    // The grip is at the origin, and the blade along -z with its edges up and down.
+    geometry::Mesh sword, blade;
+    const auto triangle = [](geometry::Mesh& mesh, Vec3 a, Vec3 b, Vec3 c) {
+        const u32 first = mesh.positions.size();
+        mesh.positions.pushAll(a, b, c);
+        mesh.indices.pushAll(first, first + 1, first + 2);
+    };
+    const f32 along[] = {-0.1f, -0.7f, -0.1f - kBlade + 0.02f}, wide[] = {0.025f, 0.019f, 0.0f};
+    for (u32 i = 0; i < 2; ++i) {
+        const Vec3 near[] = {{0, wide[i], along[i]}, {0.0045f, 0, along[i]}, {0, -wide[i], along[i]}, {-0.0045f, 0, along[i]}};
+        const f32 thin = i ? 0.0f : 0.0035f;
+        const Vec3 far[] = {{0, wide[i + 1], along[i + 1]}, {thin, 0, along[i + 1]}, {0, -wide[i + 1], along[i + 1]}, {-thin, 0, along[i + 1]}};
+        for (u32 k = 0; k < 4; ++k) {
+            const u32 n = (k + 1) % 4;
+            triangle(blade, near[k], far[k], near[n]);
+            if (i == 0) triangle(blade, near[n], far[k], far[n]);
+        }
+    }
+    geometry::generateFlatNormals(blade);
+    part(sword, blade, 0, Mat4::identity());
+    const Mat4 lying = Mat4::fromMat3(Mat3::rotationX(kPi * 0.5f));
+    part(sword, geometry::makeCube({0.022f, 0.2f, 0.022f}).toMesh(0.6f), 1, Mat4::translation({0, 0, -0.092f}));
+    part(sword, geometry::makeCylinder(0.014f, 0.17f, 16).toMesh(0.6f), 2, Mat4::translation({0, 0, 0.0f}) * lying);
+    part(sword, geometry::makeUvSphere(0.024f, 16, 10).toMesh(), 1, Mat4::translation({0, 0, 0.1f}));
+    gear.sword = scene.addMesh(sword);
+
+    // The shield: slightly domed, with a rim, a boss over the fist and a painted cross. It faces -z.
+    geometry::Mesh shield;
+    constexpr u32 kSides = 40, kRings = 5;
+    const auto dome = [](f32 r) { return -Shield::kThickness * 0.5f + 0.045f * (r / Shield::kRadius) * (r / Shield::kRadius); };
+    geometry::Mesh faces[3]; // two colors in front, wood behind
+    for (u32 ring = 0; ring < kRings; ++ring) {
+        const f32 r0 = 0.3f * static_cast<f32>(ring) / static_cast<f32>(kRings), r1 = 0.3f * static_cast<f32>(ring + 1) / static_cast<f32>(kRings);
+        for (u32 s = 0; s < kSides; ++s) {
+            const f32 a0 = kTwoPi * static_cast<f32>(s) / static_cast<f32>(kSides), a1 = kTwoPi * static_cast<f32>(s + 1) / static_cast<f32>(kSides);
+            const auto at = [&](f32 r, f32 a, f32 back) { return Vec3{cos(a) * r, sin(a) * r, dome(r) + back}; };
+            geometry::Mesh& front = faces[(s / 10) % 2];
+            triangle(front, at(r0, a0, 0), at(r1, a1, 0), at(r1, a0, 0));
+            if (ring > 0) triangle(front, at(r0, a0, 0), at(r0, a1, 0), at(r1, a1, 0));
+            triangle(faces[2], at(r0, a0, 0.012f), at(r1, a0, 0.012f), at(r1, a1, 0.012f));
+            if (ring > 0) triangle(faces[2], at(r0, a0, 0.012f), at(r1, a1, 0.012f), at(r0, a1, 0.012f));
+        }
+    }
+    for (u32 i = 0; i < 3; ++i) {
+        geometry::generateNormals(faces[i]);
+        part(shield, move(faces[i]), i, Mat4::identity());
+    }
+    part(shield, geometry::makeTorus(0.302f, 0.011f, 48, 10).toMesh(), 3, Mat4::translation({0, 0, dome(0.3f) + 0.006f}) * lying);
+    part(shield, geometry::makeUvSphere(0.075f, 24, 14).toMesh(), 3, Mat4::translation({0, 0, dome(0) + 0.012f}) * Mat4::scale({1, 1, 0.62f}));
+    part(shield, geometry::makeCube({0.02f, 0.28f, 0.014f}).toMesh(0.6f), 2, Mat4::translation({0, 0, 0.034f}));
+    gear.shield = scene.addMesh(shield);
+
+    const auto material = [&](u32 color, f32 roughness, f32 metallic) {
+        render::MaterialDesc desc;
+        desc.baseColor = colorFromHex(color);
+        desc.roughness = roughness;
+        desc.metallic = metallic;
+        return scene.addMaterial(desc);
+    };
+    gear.steel = material(0xD5D9DE, 0.18f, 1.0f);
+    gear.iron = material(0xB08D4F, 0.35f, 1.0f);
+    gear.grip = material(0x3B2417, 0.7f, 0.0f);
+    gear.wood = material(0x7A5A3A, 0.8f, 0.0f);
+    return gear;
+}
+
+void Fighter::create(Engine& engine, const PersonKit& kit, const Gear& gear, render::MaterialId colors, Vec3 feet, f32 yaw) {
+    m_engine = &engine;
+    m_kit = &kit;
+    person.create(engine, kit, feet, yaw);
+    person.adjust = &Fighter::adjust;
+    person.user = this;
+    MeshRenderer steel(gear.sword, gear.steel);
+    steel.materials.pushAll(gear.iron, gear.grip);
+    sword = engine.world().create(LocalTransform{}, move(steel));
+    MeshRenderer round(gear.shield, colors);
+    round.materials.pushAll(gear.wood, gear.wood, gear.iron);
+    shield = engine.world().create(LocalTransform{}, move(round));
+    health = stamina = shownHealth = 100.0f;
+    m_act = Act::Ready;
+    m_shown = kReady;
+    m_offset = {};
+    m_block = m_queued = m_threatened = landed = false;
+    m_fresh = true;
+    m_rival = nullptr;
+    m_contact = {};
+    m_since = 1.0f, m_clock = 0.0f, m_rest = 0.0f, m_guard = 0.0f, spent = 0.0f, m_limp = 0.0f, m_raised = 1.0f;
+    m_push = m_shake = m_shakeSpeed = m_avoid = m_move = {};
+    m_opponent = feet + person.facing() * 3.0f;
+    for (f32& since : struck) since = 9.0f;
+    person.gait.settings.stagger = 0.3f;
+    person.gait.settings.spread = 0.13f;
+    person.gait.settings.turnOut = 0.3f;
+}
+
+void Fighter::destroy() {
+    person.destroy();
+    if (!m_engine) return;
+    if (m_engine->world().alive(sword)) m_engine->world().destroy(sword);
+    if (m_engine->world().alive(shield)) m_engine->world().destroy(shield);
+    m_engine = nullptr;
+}
+
+// --- What it does -------------------------------------------------------------------------------------------------------------------
+
+bool Fighter::striking() const {
+    const Move& move = moveOf(m_attack);
+    return m_act == Act::Attack && m_clock >= move.from && m_clock <= move.to;
+}
+f32 Fighter::untilStrike() const { return m_act == Act::Attack ? moveOf(m_attack).from - m_clock : 9.0f; }
+f32 Fighter::power() const { return moveOf(m_attack).damage; }
+Vec3 Fighter::chest() const { return Transform{person.shownFeet(), about(kY, person.yaw), Vec3{1.0f}}.transformPoint(m_model[kChest].translation); }
+
+void Fighter::begin(Act next) {
+    m_act = next;
+    m_clock = 0.0f;
+    m_since = 0.0f;
+    // From what is shown now to what the act wants, without a jump
+    m_offset = combine(m_shown, wanted(), [](f32 a, f32 b) { return a - b; });
+}
+
+void Fighter::beginAttack(Attack next) {
+    const f32 cost = moveOf(next).stamina;
+    if (stamina < cost * 0.6f) return;
+    stamina = max(stamina - cost, 0.0f);
+    m_rest = 0.0f;
+    m_attack = next;
+    ++m_attacks;
+    landed = m_queued = false;
+    m_blend = 0.16f;
+    begin(Act::Attack);
+}
+
+void Fighter::blocked(bool parried) {
+    landed = true;
+    m_blend = 0.4f;
+    if (parried) {
+        m_shakeSpeed += Vec3{-5.0f, 3.0f, 0.0f};
+        m_push += -facing() * 1.4f;
+        begin(Act::Stagger);
+    } else {
+        begin(Act::Rebound);
+    }
+}
+
+void Fighter::strikes() {
+    landed = true;
+    m_blend = 0.42f;
+    begin(Act::Rebound);
+}
+
+void Fighter::defends(f32 force, bool parry) {
+    m_shakeSpeed += Vec3{parry ? 1.0f : -2.5f, 0.0f, 0.0f};
+    if (parry) {
+        stamina = min(stamina + 12.0f, 100.0f);
+        return;
+    }
+    m_rest = 0.0f;
+    stamina -= force * (m_block ? 0.75f : 1.4f);
+    m_push += -facing() * 1.1f;
+    if (stamina > 0.0f) return;
+    stamina = 0.0f;
+    spent = 1.0f;
+    m_blend = 0.25f;
+    begin(Act::Stagger);
+}
+
+void Fighter::hurt(BodyPart part, f32 damage, Vec3 at, Vec3 push) {
+    health = max(health - damage, 0.0f);
+    struck[static_cast<u32>(part)] = 0.0f;
+    m_push += push * (0.35f + damage * 0.03f);
+    // The torso gives way, more so the higher it is hit
+    const Vec3 local = about(kY, -person.yaw).rotate(push);
+    const f32 lever = clamp((at.y - person.feet().y - 0.9f) * 2.2f, -0.5f, 1.2f), strength = 3.0f + damage * 0.2f;
+    m_shakeSpeed += Vec3{-local.z * lever, -local.x * 0.7f, local.x * lever} * strength;
+    if (part >= BodyPart::ThighL) m_limp = 1.6f;
+    if (m_act == Act::Stagger && m_clock < 0.5f) return; // is out of it already
+    m_blend = 0.14f;
+    begin(Act::Hurt);
+}
+
+void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponentStands) {
+    m_opponent = opponent;
+    m_opponentStands = opponentStands;
+    m_clock += dt, m_since += dt, m_raised += dt, m_rest += dt;
+    m_limp = max(m_limp - dt, 0.0f), spent = max(spent - dt, 0.0f);
+    for (f32& since : struck) since += dt;
+    shownHealth += (health - shownHealth) * (1.0f - exp(-(shownHealth - health < 1.0f ? 9.0f : 3.0f) * dt));
+    if (m_rest > 0.55f) stamina = min(stamina + (m_block ? 14.0f : 34.0f) * dt, 100.0f);
+
+    m_move = command.move;
+    const bool raised = command.block && stamina > 1.0f;
+    if (raised && !m_block) m_raised = 0.0f;
+    m_block = raised;
+    m_run = command.run && !m_block && stamina > 5.0f && length(command.move) > 0.3f;
+    if (m_run && m_act == Act::Ready) stamina = max(stamina - 5.0f * dt, 0.0f), m_rest = 0.4f;
+
+    const auto dodge = [&] {
+        if (stamina < 12.0f) return false;
+        stamina -= 19.0f;
+        stamina = max(stamina, 0.0f);
+        m_rest = 0.0f;
+        m_dodge = length(command.move) > 0.2f ? unit(command.move) : -facing();
+        m_blend = 0.12f;
+        person.gait.leap(0.3f, 0.07f);
+        begin(Act::Dodge);
+        return true;
+    };
+    const Move& move = moveOf(m_attack);
+    switch (m_act) {
+    case Act::Ready:
+        if (command.dodge && dodge()) break;
+        if (command.thrust) beginAttack(Attack::Thrust);
+        else if (command.attack) beginAttack(m_run ? Attack::Overhead : Attack::Slash);
+        break;
+    case Act::Attack:
+        if (m_clock < move.from) m_aim += (command.aim - m_aim) * (1.0f - exp(-14.0f * dt));
+        if ((command.attack || command.thrust) && m_clock > move.from * 0.6f) {
+            m_queued = true;
+            m_next = command.thrust ? Attack::Thrust : after(m_attack);
+        }
+        if (command.dodge && (m_clock < move.from * 0.7f || m_clock > move.to) && dodge()) break; // not in the middle of it
+        if (m_queued && m_clock >= move.chain) beginAttack(m_next);
+        else if (m_clock >= move.keys.back().time || (m_block && m_clock > move.to + 0.08f)) m_blend = 0.25f, begin(Act::Ready);
+        break;
+    case Act::Rebound:
+        if (command.dodge && m_clock > 0.18f && dodge()) break;
+        if (command.attack || command.thrust) m_queued = true, m_next = command.thrust ? Attack::Thrust : after(m_attack);
+        if (m_queued && m_clock > 0.24f) {
+            const u32 count = m_attacks;
+            beginAttack(m_next);
+            m_queued = false;
+            if (m_attacks != count) break;
+        }
+        if (m_clock > 0.42f || (m_block && m_clock > 0.2f)) {
+            const f32 left = max(m_blend - m_since, 0.12f);
+            m_blend = left;
+            begin(Act::Ready);
+        }
+        break;
+    case Act::Dodge:
+        if (m_clock > 0.44f) m_blend = 0.22f, begin(Act::Ready);
+        else if (command.attack && m_clock > 0.3f) beginAttack(Attack::Slash);
+        else if (command.thrust && m_clock > 0.3f) beginAttack(Attack::Thrust);
+        break;
+    case Act::Hurt:
+        if (command.dodge && m_clock > 0.18f && dodge()) break;
+        if (m_clock > 0.36f) m_blend = 0.25f, begin(Act::Ready);
+        break;
+    case Act::Stagger:
+        if (m_clock > 1.05f) m_blend = 0.35f, begin(Act::Ready);
+        break;
+    case Act::Fallen: break;
+    }
+}
+
+void Fighter::step(f32 dt) {
+    const f32 slow = m_limp > 0.0f ? 0.7f : 1.0f;
+    const Vec3 to = m_opponent - person.feet();
+    const f32 distance = length(Vec3{to.x, 0, to.z});
+    Vec3 wanted{};
+    f32 agility = 16.0f, turn = 7.0f;
+    const Vec3 ahead = person.facing();
+    switch (m_act) {
+    case Act::Ready: {
+        const f32 back = dot(m_move, ahead);
+        const f32 speed = m_run ? 4.6f : m_block ? 1.35f : back < -0.3f ? 1.9f : 2.35f;
+        wanted = m_move * (speed * slow);
+        break;
+    }
+    case Act::Attack: {
+        // The step goes with the swing, but not into somebody
+        const Move& move = moveOf(m_attack);
+        const f32 t = saturate((m_clock - move.from * 0.55f) / (move.to - move.from * 0.55f)), bump = sin(kPi * t);
+        const f32 room = m_opponentStands ? saturate((distance - 1.05f) / 0.3f) : 1.0f;
+        wanted = ahead * (move.lunge * 0.5f * kPi / (move.to - move.from * 0.55f) * bump * room) + m_move * (0.6f * (1.0f - bump));
+        agility = 30.0f;
+        turn = m_clock < move.from ? 7.0f : 1.2f;
+        break;
+    }
+    case Act::Dodge: {
+        const f32 t = saturate(m_clock / 0.44f);
+        wanted = m_dodge * (5.6f * sqrt(sin(kPi * min(0.12f + t * 0.88f, 1.0f))));
+        agility = 75.0f;
+        break;
+    }
+    case Act::Rebound: wanted = m_move * 0.8f; break;
+    case Act::Hurt:
+    case Act::Stagger: turn = 1.5f; break;
+    case Act::Fallen: break;
+    }
+    // Pushed by blows, and never closer to each other than bodies can be
+    wanted += m_push;
+    m_push *= exp(-6.0f * dt);
+    if (length(m_push) > 0.3f) agility = max(agility, 40.0f);
+    if (m_opponentStands && distance < 0.95f && distance > 0.01f) {
+        const Vec3 away = -Vec3{to.x, 0, to.z} * (1.0f / distance);
+        const f32 closing = -dot(wanted, away);
+        if (closing > 0.0f) wanted += away * closing;
+        wanted += away * ((0.95f - distance) * 7.0f);
+        agility = max(agility, 40.0f);
+    }
+    // Eyes on the other, unless running somewhere else
+    const bool turns = !m_run || dot(m_move, to) > 0.0f;
+    if (m_opponentStands && distance < 9.0f && turns) person.turn(atan2(-to.x, -to.z), turn, dt);
+    else if (length(m_move) > 0.2f) person.turn(atan2(-m_move.x, -m_move.z), turn, dt);
+    person.agility = agility;
+    person.walk(wanted, dt);
+}
+
+// --- How it looks -------------------------------------------------------------------------------------------------------------------
+
+Stance Fighter::wanted() const {
+    switch (m_act) {
+    case Act::Attack: {
+        Stance stance = sample(moveOf(m_attack).keys, m_clock);
+        // Higher or lower, while the blade is on its way
+        const Move& move = moveOf(m_attack);
+        const f32 much = smoothstep(move.from * 0.6f, move.from, m_clock) * (1.0f - smoothstep(move.to, move.to + 0.15f, m_clock)) * m_aim;
+        stance.hand.y += much * (much > 0.0f ? 0.1f : 0.26f);
+        stance.blade.y += much * (much > 0.0f ? 0.24f : 0.42f) * abs(stance.blade.z);
+        stance.sink += max(-much, 0.0f) * 0.1f;
+        stance.bend += max(-much, 0.0f) * 0.16f;
+        return stance;
+    }
+    case Act::Dodge: return kDodging;
+    case Act::Hurt: {
+        Stance stance = lerp(kReady, kBlock, 0.4f);
+        stance.sink += 0.05f;
+        return stance;
+    }
+    case Act::Stagger: return lerp(kStaggered, kReady, smoothstep(0.55f, 1.05f, m_clock));
+    case Act::Ready: {
+        Stance stance = lerp(kReady, kBlock, m_guard);
+        if (m_run) stance = kRunning;
+        // The shield goes where the blade comes from
+        if (m_threatened && m_guard > 0.01f) {
+            const Vec3 to = unit(m_threat), across = to * (0.42f + 0.05f * to.y) + Vec3{0, 0.04f, 0};
+            stance.shield = nt::lerp(stance.shield, Vec3{clamp(across.x, -0.42f, 0.24f), clamp(across.y, -0.45f, 0.38f), min(across.z, -0.28f)}, m_threatPart * m_guard);
+            stance.normal = nt::lerp(stance.normal, to + Vec3{0, 0, -0.35f}, m_threatPart * m_guard);
+        }
+        return stance;
+    }
+    case Act::Rebound:
+    case Act::Fallen: break;
+    }
+    return kReady;
+}
+
+void Fighter::adjust(Person& person, animation::Pose& pose, Span<Transform> model, f32 dt, void* user) {
+    static_cast<void>(person);
+    static_cast<Fighter*>(user)->solve(pose, model, dt);
+}
+
+void Fighter::solve(animation::Pose& pose, Span<Transform> model, f32 dt) {
+    m_guard += ((m_block && m_act == Act::Ready ? 1.0f : 0.0f) - m_guard) * (1.0f - exp(-22.0f * dt));
+    m_threatPart += ((m_threatened ? 1.0f : 0.0f) - m_threatPart) * (1.0f - exp(-16.0f * dt));
+    // Between standing, blocking and running there are no acts: what is shown follows
+    m_shown = m_act == Act::Ready ? lerp(m_shown, faded(), 1.0f - exp(-24.0f * dt)) : faded();
+    // Blows shake the torso like a spring
+    m_shakeSpeed += (m_shake * -130.0f - m_shakeSpeed * 13.0f) * dt;
+    m_shake += m_shakeSpeed * dt;
+    m_shake = {clamp(m_shake.x, -0.5f, 0.5f), clamp(m_shake.y, -0.5f, 0.5f), clamp(m_shake.z, -0.45f, 0.45f)};
+
+    m_base = pose;
+    compose(pose, model);
+    if (striking() && !landed && m_rival && !m_fresh && dt > 0.0f) {
+        // The blade stops where it meets something: back to that moment, and the pose again
+        FighterShape next;
+        fill(next);
+        const Contact contact = sweep(next, dt);
+        if (contact.kind != Contact::Kind::None) {
+            m_contact = contact;
+            landed = true;
+            m_clock = m_clockBefore + (m_clock - m_clockBefore) * max(contact.when - 0.03f, 0.0f);
+            m_shown = faded();
+            pose = m_base;
+            compose(pose, model);
+        }
+    }
+    m_clockBefore = m_clock;
+}
+
+Stance Fighter::faded() const {
+    // A blade that was stopped waits for a moment before it goes back.
+    const f32 fade = 1.0f - smoothstep(0.0f, m_blend, m_since - (m_act == Act::Rebound ? 0.05f : 0.0f));
+    return combine(wanted(), m_offset, [fade](f32 a, f32 b) { return a + b * fade; });
+}
+
+Contact Fighter::take() {
+    const Contact contact = m_contact;
+    m_contact = {};
+    return contact;
+}
+
+Contact Fighter::sweep(const FighterShape& next, f32 dt) const {
+    Contact contact;
+    const FighterShape& other = m_rival->now;
+    const Vec3 hilt = next.blade.a - now.blade.a, tip = next.blade.b - now.blade.b;
+    const u32 steps = static_cast<u32>(clamp(ceil(max(length(hilt), length(tip)) / 0.02f), 1.0f, 48.0f));
+    for (u32 i = 1; i <= steps; ++i) {
+        const f32 t = static_cast<f32>(i) / static_cast<f32>(steps);
+        const Segment blade{now.blade.a + hilt * t, now.blade.b + tip * t};
+        const auto met = [&](Contact::Kind kind) {
+            const f32 part = saturate(length(contact.at - blade.a) / max(length(blade.b - blade.a), 1e-3f));
+            contact.kind = kind;
+            contact.when = t;
+            contact.velocity = nt::lerp(hilt, tip, part) * (1.0f / dt);
+            return contact;
+        };
+        if (touches(blade, other.shield, contact.at)) return met(Contact::Kind::Shield);
+        if (m_rival->striking() && !m_rival->landed) {
+            f32 s, u;
+            Vec3 p, q;
+            closestPoints(blade, other.blade, s, u, p, q);
+            if (length(p - q) < 2.2f * kBladeRadius) {
+                contact.at = (p + q) * 0.5f;
+                return met(Contact::Kind::Blade);
+            }
+        }
+        for (u32 part = 0; part < kBodyParts; ++part) {
+            if (!touches(blade, other.parts[part], contact.at)) continue;
+            contact.part = static_cast<BodyPart>(part);
+            return met(Contact::Kind::Body);
+        }
+    }
+    return contact;
+}
+
+void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
+    const animation::Skeleton& skeleton = m_kit->skeleton;
+    const Stance& s = m_shown;
+    const f32 speed = length(person.velocity()), breath = sin(m_engine->time().elapsed > 0.0 ? static_cast<f32>(m_engine->time().elapsed) * 2.1f + person.yaw : 0.0f) * 0.008f;
+    person.gait.settings.crouch = max(s.sink, 0.0f);
+    person.gait.settings.stagger = 0.3f * (1.0f - saturate((speed - 2.6f) / 1.5f));
+    const f32 twist = s.twist + m_shake.y, bend = s.bend + m_shake.x * -1.0f, side = s.side + m_shake.z;
+    pose.joints[kHips].rotation = about(kY, twist * 0.28f) * pose.joints[kHips].rotation;
+    pose.joints[kSpine].rotation = about(kY, twist * 0.34f) * about(kX, -bend * 0.5f) * about(kZ, -side * 0.5f) * pose.joints[kSpine].rotation;
+    pose.joints[kChest].rotation = about(kY, twist * 0.38f) * about(kX, -bend * 0.5f) * about(kZ, -side * 0.5f) * pose.joints[kChest].rotation;
+    animation::localToModel(skeleton, pose.joints.span(), model);
+    person.gait.poseLegs(skeleton, pose, model);
+
+    const Transform place{person.shownFeet(), about(kY, person.yaw), Vec3{1.0f}};
+    const Quat toModel = conjugate(place.rotation);
+    const Vec3 eyes = toModel.rotate(m_opponent + Vec3{0, 1.45f, 0} - place.translation);
+    if (m_opponentStands) animation::applyLookAt(skeleton, pose, model, kHead, {0, 0, -1}, eyes, m_act == Act::Stagger ? 0.3f : 0.9f, 1.1f, 1);
+
+    const Vec3 chest = model[kChest].translation;
+    // An arm whose fist is there, and holds something that points along `out`. The wrist comes from `from`, if it can.
+    const auto arm = [&](u32 shoulder, u32 elbow, u32 wrist, Vec3 fist, Vec3 out, Vec3 from, Vec3 pole, f32 least) {
+        const Vec3 root = model[shoulder].translation;
+        if (const Vec3 reach = fist - root; length(reach) > 0.61f) fist = root + reach * (0.61f / length(reach));
+        Quat turned{};
+        for (u32 round = 0; round < 3; ++round) {
+            const Vec3 joint = round ? model[elbow].translation : root + (fist - root) * 0.5f + unit(pole - root) * 0.2f;
+            const Vec3 bone = unit(fist - joint);
+            // A wrist cannot be bent so far that the grip goes along the arm
+            if (const f32 with = dot(out, bone); with > least) out = bone * least + unit(out - bone * with, kY) * sqrt(1.0f - least * least);
+            turned = Quat::lookRotation(out, unit(unit(from, {}) * 0.8f - bone * 1.2f - out * dot(unit(from, {}) * 0.8f - bone * 1.2f, out), kY));
+            animation::applyTwoBone(skeleton, pose, model, wrist, fist - turned.rotate(kGrip), pole, 1.0f, &turned);
+        }
+        // Half of the wrist's turn happens in the forearm, as in real ones
+        const Quat bone = model[elbow].rotation, local = conjugate(bone) * turned;
+        const f32 roll = wrapAngle(2.0f * atan2(local.y, local.w));
+        const Quat rolled = bone * about(kY, roll * 0.55f);
+        const u32 above = shoulder;
+        pose.joints[elbow].rotation = conjugate(model[above].rotation) * rolled;
+        pose.joints[wrist].rotation = conjugate(rolled) * turned;
+        model[elbow].rotation = rolled;
+        model[wrist].rotation = turned;
+    };
+    const Vec3 right = chest + s.hand + m_avoid + Vec3{0, breath, 0}, normal = unit(s.normal);
+    Vec3 middle = chest + s.shield + Vec3{0, breath * 0.7f, 0};
+    arm(kShoulderR, kElbowR, kWristR, right, unit(s.blade), s.edge, model[kShoulderR].translation + Vec3{0.55f, -0.6f, 0.35f}, 0.88f);
+    // The own sword and shield keep apart too: the shield makes room
+    const Transform held{model[kWristR].translation + model[kWristR].rotation.rotate(kGrip), model[kWristR].rotation, Vec3{1.0f}};
+    f32 room = 0.0f;
+    for (u32 i = 0; i <= 16; ++i) {
+        const Vec3 off = held.transformPoint({0, 0, 0.1f - (kBlade + 0.18f) * static_cast<f32>(i) / 16.0f}) - middle;
+        const f32 height = dot(off, normal), least = Shield::kThickness * 0.5f + kBladeRadius + 0.02f;
+        if (length(off - normal * height) > Shield::kRadius + 0.02f || abs(height) > least) continue;
+        const f32 push = height > 0.0f ? height - least : height + least;
+        if (abs(push) > abs(room)) room = push;
+    }
+    middle += normal * room;
+    const Vec3 up = unit(kY - normal * normal.y, kX);
+    arm(kShoulderL, kElbowL, kWristL, middle - normal * 0.062f, up, {}, model[kShoulderL].translation + Vec3{-0.6f, -0.7f, 0.3f}, 0.8f);
+    for (u32 i = 0; i < kJointCount; ++i) m_model[i] = model[i];
+    // What is held goes with the hands
+    ecs::World& world = m_engine->world();
+    const Transform hand = m_model[kWristR];
+    world.getMut<LocalTransform>(sword)->value = Transform{place.transformPoint(hand.translation + hand.rotation.rotate(kGrip)), place.rotation * hand.rotation, Vec3{1.0f}};
+    const Transform left = m_model[kWristL];
+    const Vec3 fist = left.translation + left.rotation.rotate(kGrip);
+    world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist + normal * 0.062f), place.rotation * Quat::lookRotation(normal, up), Vec3{1.0f}};
+}
+
+void Fighter::fill(FighterShape& shape) const {
+    const ecs::World& world = m_engine->world();
+    const Transform place{person.shownFeet(), about(kY, person.yaw), Vec3{1.0f}};
+    const auto point = [&](u32 joint, Vec3 offset) { return place.transformPoint(m_model[joint].transformPoint(offset)); };
+    const auto limb = [&](BodyPart part, u32 joint, Vec3 from, Vec3 to, f32 radius) {
+        HitBox& hit = shape.parts[static_cast<u32>(part)];
+        hit.box = false;
+        hit.capsule = {point(joint, from), point(joint, to), radius};
+    };
+    const auto trunk = [&](BodyPart part, u32 joint, Vec3 middle, Vec3 half) {
+        HitBox& hit = shape.parts[static_cast<u32>(part)];
+        const Quat turned = place.rotation * m_model[joint].rotation;
+        hit.box = true;
+        hit.obb = {point(joint, middle), half, Mat3::fromColumns(turned.rotate(kX), turned.rotate(kY), turned.rotate(kZ))};
+    };
+    limb(BodyPart::Head, kHead, {0, 0.055f, -0.005f}, {0, 0.125f, 0.0f}, 0.1f);
+    limb(BodyPart::Neck, kNeck, {0, 0.0f, 0}, {0, 0.08f, 0}, 0.055f);
+    trunk(BodyPart::Chest, kChest, {0, 0.055f, 0.0f}, {0.155f, 0.15f, 0.115f});
+    trunk(BodyPart::Belly, kHips, {0, 0.065f, 0.0f}, {0.142f, 0.14f, 0.108f});
+    for (u32 side = 0; side < 2; ++side) {
+        const auto of = [side](BodyPart left) { return static_cast<BodyPart>(static_cast<u32>(left) + side); };
+        limb(of(BodyPart::UpperArmL), side ? kShoulderR : kShoulderL, {0, -0.01f, 0}, {0, -0.25f, 0}, 0.056f);
+        limb(of(BodyPart::ForearmL), side ? kElbowR : kElbowL, {0, -0.02f, 0}, {0, -0.3f, 0}, 0.045f);
+        limb(of(BodyPart::ThighL), side ? kThighR : kThighL, {0, -0.06f, 0}, {0, -0.36f, 0}, 0.078f);
+        limb(of(BodyPart::ShinL), side ? kKneeR : kKneeL, {0, 0.0f, 0}, {0, -0.36f, 0}, 0.058f);
+        limb(of(BodyPart::FootL), side ? kAnkleR : kAnkleL, {0, -0.045f, 0.01f}, {0, -0.05f, -0.12f}, 0.036f);
+    }
+    const Transform& grip = world.get<LocalTransform>(sword)->value;
+    shape.blade = {grip.transformPoint({0, 0, -0.1f}), grip.transformPoint({0, 0, -0.08f - kBlade})};
+    const Transform& round = world.get<LocalTransform>(shield)->value;
+    shape.shield = {round.translation, round.rotation.rotate({0, 0, -1})};
+}
+
+void Fighter::bonePoses(const animation::RagdollBinding& binding, Span<physics::Pose> bones) const {
+    binding.toBones(Span<const Transform>(m_model, kJointCount), Transform{person.shownFeet(), about(kY, person.yaw), Vec3{1.0f}}, bones);
+}
+
+void Fighter::fallDown() {
+    destroy();
+    m_act = Act::Fallen;
+}
+
+void Fighter::place(const Fighter* rival) {
+    const f32 dt = static_cast<f32>(m_engine->time().delta);
+    before = now;
+    fill(now);
+    if (m_fresh) before = now;
+    m_fresh = false;
+    if (dt > 0.0f) tipVelocity = (now.blade.b - before.blade.b) * (1.0f / dt);
+    const Quat back = about(kY, -person.yaw);
+
+    m_threatened = false;
+    if (!rival) return;
+    const Fighter& other = *rival;
+    // Is a blade on its way here?
+    m_threatened = other.act() == Act::Attack && other.untilStrike() < 0.14f && other.clock() < moveOf(other.attack()).to;
+    if (m_threatened) m_threat = back.rotate(other.now.blade.at(0.62f) - chest());
+
+    // While the own blade is not meant to hit, it stays out of the other one: the hand gives way
+    Vec3 away{};
+    if (!striking() && dt > 0.0f) {
+        for (const HitBox& part : other.now.parts) {
+            if (part.box) {
+                // Out through the nearest side of the box, from where the blade is deepest
+                f32 deepest = 0.0f;
+                Vec3 out{};
+                for (u32 i = 0; i <= 24; ++i) {
+                    const Vec3 local = part.obb.toLocal(now.blade.at(static_cast<f32>(i) / 24.0f)), left = part.obb.halfExtents + Vec3{0.03f} - Vec3{abs(local.x), abs(local.y), abs(local.z)};
+                    const u32 axis = left.x < left.y && left.x < left.z ? 0 : left.y < left.z ? 1 : 2;
+                    if (left[axis] <= deepest) continue;
+                    deepest = left[axis];
+                    out = part.obb.axes.columns[axis] * (local[axis] < 0.0f ? -deepest : deepest);
+                }
+                away += out;
+                continue;
+            }
+            f32 s, t;
+            Vec3 p, q;
+            closestPoints(now.blade, part.capsule.segment(), s, t, p, q);
+            const f32 gap = length(p - q) - part.capsule.radius - 0.03f;
+            if (gap < 0.0f) away += unit(p - q) * -gap;
+        }
+        Vec3 at;
+        if (touches(now.blade, other.now.shield, at)) away += other.now.shield.normal * 0.08f;
+        f32 s, t;
+        Vec3 p, q;
+        closestPoints(now.blade, other.now.blade, s, t, p, q);
+        if (const f32 gap = length(p - q) - 0.04f; gap < 0.0f && !other.striking()) away += unit(p - q) * -gap;
+    }
+    m_avoid = m_avoid * exp(-5.0f * dt) + back.rotate(away);
+    if (const f32 size = length(m_avoid); size > 0.3f) m_avoid *= 0.3f / size;
+}
+
+} // namespace sandbox

@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[100% Complete] [768 of 768 Items Complete]
+[100% Complete] [769 of 769 Items Complete]
 
 ## Build & Infrastructure
 
@@ -839,5 +839,6 @@
   - [x] UI gallery
   - [x] Navigation and AI
   - [x] Networking
+  - [x] Sword and shield duel (hit boxes per body part, attack, block, parry, dodge)
 - [x] Complete small 3D game
 - [x] Complete small 2D game

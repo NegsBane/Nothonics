@@ -199,7 +199,7 @@ void WorldDemo::onUpdate(DemoContext&, f64 deltaSeconds) {
 
 void WorldDemo::onUi(DemoContext& context, ui::Context& ui) {
     if (framed()) {
-        if (ui.beginWindow(m_title, {.position = {16, 16}, .size = {330, 0}})) widgets(ui);
+        if (ui.beginWindow(m_title, {.position = panel, .size = {330, 0}})) widgets(ui);
         ui.endWindow();
     }
     overlay(ui);

@@ -2,6 +2,11 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-23: A duel
+
+### Added
+- **Sandbox, Duel:** two fighters with sword and shield, against the computer or two computers against each other. Slashes that follow each other, thrusts, blocks, parries and dodges. Head, neck, chest, belly, and each upper arm, forearm, thigh, shin and foot have a hit box of their own that moves with the body, and the way of the blade between two pictures is tested against them, against the shield and against the other blade. A blade stops where it hits. Who loses falls as a ragdoll.
+
 ## 2026-12-23: Demos of everything, and two small games
 
 ### Added

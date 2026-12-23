@@ -2,6 +2,7 @@
 #include <Game/AudioDemo.h>
 #include <Game/Demo.h>
 #include <Game/CharacterDemo.h>
+#include <Game/DuelDemo.h>
 #include <Game/GravityDemo.h>
 #include <Game/InputDemo.h>
 #include <Game/LanternGame.h>
@@ -27,6 +28,7 @@ namespace sandbox {
 // Add new demos here; they appear in the selector in this order.
 nt::Span<const DemoInfo> demos() {
     static const DemoInfo kDemos[] = {
+        makeDemoInfo<DuelDemo>("Duel", "A fight with sword and shield, with hit boxes for every part of the body"),
         makeDemoInfo<SkywardGame>("Skyward", "A small 3D game: collect the crystals of three groups of floating islands"),
         makeDemoInfo<LanternGame>("Lantern", "A small 2D game: through hills, dusk and a dark cave, with slimes in the way"),
         makeDemoInfo<GravityDemo>("Gravity", "Free fall on the Moon, Mars, Earth and Jupiter, timed against theory"),

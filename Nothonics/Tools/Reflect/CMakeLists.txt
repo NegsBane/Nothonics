@@ -1,0 +1,11 @@
+# NtReflect <header> <output>: descriptions of the types that are marked with NT_REFLECT. See nt_reflect in CMake/NothonicsGame.cmake.
+add_executable(NtReflect Main.cpp ../Docs/Parser.cpp ../Docs/Parser.h)
+target_link_libraries(NtReflect PRIVATE Nothonics::Platform Nothonics::CompilerOptions)
+nt_windows_manifest(NtReflect)
+if(NT_BUILD_TESTS)
+    add_executable(NtReflectTest Tests/Main.cpp)
+    target_link_libraries(NtReflectTest PRIVATE Nothonics::Math Nothonics::CompilerOptions)
+    nt_reflect(NtReflectTest Tests/Example.h)
+    add_test(NAME NtReflect COMMAND NtReflectTest)
+    nt_test_environment(NtReflect)
+endif()

@@ -302,6 +302,7 @@ private:
         const bool isEnum = takeWord(rest, "enum");
         const bool isType = isEnum ? (takeWord(rest, "class") || takeWord(rest, "struct") || true) : takeWord(rest, "class") || takeWord(rest, "struct") || takeWord(rest, "union");
         if (isType && (body || !hasWord(head, "operator")) && (body || !call)) {
+            item.reflect = takeWord(rest, "NT_REFLECT");
             if (rest.startsWith("alignas")) {
                 usize end = 7;
                 while (end < rest.size() && rest[end] != ')') ++end;

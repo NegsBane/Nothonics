@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[92% Complete] [708 of 768 Items Complete]
+[92% Complete] [713 of 768 Items Complete]
 
 ## Build & Infrastructure
 
@@ -809,11 +809,11 @@
 ## Tools
 
 - [x] Asset cooker CLI
-- [ ] Shader compiler driver (Slang, permutations, SPIR-V and WGSL)
-- [ ] Local web dev server (cross-origin isolation headers)
-- [ ] Texture tool CLI
-- [ ] Package builder
-- [ ] Reflection code generator
+- [x] Shader compiler driver (Slang, permutations, SPIR-V and WGSL)
+- [x] Local web dev server (cross-origin isolation headers)
+- [x] Texture tool CLI
+- [x] Package builder
+- [x] Reflection code generator
 
 ## Sandbox
 

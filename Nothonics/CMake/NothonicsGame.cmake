@@ -8,9 +8,11 @@
 #                              <name>Server, with the same SOURCES and NT_GAME_SERVER=1. Not for the Web
 #     [TITLE <text>] [VERSION <1.2.3>] [COMPANY <text>] [COPYRIGHT <text>]
 #     [ICON <picture.png>]     the engine's if missing
+#     [REFLECT <header>...]    types marked with NT_REFLECT in them are described in <name of the header>.reflect.h
 #     [ASSETS <folder>]        cooked into <name>.ntpak next to the program
 #     [MODULES <module>...])   besides Runtime
 #   Targets: <name>, <name>Code with HOST, and <name>_package for players: on Windows <name>Setup.exe, on the Web a folder for the server.
+#   For the Web, <name>_serve shows the game in a browser on this computer.
 #   With SERVER also <name>Server, and <name>Server_package: a folder to copy to the computer that serves.
 #
 # nt_windows_resources(<target> ICON ... TITLE ... VERSION ... COMPANY ... COPYRIGHT ...)
@@ -20,29 +22,48 @@
 
 set(_NT_GAME_DIR ${CMAKE_CURRENT_LIST_DIR} CACHE INTERNAL "")
 
-# Sets NT_COOK_COMMAND and NT_COOK_DEPENDS.
-function(_nt_find_cook)
+# _nt_find_tool(Cook|Reflect|Serve): sets NT_TOOL_COMMAND and NT_TOOL_DEPENDS.
+function(_nt_find_tool TOOL)
     if(NOT NT_PLATFORM STREQUAL "Web")
-        set(NT_COOK_COMMAND $<TARGET_FILE:NtCook> PARENT_SCOPE)
-        set(NT_COOK_DEPENDS NtCook PARENT_SCOPE)
+        set(NT_TOOL_COMMAND $<TARGET_FILE:Nt${TOOL}> PARENT_SCOPE)
+        set(NT_TOOL_DEPENDS Nt${TOOL} PARENT_SCOPE)
         return()
     endif()
     set(tools ${CMAKE_BINARY_DIR}/HostTools)
-    set(cook ${tools}/Nothonics/Tools/Cook/NtCook.exe)
-    if(NOT TARGET NtHostCook)
+    set(tool ${tools}/Nothonics/Tools/${TOOL}/Nt${TOOL}.exe)
+    if(NOT TARGET NtHostTools)
         cmake_path(GET NT_ENGINE_DIR PARENT_PATH root)
         add_custom_command(OUTPUT ${tools}/build.ninja
             COMMAND ${CMAKE_COMMAND} -S ${root} -B ${tools} -G Ninja -DCMAKE_TOOLCHAIN_FILE=${NT_ENGINE_DIR}/CMake/Toolchains/Windows-x64-llvm-mingw.cmake
                 -DCMAKE_BUILD_TYPE=Development -DNT_BUILD_TESTS=OFF
             COMMENT "Preparing the asset tools for this computer" VERBATIM USES_TERMINAL)
         # In every build, because the engine may have changed; if not, this takes a moment and changes nothing.
-        add_custom_target(NtHostCook
-            COMMAND ${CMAKE_COMMAND} --build ${tools} --target NtCook
-            DEPENDS ${tools}/build.ninja BYPRODUCTS ${cook}
+        add_custom_target(NtHostTools
+            COMMAND ${CMAKE_COMMAND} --build ${tools} --target NtCook NtReflect NtServe
+            DEPENDS ${tools}/build.ninja BYPRODUCTS ${tools}/Nothonics/Tools/Cook/NtCook.exe ${tools}/Nothonics/Tools/Reflect/NtReflect.exe
+                ${tools}/Nothonics/Tools/Serve/NtServe.exe
             COMMENT "Building the asset tools for this computer" VERBATIM USES_TERMINAL)
     endif()
-    set(NT_COOK_COMMAND ${cook} PARENT_SCOPE)
-    set(NT_COOK_DEPENDS NtHostCook ${cook} PARENT_SCOPE)
+    set(NT_TOOL_COMMAND ${tool} PARENT_SCOPE)
+    set(NT_TOOL_DEPENDS NtHostTools ${tool} PARENT_SCOPE)
+endfunction()
+
+# nt_reflect(<target> <header>...): describes the types in them that are marked with NT_REFLECT (see Core/Reflection.h), for
+# #include "<name of the header>.reflect.h".
+function(nt_reflect TARGET)
+    _nt_find_tool(Reflect)
+    set(folder ${CMAKE_CURRENT_BINARY_DIR}/Reflected)
+    foreach(header IN LISTS ARGN)
+        get_filename_component(header ${header} ABSOLUTE)
+        get_filename_component(name ${header} NAME_WLE)
+        add_custom_command(OUTPUT ${folder}/${name}.reflect.h
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${folder}
+            COMMAND ${NT_TOOL_COMMAND} ${header} ${folder}/${name}.reflect.h
+            DEPENDS ${header} ${NT_TOOL_DEPENDS}
+            COMMENT "Describing the types in ${name}.h" VERBATIM)
+        target_sources(${TARGET} PRIVATE ${folder}/${name}.reflect.h)
+    endforeach()
+    target_include_directories(${TARGET} PRIVATE ${folder})
 endfunction()
 
 # nt_cook_assets(<target> <folder>): <target>.ntpak next to the program, whenever a file in the folder changes. For the Web
@@ -51,7 +72,7 @@ set(NT_WEB_PART_SIZE 4 CACHE STRING "Megabytes of each part of the asset package
 function(nt_cook_assets TARGET FOLDER)
     get_filename_component(folder ${FOLDER} ABSOLUTE)
     file(GLOB_RECURSE files CONFIGURE_DEPENDS ${folder}/*)
-    _nt_find_cook()
+    _nt_find_tool(Cook)
     if(NT_PLATFORM STREQUAL "Web")
         set(kind --target=web --parts=${NT_WEB_PART_SIZE})
     else()
@@ -59,8 +80,8 @@ function(nt_cook_assets TARGET FOLDER)
     endif()
     set(package ${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.ntpak)
     add_custom_command(OUTPUT ${package}
-        COMMAND ${NT_COOK_COMMAND} ${folder} ${package} ${kind} --cache=${CMAKE_CURRENT_BINARY_DIR}/Cooked
-        DEPENDS ${files} ${NT_COOK_DEPENDS}
+        COMMAND ${NT_TOOL_COMMAND} ${folder} ${package} ${kind} --cache=${CMAKE_CURRENT_BINARY_DIR}/Cooked
+        DEPENDS ${files} ${NT_TOOL_DEPENDS}
         COMMENT "Cooking the assets of ${TARGET}" VERBATIM)
     add_custom_target(${TARGET}_assets ALL DEPENDS ${package})
     add_dependencies(${TARGET} ${TARGET}_assets)
@@ -113,7 +134,7 @@ function(nt_windows_resources TARGET)
     set_target_properties(${TARGET} PROPERTIES NT_ICON ${NT_RC_ICON})
 endfunction()
 
-# nt_package_game(<target> TITLE ... VERSION ... COMPANY ...): the target <target>_package.
+# nt_package_game(<target> TITLE ... VERSION ... COMPANY ...): the target <target>_package, and for the Web <target>_serve.
 function(nt_package_game TARGET)
     cmake_parse_arguments(ARG "" "TITLE;VERSION;COMPANY" "" ${ARGN})
     get_target_property(files ${TARGET} NT_PACKAGE_FILES)
@@ -137,6 +158,11 @@ function(nt_package_game TARGET)
             ${copy_parts}
             COMMENT "The files for the server are in ${stage}" VERBATIM)
         add_dependencies(${TARGET}_package ${TARGET} ${TARGET}_web)
+        _nt_find_tool(Serve)
+        add_custom_target(${TARGET}_serve
+            COMMAND ${NT_TOOL_COMMAND} $<TARGET_FILE_DIR:${TARGET}> --open=${TARGET}.html
+            COMMENT "Showing ${TARGET} in the browser" VERBATIM USES_TERMINAL)
+        add_dependencies(${TARGET}_serve ${TARGET} ${TARGET}_web NtHostTools)
         return()
     endif()
     add_custom_target(${TARGET}_package
@@ -212,7 +238,7 @@ function(nt_game_code NAME PROGRAM)
 endfunction()
 
 function(nt_add_game NAME)
-    cmake_parse_arguments(ARG "" "TITLE;VERSION;COMPANY;COPYRIGHT;ICON;ASSETS" "SOURCES;HOST;SERVER;MODULES" ${ARGN})
+    cmake_parse_arguments(ARG "" "TITLE;VERSION;COMPANY;COPYRIGHT;ICON;ASSETS" "SOURCES;HOST;SERVER;MODULES;REFLECT" ${ARGN})
     # As in a GLOB, so that they are found among the sources however they are written
     foreach(files SOURCES HOST SERVER)
         set(whole)
@@ -248,6 +274,11 @@ function(nt_add_game NAME)
     foreach(program IN LISTS programs)
         target_compile_definitions(${program} PRIVATE "NT_GAME_TITLE=\"${ARG_TITLE}\"" "NT_GAME_VERSION=\"${ARG_VERSION}\"" "NT_GAME_PACKAGE=\"${NAME}.ntpak\"")
     endforeach()
+    if(ARG_REFLECT)
+        foreach(program IN LISTS programs)
+            nt_reflect(${program} ${ARG_REFLECT})
+        endforeach()
+    endif()
     if(ARG_ASSETS)
         get_filename_component(assets ${ARG_ASSETS} ABSOLUTE)
         nt_cook_assets(${NAME} ${assets})
@@ -285,6 +316,9 @@ macro(_nt_game_server GAME)
     add_executable(${server} ${ARG_SOURCES} ${ARG_SERVER})
     target_link_libraries(${server} PRIVATE Nothonics::Runtime ${ARG_MODULES} Nothonics::CompilerOptions)
     target_compile_definitions(${server} PRIVATE NT_GAME_SERVER=1 "NT_GAME_TITLE=\"${ARG_TITLE}\"" "NT_GAME_VERSION=\"${ARG_VERSION}\"" "NT_GAME_PACKAGE=\"${GAME}.ntpak\"")
+    if(ARG_REFLECT)
+        nt_reflect(${server} ${ARG_REFLECT})
+    endif()
     set(package)
     if(ARG_ASSETS)
         target_compile_definitions(${server} PRIVATE "$<$<NOT:$<CONFIG:Shipping>>:NT_GAME_ASSETS=\"${assets}\">")

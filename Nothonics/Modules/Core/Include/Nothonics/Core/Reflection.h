@@ -15,6 +15,16 @@
 //   NT_REFLECT_STRUCT_END()
 //
 // then query it with nt::typeOf<Settings>().
+//
+// Or let NtReflect write the description, from `REFLECT <header>` of nt_add_game, or nt_reflect(<target> <header>...) in CMake:
+//
+//   struct NT_REFLECT Settings {
+//       f32 volume = 1.0f; // [0, 1] Master volume
+//       f32 reach = 2.0f;  // [0, 50 m]
+//       i32 step = 0;      // [skip] stays unknown; [hidden] is known, but editors do not show it
+//   };
+//
+// and include <the header's name>.reflect.h where it is used.
 namespace nt {
 
 class String;

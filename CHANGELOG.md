@@ -2,6 +2,16 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-22: Tools
+
+### Added
+- **NtServe:** a small Web server for this computer, with the headers that builds with threads need. The target `<game>_serve` of Web builds shows a game in the browser.
+- **NtTexture:** what is in pictures and textures, conversions, cubes, normals from heights, and comparisons.
+- **NtReflect:** describes types that are marked with `NT_REFLECT` from their headers, with ranges, units and tooltips from the comments. `REFLECT` of `nt_add_game` calls it.
+
+### Fixed
+- **Games:** `SERVER` and `HOST` of `nt_add_game` accept relative paths.
+
 ## 2026-12-22: Games for several players
 
 [Docs/Networking.md](Docs/Networking.md) is the guide.

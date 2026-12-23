@@ -35,6 +35,9 @@ inline constexpr f32 kEpsilonF32 = 1.192092896e-07f;
 inline constexpr f64 kMaxF64 = 1.7976931348623158e+308;
 inline constexpr f64 kEpsilonF64 = 2.2204460492503131e-16;
 
+// struct NT_REFLECT Settings { ... }: the tool NtReflect describes this type for editors and files. See Reflection.h.
+#define NT_REFLECT
+
 static_assert(sizeof(u8) == 1 && sizeof(u16) == 2 && sizeof(u32) == 4 && sizeof(u64) == 8, "Fixed-width types");
 static_assert(sizeof(f32) == 4 && sizeof(f64) == 8, "IEEE-754 floats required");
 static_assert(sizeof(void*) == sizeof(uptr), "uptr must hold a pointer");

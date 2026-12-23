@@ -79,17 +79,21 @@ When a drawn picture differs from its golden image, `RenderTestOutput` in the fo
 - **Components of a game** in scenes: `engine.components().add<Door>("Door", &describe, 2)`. The number is their version; `describe` can read older ones ([Fields.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/Fields.h)).
 - **Older files:** binary formats carry a version. Files that are too new are refused with a message, and older ones are converted while they load, or cooked again.
 
+**Pictures and textures:** `NtTexture` is for looking into files and for textures of other programs; games do not need it. `NtTexture <file>` tells what is in it, `NtTexture <from> <to.dds|to.png>` converts, and `NtTexture --compare <a> <b>` fails if they look different. Without arguments it lists its options.
+
+**Describing types:** editors and files need to know the members of a type. Write `struct NT_REFLECT Door { ... }`, add `REFLECT Source/Door.h` to `nt_add_game`, and include `Door.reflect.h`: `NtReflect` writes it from the header. Comments become tooltips, and can begin with a range and a unit: `// [0, 90 degrees] How far it opens` ([Reflection.h](Nothonics/Modules/Core/Include/Nothonics/Core/Reflection.h)).
+
 **Changing code while the game runs:** on Windows, except in Shipping and sanitizer builds, `nt_add_game(... HOST Main.cpp SOURCES ...)` puts the game's own code into a library. Build the target `<game>Code`, and the running game takes the new code: it starts again, or goes on where it is if it says how ([GameModule.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/GameModule.h)).
 
 **Packing for players:** `nt_add_game` ([NothonicsGame.cmake](Nothonics/CMake/NothonicsGame.cmake)) gives a game its icon, version and assets, and the target `<game>_package`; the Sandbox has `Sandbox_package`.
 - Windows: `<game>Setup.exe` installs for the current player, without administrator rights. `--silent`, `--folder=<path>`, `--desktop` and `--no-registration` run it from scripts. It is not signed, so Windows warns about it until you sign it with a certificate of your own.
 - The Web: a folder to put on a server.
 
-**Web threads:** the threaded build shares memory between Web Workers, which browsers allow only on cross-origin isolated pages. Serve those pages with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Each loader exports `requiresCrossOriginIsolation`, so a page can check `globalThis.crossOriginIsolated` and load the threaded or the single-threaded build. Test pages run from `file://` with a browser switch that enables `SharedArrayBuffer` instead.
+**Web threads:** the threaded build shares memory between Web Workers, which browsers allow only on cross-origin isolated pages. Serve those pages with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Each loader exports `requiresCrossOriginIsolation`, so a page can check `globalThis.crossOriginIsolated` and load the threaded or the single-threaded build. `NtServe` does that. Test pages run from `file://` with a browser switch that enables `SharedArrayBuffer` instead.
 
 **Embedding:** register the application with `NT_EMBEDDABLE_APPLICATION(MyApp)`, then drive it from a host through the C functions in [Embedding.h](Nothonics/Modules/Platform/Include/Nothonics/Platform/Embedding.h): `ntEmbedStart` (with a parent HWND, or a canvas id on the Web), `ntEmbedFrame`, `ntEmbedResize`, `ntEmbedStop`. On the Web the loader wraps them as `module.embed`.
 
-**Web output:** each WebAssembly executable `X` gets `X.wasm`, an ES-module loader `X.js` (`loadNothonics()`), TypeScript definitions `X.d.ts` and a page `X.html`. Serve the folder over HTTP to open the page. Tests also get `X.test.html`, which embeds the module and works from `file://`.
+**Web output:** each WebAssembly executable `X` gets `X.wasm`, an ES-module loader `X.js` (`loadNothonics()`), TypeScript definitions `X.d.ts` and a page `X.html`. To see a game or the Sandbox, build the target `<name>_serve`, such as `cmake --build --preset web-wasm32-debug --target Sandbox_serve`. `NtServe <folder>` shows any other folder, and with `--lan` other devices see it too. Tests also get `X.test.html`, which embeds the module and works from `file://`.
 
 **Profile-guided optimization:**
 
@@ -155,7 +159,7 @@ Nothonics/                  repository root: high-level documents
 │   ├── Editor/             desktop editor: model builder, terrain maker
 │   ├── Resources/          the default icon
 │   ├── Templates/          the project that new games start from
-│   └── Tools/              NtCook (assets), NtPackage and NtSetup (installers), NtPerf (performance), NtDocs (API pages)
+│   └── Tools/              NtCook (assets), NtPackage and NtSetup (installers), NtPerf (performance), NtDocs (API pages), NtReflect (type descriptions), NtServe (local Web server), NtTexture (pictures and textures)
 └── Sandbox/                sample application
     ├── Source/
     │   ├── Host/           executable: creates the engine, loads the game module

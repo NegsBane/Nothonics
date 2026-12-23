@@ -15,6 +15,7 @@ struct Item {
     String scope;   // namespace, "nt::audio"
     String code;    // the declaration without bodies
     String comment; // prose, lines as written
+    bool reflect = false; // struct NT_REFLECT Name
     Array<Item> members;
 };
 

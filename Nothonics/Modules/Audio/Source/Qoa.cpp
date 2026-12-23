@@ -1,6 +1,7 @@
 // The Quite OK Audio format (qoaformat.org): frames of 5120 samples a channel, in slices of 20 samples in 64 bits.
 // A sign-LMS filter predicts each sample from the last four; three bits store how far off that is, on a scale
-// that each slice chooses.
+// that each slice chooses. After the reference implementation, copyright (c) 2023 Dominic Szablewski, MIT License: see
+// THIRD_PARTY_NOTICES.txt.
 
 #include "SoundData.h"
 

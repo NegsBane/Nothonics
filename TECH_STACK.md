@@ -6,7 +6,7 @@
 ## Guiding principles
 
 1. **Performance is the top priority.** Choose whatever gives the most control over memory, threads and the GPU.
-2. **We write it ourselves.** Third-party code is a rare exception, used only when it can't be avoided (the OS, GPU APIs, the shader compiler). Nothing from a third party is linked into the engine.
+2. **We write it ourselves.** Third-party code is a rare exception, used only when it can't be avoided (the OS, GPU APIs, the shader compiler). No third-party library is linked into the engine, apart from the compiler's own runtime on Windows.
 3. **Every tool must be freely available.** No paid tools or SDKs anywhere in the workflow.
 4. **Cross-platform from day one.** Every platform is a peer, not a port.
 
@@ -108,6 +108,7 @@ Web tests run headless in Microsoft Edge (already part of Windows).
 
 ## Licensing notes
 
+- Nothonics is under the MIT License. Code that follows the work of others, data of others, and the runtime of llvm-mingw have licenses that fit with it: [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). New code after someone else's work gets an entry there and a comment in the file; copyleft licenses (GPL, LGPL) and sources without a license are not used.
 - Every tool listed is free.
 - The MSVC Build Tools (optional second check only) are free for individuals under Visual Studio Community terms.
 

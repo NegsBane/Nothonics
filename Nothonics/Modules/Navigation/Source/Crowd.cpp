@@ -17,6 +17,9 @@ constexpr f32 kReached = 0.05f; // meters
 Vec2 flatten(Vec3 v) { return {v.x, v.z}; }
 f32 det(Vec2 a, Vec2 b) { return a.x * b.y - a.y * b.x; }
 
+// How lines of allowed velocities are made and solved is after the RVO2 Library, copyright 2008 University of North Carolina
+// at Chapel Hill, Apache License 2.0: see THIRD_PARTY_NOTICES.txt. Written anew, with priorities and groups.
+
 // Velocities on the left of a line are allowed.
 struct Line {
     Vec2 point, direction;

@@ -2,6 +2,15 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-23: The MIT License
+
+### Added
+- Nothonics is under the MIT License.
+- `THIRD_PARTY_NOTICES.txt` with the licenses of what the engine takes from others. The targets `<game>_package` and `<game>Server_package` put it beside the program.
+
+### Changed
+- **Render:** soft shadows use a table of sample points of our own, which are spread more evenly.
+
 ## 2026-12-23: A duel
 
 ### Added

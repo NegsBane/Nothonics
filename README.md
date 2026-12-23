@@ -136,7 +136,7 @@ Training writes `Profiles/Windows-x64.profdata`. Regenerate it after significant
 
 **Island demo:** a level made only of the files in [Sandbox/Assets](Sandbox/Assets): a scene with prefabs, a windmill, crates, a swing, lanterns, terrain, and a sea with a shader of its own. In development builds, changing a file changes the island at once. Keys: **Space** throw a crate · **R** start over · **WASD** and mouse to move. A button copies the level, as it is at that moment, as the text of a scene.
 
-**Audio demo:** sounds around a listener, seen from above: an engine that drives in circles, a voice behind a wall, a bell, and music in four layers that gives way to the voice. Drag or **WASD** to walk · **Q**/**E** to turn · **Space** or a right click to knock. The windows switch sources, headphones, echo, an underwater filter, the mixer's buses and the output device, and let you hear yourself through the microphone. "Measured head" uses responses of the KEMAR dummy head: B. Gardner and K. Martin, *HRTF Measurements of a KEMAR Dummy-Head Microphone*, MIT Media Lab, 1994. They are free to use with this citation, which a game that ships them needs too.
+**Audio demo:** sounds around a listener, seen from above: an engine that drives in circles, a voice behind a wall, a bell, and music in four layers that gives way to the voice. Drag or **WASD** to walk · **Q**/**E** to turn · **Space** or a right click to knock. The windows switch sources, headphones, echo, an underwater filter, the mixer's buses and the output device, and let you hear yourself through the microphone. "Measured head" uses responses of the KEMAR dummy head: B. Gardner and K. Martin, *HRTF Measurements of a KEMAR Dummy-Head Microphone*, MIT Media Lab, 1994. They are free to use, and the authors ask to be cited.
 
 **Interface demo:** every widget of the user interface, text at several sizes, a table with 100 000 rows, three themes, and a health bar and radar as games show them. Mouse, touch, keyboard (**Tab**, arrows, **Enter**) and gamepad work.
 
@@ -150,13 +150,19 @@ Training writes `Profiles/Windows-x64.profdata`. Regenerate it after significant
 
 **Crash reports:** the Sandbox installs the crash handler. A crash writes a report with a symbolized stack trace and a minidump to `%LOCALAPPDATA%\Nothonics Sandbox\Cache\Crashes`.
 
-**Data of others in the engine:** the UI module has tables from the Unicode Character Database, © Unicode, Inc., under the [Unicode License](https://www.unicode.org/license.txt), which asks that its notice stays with copies. The Sandbox has the KEMAR responses described above.
+## License
+
+Nothonics is under the [MIT License](LICENSE). A few parts follow the work of others or contain their data, under licenses that fit with it: MIT, BSD, Apache 2.0 and the Unicode License. [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) names them and has their texts.
+
+**If you ship a game,** ship `THIRD_PARTY_NOTICES.txt` with it. The target `<game>_package` puts it beside the program. Your own code and assets stay under whatever license you choose.
 
 ## Repository layout
 
 ```
 Nothonics/                  repository root: high-level documents
 ├── README.md
+├── LICENSE                 MIT
+├── THIRD_PARTY_NOTICES.txt licenses of what others made; goes with every game
 ├── TECH_STACK.md           technology decision record
 ├── ENGINE_CHECKLIST.md     checklist of every engine part to build
 ├── Docs/                   guides: Editor.md, Scripting.md, Networking.md

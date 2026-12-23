@@ -1,3 +1,5 @@
+// After the decimal numbers of Go's strconv, copyright 2009 The Go Authors, under the BSD license: see
+// THIRD_PARTY_NOTICES.txt.
 #include "Decimal.h"
 
 namespace nt::detail {
@@ -5,7 +7,7 @@ namespace {
 
 constexpr u32 kMaxShift = 60; // keeps (digit << shift) + carry within 64 bits
 
-// Bits to shift by to move the decimal point by an index amount (from the Go strconv design).
+// Bits to shift by to move the decimal point by an index amount.
 constexpr i32 kPowerTable[] = {1, 3, 6, 9, 13, 16, 19, 23, 26};
 
 } // namespace

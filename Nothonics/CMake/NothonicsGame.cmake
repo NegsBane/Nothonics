@@ -138,12 +138,14 @@ function(nt_windows_resources TARGET)
 endfunction()
 
 # nt_package_game(<target> TITLE ... VERSION ... COMPANY ...): the target <target>_package, and for the Web <target>_serve.
+# THIRD_PARTY_NOTICES.txt goes along: the licenses of the engine and of what is in it ask for that.
 function(nt_package_game TARGET)
     cmake_parse_arguments(ARG "" "TITLE;VERSION;COMPANY" "" ${ARGN})
     get_target_property(files ${TARGET} NT_PACKAGE_FILES)
     if(NOT files)
         set(files)
     endif()
+    list(APPEND files ${NT_ENGINE_DIR}/../THIRD_PARTY_NOTICES.txt)
     set(stage ${CMAKE_CURRENT_BINARY_DIR}/${TARGET}Package)
     if(NT_PLATFORM STREQUAL "Web")
         find_program(NT_LLVM_STRIP llvm-strip REQUIRED)
@@ -351,7 +353,7 @@ macro(_nt_game_server GAME)
     add_custom_target(${server}_package
         COMMAND ${CMAKE_COMMAND} -E rm -rf ${server_stage}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${server_stage}
-        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${server}> ${package} ${server_stage}
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${server}> ${package} ${NT_ENGINE_DIR}/../THIRD_PARTY_NOTICES.txt ${server_stage}
         COMMENT "The server is in ${server_stage}" VERBATIM)
     add_dependencies(${server}_package ${server})
 endmacro()

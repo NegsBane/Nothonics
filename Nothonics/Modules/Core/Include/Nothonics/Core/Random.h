@@ -60,7 +60,8 @@ private:
     u64 m_state;
 };
 
-// PCG32 (PCG-XSH-RR, O'Neill 2014): 64-bit state, 32-bit output, selectable stream.
+// PCG32 (PCG-XSH-RR, O'Neill 2014): 64-bit state, 32-bit output, selectable stream. After the
+// library of the PCG project, MIT License: see THIRD_PARTY_NOTICES.txt.
 class Pcg32 : public RandomBase<Pcg32> {
 public:
     explicit constexpr Pcg32(u64 seed = 0x853C49E6748FEA9Bull, u64 stream = 0xDA3E39CB94B95BDBull)

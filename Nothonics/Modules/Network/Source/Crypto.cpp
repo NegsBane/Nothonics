@@ -53,6 +53,7 @@ bool Key::isZero() const { return *this == Key{}; }
 bool operator==(const Key& a, const Key& b) { return same(a.bytes, b.bytes, 32); }
 
 // --- X25519 (RFC 7748) --------------------------------------------------------------------------------------------------------
+// After TweetNaCl, which is in the public domain
 
 namespace {
 

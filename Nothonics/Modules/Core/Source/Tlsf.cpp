@@ -1,3 +1,4 @@
+// After the allocator by Matt Conte: see Tlsf.h.
 #include "Tlsf.h"
 
 #include <Nothonics/Core/Assert.h>

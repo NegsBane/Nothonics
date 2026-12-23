@@ -48,13 +48,14 @@ struct TonemapParams {
 [[vk::binding(7, 0)]] StructuredBuffer<float> gExposure; // [0] the exposure multiplier from auto exposure (or 1)
 
 float3 acesFitted(float3 x) {
-    // Narkowicz's fit of the ACES RRT+ODT (sRGB, 1000-nit-ish shoulder).
+    // Narkowicz's fit of the ACES RRT+ODT (sRGB, 1000-nit-ish shoulder), which he gives away under CC0.
     const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
     return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
 }
 
 float3 agxContrast(float3 x) {
-    // Polynomial fit of the AgX base contrast curve (Benjamin Wrensch).
+    // Polynomial fit of the AgX base contrast curve. This and agx() are after "Minimal AgX Implementation", copyright (c)
+    // 2024 Missing Deadlines (Benjamin Wrensch), MIT License: see THIRD_PARTY_NOTICES.txt.
     const float3 x2 = x * x;
     const float3 x4 = x2 * x2;
     return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
@@ -76,6 +77,7 @@ float3 agx(float3 color) {
     return saturate(pow(max(c, 0.0), 2.2)); // back to linear
 }
 
+// Copyright 2024 The Khronos Group, Inc., Apache License 2.0: see THIRD_PARTY_NOTICES.txt. Translated from GLSL.
 float3 pbrNeutral(float3 color) {
     const float startCompression = 0.8 - 0.04;
     const float desaturation = 0.15;

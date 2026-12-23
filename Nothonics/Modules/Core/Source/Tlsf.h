@@ -7,6 +7,9 @@ namespace nt {
 // Two-Level Segregated Fit allocator (Masmano et al., 2004): O(1) allocate and free with low
 // fragmentation, over caller-provided memory pools. Not thread-safe; callers lock.
 //
+// A C++ version of the allocator by Matt Conte (github.com/mattconte/tlsf), copyright (c) 2006-2016, Matt Conte, under
+// the BSD license: see THIRD_PARTY_NOTICES.txt.
+//
 // Free blocks are kept in segregated lists indexed by a first level (power of two) and a second
 // level (32 linear subdivisions); two bitmaps find a suitable list with bit scans.
 class Tlsf {

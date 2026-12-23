@@ -6,7 +6,7 @@ using namespace nt;
 
 namespace {
 // Measured by Bill Gardner and Keith Martin of the MIT Media Lab in 1994 with a KEMAR head (sound.media.mit.edu), free to
-// use if the authors are cited. Made from the "compact" set with NtCook --head.
+// use; they ask to be cited (see THIRD_PARTY_NOTICES.txt). Made from the "compact" set with NtCook --head.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wpragmas"
 #pragma clang diagnostic ignored "-Wunknown-warning-option"

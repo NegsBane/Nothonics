@@ -467,3 +467,17 @@ NT_TEST(World, ShiftedOriginChangesNothing) {
     NT_EXPECT(length(flat.position(box) + Vec2{4096, 512} - rest) < 0.005f);
     NT_EXPECT(length(flat.position(bob) - (Vec2{5, 4} - Vec2{4096, 512})) < 0.01f);
 }
+
+NT_TEST(Character, WalksFromWhereItTouchesTheGround) {
+    World world;
+    addBody(world, BodyType::Static, Shape::makeBox(Vec3{100, 1, 100}), Vec3{0, -1, 0});
+    CharacterDesc desc;
+    desc.position = Vec3{0, desc.halfHeight + desc.radius, 0}; // no gap at all
+    CharacterController c(world, desc);
+    for (u32 i = 0; i < 60; ++i) {
+        c.moveWithGravity(Vec3{2, 0, 0}, kDt);
+        world.step(kDt);
+    }
+    NT_EXPECT(c.grounded());
+    NT_EXPECT_NEAR(c.position().x, 60 * 2 * kDt, 0.01f);
+}

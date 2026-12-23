@@ -89,6 +89,7 @@ Vec3 CharacterController::slide(Vec3 from, Vec3 displacement, f32 dt, bool pushi
 void CharacterController::resolveOverlaps(f32 dt) {
     m_crushed = false;
     constexpr f32 kReach = 0.25f; // moving things this near may arrive during the step
+    const f32 least = 0.25f * m_desc.skin; // what touches it exactly would stop every movement, along it too
     bool moved = false;
     for (u32 iteration = 0; iteration < 9; ++iteration) {
         Vec3 correction{};
@@ -102,13 +103,14 @@ void CharacterController::resolveOverlaps(f32 dt) {
                 depth += arriving;
                 if (depth > 1e-4f && arriving > 0.0f) moved = true;
             }
+            depth += least;
             if (depth <= deepest) return;
             deepest = depth;
             correction = hit.normal * depth;
         }, m_filter, kReach);
         if (correction == Vec3{}) return;
         if (iteration == 8) {
-            m_crushed = moved && deepest > 0.1f * m_desc.radius;
+            m_crushed = moved && deepest - least > 0.1f * m_desc.radius;
             return;
         }
         m_position += correction;

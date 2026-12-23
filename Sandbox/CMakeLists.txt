@@ -7,7 +7,7 @@ add_library(SandboxGame STATIC ${sandbox_game_sources})
 target_include_directories(SandboxGame PUBLIC Source)
 target_link_libraries(SandboxGame
     PUBLIC Nothonics::Platform Nothonics::Jobs Nothonics::Input Nothonics::RHI Nothonics::Render Nothonics::Physics Nothonics::Gameplay
-        Nothonics::Audio Nothonics::UI Nothonics::Network Nothonics::Runtime
+        Nothonics::Audio Nothonics::UI Nothonics::Network Nothonics::Runtime Nothonics::AI
     PRIVATE Nothonics::CompilerOptions)
 
 add_executable(Sandbox Source/Host/Main.cpp)

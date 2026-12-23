@@ -21,6 +21,7 @@
 #include <Nothonics/Geometry/Model.h>
 #include <Nothonics/Navigation/Crowd.h>
 #include <Nothonics/Physics/Character.h>
+#include <Nothonics/Physics/Deformable.h>
 #include <Nothonics/Physics/ForceFields.h>
 #include <Nothonics/Physics/Physics2D.h>
 #include <Nothonics/Render/Camera2D.h>
@@ -267,6 +268,20 @@ struct JointBreakEvent {
     Entity joint; // that had the component
     Entity a, b;
     f32 force = 0.0f, torque = 0.0f;
+};
+
+// Cloth, or something soft: moves with the physics and draws itself. The entity's place does not matter, since the particles
+// have theirs. What it points to must outlive the entity.
+struct SoftBody {
+    physics::Deformable* body = nullptr;
+    Array<render::MaterialId> materials; // doubleSided for cloth
+    Array<Vec2> uvs;                     // one for each particle, if the materials have pictures
+    // Instead of its own surface: a mesh with a vertex for each particle, or bound by physics::makeSoftMesh.
+    const geometry::Mesh* mesh = nullptr;
+    const Array<physics::SoftBinding>* binding = nullptr;
+    u32 layers = 1;
+    bool castShadows = true;
+    bool visible = true;
 };
 
 // Water, wind, gravity of its own, whirls: acts on the bodies around while the component is there. For fields that are

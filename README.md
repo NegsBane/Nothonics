@@ -142,6 +142,10 @@ Training writes `Profiles/Windows-x64.profdata`. Regenerate it after significant
 
 **Platform demo:** shows what the platform layer sees, live: window state, keys, the mouse (including raw motion), touch, gamepads, typed and IME text, audio, and processor, memory and power information. **F1** text input · **F2** copy · **F3** paste · **F4** lock cursor · **F5** hide cursor · **F6** fullscreen · **F7** borderless · **F8** test tone · **F9** gamepad rumble.
 
+**Skyward** (`--demo=Skyward`) is a small 3D game: collect all crystals of the floating islands to open the portal at the end, through three levels. **WASD** run · mouse to look · **Space** jump · **P** pause · **Tab** free the mouse. **Lantern** (`--demo=Lantern`) is a small 2D one: run and jump to the door of each of three places. **A**/**D** run · **Space** jump, longer for higher · **P** pause. A long smoke run lets both play themselves, such as `--demo=Skyward --smoke=10500 --hidden +r.vsync=false`; the log says how far they come.
+
+**Demos of single features:** Physics (stacks, joints, explosions), Character, Vehicle, Ragdoll (with cloth and soft bodies), Sprites (2D physics, tiles, lamps with shadows), Animation, Terrain, Particles, Entities (50,000 at once), Controls (keys that can be changed) and Navigation. The window of each says what its keys do.
+
 **Crash reports:** the Sandbox installs the crash handler. A crash writes a report with a symbolized stack trace and a minidump to `%LOCALAPPDATA%\Nothonics Sandbox\Cache\Crashes`.
 
 **Data of others in the engine:** the UI module has tables from the Unicode Character Database, © Unicode, Inc., under the [Unicode License](https://www.unicode.org/license.txt), which asks that its notice stays with copies. The Sandbox has the KEMAR responses described above.

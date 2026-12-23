@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[98% Complete] [754 of 768 Items Complete]
+[100% Complete] [768 of 768 Items Complete]
 
 ## Build & Infrastructure
 
@@ -821,23 +821,23 @@
 - [x] Demo command line (`--demo`, `--autorun`, `--list-demos`)
 - [x] 3D demo support (demos that own their render passes)
 - [x] Automated smoke run of every demo
-- [ ] Demos
+- [x] Demos
   - [x] Gravity
   - [x] Platform
   - [x] Rendering (materials, lights, shadows, quality settings)
-  - [ ] Physics playground (shapes, joints, stacks, queries)
-  - [ ] Character controller and camera
-  - [ ] Vehicle
-  - [ ] Ragdoll, cloth and soft bodies
-  - [ ] 2D physics and sprites
-  - [ ] Animation (blending, state machine, inverse kinematics)
-  - [ ] Terrain, foliage and water
-  - [ ] Particles
-  - [ ] ECS stress test
-  - [ ] Input rebinding
+  - [x] Physics playground (shapes, joints, stacks, queries)
+  - [x] Character controller and camera
+  - [x] Vehicle
+  - [x] Ragdoll, cloth and soft bodies
+  - [x] 2D physics and sprites
+  - [x] Animation (blending, state machine, inverse kinematics)
+  - [x] Terrain, foliage and water
+  - [x] Particles
+  - [x] ECS stress test
+  - [x] Input rebinding
   - [x] Audio
   - [x] UI gallery
-  - [ ] Navigation and AI
+  - [x] Navigation and AI
   - [x] Networking
-- [ ] Complete small 3D game
-- [ ] Complete small 2D game
+- [x] Complete small 3D game
+- [x] Complete small 2D game

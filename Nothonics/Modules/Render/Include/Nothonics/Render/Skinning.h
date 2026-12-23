@@ -49,6 +49,11 @@ public:
     }
     void remove(DeformableId id);
 
+    // Meshes whose shape the program makes itself, each frame if it likes: cloth, soft bodies. Placed in the world.
+    DeformableId addShaped(const geometry::Mesh& mesh, Span<const MaterialId> materials, bool castShadows = true);
+    // One position and normal for each vertex.
+    void setShape(DeformableId id, Span<const Vec3> positions, Span<const Vec3> normals);
+
     // Skinning matrices in object space (joint transform times inverse bind matrix), one per joint.
     void setJointMatrices(DeformableId id, Span<const Mat4> matrices);
     // The same as dual quaternions: twisting joints keep their volume, but cannot scale. The last of the
@@ -73,6 +78,8 @@ private:
         Array<Mat4> joints; // or dual quaternions in the first two columns
         bool dualQuaternions = false;
         Array<f32> morphWeights;
+        Array<Vec3> restPositions, restNormals; // of shaped ones
+        Array<Vec4> shape;                      // what to add to them, not yet on the GPU
     };
 
     rhi::Device* m_device = nullptr;

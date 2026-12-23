@@ -323,10 +323,18 @@ void temporalResolve(uint3 id : SV_DispatchThreadID) {
     float3 m1 = 0.0, m2 = 0.0;
     float closest = 0.0;
     int2 closestPixel = nearest;
+    // Colors are in nits, from starlight to the sun: they are compressed relative to what is around here. A fixed scale
+    // would lose what is bright to rounding.
+    float scale = 0.0;
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) scale += luminance(gInputA.Load(int3(clamp(nearest + int2(x, y), int2(0), int2(renderSize) - 1), 0)).rgb);
+    }
+    scale = max(scale / 9.0, 1e-4);
     for (int y = -1; y <= 1; ++y) {
         for (int x = -1; x <= 1; ++x) {
             const int2 q = clamp(nearest + int2(x, y), int2(0), int2(renderSize) - 1);
-            const float3 c = toYCoCg(gInputA.Load(int3(q, 0)).rgb / (1.0 + luminance(gInputA.Load(int3(q, 0)).rgb)));
+            const float3 color = gInputA.Load(int3(q, 0)).rgb;
+            const float3 c = toYCoCg(color / (scale + luminance(color)));
             m1 += c;
             m2 += c * c;
             const float d = gDepthInput.Load(int3(q, 0));
@@ -344,7 +352,7 @@ void temporalResolve(uint3 id : SV_DispatchThreadID) {
     float3 history = sampleHistory(historyUv, outputSize);
     const bool offscreen = any(historyUv < 0.0) || any(historyUv > 1.0) || gPost.mode == 1;
     // Clip the history towards the neighborhood mean (tonemapped space reduces flicker).
-    float3 hist = toYCoCg(history / (1.0 + luminance(history)));
+    float3 hist = toYCoCg(history / (scale + luminance(history)));
     const float3 lo = mean - sigma * 1.25, hi = mean + sigma * 1.25;
     const float3 toCenter = hist - mean;
     const float3 extent = max(hi - mean, 1e-5);
@@ -352,7 +360,7 @@ void temporalResolve(uint3 id : SV_DispatchThreadID) {
     const float maxUnit = max(unit.x, max(unit.y, unit.z));
     if (maxUnit > 1.0) hist = mean + toCenter / maxUnit;
     float3 clipped = fromYCoCg(hist);
-    clipped = clipped / max(1.0 - luminance(clipped), 1e-4);
+    clipped = clipped * (scale / max(1.0 - luminance(clipped), 1e-4));
     // Upscaling: trust the current frame more where its sample lands close to this output pixel.
     const float2 offset = (frac(renderPosition) - 0.5);
     const float closeness = exp(-2.0 * dot(offset, offset) / max(gPost.params.y * gPost.params.y, 1e-3));

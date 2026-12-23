@@ -306,6 +306,37 @@ void testManyTextures(nt::test::Context& ntTestContext, rhi::Tier tier) {
 NT_TEST(RenderTextures, AnySizeAndCountBindless) { testManyTextures(ntTestContext, rhi::Tier::Desktop); }
 NT_TEST(RenderTextures, AnySizeAndCountArrays) { testManyTextures(ntTestContext, rhi::Tier::Mobile); }
 
+// What is as bright as the sun on snow looks the same with temporal antialiasing: its history is not cut off.
+NT_TEST(Renderer, TemporalHistoryKeepsBrightColors) {
+    Gpu gpu;
+    if (!gpu) return;
+    Image pictures[2]; // without and with it
+    for (u32 round = 0; round < 2; ++round) {
+        TestScene t;
+        NT_REQUIRE(t.build(gpu.device, 0));
+        MaterialDesc bright;
+        bright.baseColor = {0, 0, 0, 1};
+        bright.emissive = {1.0f, 0.8f, 0.6f, 1};
+        bright.emissiveIntensity = 40000.0f;
+        const Vec3 ahead = t.camera.rotation.rotate({0, 0, -1});
+        t.scene.addInstance(t.scene.addMesh(geometry::makeUvSphere(0.8f, 32, 16).toMesh()), t.scene.addMaterial(bright), Mat4::translation(t.camera.position + ahead * 2.0f));
+        Renderer renderer;
+        NT_REQUIRE(static_cast<bool>(renderer.initialize(gpu.device, {rhi::Format::RGBA8Srgb})));
+        renderer.settings.autoExposure = renderer.settings.bloom = false;
+        renderer.settings.taa = round == 1;
+        renderer.settings.manualEv100 = 16.5f;
+        rhi::Texture* target = makeTarget(gpu.device, 320, 180);
+        renderFrames(gpu.device, renderer, t.scene, t.camera, target, 12);
+        NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, pictures[round]));
+        rhi::destroyTexture(gpu.device, target);
+        renderer.shutdown();
+    }
+    const u32 middle = (90 * 320 + 160) * 4;
+    NT_EXPECT(pictures[0].pixels[middle] > 100);
+    for (u32 c = 0; c < 3; ++c) NT_EXPECT_NEAR(static_cast<f32>(pictures[1].pixels[middle + c]), static_cast<f32>(pictures[0].pixels[middle + c]), 2.0f);
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
+}
+
 // Normal maps with two channels (BC5) light a surface like those with three.
 NT_TEST(RenderTextures, CompressedNormalMaps) {
     Gpu gpu;

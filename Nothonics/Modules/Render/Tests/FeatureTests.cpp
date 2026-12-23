@@ -329,6 +329,56 @@ NT_TEST(RenderFeatures, SkinningDeformsVertices) {
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
 }
 
+// Cloth: what the program says each frame looks like a mesh that was made so.
+NT_TEST(RenderFeatures, ShapedMeshesFollowTheirShape) {
+    Gpu gpu;
+    if (!gpu) return;
+    const geometry::Mesh ball = geometry::makeUvSphere(0.5f, 32, 16).toMesh();
+    geometry::Mesh egg = ball;
+    for (Vec3& p : egg.positions) p = p * Vec3{1.0f, 1.8f, 1.0f} + Vec3{1.2f, 1.0f, 0.0f};
+    for (Vec3& n : egg.normals) n = normalize(n * Vec3{1.0f, 1.0f / 1.8f, 1.0f});
+    Image images[2];
+    for (u32 way = 0; way < 2; ++way) {
+        TestScene t;
+        NT_REQUIRE(t.build(gpu.device, 0));
+        Renderer renderer;
+        NT_REQUIRE(static_cast<bool>(renderer.initialize(gpu.device, {rhi::Format::RGBA8Srgb})));
+        renderer.settings.autoExposure = false;
+        renderer.settings.manualEv100 = 14.0f;
+        renderer.settings.taa = false;
+        SkinningSystem skinning;
+        NT_REQUIRE(skinning.initialize(renderer, t.scene));
+        renderer.addFeature(&skinning);
+        const MaterialId material = t.scene.addMaterial(MaterialDesc{});
+        t.camera.position = {0.0f, 1.0f, 6.0f};
+        t.camera.lookAt({0.0f, 1.0f, 0.0f});
+        rhi::Texture* target = makeTarget(gpu.device, 320, 180);
+        if (way == 0) {
+            t.scene.addInstance(t.scene.addMesh(egg), material, Mat4::identity());
+        } else {
+            const DeformableId id = skinning.addShaped(ball, {&material, 1});
+            NT_REQUIRE(id != kInvalidDeformable);
+            geometry::Mesh other = egg;
+            for (Vec3& p : other.positions) p.x -= 9.0f; // out of the picture, then into it
+            skinning.setShape(id, other.positions, other.normals);
+            renderFrames(gpu.device, renderer, t.scene, t.camera, target, 1);
+            skinning.setShape(id, egg.positions, egg.normals);
+        }
+        renderFrames(gpu.device, renderer, t.scene, t.camera, target, 3);
+        NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, images[way]));
+        rhi::destroyTexture(gpu.device, target);
+        skinning.shutdown();
+        renderer.shutdown();
+    }
+    f64 difference = 0.0;
+    for (u32 y = 0; y < 180; ++y) {
+        for (u32 x = 0; x < 320; ++x) difference += static_cast<f64>(abs(brightness(images[0], x, y) - brightness(images[1], x, y)));
+    }
+    NT_EXPECT(difference / (320.0 * 180.0) < 0.004);
+    NT_EXPECT(brightness(images[1], 224, 90) > 0.2f);
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
+}
+
 NT_TEST(RenderFeatures, DualQuaternionSkinningKeepsVolume) {
     Gpu gpu;
     if (!gpu) return;

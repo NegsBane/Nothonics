@@ -8,6 +8,11 @@ namespace sandbox {
 
 nt::audio::Sound makeKnock(nt::f32 pitch, nt::u32 seed);  // wood on stone
 nt::audio::Sound makePing(nt::f32 frequency);             // a small bell
+nt::audio::Sound makeSlide(nt::f32 from, nt::f32 to, nt::f32 seconds); // a tone that goes up or down: jumps, hurts
+nt::audio::Sound makeClang(nt::f32 pitch, nt::u32 seed);  // metal on metal
+nt::audio::Sound makeWhoosh(nt::f32 seconds, nt::u32 seed); // something fast through the air
+nt::audio::Sound makeThud(nt::u32 seed);                  // something soft that is hit
+nt::audio::Sound makeStep(nt::u32 seed);                  // a boot on stone
 nt::audio::Sound makeEngine();                            // hums on in a loop
 nt::audio::Sound makeSpeech();                            // someone babbling behind a door
 // One bar of 8 seconds that repeats, in layers: 0 pad, 1 bass, 2 melody, 3 drums. 120 beats a minute.

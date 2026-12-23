@@ -17,6 +17,8 @@ public:
     void step(f32 dt);
     // Puts bodies between their last two steps, for the transforms to be drawn...
     void showInterpolated(f32 alpha);
+    // The same for one body or character that has no parent, at any time. False: it is none.
+    bool shownAt(Entity entity, f32 alpha, Transform& out);
     // ...and back.
     void restore();
     // To where its transform is now, at once: kinematic bodies would travel there.

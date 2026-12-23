@@ -58,6 +58,66 @@ audio::Sound makePing(f32 frequency) {
     return tape.sound(0.6f);
 }
 
+audio::Sound makeSlide(f32 from, f32 to, f32 seconds) {
+    Tape tape(seconds);
+    f32 turns = 0.0f, before = 0.0f;
+    tape.add(0.0f, seconds, [&](f32 t) {
+        turns += (from + (to - from) * t / seconds) * (t - before);
+        before = t;
+        const f32 fade = min(t * 200.0f, 1.0f) * (1.0f - t / seconds);
+        return (wave(1.0f, turns) + 0.35f * wave(2.0f, turns) + 0.2f * wave(3.0f, turns)) * fade;
+    });
+    return tape.sound(0.5f);
+}
+
+audio::Sound makeClang(f32 pitch, u32 seed) {
+    Pcg32 rng{seed};
+    Tape tape(0.9f);
+    const f32 parts[] = {1.0f, 1.62f, 2.41f, 3.37f, 4.18f, 5.63f, 7.11f};
+    for (u32 i = 0; i < 7; ++i) {
+        const f32 frequency = 520.0f * pitch * parts[i] * (1.0f + 0.03f * random(rng)), decay = 5.0f + 3.2f * static_cast<f32>(i);
+        tape.add(0.0f, 0.9f, [&](f32 t) { return wave(frequency, t) * exp(-decay * t) * (0.9f - t) / (1.0f + 0.35f * static_cast<f32>(i)); });
+    }
+    tape.add(0.0f, 0.04f, [&](f32 t) { return 1.6f * random(rng) * exp(-120.0f * t); });
+    return tape.sound(0.8f);
+}
+
+audio::Sound makeWhoosh(f32 seconds, u32 seed) {
+    Pcg32 rng{seed};
+    Tape tape(seconds);
+    f32 low = 0.0f, band = 0.0f; // a filter that opens and closes
+    tape.add(0.0f, seconds, [&](f32 t) {
+        const f32 part = t / seconds, swell = sin(kPi * part), open = 0.05f + 0.16f * swell;
+        low += open * band;
+        band += open * (random(rng) - low - 0.55f * band);
+        return band * swell * swell;
+    });
+    return tape.sound(0.5f);
+}
+
+audio::Sound makeThud(u32 seed) {
+    Pcg32 rng{seed};
+    Tape tape(0.3f);
+    f32 low = 0.0f;
+    tape.add(0.0f, 0.3f, [&](f32 t) { return wave(82.0f - 90.0f * t, t) * exp(-15.0f * t) * 1.4f; });
+    tape.add(0.0f, 0.12f, [&](f32 t) {
+        low += 0.12f * (random(rng) - low);
+        return 5.0f * low * exp(-32.0f * t);
+    });
+    return tape.sound(0.85f);
+}
+
+audio::Sound makeStep(u32 seed) {
+    Pcg32 rng{seed};
+    Tape tape(0.13f);
+    f32 low = 0.0f;
+    tape.add(0.0f, 0.13f, [&](f32 t) {
+        low += 0.22f * (random(rng) - low);
+        return (2.4f * low + 0.5f * wave(130.0f, t)) * exp(-42.0f * t) * min(t * 900.0f, 1.0f);
+    });
+    return tape.sound(0.45f);
+}
+
 audio::Sound makeEngine() {
     // Whole periods in two seconds, so that the loop has no seam
     Tape tape(2.0f);

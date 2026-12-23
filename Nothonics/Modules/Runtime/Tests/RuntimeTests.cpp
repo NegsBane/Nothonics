@@ -802,3 +802,27 @@ NT_TEST(Runtime, StartsAgainAfterShutdown) {
         engine.shutdown();
     }
 }
+
+NT_TEST(Runtime, ClothMovesWithThePhysics) {
+    Headless h;
+    const Entity pole = h.world->create(LocalTransform{Transform::fromTranslation({0, 1.5f, 0.05f})}, Collider{Shape::makeSphere(0.4f), {}, {}, false});
+    physics::Deformable cloth;
+    physics::makeClothGrid(cloth, 12, 12, 0.1f, 0.3f, physics::Pose{{-0.55f, 2.5f, 0.0f}, Quat::fromAxisAngle({1, 0, 0}, -kPi * 0.5f)});
+    cloth.pin(0);
+    SoftBody soft;
+    soft.body = &cloth;
+    const Entity entity = h.world->create(move(soft));
+    const Vec3 corner = cloth.positions()[0], other = cloth.positions()[143];
+    h.run(90);
+    NT_EXPECT(distance(cloth.positions()[0], corner) < 1e-4f);
+    NT_EXPECT(cloth.positions()[143].y < other.y - 0.3f);
+    // It lies on the ball, and goes along when the origin moves.
+    h.engine.shiftOrigin({64, 0, 0});
+    h.run(1);
+    NT_EXPECT_NEAR(cloth.positions()[0].x, corner.x - 64.0f, 1e-3f);
+    NT_EXPECT_NEAR(h.position(pole).x, -64.0f, 1e-5f);
+    const Vec3 last = cloth.positions()[143];
+    h.world->destroy(entity);
+    h.run(5);
+    NT_EXPECT(cloth.positions()[143] == last); // nobody moves it any more
+}

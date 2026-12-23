@@ -55,7 +55,7 @@ struct QueryFilter {
     bool kinematics = true;
     bool dynamics = true;
     bool triggers = false;
-    BodyId ignore;
+    BodyId ignore = {};
     u32 ignoreGroup = 0; // a CollisionFilter::group
 };
 struct RayHit {

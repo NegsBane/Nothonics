@@ -183,6 +183,37 @@ void SkinningSystem::remove(DeformableId id) {
     --m_count;
 }
 
+DeformableId SkinningSystem::addShaped(const geometry::Mesh& mesh, Span<const MaterialId> materials, bool castShadows) {
+    if (mesh.normals.size() != mesh.positions.size()) {
+        NT_LOG_ERROR("Render", "Skinning: a shaped mesh needs normals");
+        return kInvalidDeformable;
+    }
+    // One morph target, that says how the shape differs from the first one
+    const geometry::MorphShape none{};
+    const DeformableId id = add(mesh, Span<const geometry::MorphShape>(&none, 1), materials, Mat4::identity(), 1.0f, {}, castShadows);
+    if (id == kInvalidDeformable) return id;
+    Item& item = m_items[id];
+    item.restPositions = mesh.positions;
+    item.restNormals = mesh.normals;
+    item.morphWeights[0] = 1.0f;
+    return id;
+}
+
+void SkinningSystem::setShape(DeformableId id, Span<const Vec3> positions, Span<const Vec3> normals) {
+    Item& item = m_items[id];
+    if (item.restPositions.empty() || positions.size() != item.vertexCount || normals.size() != item.vertexCount) return;
+    item.shape.resize(item.vertexCount * 2);
+    Aabb box = Aabb::empty();
+    for (u32 v = 0; v < item.vertexCount; ++v) {
+        item.shape[v * 2] = Vec4{positions[v] - item.restPositions[v], 0.0f};
+        item.shape[v * 2 + 1] = Vec4{normals[v] - item.restNormals[v], 0.0f};
+        box.min = min(box.min, positions[v]);
+        box.max = max(box.max, positions[v]);
+    }
+    m_scene->meshes().setBounds(item.drawn, Sphere{(box.min + box.max) * 0.5f, length(box.max - box.min) * 0.5f});
+    m_scene->setTransform(item.instance, Mat4::identity()); // takes the bounds along
+}
+
 void SkinningSystem::setJointMatrices(DeformableId id, Span<const Mat4> matrices) {
     Item& item = m_items[id];
     const u32 count = static_cast<u32>(matrices.size());
@@ -213,8 +244,12 @@ void SkinningSystem::prepare(FeatureContext& context) {
     m_frame = context.frameIndex;
     // This frame's joint matrices and morph weights, then one dispatch per mesh.
     u32 joints = 0, weights = 0;
-    for (const Item& item : m_items) {
+    for (Item& item : m_items) {
         if (!item.used) continue;
+        if (!item.shape.empty()) {
+            uploadBuffer(m_device, m_morphBuffer, item.morphs.offset * 32, item.shape.data(), item.shape.size() * sizeof(Vec4));
+            item.shape.clear();
+        }
         joints += item.joints.size();
         weights += item.morphWeights.size();
     }

@@ -13,6 +13,7 @@
 #include "PhysicsSync.h"
 #include "RenderSync.h"
 #include "ScreenSync.h"
+#include "SoftSync.h"
 #include "DetailSync.h"
 #include "TerrainSync.h"
 #include "WorldState.h"
@@ -151,6 +152,7 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_sceneSync->made = [state = m_worldState.get()](Entity owner, Entity root) { state->sceneMade(owner, root); };
     m_navigationSync = makeUnique<NavigationSync>(*m_world, *m_ground, *m_crowd, *m_physicsSync);
     m_breakableSync = makeUnique<BreakableSync>(*m_world, *m_physics);
+    m_softSync = makeUnique<SoftSync>(*m_world, *m_physics, device ? &m_graphics->scene : nullptr, device ? &m_graphics->skinning : nullptr);
     m_terrainSync = makeUnique<TerrainSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
     m_detailSync = makeUnique<DetailSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
     m_modelSync->forgotten = [details = m_detailSync.get(), effects = device ? &m_graphics->effects : nullptr](const Model& model) {
@@ -205,6 +207,7 @@ void Engine::shutdown() {
     if (m_modelSync) m_modelSync->forgotten = {};
     m_detailSync.reset();
     m_terrainSync.reset();
+    m_softSync.reset();
     m_breakableSync.reset();
     m_navigationSync.reset();
     m_scripts.reset();
@@ -280,6 +283,7 @@ void Engine::fixedStep() {
     m_breakableSync->beforeStep();
     m_physicsSync->step(static_cast<f32>(step));
     m_breakableSync->afterStep(static_cast<f32>(step));
+    m_softSync->step(static_cast<f32>(step));
     ++m_time.fixedSteps;
     m_time.simulated = static_cast<f64>(m_time.fixedSteps) * step;
     m_world->setResource(m_time);
@@ -333,6 +337,7 @@ void Engine::applyOriginShift() {
     m_physicsSync->shiftOrigin(offset);
     m_navigationSync->shiftOrigin(offset);
     m_breakableSync->shiftOrigin(offset);
+    m_softSync->shiftOrigin(offset);
     m_terrainSync->shiftOrigin(offset);
     m_audioSync->shiftOrigin(offset);
     m_cutsceneSync->shiftOrigin(offset);
@@ -395,6 +400,7 @@ void Engine::update(f64 deltaSeconds) {
     m_physicsSync->showInterpolated(static_cast<f32>(m_timestep.alpha()));
     m_navigationSync->showInterpolated(static_cast<f32>(m_timestep.alpha()));
     m_breakableSync->show(static_cast<f32>(m_timestep.alpha()));
+    m_softSync->show(static_cast<f32>(m_timestep.alpha()));
     ecs::propagateTransforms(*m_world);
     if (lateSystems.systemCount() > 0 || m_scripts->hasLate()) {
         m_scripts->lateUpdate(delta);
@@ -575,6 +581,11 @@ animation::Face* Engine::faceOf(Entity entity) { return m_animationSync->faceOf(
 const animation::Pose* Engine::poseOf(Entity entity) const {
     const AnimationSync::Record* record = m_animationSync->find(entity);
     return record ? &record->pose : nullptr;
+}
+Transform Engine::shownTransform(Entity entity) const {
+    Transform at = currentWorldTransform(*m_world, entity);
+    if (ecs::parentOf(*m_world, entity).isNull()) m_physicsSync->shownAt(entity, static_cast<f32>(m_timestep.alpha()), at);
+    return at;
 }
 Transform Engine::jointTransform(Entity entity, u32 joint) const {
     const AnimationSync::Record* record = m_animationSync->find(entity);

@@ -1,11 +1,24 @@
+#include <Game/AnimationDemo.h>
 #include <Game/AudioDemo.h>
 #include <Game/Demo.h>
+#include <Game/CharacterDemo.h>
 #include <Game/GravityDemo.h>
+#include <Game/InputDemo.h>
+#include <Game/LanternGame.h>
 #include <Game/InterfaceDemo.h>
 #include <Game/IslandDemo.h>
+#include <Game/NavigationDemo.h>
 #include <Game/NetworkDemo.h>
+#include <Game/ParticleDemo.h>
+#include <Game/PhysicsDemo.h>
 #include <Game/PlatformDemo.h>
+#include <Game/RagdollDemo.h>
 #include <Game/RenderingDemo.h>
+#include <Game/SkywardGame.h>
+#include <Game/SpriteDemo.h>
+#include <Game/SwarmDemo.h>
+#include <Game/TerrainDemo.h>
+#include <Game/VehicleDemo.h>
 
 #include <Nothonics/Core/StringView.h>
 
@@ -14,7 +27,20 @@ namespace sandbox {
 // Add new demos here; they appear in the selector in this order.
 nt::Span<const DemoInfo> demos() {
     static const DemoInfo kDemos[] = {
+        makeDemoInfo<SkywardGame>("Skyward", "A small 3D game: collect the crystals of three groups of floating islands"),
+        makeDemoInfo<LanternGame>("Lantern", "A small 2D game: through hills, dusk and a dark cave, with slimes in the way"),
         makeDemoInfo<GravityDemo>("Gravity", "Free fall on the Moon, Mars, Earth and Jupiter, timed against theory"),
+        makeDemoInfo<PhysicsDemo>("Physics", "Shapes, joints, stacks and rays: take things with the mouse, and knock them over"),
+        makeDemoInfo<CharacterDemo>("Character", "Walk, run, jump and crouch over stairs, slopes and moving platforms"),
+        makeDemoInfo<VehicleDemo>("Vehicle", "A car with springs, gears and tires that slide, over ramps and through boxes"),
+        makeDemoInfo<RagdollDemo>("Ragdoll", "People who fall, cloth that catches them, a flag in the wind, and jelly"),
+        makeDemoInfo<ParticleDemo>("Particles", "Fire, smoke, magic, explosions and fireworks, and a fountain on the GPU"),
+        makeDemoInfo<SpriteDemo>("Sprites", "Physics in 2D with sprites, tiles, joints, and lamps that throw shadows"),
+        makeDemoInfo<AnimationDemo>("Animation", "Clips, blending, a state machine, gestures and inverse kinematics"),
+        makeDemoInfo<NavigationDemo>("Navigation", "A crowd that finds its way, and guards who see, hear, chase and search"),
+        makeDemoInfo<TerrainDemo>("Terrain", "An island of noise worn by rain, with grass, trees and the sea: shape it with the mouse"),
+        makeDemoInfo<SwarmDemo>("Entities", "Hundreds of thousands of entities that move, are born and die"),
+        makeDemoInfo<InputDemo>("Controls", "Choose the keys and buttons for everything, and keep them"),
         makeDemoInfo<RenderingDemo>("Rendering", "Materials, lights, shadows, reflections and quality settings in 3D"),
         makeDemoInfo<IslandDemo>("Island", "A level made of files: scenes, prefabs, models, materials, shaders and terrain"),
         makeDemoInfo<AudioDemo>("Audio", "Sounds around you, echo, headphones, and music in layers"),

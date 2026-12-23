@@ -2,6 +2,20 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-23: Demos of everything, and two small games
+
+### Added
+- **Sandbox, two complete small games:** *Skyward* (3D: three groups of floating islands, crystals, spiked balls, towers and rafts) and *Lantern* (2D: hills, dusk and a dark cave, with slimes, spikes and springs). Both have menus, lives, sounds and best times, and play themselves to the end in unattended runs.
+- **Sandbox, demos:** physics, character controller, vehicle, ragdolls with cloth and soft bodies, 2D physics with sprites, animation, terrain with foliage and water, particles, 50,000 entities, keys that can be changed, and navigation with guards.
+- **Runtime:** the component `SoftBody` draws cloth and soft bodies of the physics.
+- **Runtime:** `Engine::shownTransform` and `stepFraction`: where something is drawn between two steps, for what follows it.
+- **Render:** meshes whose vertices are given each frame (`addShaped`, `setShape`).
+- **Physics:** `QueryFilter::ignore` leaves out one body.
+
+### Fixed
+- **Render:** temporal antialiasing cut off colors above 10,000 nits, such as bright mist and snow in the sun, and lost precision below. Turning the camera showed a border in such pictures.
+- **Physics:** a character that touched the ground exactly, without the usual gap, could not start to walk.
+
 ## 2026-12-22: Packets for browsers
 
 ### Added

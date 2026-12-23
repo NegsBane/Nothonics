@@ -218,6 +218,11 @@ public:
     animation::ActionPlayer* actionsOf(Entity entity); // attacks, gestures: over an Animator or AnimationPlayer. At once
     animation::Face* faceOf(Entity entity);            // of a FaceAnimator, at once
     const animation::Pose* poseOf(Entity entity) const;
+    // Where it will be drawn in this frame: bodies and Characters are between their last two steps then. For what is found out
+    // before that, such as the feet in a PoseModifier.
+    Transform shownTransform(Entity entity) const;
+    // How far between the last two fixed steps this frame is, 0 to 1: for what the game itself steps.
+    f32 stepFraction() const { return static_cast<f32>(m_timestep.alpha()); }
     // A joint relative to the animated entity.
     Transform jointTransform(Entity entity, u32 joint) const;
     render::InstanceId instanceOf(Entity entity) const;
@@ -287,6 +292,7 @@ private:
     UniquePtr<class PhysicsSync> m_physicsSync;
     UniquePtr<class NavigationSync> m_navigationSync;
     UniquePtr<class BreakableSync> m_breakableSync;
+    UniquePtr<class SoftSync> m_softSync;
     UniquePtr<class TerrainSync> m_terrainSync;
     UniquePtr<class DetailSync> m_detailSync;
     UniquePtr<class AnimationSync> m_animationSync;

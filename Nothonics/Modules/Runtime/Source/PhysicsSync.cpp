@@ -115,6 +115,17 @@ void PhysicsSync::restore(Moving& record, Entity entity) {
     if (LocalTransform* transform = m_world.getMut<LocalTransform>(entity)) transform->value = record.saved;
 }
 
+bool PhysicsSync::shownAt(Entity entity, f32 alpha, Transform& out) {
+    Moving* record = m_characters.find(entity);
+    const bool character = record != nullptr;
+    if (!record) record = m_bodies.find(entity);
+    if (!record) record = m_bodies2D.find(entity);
+    if (!record || !(out.translation == record->written.translation)) return false;
+    out.translation = lerp(record->previous.translation, record->current.translation, alpha);
+    if (!character) out.rotation = slerp(record->previous.rotation, record->current.rotation, alpha);
+    return true;
+}
+
 void PhysicsSync::showInterpolated(f32 alpha) {
     for (BodyRecord& record : m_bodies.records()) {
         if (record.type != BodyType::Static) show(record, record.entity, alpha, record.type == BodyType::Kinematic);

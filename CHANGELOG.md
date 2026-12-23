@@ -2,6 +2,34 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-22: Interfaces and navigation in the editor
+
+### Added
+- **Editor, user interfaces:** a tab for `.ui` files, shown as on a monitor, tablet or phone. Elements are moved and sized with the mouse, have styles, states and templates, and can be tried out.
+- **Editor, navigation:** a tab for `.navmesh` files, which finds where one can walk in a scene. Areas, zones, links, and ways to try.
+- **Navigation:** `NavMeshSource` reads and writes `.navmesh` files. They can have `"zones"`, and the ground of a `"scene"` in a file of its own. `NavGeometry::zones` gives the ground in a box another area.
+- **Runtime:** `collectGround` turns the colliders and the terrain of a world into the geometry for `NavMeshBuilder`.
+
+## 2026-12-22: Materials, animations, particles and cutscenes
+
+### Added
+- **Editor, materials:** a tab for `.material` files, shown on a sphere, other shapes or a model, with pictures, presets, and shaders that appear as soon as their code is saved.
+- **Editor, animations:** `.glb` and `.gltf` files open with their animations on a timeline; two can be mixed. `.clip` files can be made from them and get events there.
+- **Editor, particles:** a tab for `.effect` files with a timeline, curves, seven effects to begin with, and a preview that shows each change at the same moment.
+- **Editor, cutscenes:** a tab for `.cutscene` files. Actors are moved with the handles in the scene where it happens; shots, sounds, subtitles, events, animations and any number of a component are on a timeline.
+- **Runtime, `.cutscene` files:** cutscenes as text (`CutsceneFile`), which the cooker takes along. The component `Cutscene` plays them and finds its actors by their names.
+- **Runtime:** `Engine::setEditing`, and `Cutscene::member` for numbers of components by their names.
+- **Editor:** `Timeline` (rows of bars and keys over time) and `curveField` for editors of a game's own.
+- **Render, `.effect` files:** particle effects as text (`EffectFile`), which the cooker takes along. The component `Effect` plays them.
+- **Runtime:** `MaterialFile` reads and writes `.material` files, and `.shader` files can name their inputs.
+- **Render:** `removeMaterialShader`, `ParticleEffects::removeTexture` and `forgetMesh`.
+- **Animation:** `readClipText` and `writeClipText`.
+
+### Fixed
+- **UI:** `focusWindow` brings docked windows to the front of the tabs at their place.
+- **Runtime:** a material shader that was changed 64 times while the program ran could not be loaded any more.
+- **Render:** one texel of the sky that is infinite or not a number, such as the sun in a picture, spoiled all reflections of the sky.
+
 ## 2026-12-22: Making land
 
 ### Added

@@ -20,6 +20,7 @@
 #include <Nothonics/Core/FixedArray.h>
 #include <Nothonics/Core/Function.h>
 #include <Nothonics/Core/Random.h>
+#include <Nothonics/Core/Span.h>
 #include <Nothonics/Core/UniquePtr.h>
 #include <Nothonics/Math/Color.h>
 #include <Nothonics/Math/Matrix.h>
@@ -37,6 +38,7 @@ class Renderer;
 template <typename T>
 class LifeCurve {
 public:
+    static constexpr u32 kMostKeys = 8;
     struct Key {
         f32 at;
         T value;
@@ -50,6 +52,11 @@ public:
         m_keys.clear();
         for (const Key& key : keys) m_keys.push(key);
     }
+    void setKeys(Span<const Key> keys) { // 1 to 8
+        m_keys.clear();
+        for (const Key& key : keys) m_keys.push(key);
+    }
+    Span<const Key> keys() const { return {m_keys.data(), m_keys.size()}; }
     T at(f32 time) const {
         u32 i = 0;
         while (i < m_keys.size() && m_keys[i].at <= time) ++i;
@@ -190,6 +197,7 @@ public:
 
     // sRGB pictures; white ones take the particles' colors.
     EffectTexture addTexture(const Image& image);
+    void removeTexture(EffectTexture texture); // particles that still have it become soft dots
 
     // The description is copied. Effects that do not loop end by themselves when their last particle is gone; an id that
     // has ended is not valid, and is ignored by all functions.
@@ -201,6 +209,9 @@ public:
     bool alive(EffectId id) const { return find(id) != nullptr; }
     u32 effectCount() const;
     u32 particleCount() const;
+
+    // The mesh is about to go: particles that are made of it are gone at once.
+    void forgetMesh(MeshId mesh);
 
     // For a game that steers particles itself, between two updates. Empty if there is no such emitter.
     Span<EffectParticle> particles(EffectId id, u32 emitter);

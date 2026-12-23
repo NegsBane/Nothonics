@@ -68,12 +68,13 @@ Cutscene::Shot& Cutscene::shot(f32 start, u32 camera, f32 glide) {
     s.glide = glide;
     return insertByTime(m_shots, nt::move(s), [](const Shot& shot) { return shot.start; });
 }
-void Cutscene::sound(f32 start, const audio::Sound& sound, u32 actor, f32 volume) {
+void Cutscene::sound(f32 start, const audio::Sound& sound, u32 actor, f32 volume, bool loop) {
     Noise noise;
     noise.start = start;
     noise.sound = sound;
     noise.actor = actor;
     noise.voice.volume = volume;
+    noise.voice.loop = loop;
     noise.voice.spatial = actor != kNobody;
     insertByTime(m_sounds, nt::move(noise), [](const Noise& n) { return n.start; });
 }
@@ -102,6 +103,8 @@ f32 Cutscene::duration() const {
 CutsceneSync::CutsceneSync(ecs::World& world, audio::AudioSystem& audio, AnimationSync& animations)
     : m_world(world), m_audio(audio), m_animations(animations) {
     m_all = world.query(QueryDesc().read<CutscenePlayer>());
+    m_assets = world.query(QueryDesc().read<CutsceneAsset>());
+    m_cameras = world.query(QueryDesc().read<CameraView>().read<LocalTransform>());
 }
 
 namespace {
@@ -115,7 +118,96 @@ void setWorldTransform(ecs::World& world, Entity entity, const Transform& at) {
     local->value = parent.isNull() ? at : inverse(currentWorldTransform(world, parent)) * at;
 }
 
+// The one that moves: of a model, a part of it.
+Entity animatedBelow(const ecs::World& world, Entity entity) {
+    if (world.has<Animator>(entity) || world.has<AnimationPlayer>(entity)) return entity;
+    for (const Entity child : ecs::childrenOf(world, entity)) {
+        if (const Entity found = animatedBelow(world, child); !found.isNull()) return found;
+    }
+    return Entity::null();
+}
+
 } // namespace
+
+void CutsceneSync::updateFiles() {
+    m_assets.each<>([&](Entity entity) { m_files.at(entity); });
+    m_files.sweep<CutsceneAsset>(m_world, m_assets, [&](FileRecord& record) {
+        if (record.data && m_world.alive(record.entity)) m_world.remove<CutscenePlayer>(record.entity);
+    });
+    for (FileRecord& record : m_files.records()) {
+        const CutsceneAsset& asset = *m_world.get<CutsceneAsset>(record.entity);
+        const CutsceneData* const data = asset.cutscene.get();
+        if (!data) {
+            if (record.data) m_world.remove<CutscenePlayer>(record.entity);
+            record.data = nullptr;
+            continue;
+        }
+        const Entity entity = record.entity;
+        if (record.data != data || record.version != asset.cutscene.version()) {
+            const CutscenePlayer* const before = record.data ? m_world.get<CutscenePlayer>(entity) : nullptr;
+            CutscenePlayer player;
+            player.scene = data->scene.get();
+            player.playing = before ? before->playing : asset.playing;
+            player.time = before ? before->time : 0.0f;
+            player.loops = asset.loops;
+            player.speed = asset.speed;
+            // The file has changed: another cutscene can be at the same place in memory.
+            if (Record* const shown = m_records.find(entity); shown && shown->scene) {
+                stopSounds(*shown);
+                const f32 at = shown->time;
+                *shown = Record{};
+                shown->entity = entity;
+                shown->scene = player.scene;
+                shown->time = at;
+            }
+            record.data = data;
+            record.version = asset.cutscene.version();
+            record.wanted = asset.playing;
+            record.complete = false;
+            m_world.add(entity, move(player));
+        }
+        const CutsceneAsset wanted = *m_world.get<CutsceneAsset>(entity);
+        const CutscenePlayer* const player = m_world.get<CutscenePlayer>(entity);
+        if (!player) continue;
+        const bool changed = wanted.playing != record.wanted || wanted.loops != player->loops || wanted.speed != player->speed;
+        if (changed) {
+            CutscenePlayer& now = *m_world.getMut<CutscenePlayer>(entity);
+            if (wanted.playing != record.wanted) {
+                now.playing = wanted.playing;
+                if (wanted.playing && now.time >= data->scene->duration()) now.time = 0.0f; // again
+            }
+            now.loops = wanted.loops;
+            now.speed = wanted.speed;
+            record.wanted = wanted.playing;
+        }
+        // Actors are looked for until they are there: they can come later, and go.
+        bool gone = false;
+        for (const Entity actor : player->actors) gone = gone || (!actor.isNull() && !m_world.alive(actor));
+        if (record.complete && !gone && (player->camera.isNull() || m_world.alive(player->camera))) continue;
+        Array<Entity> actors;
+        record.complete = true;
+        for (const CutsceneFile::Actor& a : data->file.actors) {
+            actors.push(findActor(m_world, entity, a.name));
+            record.complete = record.complete && !actors.back().isNull();
+        }
+        Entity camera = wanted.camera;
+        if (camera.isNull() && !data->file.shots.empty()) {
+            i32 order = 0x7FFFFFFF;
+            m_cameras.each<const CameraView>([&](Entity e, const CameraView& view) {
+                if (!view.active || view.texture != render::kNoTexture || view.order >= order) return;
+                for (const CutsceneFile::Shot& s : data->file.shots) {
+                    if (actors[s.camera] == e) return;
+                }
+                camera = e;
+                order = view.order;
+            });
+            record.complete = record.complete && !camera.isNull();
+        }
+        CutscenePlayer& now = *m_world.getMut<CutscenePlayer>(entity);
+        now.actors = move(actors);
+        now.camera = camera;
+    }
+}
 
 void CutsceneSync::stopSounds(Record& record) {
     for (const Voice& voice : record.voices) m_audio.stop(voice.id, 0.05f);
@@ -221,7 +313,8 @@ void CutsceneSync::show(Record& record, const CutscenePlayer& player, f32 time) 
             for (const Cutscene::Playing& other : scene.m_clips) followed = followed || (&other != &p && other.actor == p.actor && other.start > p.start && other.start <= end + 1e-4f);
             if (!followed) weight = min(weight, (end - time) / p.fadeOut);
         }
-        m_animations.overlay(entity, *p.clip, p.clip->wrap(p.from + (time - p.start) * p.speed), smoothstep(0.0f, 1.0f, weight));
+        const Entity body = animatedBelow(m_world, entity);
+        if (!body.isNull()) m_animations.overlay(body, *p.clip, p.clip->wrap(p.from + (time - p.start) * p.speed), smoothstep(0.0f, 1.0f, weight));
     }
     for (const Cutscene::PropertyBase* property : scene.m_properties) {
         const Entity entity = actorOf(player, property->actor);
@@ -230,7 +323,8 @@ void CutsceneSync::show(Record& record, const CutscenePlayer& player, f32 time) 
     showCamera(record, player, time);
 }
 
-void CutsceneSync::update(f32 dt) {
+void CutsceneSync::update(f32 dt, bool files) {
+    if (files) updateFiles();
     m_all.each<>([&](Entity entity) { m_records.at(entity); });
     m_records.sweep<CutscenePlayer>(m_world, m_all, [&](Record& record) { stopSounds(record); });
     for (Record& record : m_records.records()) {

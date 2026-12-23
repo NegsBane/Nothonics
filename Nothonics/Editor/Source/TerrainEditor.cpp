@@ -436,34 +436,6 @@ void TerrainEditor::overlay(ui::Context& ui, ui::DrawList& list) {
     list.text(at, style, text, ui.style().text);
 }
 
-bool TerrainEditor::pickFile(ui::Context& ui, StringView label, String& reference, StringView endings) {
-    bool changed = false;
-    if (ui.beginCombo(label, reference.empty() ? StringView("None") : platform::pathFileName(reference))) {
-        if (ui.selectable("None", reference.empty())) reference.clear(), changed = true;
-        Array<StringView> files;
-        m_work.files.find(endings, {}, files);
-        for (const StringView file : files) {
-            if (platform::pathFileName(file).startsWith("_")) continue; // ours
-            if (!ui.selectable(file, reference.view().removePrefix(1) == file)) continue;
-            reference = "@";
-            reference += file;
-            changed = true;
-        }
-        ui.endCombo();
-    }
-    String dropped;
-    if (ui.dropTarget("file", dropped)) {
-        Array<StringView> fitting;
-        m_work.files.find(endings, dropped, fitting);
-        if (!fitting.empty()) {
-            reference = "@";
-            reference += dropped;
-            changed = true;
-        }
-    }
-    return changed;
-}
-
 bool TerrainEditor::pickLayer(ui::Context& ui, StringView label, i32& chosen, StringView none) {
     const Array<MaterialLayer>& layers = work.land().layers;
     const auto nameOf = [&](i32 i) { return i < 0 || static_cast<u32>(i) >= layers.size() ? none : layers[static_cast<u32>(i)].name.view(); };

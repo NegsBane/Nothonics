@@ -70,6 +70,7 @@ public:
     }
 
     void addTriangle(const Vec3 (&corners)[3], u8 area);
+    void addZone(const NavGeometry::Zone& zone) { m_zones.push(&zone); }
     bool make(NavMesh& out);
 
 private:
@@ -89,6 +90,7 @@ private:
     Array<Span3> m_spans;
     Array<Cell> m_ground;
     Array<Region> m_regions;
+    Array<const NavGeometry::Zone*> m_zones;
 };
 
 // Cuts a convex polygon at a line x = at or z = at. What is below goes to `low`.
@@ -207,12 +209,18 @@ void TileBuild::findCells() {
                 if (span.area == NavGeometry::kBlocked) continue;
                 const f32 ceiling = span.next != kNone ? m_spans[span.next].bottom : kMaxF32;
                 if (ceiling - span.ground < m_settings.agentHeight || (m_settings.solid && span.next != kNone && m_spans[span.next].topOnly)) continue;
+                u8 area = span.area;
+                for (const NavGeometry::Zone* zone : m_zones) {
+                    const f32 size = m_settings.cellSize;
+                    if (zone->contains({(static_cast<f32>(m_originX + x) + 0.5f) * size, span.ground, (static_cast<f32>(m_originZ + z) + 0.5f) * size})) area = zone->area;
+                }
+                if (area == NavGeometry::kBlocked) continue;
                 Cell& cell = m_ground.emplace();
                 cell.ground = span.ground;
                 cell.ceiling = ceiling;
                 cell.x = x;
                 cell.z = z;
-                cell.area = span.area;
+                cell.area = area;
             }
         }
     }
@@ -504,6 +512,12 @@ bool TileBuild::make(NavMesh& out) {
 
 } // namespace
 
+bool NavGeometry::Zone::contains(Vec3 point) const {
+    const Vec3 p = point - center;
+    const f32 c = cos(turn), s = sin(turn);
+    return abs(p.x * c - p.z * s) * 2.0f <= size.x && abs(p.y) * 2.0f <= size.y && abs(p.x * s + p.z * c) * 2.0f <= size.z;
+}
+
 void NavGeometry::add(Span<const Vec3> corners, Span<const u32> triangles, const Mat4& place, u8 area) {
     const u32 first = positions.size();
     for (const Vec3& corner : corners) positions.push(place.transformPoint(corner));
@@ -564,6 +578,10 @@ bool NavMeshBuilder::buildTile(i32 x, i32 z, NavMesh& out) const {
         const Vec3 normal = cross(corners[1] - corners[0], corners[2] - corners[0]);
         const bool walkable = normal.y > 0.0f && normal.y >= flattest * length(normal);
         tile.addTriangle(corners, walkable ? m_geometry.areas[triangle] : NavGeometry::kBlocked);
+    }
+    for (const NavGeometry::Zone& zone : m_geometry.zones) {
+        const f32 reach = length(Vec2{zone.size.x, zone.size.z}) * 0.5f;
+        if (zone.center.x + reach >= low.x && zone.center.x - reach <= high.x && zone.center.z + reach >= low.z && zone.center.z - reach <= high.z) tile.addZone(zone);
     }
     if (triangles.empty() || !tile.make(out)) return false;
     Array<NavArea> named;

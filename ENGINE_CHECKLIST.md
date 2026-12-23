@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[97% Complete] [746 of 768 Items Complete]
+[97% Complete] [752 of 768 Items Complete]
 
 ## Build & Infrastructure
 
@@ -794,17 +794,17 @@
   - [x] Foliage painting
   - [x] Road and river tools
   - [x] Heightmap import / export
-- [ ] Material editor
-- [ ] Animation preview
-- [ ] Particle editor
+- [x] Material editor
+- [x] Animation preview
+- [x] Particle editor
 - [x] Profiler viewer
 - [x] Log and console panel
 - [x] Project settings
 - [x] Cook and launch
 - [x] Multiple viewports
-- [ ] Timeline editor
-- [ ] UI editor
-- [ ] Navigation mesh tools
+- [x] Timeline editor
+- [x] UI editor
+- [x] Navigation mesh tools
 
 ## Tools
 

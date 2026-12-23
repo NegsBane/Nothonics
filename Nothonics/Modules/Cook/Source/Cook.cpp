@@ -180,6 +180,7 @@ bool convert(const CookSettings& settings, const AssetGraph& graph, SourceFile& 
     }
     case CookedKind::Material:
     case CookedKind::Layout:
+    case CookedKind::Effect:
     case CookedKind::Strings:
     case CookedKind::Scene: {
         JsonDocument document;
@@ -261,7 +262,7 @@ u64 hashShaders(const CookSettings& settings, const Array<SourceFile>& files) {
 } // namespace
 
 StringView cookedKindName(CookedKind kind) {
-    constexpr const char* kNames[] = {"Other", "Texture", "Sound", "Model", "Material", "Shader", "Font", "Scene", "Collider", "Skeleton", "Clip", "Terrain", "NavMesh", "Layout", "Strings", "Script"};
+    constexpr const char* kNames[] = {"Other", "Texture", "Sound", "Model", "Material", "Shader", "Font", "Scene", "Collider", "Skeleton", "Clip", "Terrain", "NavMesh", "Layout", "Strings", "Script", "Effect"};
     return kNames[static_cast<u32>(kind)];
 }
 

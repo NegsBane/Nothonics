@@ -11,6 +11,12 @@ The editor shows and changes the scenes of a game, and plays them.
 - [Assets](#assets)
 - [Models](#models)
 - [Terrain](#terrain)
+- [Materials](#materials)
+- [Animations](#animations)
+- [Particle effects](#particle-effects)
+- [Cutscenes](#cutscenes)
+- [User interfaces](#user-interfaces)
+- [Navigation](#navigation)
 - [Prefabs](#prefabs)
 - [Playing](#playing)
 - [The project](#the-project)
@@ -101,7 +107,7 @@ Changes made by other programs show at once. A double click opens scenes, prefab
 
 ## Models
 
-**File > Model** makes a new model, a cube to begin with. A double click on a `.model` file in the asset browser opens one. It gets a tab beside that of the scene, and the inspector shows its tools. Files from other programs (`.glb`, `.gltf`, `.obj`) stay as they are and open in the program that belongs to them.
+**File > Model** makes a new model, a cube to begin with. A double click on a `.model` file in the asset browser opens one. It gets a tab beside that of the scene, and the inspector shows its tools. Files from other programs stay as they are: a double click on a `.glb` or `.gltf` shows it with its [animations](#animations), and an `.obj` opens in the program that belongs to it.
 
 **1**, **2** and **3** choose whether vertices, edges or faces are selected. What was selected stays, as far as it can. A double click selects a whole loop of edges, or the whole part. The arrows and rings move, turn and scale what is selected; with **Shift**, faces and the edges of holes are pulled out instead, which makes new walls.
 
@@ -158,6 +164,86 @@ Saving changes the model in all scenes at once.
 **5 Paths** are roads and rivers. Make a new one, then click on the land to set its points. Points can be dragged; a click on the line adds one between two, and **Delete** removes the selected one. The ground follows at once, and it comes back when the path moves on. Roads can be painted with a layer, or have a material as a surface. A river digs its bed and always flows down.
 
 Saving writes the `.terrain` file, which is text, and pictures beside it whose names begin with `_`: heights, painted layers, holes and plants. The cooker packs all of them into one. Pictures that you made yourself are never written over.
+
+## Materials
+
+**File > Material** makes a gray one. A double click on a `.material` file opens it. It is shown on a sphere; **1** to **6** choose a sphere, box, cylinder, ring, sheet or one of your models. Dragging goes around the thing, and with **Shift** it turns the sun. *Sun above* below 0 makes night, which shows what glows.
+
+- **Begin with** has paint, metals, rubber, glass and a lamp.
+- **Color picture**, **Normal map** and the others take pictures from the project, also by dropping a file on the field. If other pictures beside the color have the same name with `_normal`, `_orm` or `_emissive` at the end, one button takes them all.
+- **Transparency** makes holes where the picture is transparent, or the whole thing see-through.
+- **Shader** is for what numbers and pictures cannot do: patterns, movement, waves. **New shader** writes a `.shader` and a `.slang` file to begin with. Each time you save the code, the material shows it. The `"inputs"` in the `.shader` file give names to its numbers and pictures, which then appear here as fields.
+
+## Animations
+
+A double click on a `.glb` or `.gltf` shows the model with its animations; the file itself is never changed. **Space** plays and pauses, the arrow keys go one frame on or back, and the timeline below can be dragged. The inspector can show the skeleton, keep the character in its place, and mix two animations as a game would when a walk becomes a run.
+
+**Make a .clip of it** writes a file for the animation that is shown. Many characters can share it, and it can have **events**, which tell the game when a foot is down or a sword hits: a double click on the row of events makes one, dragging moves it, and **Delete** takes it away. *Largest error* says how much the animation may be compressed.
+
+## Particle effects
+
+**File > Particle effect** makes a small fire, and a double click on an `.effect` file opens one. **Begin with** has others: smoke, an explosion, sparks, magic, a fountain, fireworks.
+
+An effect has one or more **emitters**, each with a row in the timeline. A bar is the time in which it makes particles steadily; a dot is a burst of many at once, which a double click makes. Both can be dragged. **Space** pauses. While it stands still, a change shows at once what it does to that moment, with the same random numbers as before.
+
+- **Start** says where particles begin and how fast. The handles in the picture move that place.
+- **Along its life** has curves for size, color and drag: click on one to add a point, drag it, and take it away with the right button.
+- **Look** draws particles as pictures, streaks, models or trails, which glow or cover what is behind them.
+- **Meets things** lets them bounce off the world.
+- **Starts others** lets a particle start those of another emitter when it begins, hits something or ends: that is how rockets become stars, and drops splash.
+- **View** shows one emitter alone, moves the effect in a circle, and changes the light. An effect for daylight has to be far brighter than one for the night.
+
+In a scene, drop the file into the picture, or add the component *Effect*.
+
+## Cutscenes
+
+**File > Cutscene** makes an empty one, and a double click on a `.cutscene` file opens one. It is shown in the scene that you choose under **Scene**; without a choice, in the one that is open.
+
+**Actors** are things in that scene, by their names. **Add** takes one, and then it can move, be animated and change:
+
+- Choose an actor, go to a moment in the timeline, and move or turn it with the handles. That makes a **key**: how it is at that moment. Between two keys it goes from one to the other; **How** says in what way.
+- **K** makes a key of how it is now.
+- **Change over time** has all numbers of its components: the brightness of a lamp, the size of a cone of light, a color.
+- **Animation here** plays a `.clip` on it. Drag its ends to cut it. Where two overlap, one goes over into the other.
+
+The rows at the top of the timeline are for everybody. A double click on a row adds something there:
+
+| Row | What it does |
+|---|---|
+| Camera | A **shot** shows what a camera of the scene sees. It cuts there, or glides. It can look at an actor who moves. The cameras for this have to be off in the scene |
+| Subtitles | What is said, and by whom |
+| Sounds | A sound, from everywhere or from an actor |
+| Events | A name that the game and its scripts get at that moment |
+
+**C** shows all of it through the cameras, as in the game, and **Look from here** puts the chosen camera to where you are. **Space** plays, the arrow keys go on by one picture, and **Delete** removes what is chosen.
+
+In the game, the component *Cutscene* plays the file, when it appears or when a script sets `playing`. The keys are relative to the object with that component, so one cutscene can be used in many places.
+
+## User interfaces
+
+**File > User interface** makes a small menu to begin with, and a double click on a `.ui` file opens one. It is shown as on the screen that you choose under **Screen**: a monitor, a tablet, a phone, upright or lying. The game shows it the same way, because both use the same code.
+
+- **Elements** is what it consists of, as a tree. New ones go into the chosen one: columns, rows, texts, buttons, pictures, sliders, fields to write in. Drag an element in the tree to put it elsewhere.
+- In the picture, a click chooses an element, and a drag moves it: freely in a stack, to another place in a row or column. The points at its sides change its size. **Escape** chooses what it is in.
+- **Element** has its properties. Those in gray come from its style or are what is usual; write in one to give the element its own, and **x** takes that away again.
+- **When it is ...** says how it looks under the mouse, pressed, chosen or switched off, and **When it appears** how it comes in.
+- **Styles and templates:** a style is a look that many elements share. A template is something the game makes as often as it needs, such as one line of a list.
+- **Pictures** are the images it uses, with borders that do not stretch.
+
+**T** tries it: buttons react to the mouse and fields can be written in. **From right to left** shows it as for Arabic or Hebrew.
+
+## Navigation
+
+Characters need to know where they can walk. **File > Navigation mesh** makes a file for that. Choose the **Scene** it is for: its ground is all that has a collider and stands still, and its terrain. The editor finds where there is room to walk, shows it in color, and finds it again whenever you change something. It can also be made of a model, either as a level or as the ground itself.
+
+- **Ground** says who walks there: how wide and tall they are, the highest step, the steepest slope.
+- **Areas** are kinds of ground, such as water or mud. **Cost** says how much longer a meter there seems: characters go around water that costs 5, if the way around is less than five times as long. **Blocked** ground cannot be entered. A `Primitive` whose material is `Water.material` belongs to the area *Water* by itself.
+- **Zones** are boxes whose ground has another area. The handles move, turn and scale them.
+- **Links** lead where one cannot walk: jumps, ladders, doors. Press **L** and draw from one place to the other. A red one does not begin or end on the ground.
+- **T** tries ways: draw from the start to the goal, and see the way, its length and its cost.
+- **Show the parts** has a color for each part of the ground that is not connected to the others.
+
+Saving writes two files: `Hall.navmesh` with what you chose, and `_Hall.navmesh` with the ground that was found. In the game, the component *NavMesh* loads the first one. After the scene has changed, open the file once more and save it: the editor says when that is needed.
 
 ## Prefabs
 
@@ -228,6 +314,15 @@ In terrain:
 | **Shift** and the left button | Smooths, with any brush |
 | **Ctrl** and the left button | Does the opposite: lowers, closes holes, takes plants away |
 | **Delete**, **Escape** | Removes the selected point or path; selects nothing |
+
+In user interfaces and navigation:
+
+| Key | Does |
+|---|---|
+| **T** | Tries the interface, or a way |
+| **Arrow keys** | Move the chosen element, with **Shift** by 10 |
+| **L** | Draws links |
+| **Escape** | Chooses what the element is in; ends trying and drawing |
 
 ## For the code of the game
 

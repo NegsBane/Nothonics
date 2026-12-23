@@ -4,10 +4,12 @@
 // rendering N frames offscreen and saving the result as a PNG (in the working directory's
 // RenderTestOutput folder) for inspection.
 
+#include <Nothonics/Core/Console.h>
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Math/Transform.h>
+#include <Nothonics/Platform/Crash.h>
 #include <Nothonics/Platform/FileSystem.h>
 #include <Nothonics/Render/Image.h>
 #include <Nothonics/Render/Renderer.h>
@@ -23,6 +25,9 @@ using namespace nt::render;
 struct Gpu {
     rhi::Device* device = nullptr;
     explicit Gpu(rhi::Tier maxTier = rhi::Tier::Desktop) {
+        // A crash in a driver or on another thread says where it was.
+        static const bool handled = (platform::installCrashHandler({.onCrash = [](const char* report, void*) { consolePrint(ConsoleStream::Output, "%s\n", report); }}), true);
+        NT_UNUSED(handled);
         rhi::DeviceDesc desc;
         desc.applicationName = "RenderTests";
         desc.enableValidation = true;

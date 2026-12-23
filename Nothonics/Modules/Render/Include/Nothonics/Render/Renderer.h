@@ -188,6 +188,7 @@ public:
     // Materials with a shader of their own (MaterialShader.h), in scenes that this renderer draws. kStandardShader
     // when it cannot be used (logged).
     MaterialShaderId addMaterialShader(const MaterialShaderCode& code, const char* name = "Material shader");
+    void removeMaterialShader(MaterialShaderId id); // materials that still use it get the standard one
 
     // kInvalidId when the shader cannot be used (logged).
     PostPassId addPostPass(const PostPassDesc& desc);

@@ -18,36 +18,50 @@ bool fail(String* error, String message) {
     return false;
 }
 
-bool fromText(const JsonValue& text, FileLoader load, NavMesh& out, String* error) {
-    geometry::ModelData model;
-    if (assetReference(text["model"]).empty()) return fail(error, "\"model\" must be the path of a model: \"@Levels/Harbor.glb\"");
-    if (!geometry::loadModel(text["model"].asString(), load, model, error)) return false;
-    Array<NavArea> areas;
-    u64 blocked = 0; // one bit for each area
-    for (const JsonValue& item : text["areas"].items()) {
-        areas.push({String(item["name"].asString()), static_cast<f32>(item["cost"].asNumber(1.0))});
-        if (areas.back().name.empty() || !(areas.back().cost >= 1.0f)) return fail(error, "an area needs a \"name\", and its \"cost\" must be 1 or more");
-        if (item["blocked"].asBool(false) && areas.size() <= NavMesh::kMaxAreas) blocked |= 1ull << (areas.size() - 1);
-    }
-    if (areas.size() > NavMesh::kMaxAreas) return fail(error, "too many areas");
-    const auto areaNamed = [&](StringView name) {
-        for (u32 a = 0; a < areas.size(); ++a) {
-            if (areas[a].name == name) return static_cast<u16>(a);
-        }
-        return static_cast<u16>(0xFFFF);
-    };
-    const StringView node = text["node"].asString();
-    i32 root = -1;
-    for (u32 n = 0; n < model.nodes.size() && !node.empty(); ++n) {
-        if (model.nodes[n].name == node) root = static_cast<i32>(n);
-    }
-    if (!node.empty() && root < 0) return fail(error, String::format("the model has no part '%.*s'", static_cast<int>(node.size()), node.data()));
-    const f32 flattest = cos(clamp(static_cast<f32>(text["maxSlope"].asNumber(45.0)), 0.0f, 89.0f) * kDegreesToRadians);
+bool fromText(Span<const u8> file, FileLoader load, NavMesh& out, String* error) {
+    NavMeshSource source;
+    return readNavMeshSource(file, source, error) && buildNavGround(source, load, out, error) && setNavLinks(source, out, error);
+}
 
+// Its number; the first one for an empty name; 0xFFFF: there is none
+u16 areaIndex(const NavMeshSource& source, StringView name) {
+    for (u32 a = 0; a < source.areas.size(); ++a) {
+        if (source.areas[a].name == name) return static_cast<u16>(a);
+    }
+    return name.empty() ? static_cast<u16>(0) : static_cast<u16>(0xFFFF);
+}
+
+} // namespace
+
+u8 NavMeshSource::areaNamed(StringView name) const {
+    const u16 index = areaIndex(*this, name);
+    if (index >= areas.size()) return 0;
+    return areas[index].blocked ? NavGeometry::kBlocked : static_cast<u8>(index);
+}
+
+void NavMeshSource::addZones(NavGeometry& level) const {
+    for (const Zone& zone : zones) level.zones.push({zone.center, zone.size, zone.turn * kDegreesToRadians, areaNamed(zone.area)});
+}
+
+bool readNavMeshSource(Span<const u8> file, NavMeshSource& source, String* error) {
+    JsonDocument document;
+    if (!parseAssetText(file, document, error)) return false;
+    const JsonValue& text = document.root();
+    source = NavMeshSource{};
+    source.model = text["model"].asString();
+    source.node = text["node"].asString();
+    source.scene = text["scene"].asString();
+    source.mesh = text["mesh"].asString();
+    source.maxSlope = static_cast<f32>(text["maxSlope"].asNumber(45.0));
+    for (const JsonValue& item : text["areas"].items()) {
+        source.areas.push({String(item["name"].asString()), static_cast<f32>(item["cost"].asNumber(1.0)), item["blocked"].asBool(false)});
+        if (source.areas.back().name.empty() || !(source.areas.back().cost >= 1.0f)) return fail(error, "an area needs a \"name\", and its \"cost\" must be 1 or more");
+    }
+    if (source.areas.size() > NavMesh::kMaxAreas) return fail(error, "too many areas");
     const JsonValue& generate = text["generate"];
-    NavMeshSettings settings;
-    NavGeometry level;
+    source.generate = generate.isObject();
     if (generate.isObject()) {
+        NavMeshSettings& settings = source.settings;
         const auto number = [&](const char* name, f32& value) { value = static_cast<f32>(generate[name].asNumber(static_cast<f64>(value))); };
         number("cellSize", settings.cellSize);
         number("agentRadius", settings.agentRadius);
@@ -62,19 +76,130 @@ bool fromText(const JsonValue& text, FileLoader load, NavMesh& out, String* erro
     } else if (!generate.isNull()) {
         return fail(error, "\"generate\" must be an object: {} for the usual values");
     }
+    for (const JsonValue& item : text["zones"].items()) {
+        NavMeshSource::Zone& zone = source.zones.emplace();
+        if (!readJson(item["center"], zone.center) || !readJson(item["size"], zone.size)) return fail(error, "a zone needs \"center\" and \"size\", three numbers each");
+        zone.turn = static_cast<f32>(item["turn"].asNumber(0.0));
+        zone.area = item["area"].asString();
+        if (areaIndex(source, zone.area) == 0xFFFF) return fail(error, String::format("a zone has the unknown area '%s'", zone.area.cStr()));
+    }
+    for (const JsonValue& item : text["links"].items()) {
+        NavMeshSource::Link& link = source.links.emplace();
+        if (!readJson(item["from"], link.from) || !readJson(item["to"], link.to)) return fail(error, "a link needs \"from\" and \"to\", three numbers each");
+        link.radius = static_cast<f32>(item["radius"].asNumber(0.5));
+        link.twoWay = item["twoWay"].asBool(true);
+        link.area = item["area"].asString();
+        if (areaIndex(source, link.area) == 0xFFFF) return fail(error, String::format("a link has the unknown area '%s'", link.area.cStr()));
+    }
+    return true;
+}
 
+void writeNavMeshSource(const NavMeshSource& source, String& text) {
+    JsonWriter w(text, true);
+    const auto string = [&](const char* name, const String& value) {
+        if (!value.empty()) w.key(name).string(value);
+    };
+    const auto number = [&](const char* name, f32 value, f32 usual) {
+        if (value != usual) w.key(name).number(value);
+    };
+    w.beginObject();
+    string("model", source.model);
+    string("node", source.node);
+    string("scene", source.scene);
+    string("mesh", source.mesh);
+    number("maxSlope", source.maxSlope, 45.0f);
+    if (!source.areas.empty()) {
+        w.key("areas").beginArray();
+        for (const NavMeshSource::Area& a : source.areas) {
+            w.beginObject().key("name").string(a.name);
+            number("cost", a.cost, 1.0f);
+            if (a.blocked) w.key("blocked").boolean(true);
+            w.endObject();
+        }
+        w.endArray();
+    }
+    if (source.generate) {
+        const NavMeshSettings &s = source.settings, usual;
+        w.key("generate").beginObject();
+        number("cellSize", s.cellSize, usual.cellSize);
+        number("agentRadius", s.agentRadius, usual.agentRadius);
+        number("agentHeight", s.agentHeight, usual.agentHeight);
+        number("climb", s.climb, usual.climb);
+        number("maxSlope", s.maxSlope, usual.maxSlope);
+        number("borderError", s.borderError, usual.borderError);
+        number("heightError", s.heightError, usual.heightError);
+        number("smallestArea", s.smallestArea, usual.smallestArea);
+        if (s.solid != usual.solid) w.key("solid").boolean(s.solid);
+        w.endObject();
+    }
+    const auto point = [&](const char* name, Vec3 p) { w.key(name).beginArray(true).number(p.x).number(p.y).number(p.z).endArray(); };
+    if (!source.zones.empty()) {
+        w.key("zones").beginArray();
+        for (const NavMeshSource::Zone& z : source.zones) {
+            w.beginObject();
+            point("center", z.center);
+            point("size", z.size);
+            number("turn", z.turn, 0.0f);
+            string("area", z.area);
+            w.endObject();
+        }
+        w.endArray();
+    }
+    if (!source.links.empty()) {
+        w.key("links").beginArray();
+        for (const NavMeshSource::Link& l : source.links) {
+            w.beginObject();
+            point("from", l.from);
+            point("to", l.to);
+            number("radius", l.radius, 0.5f);
+            string("area", l.area);
+            if (!l.twoWay) w.key("twoWay").boolean(false);
+            w.endObject();
+        }
+        w.endArray();
+    }
+    w.endObject();
+    text += "\n";
+}
+
+void NavMeshSource::nameAreas(NavMesh& out) const {
+    Array<NavArea> named;
+    for (const Area& a : areas) named.push({a.name, a.cost});
+    out.setAreas(move(named));
+}
+
+bool buildNavGround(const NavMeshSource& source, FileLoader load, NavMesh& out, String* error) {
+    out.clear();
+    if (!source.mesh.empty()) {
+        Array<u8> file;
+        if (!load(source.mesh, file)) return fail(error, String::format("'%s' cannot be read", source.mesh.cStr()));
+        if (isAssetText(file.span())) return fail(error, "\"mesh\" is the ground that the editor has found, not another text");
+        if (!loadNavMesh(file.span(), load, out, error)) return false;
+        source.nameAreas(out);
+        return true;
+    }
+    geometry::ModelData model;
+    if (!source.model.view().startsWith("@")) return fail(error, source.scene.empty() ? "\"model\" must be the path of a model: \"@Levels/Harbor.glb\"" : "the ground of this scene has not been found yet: save it in the editor");
+    if (!geometry::loadModel(source.model, load, model, error)) return false;
+    i32 root = -1;
+    for (u32 n = 0; n < model.nodes.size() && !source.node.empty(); ++n) {
+        if (model.nodes[n].name == source.node) root = static_cast<i32>(n);
+    }
+    if (!source.node.empty() && root < 0) return fail(error, String::format("the model has no part '%s'", source.node.cStr()));
+    const f32 flattest = cos(clamp(source.maxSlope, 0.0f, 89.0f) * kDegreesToRadians);
+
+    NavGeometry level;
     Welder welder;
     Array<u32> corners;
     Array<u16> counts, polygonAreas;
     const auto add = [&](const geometry::Mesh& mesh, const Mat4& place) {
-        const auto addRange = [&](u32 first, u32 count, u16 area) {
-            const bool isBlocked = (blocked >> area & 1) != 0;
-            if (generate.isObject()) {
+        const auto addRange = [&](u32 first, u32 count, u8 area) {
+            if (source.generate) {
                 const u32 last = min(first + count, mesh.indices.size());
-                if (first < last) level.add(mesh.positions.span(), mesh.indices.span().subspan(first, last - first), place, isBlocked ? NavGeometry::kBlocked : static_cast<u8>(area));
+                if (first < last) level.add(mesh.positions.span(), mesh.indices.span().subspan(first, last - first), place, area);
                 return;
             }
-            if (isBlocked) return;
+            if (area == NavGeometry::kBlocked) return;
             for (u32 i = first; i + 2 < first + count && i + 2 < mesh.indices.size(); i += 3) {
                 u32 t[3];
                 for (u32 k = 0; k < 3; ++k) t[k] = welder.add(place.transformPoint(mesh.positions[mesh.indices[i + k]]));
@@ -85,10 +210,11 @@ bool fromText(const JsonValue& text, FileLoader load, NavMesh& out, String* erro
                 polygonAreas.push(area);
             }
         };
-        if (mesh.submeshes.empty()) addRange(0, mesh.indices.size(), 0);
+        const u8 usual = source.areas.empty() ? static_cast<u8>(0) : source.areaNamed(source.areas[0].name);
+        if (mesh.submeshes.empty()) addRange(0, mesh.indices.size(), usual);
         for (const geometry::Submesh& part : mesh.submeshes) {
-            const u16 area = static_cast<u32>(part.material) < model.materials.size() ? areaNamed(model.materials[static_cast<u32>(part.material)].name) : static_cast<u16>(0);
-            addRange(part.firstIndex, part.indexCount, area == 0xFFFF ? static_cast<u16>(0) : area);
+            const bool known = static_cast<u32>(part.material) < model.materials.size() && areaIndex(source, model.materials[static_cast<u32>(part.material)].name) != 0xFFFF;
+            addRange(part.firstIndex, part.indexCount, known ? source.areaNamed(model.materials[static_cast<u32>(part.material)].name) : usual);
         }
     };
     for (u32 n = 0; n < model.nodes.size(); ++n) {
@@ -100,24 +226,29 @@ bool fromText(const JsonValue& text, FileLoader load, NavMesh& out, String* erro
     if (model.nodes.empty()) {
         for (const geometry::Mesh& mesh : model.meshes) add(mesh, Mat4::identity());
     }
-    if (generate.isObject()) {
-        if (!NavMeshBuilder(settings, level).build(out)) return fail(error, "there is no ground in the model with enough room to walk on");
+    if (source.generate) {
+        source.addZones(level);
+        if (!NavMeshBuilder(source.settings, level).build(out)) return fail(error, "there is no ground in the model with enough room to walk on");
     } else if (counts.empty()) {
         return fail(error, "nothing in the model is flat enough to walk on");
     } else if (!out.build(move(welder.positions), move(corners), counts.span(), polygonAreas.span())) {
         return fail(error, "the model is too large");
     }
+    source.nameAreas(out);
+    return true;
+}
 
+bool setNavLinks(const NavMeshSource& source, NavMesh& out, String* error) {
     Array<NavLink> links;
-    for (const JsonValue& item : text["links"].items()) {
+    for (const NavMeshSource::Link& l : source.links) {
         NavLink& link = links.emplace();
-        if (!readJson(item["from"], link.from) || !readJson(item["to"], link.to)) return fail(error, "a link needs \"from\" and \"to\", three numbers each");
-        link.radius = static_cast<f32>(item["radius"].asNumber(0.5));
-        link.twoWay = item["twoWay"].asBool(true);
-        const StringView area = item["area"].asString();
-        if (!area.empty() && (link.area = areaNamed(area)) == 0xFFFF) return fail(error, String::format("a link has the unknown area '%.*s'", static_cast<int>(area.size()), area.data()));
+        link.from = l.from;
+        link.to = l.to;
+        link.radius = l.radius;
+        link.twoWay = l.twoWay;
+        link.area = areaIndex(source, l.area);
+        if (link.area == 0xFFFF) link.area = 0;
     }
-    out.setAreas(move(areas));
     out.setLinks(move(links));
     for (u32 i = 0; i < out.links().size(); ++i) {
         const NavLink& link = out.links()[i];
@@ -126,14 +257,9 @@ bool fromText(const JsonValue& text, FileLoader load, NavMesh& out, String* erro
     return true;
 }
 
-} // namespace
-
 bool loadNavMesh(Span<const u8> file, FileLoader load, NavMesh& out, String* error) {
     out.clear();
-    if (isAssetText(file)) {
-        JsonDocument text;
-        return parseAssetText(file, text, error) && fromText(text.root(), load, out, error);
-    }
+    if (isAssetText(file)) return fromText(file, load, out, error);
     VersionedFile opened;
     if (!opened.open(kNavMeshFile, file, error)) return false;
     BinaryReader in(opened.content());

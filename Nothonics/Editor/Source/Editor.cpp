@@ -102,7 +102,8 @@ void Editor::newWindowPlaces(ui::Context& ui) {
     ui.dock("Objects", "main", ui::DockSide::Left, 0.18f);
     ui.dock("Inspector", "main", ui::DockSide::Right, 0.25f);
     ui.dock("Console", "main", ui::DockSide::Bottom, 0.28f);
-    ui.dockBeside("Assets", "Console", ui::DockSide::Middle);
+    ui.dockBeside("Timeline", "Console", ui::DockSide::Middle);
+    ui.dockBeside("Assets", "Console", ui::DockSide::Middle); // the last one is in front
 }
 
 void Editor::loadSettings(ui::Context& ui) {
@@ -111,6 +112,10 @@ void Editor::loadSettings(ui::Context& ui) {
     const bool known = m_desc.remember && platform::readTextFile(settingsPath().cStr(), text) == platform::FileError::None && json.parse(text);
     const JsonValue& root = json.root();
     if (!known || !ui.loadLayout(root["layout"].asString())) newWindowPlaces(ui);
+    else if (!root["timeline"].asBool()) { // it is newer than the layout
+        ui.dockBeside("Timeline", "Console", ui::DockSide::Middle);
+        ui.focusWindow("Assets");
+    }
     if (!known) return;
     m_nextPath = root["scene"].asString();
     if (!m_work->files.has(m_nextPath)) m_nextPath.clear();
@@ -141,7 +146,7 @@ void Editor::saveSettings() {
     JsonWriter json(text, true);
     json.beginObject().key("scene").string(m_work->path()).key("snap").boolean(m_tools.snap.on);
     json.key("snapMove").number(m_tools.snap.move).key("snapRotate").number(m_tools.snap.rotate).key("snapScale").number(m_tools.snap.scale);
-    json.key("local").boolean(m_tools.local).key("views").integer(m_viewCount);
+    json.key("timeline").boolean(true).key("local").boolean(m_tools.local).key("views").integer(m_viewCount);
     const Viewport& v = m_views[0];
     json.key("view").beginArray(true).number(v.focus.x).number(v.focus.y).number(v.focus.z).number(v.distance).number(v.yaw).number(v.pitch).endArray();
     json.key("layout").string(m_layout).endObject();
@@ -222,7 +227,10 @@ void Editor::showAsset(u32 index) {
         m_stage.clear();
     }
     m_shown = index < m_assetEditors.size() ? index : kScene;
-    if (AssetEditor* now = shownAsset()) now->show();
+    if (AssetEditor* now = shownAsset()) {
+        now->show();
+        if (now->hasTimeline() && m_engine->hasUi()) m_engine->ui().focusWindow("Timeline");
+    }
     m_seenSelection = m_work->selectionVersion();
 }
 
@@ -872,7 +880,7 @@ void Editor::onUpdate(runtime::Engine&, f64 deltaSeconds) {
     m_seenSelection = m_work->selectionVersion();
     drawHelpers();
     if (AssetEditor* asset = shownAsset()) {
-        m_stage.look(asset->view.camera());
+        m_stage.look(asset->eye());
         asset->update(deltaSeconds);
         m_stage.update(deltaSeconds);
     }
@@ -926,11 +934,12 @@ void Editor::onUi(runtime::Engine& engine, ui::Context& ui) {
         }
         back.frame(m_area, m_play.paused() ? ui.style().warning : m_playFocus ? ui.style().accent : ui.style().border, 2.0f * scale);
     } else if (AssetEditor* asset = shownAsset()) {
-        const Vec2 size = m_area.size();
+        const ui::Rect picture = asset->pictureIn(m_area);
+        const Vec2 size = picture.size();
         if (size.x >= 16.0f && size.y >= 16.0f) {
             m_stage.setSize({static_cast<u32>(size.x), static_cast<u32>(size.y)});
             if (m_stageImage == 0 && !m_stage.picture.empty()) m_stageImage = engine.uiRenderer().addImage(m_stage.picture.view());
-            if (m_stageImage != 0) back.image(m_stageImage, m_area);
+            if (m_stageImage != 0) back.image(m_stageImage, picture);
         }
         if (m_tools.grid && (asset->view.kind == ViewKind::Front || asset->view.kind == ViewKind::Right)) drawFlatGrid(back, asset->view);
         back.pushClip(m_area);

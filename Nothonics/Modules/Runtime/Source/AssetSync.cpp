@@ -6,6 +6,7 @@
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Navigation/NavMeshFile.h>
 #include <Nothonics/Platform/Path.h>
+#include <Nothonics/Runtime/MaterialFile.h>
 #include <Nothonics/UI/FontFile.h>
 
 #include "LoadHelpers.h"
@@ -15,13 +16,14 @@ namespace nt::runtime {
 using namespace asset;
 using ecs::QueryDesc;
 
-AssetSync::AssetSync(ecs::World& world, render::Renderer* renderer, render::Scene* scene, render::SpriteBatch* sprites, ui::UiRenderer* ui, rhi::Device* device)
-    : m_world(&world), m_renderer(renderer), m_scene(scene), m_sprites(sprites), m_ui(ui), m_device(device) {
+AssetSync::AssetSync(ecs::World& world, render::Renderer* renderer, render::Scene* scene, render::SpriteBatch* sprites, render::ParticleEffects* effects, ui::UiRenderer* ui, rhi::Device* device)
+    : m_world(&world), m_renderer(renderer), m_scene(scene), m_sprites(sprites), m_effectSystem(effects), m_ui(ui), m_device(device) {
     m_primitives.query = world.query(QueryDesc().read<Primitive>());
     m_spriteAssets.query = world.query(QueryDesc().read<SpriteAsset>());
     m_colliders.query = world.query(QueryDesc().read<ColliderAsset>());
     m_animations.query = world.query(QueryDesc().read<AnimationAsset>());
     m_terrains.query = world.query(QueryDesc().read<TerrainAsset>());
+    m_effects.query = world.query(QueryDesc().read<EffectAsset>());
     m_navMeshes.query = world.query(QueryDesc().read<NavMeshAsset>());
     m_layouts.query = world.query(QueryDesc().read<UiLayoutAsset>());
 }
@@ -41,6 +43,7 @@ void AssetSync::stop() {
     m_colliders = {};
     m_animations = {};
     m_terrains = {};
+    m_effects = {};
     m_navMeshes = {};
     m_layouts = {};
     for (Retired& r : m_retired) r.terrain.reset(); // it holds assets
@@ -58,6 +61,10 @@ void AssetSync::retireMaterial(render::MaterialId id) {
     Retired& r = m_retired.emplace();
     r.material = id;
     r.fixedSteps = m_fixedSteps;
+}
+
+void AssetSync::retireShader(render::MaterialShaderId id) {
+    if (m_renderer && m_scene && id != render::kStandardShader) m_retiredShaders.push(id);
 }
 
 template <typename Component, typename Find, typename Make, typename Release>
@@ -128,6 +135,11 @@ void AssetSync::update(u64 fixedSteps) {
             ++i;
         }
     }
+    m_retiredShaders.removeIf([&](render::MaterialShaderId id) {
+        if (m_scene->usesShader(id)) return false;
+        m_renderer->removeMaterialShader(id);
+        return true;
+    });
 
     if (m_scene) {
         const auto materialOf = [](const AssetHandle<RenderMaterial>& handle, Record& now) {
@@ -185,6 +197,18 @@ void AssetSync::update(u64 fixedSteps) {
          },
          [&](const Record& record) {
              if (m_world->alive(record.entity)) m_world->remove<AnimationPlayer>(record.entity);
+         });
+    sync(m_effects, [](const EffectAsset& e, Record& now) {
+             now.asset = e.effect.get();
+             now.version = e.effect.version();
+             return now.asset != nullptr;
+         },
+         [&](Entity entity, const EffectAsset& e, Record&) {
+             const EffectPlayer* before = m_world->get<EffectPlayer>(entity);
+             m_world->add(entity, EffectPlayer{&e.effect.get()->desc, e.playing, before ? before->id : render::kInvalidEffect});
+         },
+         [&](const Record& record) {
+             if (m_world->alive(record.entity)) m_world->remove<EffectPlayer>(record.entity);
          });
     const auto retireTerrain = [&](Record& record) {
         if (!record.terrain) return;
@@ -416,63 +440,24 @@ bool finishShader(ShaderAsset& shader, void* user) {
 // --- Materials ---
 
 bool loadMaterial(RenderMaterial& material, LoadContext& context) {
-    JsonDocument document;
+    MaterialFile file;
     String error;
-    if (!parseAssetText(context.data(), document, &error)) return context.fail("%s", error.cStr());
-    render::MaterialDesc& d = material.desc;
-    for (const JsonMember& member : document.root().members()) {
-        const JsonValue& v = member.value;
-        const StringView path = v.asString();
-        const auto number = [&](f32& to) { return v.isNumber() && ((to = static_cast<f32>(v.asNumber())), true); };
-        const auto flag = [&](bool& to) { return v.isBool() && ((to = v.asBool()), true); };
-        const auto color = [&](LinearColor& to) {
-            f32* const parts[] = {&to.r, &to.g, &to.b, &to.a};
-            if (!v.isArray() || v.size() < 3 || v.size() > 4) return false;
-            for (u32 i = 0; i < v.size(); ++i) *parts[i] = static_cast<f32>(v[i].asNumber());
-            return true;
-        };
-        const auto custom = [&](u32 slot, const JsonValue& entry) {
-            const bool data = entry["data"].asBool();
-            const StringView file = entry.isString() ? entry.asString() : entry["texture"].asString();
-            if (slot >= 2 || file.empty()) return false;
-            if (data) material.customData[slot] = context.require<DataTexture>(context.besides(file).view());
-            else material.customColors[slot] = context.require<ColorTexture>(context.besides(file).view());
-            return true;
-        };
-        bool ok = true;
-        const StringView key = member.key;
-        if (key == "baseColor") ok = color(d.baseColor);
-        else if (key == "emissive") ok = color(d.emissive);
-        else if (key == "emissiveIntensity") ok = number(d.emissiveIntensity);
-        else if (key == "metallic") ok = number(d.metallic);
-        else if (key == "roughness") ok = number(d.roughness);
-        else if (key == "normalScale") ok = number(d.normalScale);
-        else if (key == "occlusionStrength") ok = number(d.occlusionStrength);
-        else if (key == "alphaCutoff") ok = number(d.alphaCutoff);
-        else if (key == "uvScale") ok = number(d.uvScale);
-        else if (key == "displacement") ok = number(d.displacement);
-        else if (key == "alphaTest") ok = flag(d.alphaTest);
-        else if (key == "transparent") ok = flag(d.transparent);
-        else if (key == "unlit") ok = flag(d.unlit);
-        else if (key == "doubleSided") ok = flag(d.doubleSided);
-        else if (key == "baseColorTexture") ok = !path.empty(), material.baseColor = context.require<ColorTexture>(context.besides(path).view());
-        else if (key == "emissiveTexture") ok = !path.empty(), material.emissive = context.require<ColorTexture>(context.besides(path).view());
-        else if (key == "normalTexture") ok = !path.empty(), material.normal = context.require<DataTexture>(context.besides(path).view());
-        else if (key == "metalRoughTexture") ok = !path.empty(), material.metalRough = context.require<DataTexture>(context.besides(path).view());
-        else if (key == "shader") ok = !path.empty(), material.shader = context.require<ShaderAsset>(context.besides(path).view());
-        else if (key == "custom") {
-            ok = v.isArray() && v.size() <= 2;
-            for (u32 i = 0; ok && i < v.size(); ++i) {
-                ok = v[i].isArray() && v[i].size() <= 4;
-                for (u32 k = 0; ok && k < v[i].size(); ++k) d.custom[i][k] = static_cast<f32>(v[i][k].asNumber());
-            }
-        } else if (key == "customTextures") {
-            ok = v.isArray();
-            for (u32 i = 0; ok && i < v.size(); ++i) ok = v[i].isNull() || custom(i, v[i]);
-        } else if (!key.startsWith("_") && key != "version") {
-            NT_LOG_WARNING("Runtime", "'%s': materials have no '%.*s'", String(context.path()).cStr(), static_cast<int>(key.size()), key.data());
-        }
-        if (!ok) return context.fail("\"%.*s\" has a value of the wrong kind", static_cast<int>(key.size()), key.data());
+    if (!readMaterialFile(context.data(), file, &error)) return context.fail("%s", error.cStr());
+    for (const MaterialFile::Other& other : file.others) {
+        if (!other.key.view().startsWith("_")) NT_LOG_WARNING("Runtime", "'%s': materials have no '%s'", String(context.path()).cStr(), other.key.cStr());
+    }
+    const auto take = [&]<typename T>(AssetHandle<T>& handle, const String& path) {
+        if (!path.empty()) handle = context.require<T>(context.besides(path.view()).view());
+    };
+    material.desc = file.desc;
+    take(material.baseColor, file.baseColor);
+    take(material.emissive, file.emissive);
+    take(material.normal, file.normal);
+    take(material.metalRough, file.metalRough);
+    take(material.shader, file.shader);
+    for (u32 i = 0; i < 2; ++i) {
+        if (file.custom[i].data) take(material.customData[i], file.custom[i].texture);
+        else take(material.customColors[i], file.custom[i].texture);
     }
     return true;
 }
@@ -491,6 +476,22 @@ bool finishMaterial(RenderMaterial& material, void* user) {
     if (material.shader.get()) d.shader = material.shader.get()->material;
     material.id = scene->addMaterial(d);
     return material.id != render::kInvalidId;
+}
+
+bool loadEffect(EffectData& effect, LoadContext& context) {
+    String error;
+    if (!render::readEffectFile(context.data(), effect.file, &error)) return context.fail("%s", error.cStr());
+    const bool drawn = syncOf(context.user()).scene() != nullptr;
+    const auto take = [&]<typename T>(AssetHandle<T>& handle, const String& path) {
+        if (drawn && !path.empty()) handle = context.require<T>(context.besides(path.view()).view());
+    };
+    for (const render::EffectFile::Emitter& e : effect.file.emitters) {
+        EffectData::Emitter& own = effect.emitters.emplace();
+        take(own.texture, e.texture);
+        take(own.mesh, e.mesh);
+        take(own.material, e.material);
+    }
+    return true;
 }
 
 bool loadGround(GroundAsset& ground, LoadContext& context) {
@@ -515,6 +516,26 @@ bool loadGround(GroundAsset& ground, LoadContext& context) {
 
 } // namespace
 
+void completeEffect(EffectData& effect) {
+    effect.desc.loops = effect.file.loops;
+    effect.desc.emitters.clear();
+    for (u32 i = 0; i < effect.file.emitters.size(); ++i) {
+        render::EffectEmitter& e = effect.desc.emitters.push(effect.file.emitters[i].values);
+        if (i >= effect.emitters.size()) continue;
+        const EffectData::Emitter& own = effect.emitters[i];
+        if (const EffectImage* picture = own.texture.get()) e.texture = picture->id;
+        const Model* const model = own.mesh.get();
+        if (model) {
+            model->forEachRigidPart([&](render::MeshId mesh, Span<const render::MaterialId> materials, const Mat4&) {
+                if (e.mesh != render::kInvalidMesh) return;
+                e.mesh = mesh;
+                if (!materials.empty()) e.material = materials[0];
+            });
+        }
+        if (const RenderMaterial* material = own.material.get(); material && material->id != render::kInvalidId) e.material = material->id;
+    }
+}
+
 void groundLayers(const GroundAsset& ground, render::TerrainMaterial (&layers)[4]) {
     for (u32 l = 0; l < 4 && l < ground.land.layers.size(); ++l) {
         const terrain::MaterialLayer& from = ground.land.layers[l];
@@ -533,6 +554,30 @@ void registerLoaders(AssetManager& assets, AssetSync& sync) {
     registerUiImage<UiImage, false>(assets, sync);
     registerUiImage<UiPixelImage, true>(assets, sync);
 
+    AssetLoader<EffectImage> effectImage;
+    effectImage.load = [](EffectImage& picture, LoadContext& context) {
+        SpriteImage read;
+        if (!loadPicture(read, context)) return false;
+        picture.image = move(read.image);
+        return true;
+    };
+    effectImage.finish = [](EffectImage& picture, void* user) {
+        if (render::ParticleEffects* const effects = syncOf(user).effects()) picture.id = effects->addTexture(picture.image);
+        picture.image = asset::Image{};
+        return true;
+    };
+    effectImage.unload = [](EffectImage& picture, void* user) {
+        if (render::ParticleEffects* const effects = syncOf(user).effects()) effects->removeTexture(picture.id);
+    };
+    effectImage.user = &sync;
+    assets.registerLoader<EffectImage>(effectImage);
+
+    AssetLoader<EffectData> effect;
+    effect.load = &loadEffect;
+    effect.finish = [](EffectData& e, void*) { return completeEffect(e), true; };
+    effect.user = &sync;
+    assets.registerLoader<EffectData>(effect);
+
     AssetLoader<UiLayout> layout;
     layout.load = &loadLayout;
     assets.registerLoader<UiLayout>(layout);
@@ -540,6 +585,7 @@ void registerLoaders(AssetManager& assets, AssetSync& sync) {
     AssetLoader<ShaderAsset> shader;
     shader.load = &loadShader;
     shader.finish = &finishShader;
+    shader.unload = [](ShaderAsset& s, void* user) { syncOf(user).retireShader(s.material); };
     shader.memoryUse = [](const ShaderAsset& s) { return s.shaders.sizeInBytes(); };
     shader.user = &sync;
     assets.registerLoader<ShaderAsset>(shader);

@@ -250,6 +250,7 @@ NT_TEST(Scenes, AssetsInTheWorld) {
     folder.write("Crate.prefab", R"({"entities": [{"name": "Crate", "components": {"Model": {"model": "@Crate.glb", "materials": ["@Red.material"]},
         "ColliderAsset": {"collider": "@Crate.collider"}, "RigidBody": {"mass": 2}}}]})");
     folder.write("Dot.png", picture.span());
+    folder.write("Puff.effect", R"({"loops": true, "emitters": [{"rate": 5, "texture": "@Dot.png"}]})");
     folder.write("Display.ui", R"({"images": {"dot": "@Dot.png", "hard": {"image": "@Dot.png", "pixelArt": true}},
         "root": {"children": [{"id": "text", "text": "Hello"}, {"id": "dot", "image": "dot"}, {"image": "hard"}]}})");
     folder.write("Level.scene", R"({"entities": [
@@ -261,6 +262,7 @@ NT_TEST(Scenes, AssetsInTheWorld) {
         {"name": "Way", "position": [30, -1, 0], "components": {"NavMesh": {"mesh": "@Flat.navmesh"}}},
         {"name": "Cat", "position": [29.5, 0, 0], "components": {"NavAgent": {"speed": 1, "radius": 0.2, "follow": "bowl"}}},
         {"name": "Bowl", "position": [30.5, 0, 0], "id": "bowl"},
+        {"name": "Smoke", "components": {"Effect": {"effect": "@Puff.effect"}}},
         {"name": "Display", "components": {"Layout": {"layout": "@Display.ui", "order": 3}}},
         {"name": "Sign", "components": {"Panel": {"size": [1, 1]}, "Layout": {"layout": "@Display.ui"}}},
         {"name": "Rope", "position": [10, 8, 0], "components": {"Joint": {"type": "Distance", "a": "hook", "b": "weight", "maxDistance": 3}}}]})");
@@ -306,6 +308,20 @@ NT_TEST(Scenes, AssetsInTheWorld) {
     engine.assets().finishLoading();
     engine.update(1.0 / 60.0);
     NT_EXPECT(display->text(display->find("text")) == "Again");
+
+    // Effects play, and follow when their file changes.
+    const EffectPlayer* smoke = world.get<EffectPlayer>(find("Smoke"));
+    NT_REQUIRE(smoke && smoke->effect && smoke->playing);
+    NT_EXPECT(smoke->effect->loops && smoke->effect->emitters.size() == 1 && smoke->effect->emitters[0].rate == 5.0f);
+    folder.write("Puff.effect", R"({"emitters": [{"rate": 9}, {}]})");
+    engine.assets().reload("Puff.effect");
+    NT_REQUIRE(engine.assets().finishLoading());
+    engine.update(1.0 / 60.0);
+    smoke = world.get<EffectPlayer>(find("Smoke"));
+    NT_EXPECT(smoke && !smoke->effect->loops && smoke->effect->emitters.size() == 2 && smoke->effect->emitters[0].rate == 9.0f);
+    world.getMut<EffectAsset>(find("Smoke"))->playing = false;
+    engine.update(1.0 / 60.0);
+    NT_EXPECT(!world.get<EffectPlayer>(find("Smoke"))->playing);
 
     // Saving leaves out what assets have made.
     const Entity roots[] = {level};

@@ -42,9 +42,9 @@ CookedKind kindByName(StringView path) {
         {".png", CookedKind::Texture},   {".jpg", CookedKind::Texture},   {".jpeg", CookedKind::Texture},     {".tga", CookedKind::Texture},       {".bmp", CookedKind::Texture},
         {".hdr", CookedKind::Texture},   {".wav", CookedKind::Sound},     {".ogg", CookedKind::Sound},        {".mp3", CookedKind::Sound},         {".glb", CookedKind::Model},
         {".gltf", CookedKind::Model},    {".model", CookedKind::Model},   {".obj", CookedKind::Model},     {".font", CookedKind::Font},        {".material", CookedKind::Material}, {".shader", CookedKind::Shader},
-        {".scene", CookedKind::Scene},   {".prefab", CookedKind::Scene},  {".collider", CookedKind::Collider}, {".skeleton", CookedKind::Skeleton}, {".clip", CookedKind::Clip},
+        {".scene", CookedKind::Scene},   {".prefab", CookedKind::Scene}, {".cutscene", CookedKind::Scene},  {".collider", CookedKind::Collider}, {".skeleton", CookedKind::Skeleton}, {".clip", CookedKind::Clip},
         {".terrain", CookedKind::Terrain}, {".navmesh", CookedKind::NavMesh},     {".ui", CookedKind::Layout},  {".strings", CookedKind::Strings},
-        {".script", CookedKind::Script}, {".settings", CookedKind::Scene}, // (of the project: names its first scene)
+        {".effect", CookedKind::Effect}, {".script", CookedKind::Script}, {".settings", CookedKind::Scene}, // (of the project: names its first scene)
     };
     const String extension = lowercase(platform::pathExtension(path));
     for (const Kind& k : kKinds) {
@@ -248,7 +248,7 @@ void AssetGraph::connectText(u32 index, Array<String>& problems) {
     const JsonValue& root = document.root();
     const CookedKind kind = m_files[index].kind;
     if (kind == CookedKind::Strings) return; // sentences, not files
-    const bool builtIn = kind != CookedKind::Scene && kind != CookedKind::Material && kind != CookedKind::Layout;
+    const bool builtIn = kind != CookedKind::Scene && kind != CookedKind::Material && kind != CookedKind::Layout && kind != CookedKind::Effect;
     Array<String> references;
     findAssetReferences(root, references);
     const String folder(platform::pathParent(m_files[index].path));
@@ -257,7 +257,7 @@ void AssetGraph::connectText(u32 index, Array<String>& problems) {
         findNames(root, names);
         for (const StringView name : names) {
             if (const SourceFile* file = at(platform::pathJoin(folder, name).view())) references.push(file->path);
-            else if (kind == CookedKind::Material) problems.push(String::format("%s: '%.*s' is missing", m_files[index].path.cStr(), static_cast<int>(name.size()), name.data()));
+            else if ((kind == CookedKind::Material || kind == CookedKind::Effect) && kindByName(name) != CookedKind::Other) problems.push(String::format("%s: '%.*s' is missing", m_files[index].path.cStr(), static_cast<int>(name.size()), name.data()));
         }
     }
     // Of terrain, the pictures of the ground become part of it; its textures, models, colliders and materials stay files.
@@ -285,7 +285,7 @@ void AssetGraph::connectText(u32 index, Array<String>& problems) {
         if (found < 0) continue;
         SourceFile& file = m_files[static_cast<u32>(found)];
         if (kind == CookedKind::Shader) file.packed = false;                                              // the source
-        if (((kind == CookedKind::Terrain && partOf) || kind == CookedKind::Layout) && file.kind == CookedKind::Texture) file.keepImage = true; // heights and weights; sharp pictures
+        if (((kind == CookedKind::Terrain && partOf) || kind == CookedKind::Layout || kind == CookedKind::Effect) && file.kind == CookedKind::Texture) file.keepImage = true; // heights and weights; pictures with sharp edges, and for particles
     }
     if (kind == CookedKind::Scene) noteTextures(root, true);
     if (kind != CookedKind::Material) return;

@@ -41,6 +41,14 @@ struct NavGeometry {
     Array<u32> indices;
     Array<u8> areas; // of each triangle
     Array<NavArea> areaNames;
+    // The ground inside of a box has another area, or cannot be walked on. Later ones win.
+    struct Zone {
+        Vec3 center{}, size{1, 1, 1};
+        f32 turn = 0.0f; // radians, around y
+        u8 area = 0;
+        bool contains(Vec3 point) const;
+    };
+    Array<Zone> zones;
 
     void add(Span<const Vec3> corners, Span<const u32> triangles, const Mat4& place = Mat4::identity(), u8 area = 0);
     void add(const geometry::Mesh& mesh, const Mat4& place = Mat4::identity(), u8 area = 0) { add(mesh.positions.span(), mesh.indices.span(), place, area); }

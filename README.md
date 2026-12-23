@@ -68,11 +68,13 @@ When a drawn picture differs from its golden image, `RenderTestOutput` in the fo
 | `.scene`, `.prefab` | Entities with their components, for levels and for things that are used many times. Prefabs can contain others, and each use can change what it needs | [SceneFile.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/SceneFile.h) |
 | `.material` | Colors, textures and settings of a surface, and its shader | [Assets.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/Assets.h) |
 | `.model` | A model made in the editor, with its polygons and materials | [EditableModel.h](Nothonics/Modules/Geometry/Include/Nothonics/Geometry/EditableModel.h) |
-| `.shader` | A Slang file to compile, for a material or for passes of the game's own | [ShaderFile.h](Nothonics/Modules/RHI/Include/Nothonics/RHI/ShaderFile.h) |
+| `.shader` | A Slang file to compile, for a material or for passes of the game's own. `"inputs"` name its numbers and pictures for the editor | [ShaderFile.h](Nothonics/Modules/RHI/Include/Nothonics/RHI/ShaderFile.h) |
 | `.collider` | A collision shape: simple ones, or made from a model | [ShapeFile.h](Nothonics/Modules/Physics/Include/Nothonics/Physics/ShapeFile.h) |
 | `.skeleton`, `.clip` | Skeletons and animations from models, to share between characters | [AnimationFile.h](Nothonics/Modules/Animation/Include/Nothonics/Animation/AnimationFile.h) |
 | `.terrain` | Terrain from a picture of its heights, with layers of ground, plants, roads and rivers | [TerrainFile.h](Nothonics/Modules/Terrain/Include/Nothonics/Terrain/TerrainFile.h) |
-| `.navmesh` | Where characters can walk: a model that was drawn for it, or found in a whole level | [NavMeshFile.h](Nothonics/Modules/Navigation/Include/Nothonics/Navigation/NavMeshFile.h) |
+| `.cutscene` | Scenes that play by themselves: actors, cameras, sounds, subtitles, events | [CutsceneFile.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/CutsceneFile.h) |
+| `.effect` | Particles from several emitters: fire, explosions, trails | [EffectFile.h](Nothonics/Modules/Render/Include/Nothonics/Render/EffectFile.h) |
+| `.navmesh` | Where characters can walk: a model that was drawn for it, or found in a level or a scene | [NavMeshFile.h](Nothonics/Modules/Navigation/Include/Nothonics/Navigation/NavMeshFile.h) |
 | `.ui` | An interface, for the screen or for a panel in the world, with its pictures | [View.h](Nothonics/Modules/UI/Include/Nothonics/UI/View.h), [Assets.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/Assets.h) |
 | `.strings` | The texts of a game in one language | [Localization.h](Nothonics/Modules/Gameplay/Include/Nothonics/Gameplay/Localization.h) |
 | `Project.settings` | Title, first scene, window and gravity of the game | [Project.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/Project.h) |

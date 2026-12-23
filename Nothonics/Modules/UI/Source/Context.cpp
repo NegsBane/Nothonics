@@ -498,6 +498,8 @@ Context::Window& Context::findWindow(Id id, Layer layer) {
 void Context::bringToFront(Window& window) { window.order = m_nextOrder++; }
 
 void Context::focusWindow(StringView title) {
+    u32 node = 0;
+    if (DockSpace* space = dockOf(combine(0, title), node)) space->nodes[node].selected = combine(0, title);
     for (const UniquePtr<Window>& w : m_windows) {
         if (w->id == combine(0, title) && w->layer == Layer::Normal) bringToFront(*w);
     }

@@ -128,7 +128,7 @@ public:
     // False: closed or rolled up, so there is no need for its contents. endWindow always.
     bool beginWindow(StringView title, const WindowDesc& desc = {});
     void endWindow();
-    void focusWindow(StringView title); // brings it to the front
+    void focusWindow(StringView title); // brings it to the front, also of the tabs at its place
     // Over everything, in pixels; does not react.
     DrawList& foreground() { return m_foreground; }
     DrawList& background() { return m_background; } // the same, under all windows

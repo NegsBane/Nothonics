@@ -20,6 +20,8 @@ public:
     void clear(); // all that was put there
     void look(const render::Camera& from);
     void turnSun(f32 yaw, f32 pitch); // radians
+    void setBackdrop(bool sky, LinearColor color = {0, 0, 0, 1}); // without the sky, the world is not drawn either
+    void showSun(bool on); // off: for scenes with one of their own
     void update(f64 deltaSeconds);
 
     Picture picture;

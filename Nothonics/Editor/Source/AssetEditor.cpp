@@ -1,5 +1,11 @@
 #include <Nothonics/Editor/AssetEditor.h>
+#include <Nothonics/Editor/AnimationEditor.h>
+#include <Nothonics/Editor/CutsceneEditor.h>
+#include <Nothonics/Editor/EffectEditor.h>
+#include <Nothonics/Editor/LayoutEditor.h>
+#include <Nothonics/Editor/MaterialEditor.h>
 #include <Nothonics/Editor/ModelEditor.h>
+#include <Nothonics/Editor/NavigationEditor.h>
 #include <Nothonics/Editor/TerrainEditor.h>
 #include <Nothonics/Platform/FileSystem.h>
 #include <Nothonics/Platform/Path.h>
@@ -20,6 +26,7 @@ bool AssetEditor::open(StringView path, String* error) {
 }
 
 bool AssetEditor::save(String* error) {
+    if (!modified()) return true;
     Array<u8> file;
     if (!writeOthers(error) || !write(file, error)) return false;
     if (platform::writeFileAtomic(platform::pathJoin(m_work.folder(), m_path).cStr(), file.data(), file.size()) != platform::FileError::None) {
@@ -52,8 +59,46 @@ void AssetEditor::readAgain() {
     show();
 }
 
+String AssetEditor::assetOf(StringView reference) const {
+    if (reference.startsWith("@")) return String(reference.removePrefix(1));
+    return platform::pathJoin(platform::pathParent(m_path), reference);
+}
+
+bool AssetEditor::pickFile(ui::Context& ui, StringView label, String& reference, StringView endings) {
+    bool changed = false;
+    const auto take = [&](StringView file) {
+        reference = "@";
+        reference += file;
+        changed = true;
+    };
+    if (ui.beginCombo(label, reference.empty() ? StringView("None") : platform::pathFileName(reference))) {
+        const String chosen = reference.empty() ? String() : assetOf(reference);
+        if (ui.selectable("None", reference.empty())) reference.clear(), changed = true;
+        Array<StringView> files;
+        m_work.files.find(endings, {}, files);
+        for (const StringView file : files) {
+            if (platform::pathFileName(file).startsWith("_")) continue; // those that editors write
+            if (ui.selectable(file, chosen == file)) take(file);
+        }
+        ui.endCombo();
+    }
+    String dropped;
+    if (ui.dropTarget("file", dropped)) {
+        Array<StringView> fitting;
+        m_work.files.find(endings, dropped, fitting);
+        if (!fitting.empty()) take(dropped);
+    }
+    return changed;
+}
+
 AssetEditor* makeAssetEditor(StringView path, Workspace& work, Stage& stage) {
     if (path.endsWith(".model")) return newObject<ModelEditor>(heapAllocator(), work, stage);
+    if (path.endsWith(".clip") || path.endsWith(".glb") || path.endsWith(".gltf")) return newObject<AnimationEditor>(heapAllocator(), work, stage);
+    if (path.endsWith(".material")) return newObject<MaterialEditor>(heapAllocator(), work, stage);
+    if (path.endsWith(".effect")) return newObject<EffectEditor>(heapAllocator(), work, stage);
+    if (path.endsWith(".cutscene")) return newObject<CutsceneEditor>(heapAllocator(), work, stage);
+    if (path.endsWith(".ui")) return newObject<LayoutEditor>(heapAllocator(), work, stage);
+    if (path.endsWith(".navmesh")) return newObject<NavigationEditor>(heapAllocator(), work, stage);
     if (path.endsWith(".terrain")) return newObject<TerrainEditor>(heapAllocator(), work, stage);
     return nullptr;
 }
@@ -61,6 +106,12 @@ AssetEditor* makeAssetEditor(StringView path, Workspace& work, Stage& stage) {
 Span<const NewFile> newFiles() {
     static constexpr NewFile files[] = {
         {"Model", "Models/Model.model", &newModel},
+        {"Material", "Materials/Material.material", &newMaterial},
+        {"Animation clip", "Animations/Clip.clip", &newClip},
+        {"Particle effect", "Effects/Fire.effect", &newEffect},
+        {"Cutscene", "Cutscenes/Intro.cutscene", &newCutscene},
+        {"User interface", "Interface/Menu.ui", &newLayout},
+        {"Navigation mesh", "Levels/Ground.navmesh", &newNavigation},
         {"Terrain", "Terrain/Land.terrain", &newTerrain},
     };
     return files;

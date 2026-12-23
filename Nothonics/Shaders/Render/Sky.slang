@@ -342,5 +342,5 @@ void captureSky(uint3 id : SV_DispatchThreadID) {
         const float3 ground = gAtmosphere.groundAlbedo.rgb / kPi * gAtmosphere.sun.w * sunTransmittance * saturate(gAtmosphere.sun.y);
         radiance = lerp(radiance, ground * 0.5 + radiance * 0.5, saturate(-direction.y * 20.0));
     }
-    gCubeOut.Store(id, float4(radiance, 1.0));
+    gCubeOut.Store(id, float4(min(radiance, 65000.0), 1.0)); // more would be infinite in this format
 }

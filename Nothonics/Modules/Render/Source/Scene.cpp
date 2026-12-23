@@ -171,6 +171,13 @@ void Scene::setMaterial(MaterialId id, const MaterialDesc& desc) {
     }
 }
 
+bool Scene::usesShader(MaterialShaderId shader) const {
+    for (const MaterialDesc& d : m_materials) {
+        if (d.shader == shader) return true;
+    }
+    return false;
+}
+
 void Scene::markInstance(InstanceId id) {
     m_dirtyMin = min(m_dirtyMin, id);
     m_dirtyMax = max(m_dirtyMax, id);

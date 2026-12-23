@@ -93,6 +93,19 @@ NT_TEST(RenderMaterials, CustomShader) {
     s.renderer.settings.path = RenderPath::Forward;
     NT_REQUIRE(s.draw(kFront, up));
     NT_EXPECT_EQ(s.channels(up + Vec3{0.25f, -0.25f, 0.0f}), kGreen);
+    // Without its shader it is like all others: where it is, and as red as its color says.
+    NT_EXPECT(s.t.scene.usesShader(shader));
+    s.renderer.removeMaterialShader(shader);
+    NT_REQUIRE(s.draw(kFront));
+    NT_EXPECT_EQ(s.channels(Stage::kCenter + Vec3{0.25f, 0.25f, 0.0f}), kRed);
+    // The places of removed ones are used again: a shader can change as often as one likes.
+    for (u32 i = 0; i < 2 * kMaxMaterialShaders; ++i) {
+        const MaterialShaderId next = s.renderer.addMaterialShader(kTestMaterialMaterial, "Test material");
+        NT_REQUIRE(next == shader);
+        if (i + 1 < 2 * kMaxMaterialShaders) s.renderer.removeMaterialShader(next);
+    }
+    NT_REQUIRE(s.draw(kFront, up));
+    NT_EXPECT_EQ(s.channels(up + Vec3{0.25f, -0.25f, 0.0f}), kGreen);
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(s.gpu.device), 0u);
 }
 

@@ -129,13 +129,14 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_world = makeUnique<ecs::World>();
     m_assets = makeUnique<asset::AssetManager>(desc.assets);
     m_modelSync = makeUnique<ModelSync>(*m_world, device ? &m_graphics->scene : nullptr);
-    m_assetSync = makeUnique<AssetSync>(*m_world, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr, device ? &m_graphics->sprites : nullptr,
+    m_assetSync = makeUnique<AssetSync>(*m_world, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr, device ? &m_graphics->sprites : nullptr, device ? &m_graphics->effects : nullptr,
                                        device && desc.ui ? &m_graphics->ui : nullptr, device);
     asset::registerLoaders(*m_assets);
     if (device) m_graphics->scene.textures().setAssets(m_assets.get());
     audio::registerLoaders(*m_assets);
     registerLoaders(*m_assets, *m_modelSync);
     registerLoaders(*m_assets, *m_assetSync);
+    registerLoaders(*m_assets, m_components);
     m_sceneSync = makeUnique<SceneSync>(*m_world, m_components);
     registerLoaders(*m_assets, *m_sceneSync);
     registerTextLoader(*m_assets);
@@ -152,7 +153,10 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_breakableSync = makeUnique<BreakableSync>(*m_world, *m_physics);
     m_terrainSync = makeUnique<TerrainSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
     m_detailSync = makeUnique<DetailSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
-    m_modelSync->forgotten = [details = m_detailSync.get()](const Model& model) { details->forget(model); };
+    m_modelSync->forgotten = [details = m_detailSync.get(), effects = device ? &m_graphics->effects : nullptr](const Model& model) {
+        details->forget(model);
+        if (effects) model.forEachRigidPart([&](render::MeshId mesh, Span<const render::MaterialId>, const Mat4&) { effects->forgetMesh(mesh); });
+    };
     m_animationSync = makeUnique<AnimationSync>(*m_world);
     m_audioSync = makeUnique<AudioSync>(*m_world, *m_audio, *m_physics, *m_physicsSync);
     m_cutsceneSync = makeUnique<CutsceneSync>(*m_world, *m_audio, *m_animationSync);
@@ -381,7 +385,7 @@ void Engine::update(f64 deltaSeconds) {
     if (!m_editing) m_scripts->update(delta, m_levels->standsStill() ? 0.0 : deltaSeconds);
     frameSystems.run(*m_world, delta);
     m_subtitles.update(static_cast<f32>(delta));
-    m_cutsceneSync->update(static_cast<f32>(delta));
+    m_cutsceneSync->update(static_cast<f32>(delta), !m_editing);
     m_world->read(m_spoken, [&](const SubtitleEvent& e) { m_subtitles.show(translated(e.speaker.view()).view(), translated(e.text.view()).view(), e.seconds, e.player.bits()); });
     m_world->read(m_cutsceneEvents, [&](const CutsceneEvent& e) {
         if (e.name == Name("end")) m_subtitles.clear(e.player.bits());

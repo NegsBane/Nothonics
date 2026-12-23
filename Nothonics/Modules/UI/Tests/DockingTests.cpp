@@ -80,6 +80,12 @@ NT_TEST(Docking, SidesAndTabs) {
     NT_EXPECT(!e.contents[0] && e.contents[2]);
     e.click({15.0f, 10.0f});
     NT_EXPECT(e.contents[0] && !e.contents[2]);
+    e.ui.focusWindow("Log");
+    e.frames(2);
+    NT_EXPECT(!e.contents[0] && e.contents[2]);
+    e.ui.focusWindow("Objects");
+    e.frames(2);
+    NT_EXPECT(e.contents[0] && !e.contents[2]);
     // Closed ones leave their room to the rest, and come back there
     e.open[0] = e.open[2] = false;
     e.frames(3);

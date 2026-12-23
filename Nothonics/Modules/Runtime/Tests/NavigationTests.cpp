@@ -2,8 +2,10 @@
 
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Navigation/PathFinder.h>
 #include <Nothonics/Runtime/Assets.h>
 #include <Nothonics/Runtime/Engine.h>
+#include <Nothonics/Runtime/LevelGround.h>
 #include <Nothonics/Test/Test.h>
 
 using namespace nt;
@@ -223,4 +225,63 @@ NT_TEST(RuntimeInterface, ScreensInOrder) {
     g.world->getMut<UiScreen>(first)->visible = true;
     g.world->getMut<UiScreen>(first)->takesInput = false;
     NT_EXPECT(click({50, 50}) && behind.clicked(behind.find("a")));
+}
+
+NT_TEST(RuntimeNavigation, GroundOfALevel) {
+    using namespace navigation;
+    Game g;
+    ecs::World& world = *g.world;
+    const auto solid = [&](Vec3 at, const physics::Shape& shape) {
+        const Entity entity = g.at(at);
+        Collider collider;
+        collider.shape = shape;
+        world.add(entity, collider);
+        return entity;
+    };
+    // Hills to the left, a floor at the same height to the right, with all kinds of things on it
+    terrain::Heightfield field(41, 41, 0.5f, {-20, 0, -10});
+    for (u32 z = 0; z < 41; ++z) {
+        for (u32 x = 0; x < 41; ++x) field.setHeight(x, z, x > 30 ? 0.0f : 0.5f * sin(static_cast<f32>(x) * 0.2f) * sin(static_cast<f32>(z) * 0.2f));
+    }
+    field.setHole(10, 10, true);
+    TerrainSurface surface;
+    surface.field = &field;
+    world.add(g.at({}), surface);
+    solid({10, -0.5f, 0}, physics::Shape::makeBox({10, 0.5f, 10}));
+    solid({4, 1, 4}, physics::Shape::makeSphere(1.0f));
+    solid({8, 1, 4}, physics::Shape::makeCapsule(0.5f, 0.5f));
+    physics::ConvexHullData hull;
+    const Vec3 corners[] = {{-1, 0, -1}, {1, 0, -1}, {1, 0, 1}, {-1, 0, 1}, {0, 2, 0}};
+    NT_REQUIRE(hull.build(corners));
+    solid({12, 0, 4}, physics::Shape::makeConvexHull(hull));
+    physics::CompoundData gate;
+    gate.add(physics::Shape::makeBox({0.25f, 1.5f, 0.25f}), {{-1.5f, 1.5f, 0}, {}});
+    gate.add(physics::Shape::makeBox({0.25f, 1.5f, 0.25f}), {{1.5f, 1.5f, 0}, {}});
+    gate.finish();
+    solid({16, 0, 4}, physics::Shape::makeCompound(gate));
+    // These are not in the way: one is moved, the other is only a place.
+    world.add(solid({4, 1, -4}, physics::Shape::makeBox({1, 1, 1})), RigidBody{});
+    world.getMut<Collider>(solid({8, 1, -4}, physics::Shape::makeBox({1, 1, 1})))->trigger = true;
+    // A crate that was turned by 45 degrees
+    world.getMut<LocalTransform>(solid({14, 0.5f, -4}, physics::Shape::makeBox({1, 0.5f, 1})))->value.rotation = Quat::fromAxisAngle({0, 1, 0}, kPi * 0.25f);
+
+    NavGeometry level;
+    collectGround(world, level);
+    NavMesh ground;
+    NavMeshSettings settings;
+    settings.cellSize = 0.1f;
+    settings.agentRadius = 0.2f;
+    NT_REQUIRE(NavMeshBuilder(settings, level).build(ground));
+    const auto open = [&](Vec3 at) { return ground.nearest(at, 0.12f).valid(); };
+    NT_EXPECT(open({2, 0, 0}) && open({4, 0, -4}) && open({8, 0, -4}) && open({16, 0, 4}) && open({6, 0, 4}));
+    NT_EXPECT(!open({4, 0, 4}) && !open({8, 0, 4}) && !open({12, 0, 4.5f}) && !open({14.5f, 0, 4}) && !open({17.5f, 0, 4}));
+    NT_EXPECT(!open({15.3f, 0, -4}) && open({15.1f, 0, -2.9f})); // the crate's corner, and what is beside it
+    NT_EXPECT(open({-15, field.sample(-15, 3), 3}) && !open({-14.75f, field.sample(-14.75f, -4.75f), -4.75f})); // the hole
+    // From the hills to the floor
+    NavWorld ways;
+    ways.add(ground);
+    ways.update();
+    PathFinder finder;
+    NavPath path;
+    NT_EXPECT(finder.find(ways, ways.nearest({-18, field.sample(-18, 0), 0}), ways.nearest({18, 0, 0}), path) && path.complete);
 }

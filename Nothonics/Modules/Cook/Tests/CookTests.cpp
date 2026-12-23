@@ -293,6 +293,9 @@ NT_TEST(Cook, MadeFromOthers) {
     writeText(settings.source, "Land.terrain", R"({"heights": "@_Source/Heights.png", "lowest": 0, "highest": 50, "layers": [{"normalTexture": "@Bumps.png"}]})");
     writePicture(settings.source, "Bumps.png", 7);
     writePicture(settings.source, "Icon.png", 8);
+    writePicture(settings.source, "Smoke.png", 6);
+    writeText(settings.source, "Puff.effect", R"({"emitters": [{"name": "Puff", "texture": "@Smoke.png"}]})");
+    writeText(settings.source, "Intro.cutscene", R"({"editScene": "Level.scene", "actors": [{"name": "Door", "position": [[0, [0, 0, 0]]]}], "events": [{"time": 1, "name": "open"}]})");
     writeText(settings.source, "Wall.material", R"({ "normalTexture": "@Bumps.png",   "roughness": 0.5 })");
     writeText(settings.source, "Box.prefab", R"({"entities": [{"components": {"Primitive": {"material": "@Wall.material"}}}]})");
     writeText(settings.source, "Level.scene", R"({"entities": [{"prefab": "@Box.prefab"}, {"components": {"Sprite": {"image": "@Icon.png"}}}]})");
@@ -309,8 +312,8 @@ NT_TEST(Cook, MadeFromOthers) {
     const bool cooked = cookAssets(settings, report);
     for (const String& problem : report.problems) NT_LOG_ERROR("CookTests", "%s", problem.cStr());
     NT_REQUIRE(cooked);
-    NT_EXPECT_EQ(report.files, 10u + kShaders);
-    NT_EXPECT_EQ(report.converted, 9u + kShaders); // not the picture of a sprite
+    NT_EXPECT_EQ(report.files, 13u + kShaders);
+    NT_EXPECT_EQ(report.converted, 11u + kShaders); // not the pictures of a sprite and of particles
     Package package;
     NT_REQUIRE(package.open(settings.package.cStr()));
     NT_EXPECT_EQ(package.count(), report.files);
@@ -334,8 +337,11 @@ NT_TEST(Cook, MadeFromOthers) {
     NT_EXPECT(!isAssetText(mesh.span()) && navigation::loadNavMesh(mesh.span(), noFiles, paths));
     Texture t;
     NT_EXPECT(readTexture(package, "Bumps.png", t) && t.format == TextureFormat::BC5); // the material says so
-    NT_EXPECT(imageFormat(readFrom("Icon.png").span()) == ImageFormat::Png);
+    NT_EXPECT(imageFormat(readFrom("Icon.png").span()) == ImageFormat::Png && imageFormat(readFrom("Smoke.png").span()) == ImageFormat::Png);
+    NT_EXPECT(readFrom("Puff.effect").size() == StringView(R"({"emitters":[{"name":"Puff","texture":"@Smoke.png"}]})").size());
     NT_EXPECT_EQ(readFrom("Wall.material").size(), StringView(R"({"normalTexture":"@Bumps.png","roughness":0.5})").size());
+    const CookedAsset* const intro = findAsset(report, "Intro.cutscene");
+    NT_EXPECT(intro && intro->packed && intro->kind == CookedKind::Scene && !readFrom("Intro.cutscene").empty());
     const CookedAsset* const level = findAsset(report, "Level.scene");
     const CookedAsset* const source = findAsset(report, "_Source/Ball.gltf");
     NT_REQUIRE(level && source);

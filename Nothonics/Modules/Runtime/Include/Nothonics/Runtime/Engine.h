@@ -65,7 +65,7 @@ struct EngineDesc {
     audio::AudioSystemDesc audio; // headless ones never open a device
     bool ui = true; // false: the program draws its own, or none
     // For editors: the world only shows itself. No time passes, no scripts run, no entity makes a sound, UiScreens are not
-    // there, and only cameras with EditorCamera draw.
+    // there, only cameras with EditorCamera draw, and Cutscene components rest. A CutscenePlayer shows the moment that it is at.
     bool editing = false;
 };
 
@@ -101,6 +101,7 @@ public:
     void shutdown();
     bool headless() const { return m_device == nullptr; }
     bool editing() const { return m_editing; }
+    void setEditing(bool editing) { m_editing = editing; } // instead of EngineDesc::editing
 
     // --- Frames -------------------------------------------------------------------------------------------------
     // True if it was for the user interface: the game's input does not get it.

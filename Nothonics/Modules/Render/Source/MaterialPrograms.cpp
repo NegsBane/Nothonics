@@ -74,7 +74,35 @@ Pipeline* createDrawPipeline(Renderer::Internal& r, const MaterialProgram& progr
 
 } // namespace
 
-bool addProgram(Renderer::Internal& r, const MaterialShaderCode& code, const char* name) {
+static void removeProgram(Renderer::Internal& r, MaterialProgram& p) {
+    const auto drop = [](auto& all, auto* one) {
+        for (u32 i = 0; i < all.size(); ++i) {
+            if (all[i] == one) return all.removeAtSwap(i);
+        }
+    };
+    for (auto& ofPass : p.pipelines) {
+        for (auto& ofCull : ofPass) {
+            for (auto& ofKind : ofCull) {
+                for (Pipeline* pipeline : ofKind) {
+                    if (!pipeline) continue;
+                    drop(r.pipelines, pipeline);
+                    destroyPipeline(r.device, pipeline);
+                }
+            }
+        }
+    }
+    p.fragments[static_cast<u32>(DrawPass::Transparent)] = nullptr; // that of Forward
+    const auto destroy = [&](ShaderModule* m) {
+        if (!m) return;
+        drop(r.shaders, m);
+        destroyShaderModule(r.device, m);
+    };
+    destroy(p.vertex), destroy(p.shadowVertex), destroy(p.task), destroy(p.mesh);
+    for (ShaderModule* m : p.fragments) destroy(m);
+    p = MaterialProgram{};
+}
+
+bool addProgram(Renderer::Internal& r, const MaterialShaderCode& code, const char* name, u32* index) {
     bool ok = true;
     MaterialProgram p;
     p.name = name;
@@ -91,16 +119,23 @@ bool addProgram(Renderer::Internal& r, const MaterialShaderCode& code, const cha
     if (r.tiledLayout) p.fragments[static_cast<u32>(DrawPass::TiledGBuffer)] = module(r, f.tiledGbuffer, ok);
     p.fragments[static_cast<u32>(DrawPass::Shadow)] = module(r, f.depth, ok);
     p.fragments[static_cast<u32>(DrawPass::Marks)] = module(r, f.mark, ok);
-    if (!ok || !p.vertex) return false;
-    r.programs.push(p);
+    if (!ok || !p.vertex) return removeProgram(r, p), false;
+    u32 at = 0; // the place of one that was removed, or a new one
+    while (at < r.programs.size() && r.programs[at].vertex) ++at;
+    if (at == kMaxMaterialShaders) return removeProgram(r, p), false;
+    if (at == r.programs.size()) r.programs.push(p);
+    else r.programs[at] = p;
+    if (index) *index = at;
     // What nearly every scene draws with it.
-    const u32 group = (r.programs.size() - 1) * 4 + static_cast<u32>(CullMode::Back);
-    return drawPipeline(r, DrawPass::DepthNormal, group, false, 1) && drawPipeline(r, DrawPass::Forward, group, false, 1) &&
-           drawPipeline(r, DrawPass::Shadow, group, false, 1);
+    const u32 group = at * 4 + static_cast<u32>(CullMode::Back);
+    if (drawPipeline(r, DrawPass::DepthNormal, group, false, 1) && drawPipeline(r, DrawPass::Forward, group, false, 1) &&
+        drawPipeline(r, DrawPass::Shadow, group, false, 1)) return true;
+    removeProgram(r, r.programs[at]);
+    return false;
 }
 
 Pipeline* drawPipeline(Renderer::Internal& r, DrawPass pass, u32 group, bool meshlets, u32 samples) {
-    const u32 shader = group / 4 < r.programs.size() ? group / 4 : 0;
+    const u32 shader = group / 4 < r.programs.size() && r.programs[group / 4].vertex ? group / 4 : 0;
     // Shadows come from both sides of a surface: nothing leaks light where a mesh is open.
     const u32 cull = pass == DrawPass::Shadow ? 0 : group % 4;
     Pipeline*& pipeline = r.programs[shader].pipelines[static_cast<u32>(pass)][cull][meshlets ? 1 : 0][samples > 1 ? 1 : 0];
@@ -110,11 +145,16 @@ Pipeline* drawPipeline(Renderer::Internal& r, DrawPass pass, u32 group, bool mes
 
 MaterialShaderId Renderer::addMaterialShader(const MaterialShaderCode& code, const char* name) {
     Internal& r = *m_internal;
-    if (r.programs.size() >= kMaxMaterialShaders || !addProgram(r, code, name)) {
-        NT_LOG_ERROR("Render", "The material shader '%s' cannot be used%s", name, r.programs.size() >= kMaxMaterialShaders ? ": too many" : "");
-        return kStandardShader;
-    }
-    return r.programs.size() - 1;
+    u32 index = kStandardShader;
+    if (addProgram(r, code, name, &index)) return index;
+    u32 used = 0;
+    for (const MaterialProgram& p : r.programs) used += p.vertex ? 1 : 0;
+    NT_LOG_ERROR("Render", "The material shader '%s' cannot be used%s", name, used >= kMaxMaterialShaders ? ": too many" : "");
+    return kStandardShader;
+}
+
+void Renderer::removeMaterialShader(MaterialShaderId id) {
+    if (id != kStandardShader && id < m_internal->programs.size()) removeProgram(*m_internal, m_internal->programs[id]);
 }
 
 } // namespace nt::render

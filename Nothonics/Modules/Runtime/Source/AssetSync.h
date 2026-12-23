@@ -12,7 +12,7 @@ namespace nt::runtime {
 class AssetSync {
 public:
     // Null: headless
-    AssetSync(ecs::World& world, render::Renderer* renderer, render::Scene* scene, render::SpriteBatch* sprites, ui::UiRenderer* ui, rhi::Device* device);
+    AssetSync(ecs::World& world, render::Renderer* renderer, render::Scene* scene, render::SpriteBatch* sprites, render::ParticleEffects* effects, ui::UiRenderer* ui, rhi::Device* device);
     ~AssetSync();
     // After AssetManager::update. `fixedSteps`: how many there have been.
     void update(u64 fixedSteps);
@@ -22,6 +22,7 @@ public:
     render::Renderer* renderer() const { return m_renderer; }
     render::Scene* scene() const { return m_scene; }
     render::SpriteBatch* sprites() const { return m_sprites; }
+    render::ParticleEffects* effects() const { return m_effectSystem; }
     ui::UiRenderer* ui() const { return m_ui; } // null without a GPU or an interface
     rhi::Device* device() const { return m_device; }
     ui::View* layoutOf(Entity entity);
@@ -29,6 +30,7 @@ public:
     // What an asset leaves behind when it is unloaded: used until the entities have changed.
     void retire(physics::ShapeData&& shape);
     void retireMaterial(render::MaterialId id);
+    void retireShader(render::MaterialShaderId id); // when the last material that uses it is gone
 
 private:
     struct Record {
@@ -69,6 +71,7 @@ private:
     render::Renderer* m_renderer;
     render::Scene* m_scene;
     render::SpriteBatch* m_sprites;
+    render::ParticleEffects* m_effectSystem;
     ui::UiRenderer* m_ui;
     rhi::Device* m_device;
     Table<Primitive> m_primitives;
@@ -76,11 +79,13 @@ private:
     Table<ColliderAsset> m_colliders;
     Table<AnimationAsset> m_animations;
     Table<TerrainAsset> m_terrains;
+    Table<EffectAsset> m_effects;
     Table<NavMeshAsset> m_navMeshes;
     Table<UiLayoutAsset> m_layouts;
     Array<SharedMesh> m_meshes; // kept: there are few
     render::MaterialId m_gray = render::kInvalidId;
     Array<Retired> m_retired;
+    Array<render::MaterialShaderId> m_retiredShaders;
     u64 m_fixedSteps = 0;
 };
 

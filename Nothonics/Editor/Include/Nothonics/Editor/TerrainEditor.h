@@ -72,8 +72,6 @@ private:
     void groundPanel(ui::Context& ui);
     void plantsPanel(ui::Context& ui);
     void pathsPanel(ui::Context& ui);
-    // A file of the project, written as "@Textures/Grass.png"
-    bool pickFile(ui::Context& ui, StringView label, String& reference, StringView endings);
     bool pickLayer(ui::Context& ui, StringView label, i32& layer, StringView none);
     void readStamp();
 

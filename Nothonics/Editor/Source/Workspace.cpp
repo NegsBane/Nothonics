@@ -63,6 +63,8 @@ StringView endingsOf(StringView assetType) {
         {"nt::animation::Skeleton", ".skeleton"},
         {"nt::animation::CompressedClip", ".clip"},
         {"nt::runtime::GroundAsset", ".terrain"},
+        {"nt::runtime::EffectData", ".effect"},
+        {"nt::runtime::CutsceneData", ".cutscene"},
         {"nt::navigation::NavMesh", ".navmesh"},
         {"nt::audio::Sound", kSounds},
     };
@@ -253,6 +255,8 @@ NodeId Workspace::place(StringView file, const Transform& place, NodeId parent) 
     if (endsWithOne(file, ".scene")) return with(R"({"Scene": {"scene": $}})");
     if (endsWithOne(file, kSounds)) return with(R"({"Sound": {"sound": $}})");
     if (endsWithOne(file, ".terrain")) return with(R"({"Terrain": {"terrain": $}})");
+    if (endsWithOne(file, ".effect")) return with(R"({"Effect": {"effect": $}})");
+    if (endsWithOne(file, ".cutscene")) return with(R"({"Cutscene": {"cutscene": $}})");
     if (endsWithOne(file, ".navmesh")) return with(R"({"NavMesh": {"mesh": $}})");
     if (endsWithOne(file, ".ui")) return with(R"({"Layout": {"layout": $}})");
     if (endsWithOne(file, ".script")) return with(R"({"Script": {"script": $}})");

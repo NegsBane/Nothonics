@@ -83,6 +83,18 @@ NT_TEST(AnimationFile, FromModels) {
     }
     NT_EXPECT(!loadClip(skeletonFile.span(), load, clip, &error));
 
+    // What is written is what was read.
+    ClipText first, second;
+    String written;
+    NT_REQUIRE(readClipText(bytesOf(text), first, &error));
+    writeClipText(first, written);
+    NT_REQUIRE(readClipText(bytesOf(written), second, &error));
+    NT_EXPECT(second.model == "@Models/Arm.glb" && second.animation == "Wave" && !second.loops && second.settings.tolerance == 0.0002f && second.skin == ClipText::kFirstSkin);
+    NT_EXPECT(second.events.size() == 2 && second.events[0].name.view() == "Up" && second.events[1].time == 0.8f && second.events[1].value == 2.0f);
+    String plain;
+    writeClipText({}, plain);
+    NT_EXPECT(plain == "{}\n");
+
     test::fuzz(clipFile.span().subspan(24), [&](Span<const u8> damaged) {
         Array<u8> whole;
         writeVersionedFile({fileType("CLIP"), 1, 1, {}}, damaged, whole);

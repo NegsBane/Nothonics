@@ -97,7 +97,30 @@ NT_TEST(NavMesh, Files) {
     NT_REQUIRE(loadNavMesh(bytesOf(R"({"model": "@Crates.glb", "generate": {"cellSize": 0.1, "agentRadius": 0.3, "smallestArea": 0.5}, "areas": [{"name": "Ground"}, {"name": "Water", "blocked": true}]})"), load, same, &error));
     NT_EXPECT(same.nearest({0, 1, 0}, 0.1f).valid() && same.nearest({6, 1, 0}, 0.1f).valid() && !same.nearest({2, 1, 0}, 0.9f).valid() && !same.nearest({0.8f, 1, 0}, 0.05f).valid());
 
-    const char* const wrong[] = {R"({"model": "@Crates.glb", "generate": 3})", R"({"model": "@Crates.glb", "generate": {"agentRadius": 3}})", R"({})", R"({"model": "@Boxes.glb"})", R"({"model": "@Crates.glb", "node": "Crate9"})", R"({"model": "@Crates.glb", "areas": [{"cost": 2}]})",
+    // What is edited comes back as it was, and the ground of a scene is in another file.
+    NavMeshSource source, again;
+    NT_REQUIRE(readNavMeshSource(bytesOf(R"({"scene": "Levels/Hall.scene", "mesh": "@Levels/_Hall.navmesh", "areas": [{"name": "Ground"}, {"name": "Mud", "cost": 3}, {"name": "Lava", "blocked": true}],
+        "generate": {"cellSize": 0.1, "agentRadius": 0.3, "solid": false}, "zones": [{"center": [0, 1, 0], "size": [1, 1, 1], "turn": 45, "area": "Mud"}], "links": [{"from": [0, 1, 0], "to": [6, 1, 0], "radius": 1, "area": "Mud", "twoWay": false}]})"), source, &error));
+    String written, twice;
+    writeNavMeshSource(source, written);
+    NT_REQUIRE(readNavMeshSource(bytesOf(written.cStr()), again, &error));
+    writeNavMeshSource(again, twice);
+    NT_EXPECT(written == twice && again.scene == "Levels/Hall.scene" && again.zones.size() == 1 && again.zones[0].turn == 45.0f && again.links.size() == 1 && !again.links[0].twoWay && !again.settings.solid && again.areas[2].blocked);
+    NT_EXPECT(again.areaNamed("Mud") == 1 && again.areaNamed("Lava") == NavGeometry::kBlocked && again.areaNamed("Sand") == 0);
+    const auto loadGround = [&](StringView path, Array<u8>& out) {
+        out = file;
+        return path == "@Levels/_Hall.navmesh";
+    };
+    NT_REQUIRE(loadNavMesh(bytesOf(written.cStr()), loadGround, same, &error));
+    NT_EXPECT(same.polygons().size() == 6 && same.areas()[1].name == "Mud" && same.cost(same.nearest({2.2f, 1, 0.5f}).polygon) == 3.0f && same.links().size() == 1 && same.links()[0].toPolygon != NavMesh::kNone);
+
+    // Zones: half of the first crate is mud, a corner of the last one is lava.
+    NT_REQUIRE(loadNavMesh(bytesOf(R"({"model": "@Crates.glb", "generate": {"cellSize": 0.05, "agentRadius": 0.1, "smallestArea": 0.1}, "areas": [{"name": "Ground"}, {"name": "Mud", "cost": 3}, {"name": "Lava", "blocked": true}],
+        "zones": [{"center": [-0.5, 1, 0], "size": [1, 1, 3], "area": "Mud"}, {"center": [7, 1, 1], "size": [1.4, 1, 1.4], "turn": 45, "area": "Lava"}]})"), load, same, &error));
+    NT_EXPECT(same.cost(same.nearest({-0.5f, 1, 0}).polygon) == 3.0f && same.cost(same.nearest({0.5f, 1, 0}).polygon) == 1.0f);
+    NT_EXPECT(!same.nearest({6.75f, 1, 0.75f}, 0.05f).valid() && same.nearest({5.3f, 1, -0.7f}, 0.05f).valid());
+
+    const char* const wrong[] = {R"({"scene": "Levels/Hall.scene"})", R"({"model": "@Crates.glb", "generate": {}, "zones": [{"center": [0, 0, 0], "size": [1, 1, 1], "area": "Tar"}]})", R"({"model": "@Crates.glb", "generate": 3})", R"({"model": "@Crates.glb", "generate": {"agentRadius": 3}})", R"({})", R"({"model": "@Boxes.glb"})", R"({"model": "@Crates.glb", "node": "Crate9"})", R"({"model": "@Crates.glb", "areas": [{"cost": 2}]})",
                                  R"({"model": "@Crates.glb", "links": [{"from": [0, 1, 0], "to": [20, 1, 0]}]})"};
     for (const char* bad : wrong) {
         error.clear();

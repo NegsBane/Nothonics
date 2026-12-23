@@ -12,12 +12,15 @@
 //   physics::ShapeData  .collider                 ColliderAsset      (Physics/ShapeFile.h)
 //   animation::Skeleton, CompressedClip  .skeleton .clip  AnimationAsset  (Animation/AnimationFile.h)
 //   GroundAsset         .terrain                  TerrainAsset       (Terrain/TerrainFile.h)
+//   EffectData          .effect                   EffectAsset        (Render/EffectFile.h)
+//   EffectImage                images             (effects)
 //   navigation::NavMesh        .navmesh           NavMeshAsset       (Navigation/NavMeshFile.h)
 //   UiLayout                   .ui                UiLayoutAsset      (UI/View.h)
 //   UiImage, UiPixelImage      images             (layouts)
 //   ui::Font                   .ttf .otf .font                       (UI/FontFile.h)
 //   ShaderAsset                .shader            (materials)        (RHI/ShaderFile.h)
 //   gameplay::StringTable      .strings                              (Gameplay/Localization.h, Engine::addTexts)
+//   CutsceneData               .cutscene          CutsceneAsset      (Runtime/CutsceneFile.h)
 //   ScriptFile                 .script            Script             (Runtime/Scripts.h)
 //   SceneData                  .scene .prefab     SceneAsset         (Runtime/SceneFile.h)
 //
@@ -29,6 +32,7 @@
 #include <Nothonics/Navigation/NavMesh.h>
 #include <Nothonics/Physics/ShapeFile.h>
 #include <Nothonics/RHI/ShaderFile.h>
+#include <Nothonics/Render/EffectFile.h>
 #include <Nothonics/Runtime/Model.h>
 #include <Nothonics/Terrain/TerrainFile.h>
 #include <Nothonics/UI/DrawList.h>
@@ -99,6 +103,33 @@ struct Primitive {
     bool visible = true;
 };
 geometry::Mesh primitiveMesh(PrimitiveShape shape, Vec3 size);
+
+// --- Particle effects ---------------------------------------------------------------------------------------------------
+
+struct EffectImage {
+    render::EffectTexture id = render::kSoftDot; // that too when headless
+    asset::Image image; // while loading
+};
+
+// An effect with what it needs from other files
+struct EffectData {
+    render::EffectFile file;
+    render::EffectDesc desc; // ready to play; without a GPU, only to be simulated
+    struct Emitter {
+        asset::AssetHandle<EffectImage> texture;
+        asset::AssetHandle<Model> mesh; // its first part
+        asset::AssetHandle<RenderMaterial> material;
+    };
+    Array<Emitter> emitters;
+};
+// The description from the file and what has arrived
+void completeEffect(EffectData& effect);
+
+// Makes an EffectPlayer. Effects that do not loop play once: when they appear, and when `playing` becomes true again.
+struct EffectAsset {
+    asset::AssetHandle<EffectData> effect;
+    bool playing = true;
+};
 
 // --- 2D ---------------------------------------------------------------------------------------------------------------
 

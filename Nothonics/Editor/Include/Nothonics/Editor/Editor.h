@@ -70,6 +70,7 @@ public:
     bool openAsset(StringView path);
     AssetEditor* shownAsset() const { return m_shown < m_assetEditors.size() ? m_assetEditors[m_shown] : nullptr; } // null: the scene
     void showScene() { showAsset(kScene); }
+    Stage& stage() { return m_stage; }
     void startPlaying();
     void startCooking();
     void stopPlaying();

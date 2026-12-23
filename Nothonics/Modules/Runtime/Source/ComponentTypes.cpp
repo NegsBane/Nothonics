@@ -1,4 +1,5 @@
 #include <Nothonics/Runtime/Assets.h>
+#include <Nothonics/Runtime/CutsceneFile.h>
 #include <Nothonics/Runtime/SceneFile.h>
 
 // The engine's components in scenes: their names, and the names of their members. Values that are missing keep the defaults of
@@ -260,6 +261,11 @@ void terrainSurface(Fields& f, TerrainAsset& t) {
     surface(f, t.material, t.filter);
 }
 
+void effect(Fields& f, EffectAsset& e) {
+    f("effect", e.effect);
+    f("playing", e.playing);
+}
+
 void sprite(Fields& f, SpriteAsset& s) {
     f("image", s.image);
     f("pixelArt", s.pixels); // instead: keeps its hard pixels
@@ -474,6 +480,14 @@ void sound(Fields& f, AudioSource& s) {
     f("occluded", s.occluded);
 }
 
+void cutscene(Fields& f, CutsceneAsset& c) {
+    f("cutscene", c.cutscene);
+    f("camera", c.camera);
+    f("playing", c.playing);
+    f("loops", c.loops);
+    f("speed", c.speed);
+}
+
 void listener(Fields& f, AudioListener& l) { f("active", l.active); }
 
 void saved(Fields& f, Saved& s) { f("id", s.id); }
@@ -497,6 +511,7 @@ void addEngineComponents(ComponentTypes& types) {
     types.add<NavConnector>("NavConnector", &navConnector);
     types.add<NavAgent>("NavAgent", &navAgent);
     types.add<TerrainAsset>("Terrain", &terrainSurface);
+    types.add<EffectAsset>("Effect", &effect);
     types.add<SpriteAsset>("Sprite", &sprite);
     types.add<LightSource2D>("Light2D", &light2D);
     types.add<LightBlocker2D>("LightBlocker2D", &blocker2D);
@@ -512,6 +527,7 @@ void addEngineComponents(ComponentTypes& types) {
     types.add<AnimationAsset>("Animation", &animation);
     types.add<AudioSource>("Sound", &sound);
     types.add<AudioListener>("Listener", &listener);
+    types.add<CutsceneAsset>("Cutscene", &cutscene);
     types.add<Script>("Script", &scriptOf);
     types.add<Saved>("Saved", &saved);
 }

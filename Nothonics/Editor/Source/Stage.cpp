@@ -21,7 +21,7 @@ bool Stage::start(rhi::Device* device, StringView assetFolder, String* error) {
     }
     if (device) m_engine->clearColor = {0.05f, 0.05f, 0.06f, 1};
     m_sun = world().create(ecs::LocalTransform{}, runtime::SunLight{});
-    m_eye = world().create(ecs::LocalTransform{}, runtime::CameraView{});
+    m_eye = world().create(ecs::LocalTransform{}, runtime::CameraView{}, runtime::EditorCamera{});
     turnSun(-0.35f, -0.75f); // from the left of where one looks at first
     return true;
 }
@@ -51,6 +51,17 @@ void Stage::look(const render::Camera& from) {
 
 void Stage::turnSun(f32 yaw, f32 pitch) {
     world().getMut<ecs::LocalTransform>(m_sun)->value.rotation = normalize(Quat::fromAxisAngle({0, 1, 0}, yaw) * Quat::fromAxisAngle({1, 0, 0}, pitch));
+}
+
+void Stage::showSun(bool on) {
+    if (on == world().has<runtime::SunLight>(m_sun)) return;
+    if (on) world().add(m_sun, runtime::SunLight{});
+    else world().remove<runtime::SunLight>(m_sun);
+}
+
+void Stage::setBackdrop(bool sky, LinearColor color) {
+    world().getMut<runtime::CameraView>(m_eye)->active = sky;
+    m_engine->clearColor = sky ? LinearColor{0.05f, 0.05f, 0.06f, 1} : color;
 }
 
 void Stage::update(f64 deltaSeconds) {

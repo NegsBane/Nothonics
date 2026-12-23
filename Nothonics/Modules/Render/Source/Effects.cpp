@@ -142,8 +142,17 @@ EffectTexture ParticleEffects::addTexture(const Image& image) {
         asset::halveImage(level, true, next);
         level = static_cast<Image&&>(next);
     }
+    for (u32 i = 0; i < m_gpu->textures.size(); ++i) { // the place of one that was removed
+        if (!m_gpu->textures[i]) return m_gpu->textures[i] = texture, i;
+    }
     m_gpu->textures.push(texture);
     return m_gpu->textures.size() - 1;
+}
+
+void ParticleEffects::removeTexture(EffectTexture texture) {
+    if (!m_gpu || texture == kSoftDot || texture >= m_gpu->textures.size()) return;
+    destroyTexture(m_gpu->objects.device, m_gpu->textures[texture]);
+    m_gpu->textures[texture] = nullptr;
 }
 
 // --- Effects --------------------------------------------------------------------------------------------
@@ -189,6 +198,21 @@ void ParticleEffects::remove(EffectId id) {
     clear(*effect);
     m_effects[id & 0xFFFF].reset();
     ++m_generations[id & 0xFFFF];
+}
+
+void ParticleEffects::forgetMesh(MeshId mesh) {
+    for (UniquePtr<Effect>& effect : m_effects) {
+        if (!effect || mesh == kInvalidMesh) continue;
+        for (u32 i = 0; i < effect->emitters.size(); ++i) {
+            EffectEmitter& e = effect->desc.emitters[i];
+            if (e.draw != EffectDraw::Meshes || e.mesh != mesh) continue;
+            e.mesh = kInvalidMesh;
+            for (EffectParticle& p : effect->emitters[i].particles) {
+                if (p.instance != kInvalidId && m_scene) m_scene->removeInstance(p.instance);
+                p.instance = kInvalidId;
+            }
+        }
+    }
 }
 
 void ParticleEffects::clear(Effect& effect) {
@@ -564,7 +588,7 @@ void ParticleEffects::transparent(FeatureContext& context) {
             cmdBindGroup(cmd, 1, context.sceneGroup);
             bound = pipeline;
         }
-        rhi::Texture* const texture = m_gpu->textures[e.texture < m_gpu->textures.size() ? e.texture : kSoftDot];
+        rhi::Texture* const texture = m_gpu->textures[e.texture < m_gpu->textures.size() && m_gpu->textures[e.texture] ? e.texture : kSoftDot];
         const BindGroupEntry entries[] = {textureEntry(0, textureView(texture)), samplerEntry(1, m_gpu->sampler), textureEntry(2, context.sceneDepth)};
         cmdBindGroup(cmd, 2, m_gpu->groups.make(device, context.frameIndex, m_gpu->layout, entries, "Particle effect"));
         cmdPushConstants(cmd, EffectPush{e.softness, e.lit ? 1u : 0u, {}});

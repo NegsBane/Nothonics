@@ -49,7 +49,10 @@ public:
     virtual void cancel() {} // Escape while the button is down
     virtual void hover(Vec2 mouse) { NT_UNUSED(mouse); }
     virtual Aabb bounds() const { return {{-1, 0, -1}, {1, 2, 1}}; } // to look at
+    virtual render::Camera eye() const { return view.camera(); } // through which the stage is seen
+    virtual ui::Rect pictureIn(const ui::Rect& area) const { return area; } // where the stage is seen
     virtual bool wantsGrid() const { return true; }
+    virtual bool hasTimeline() const { return false; } // draws a window with this name
     virtual void seal() {}   // nothing is held anymore: the next change is a step of its own
 
     Viewport view;
@@ -63,6 +66,9 @@ protected:
     virtual void saved() = 0;
     // Files that belong to this one, before it is written itself
     virtual bool writeOthers(String* error) { NT_UNUSED(error); return true; }
+    // A field for a file of the project, written as "@Textures/Grass.png". Files can be dropped on it. True: it was changed
+    bool pickFile(ui::Context& ui, StringView label, String& reference, StringView endings);
+    String assetOf(StringView reference) const; // the path of that, or of one beside this file
 
     Workspace& m_work;
     Stage& m_stage;

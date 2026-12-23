@@ -66,7 +66,12 @@ void prefilterEnvironment(uint3 id : SV_DispatchThreadID) {
         const float pdf = (a * a / (kPi * d * d)) * 0.25; // D * NoH / (4 VoH) with V = N
         const float sampleSolidAngle = 1.0 / (float(gIbl.samples) * pdf + 1e-6);
         const float lod = max(0.5 * log2(sampleSolidAngle / texelSolidAngle) + 1.0, 0.0);
-        sum += gSource.SampleLevel(gSampler, L, lod).rgb * NoL;
+        // One texel that is not a number would spoil all that is near it. Pictures of skies can have them, and software
+        // renderers read some at the edges of small faces.
+        const float3 light = gSource.SampleLevel(gSampler, L, lod).rgb;
+        const uint3 bits = asuint(light) & 0x7fffffff;
+        if (max(bits.x, max(bits.y, bits.z)) >= 0x7f800000) continue;
+        sum += light * NoL;
         weight += NoL;
     }
     gDest.Store(id, float4(sum / max(weight, 1e-4), 1.0));

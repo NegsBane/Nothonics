@@ -167,6 +167,7 @@ public:
     void setMaterial(MaterialId id, const MaterialDesc& desc);
     void removeMaterial(MaterialId id); // no instance may use it anymore
     const MaterialDesc& material(MaterialId id) const { return m_materials[id]; }
+    bool usesShader(MaterialShaderId shader) const; // a material of this scene does
 
     // An instance of a mesh with several parts takes one slot per part, linked by nextPart(). Its id is that
     // of the first; every function here takes that id and affects all parts.

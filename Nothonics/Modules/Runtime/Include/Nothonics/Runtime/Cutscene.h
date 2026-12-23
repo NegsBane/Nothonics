@@ -22,6 +22,9 @@
 
 namespace nt::runtime {
 
+class ComponentTypes;
+
+// Cutscenes can also be files, which the editor makes: see CutsceneFile.h.
 class Cutscene {
     template <typename T>
     struct Same { // keeps T from being guessed from the function
@@ -85,7 +88,7 @@ public:
     void animate(u32 actor, f32 start, const animation::Clip& clip, const ClipDesc& desc);
     void animate(u32 actor, f32 start, const animation::Clip& clip) { animate(actor, start, clip, ClipDesc{}); }
     Shot& shot(f32 start, u32 camera, f32 glide = 0.0f); // the reference is valid until the next call
-    void sound(f32 start, const audio::Sound& sound, u32 actor = kNobody, f32 volume = 1.0f);
+    void sound(f32 start, const audio::Sound& sound, u32 actor = kNobody, f32 volume = 1.0f, bool loop = false);
     void event(f32 time, StringView name, f32 value = 0.0f, bool always = false);
     void subtitle(f32 start, f32 end, StringView speaker, StringView text);
     // Any number of a component over time. The function must not capture anything.
@@ -97,6 +100,9 @@ public:
         m_properties.push(p);
         return p->track;
     }
+
+    // The same by names, as in scenes: "Light", "intensity". Up to 4 numbers. The types have to outlive the cutscene.
+    void member(u32 actor, StringView component, StringView name, const ComponentTypes& types, Array<f32> times, Array<Vec4> values);
 
     f32 returnGlide = 0.0f; // the camera glides back to where the game had it, in the last seconds
     f32 minDuration = 0.0f;
@@ -120,6 +126,15 @@ private:
             set(*world.getMut<Component>(entity), track.sample(time));
         }
         f32 end() const override { return track.empty() ? 0.0f : track.times.back(); }
+        void destroy() override { deleteObject(heapAllocator(), this); }
+    };
+    struct MemberProperty final : PropertyBase {
+        const ComponentTypes* types = nullptr;
+        String component, member;
+        Array<f32> times;
+        Array<Vec4> values;
+        void apply(ecs::World& world, Entity entity, f32 time) const override;
+        f32 end() const override { return times.empty() ? 0.0f : times.back(); }
         void destroy() override { deleteObject(heapAllocator(), this); }
     };
 

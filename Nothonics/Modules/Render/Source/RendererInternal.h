@@ -414,7 +414,7 @@ rhi::Texture* makeTexture(rhi::Device* device, rhi::TextureType type, rhi::Forma
                           rhi::TextureUsage usage, const char* name);
 
 // --- Materials (MaterialPrograms.cpp)
-bool addProgram(Renderer::Internal& r, const MaterialShaderCode& code, const char* name);
+bool addProgram(Renderer::Internal& r, const MaterialShaderCode& code, const char* name, u32* index = nullptr);
 // The pipeline that draws a group of instances (gpu::kDrawGroups) in a pass; null when it cannot be created.
 rhi::Pipeline* drawPipeline(Renderer::Internal& r, DrawPass pass, u32 group, bool meshlets, u32 samples);
 

@@ -78,7 +78,60 @@ bool readSource(const JsonValue& text, FileLoader load, geometry::ModelData& mod
     return importSkeleton(model, skin, skeleton) || fail(error, "the model's skeleton is not valid");
 }
 
+bool readClip(const JsonValue& text, ClipText& clip, String* error) {
+    clip.model = text["model"].asString();
+    clip.animation = text["animation"].asString();
+    clip.skin = static_cast<i32>(text["skin"].asInt(ClipText::kFirstSkin));
+    clip.loops = text["loops"].asBool(true);
+    for (const JsonValue& event : text["events"].items()) {
+        const ClipEvent made{static_cast<f32>(event["time"].asNumber()), Name(event["name"].asString()), static_cast<f32>(event["value"].asNumber())};
+        if (made.name.isEmpty() || made.time < 0.0f) return fail(error, "an event needs a name, and a time from 0 to the end");
+        u32 at = clip.events.size();
+        clip.events.push(made);
+        for (; at > 0 && clip.events[at - 1].time > made.time; --at) swap(clip.events[at], clip.events[at - 1]);
+    }
+    CompressionSettings& s = clip.settings;
+    const auto number = [&](const char* key, f32& value) { value = static_cast<f32>(text[key].asNumber(static_cast<f64>(value))); };
+    number("tolerance", s.tolerance);
+    number("skinDistance", s.skinDistance);
+    number("sampleRate", s.sampleRate);
+    s.sampleRate = clamp(s.sampleRate, 1.0f, 240.0f);
+    return true;
+}
+
 } // namespace
+
+bool readClipText(Span<const u8> file, ClipText& clip, String* error) {
+    JsonDocument document;
+    return parseAssetText(file, document, error) && readClip(document.root(), clip, error);
+}
+
+void writeClipText(const ClipText& clip, String& text) {
+    JsonWriter writer(text, true);
+    writer.beginObject();
+    if (!clip.model.empty()) writer.key("model").string(clip.model);
+    if (!clip.animation.empty()) writer.key("animation").string(clip.animation);
+    if (clip.skin != ClipText::kFirstSkin) writer.key("skin").integer(clip.skin);
+    if (!clip.loops) writer.key("loops").boolean(false);
+    if (!clip.events.empty()) {
+        writer.key("events").beginArray();
+        for (const ClipEvent& event : clip.events) {
+            writer.beginObject().key("time").number(event.time).key("name").string(event.name.view());
+            if (event.value != 0.0f) writer.key("value").number(event.value);
+            writer.endObject();
+        }
+        writer.endArray();
+    }
+    const CompressionSettings usual;
+    const auto number = [&](const char* key, f32 value, f32 other) {
+        if (value != other) writer.key(key).number(value);
+    };
+    number("tolerance", clip.settings.tolerance, usual.tolerance);
+    number("skinDistance", clip.settings.skinDistance, usual.skinDistance);
+    number("sampleRate", clip.settings.sampleRate, usual.sampleRate);
+    writer.endObject();
+    text += "\n";
+}
 
 bool loadSkeleton(Span<const u8> file, FileLoader load, Skeleton& out, String* error) {
     out = Skeleton{};
@@ -119,19 +172,14 @@ bool loadClip(Span<const u8> file, FileLoader load, CompressedClip& out, String*
         if (index >= model.animations.size()) return fail(error, String::format("the model has no animation '%.*s'", static_cast<int>(wanted.size()), wanted.data()));
         KeyframeClip keys;
         if (!importClip(model, index, skin, skeleton, keys)) return fail(error, "the animation is not valid");
-        keys.loops = text["loops"].asBool(true);
-        for (const JsonValue& event : text["events"].items()) {
-            const ClipEvent made{static_cast<f32>(event["time"].asNumber()), Name(event["name"].asString()), static_cast<f32>(event["value"].asNumber())};
-            if (made.name.isEmpty() || made.time < 0.0f || made.time > keys.duration) return fail(error, String::format("an event needs a name, and a time from 0 to %.3f", static_cast<f64>(keys.duration)));
-            u32 at = keys.events.size();
-            keys.events.push(made);
-            for (; at > 0 && keys.events[at - 1].time > made.time; --at) swap(keys.events[at], keys.events[at - 1]);
+        ClipText clip;
+        if (!readClip(text, clip, error)) return false;
+        for (const ClipEvent& event : clip.events) {
+            if (event.time > keys.duration) return fail(error, String::format("the event '%s' is after the end, which is at %.3f", event.name.cStr(), static_cast<f64>(keys.duration)));
         }
-        CompressionSettings settings;
-        settings.tolerance = static_cast<f32>(text["tolerance"].asNumber(static_cast<f64>(settings.tolerance)));
-        settings.skinDistance = static_cast<f32>(text["skinDistance"].asNumber(static_cast<f64>(settings.skinDistance)));
-        settings.sampleRate = clamp(static_cast<f32>(text["sampleRate"].asNumber(static_cast<f64>(settings.sampleRate))), 1.0f, 240.0f);
-        out.compress(keys, skeleton, settings, keys.morphs.size());
+        keys.loops = clip.loops;
+        keys.events = move(clip.events);
+        out.compress(keys, skeleton, clip.settings, keys.morphs.size());
         return true;
     }
     VersionedFile opened;

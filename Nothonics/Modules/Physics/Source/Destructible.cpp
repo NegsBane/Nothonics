@@ -233,6 +233,83 @@ void Destructible::release() {
     }
 }
 
+void Destructible::reshape(u32 index) {
+    Group& group = m_groups[index];
+    const Body was = m_world.body(group.body);
+    f32 volume = 0.0f;
+    for (const u32 p : group.pieces) volume += m_data.pieces()[p].volume;
+    const f32 mass = max(volume * m_desc.density, 1e-3f);
+    UniquePtr<CompoundData> compound;
+    m_world.setShape(group.body, shapeOf(group.pieces, compound));
+    m_compounds[index] = static_cast<UniquePtr<CompoundData>&&>(compound);
+    if (was.type == BodyType::Dynamic) {
+        m_world.setType(group.body, BodyType::Dynamic, mass);
+        const Vec3 center = m_world.body(group.body).centerOfMass();
+        m_world.setVelocity(group.body, was.velocity + cross(was.angularVelocity, center - was.centerOfMass()));
+        m_world.setAngularVelocity(group.body, was.angularVelocity);
+    }
+    m_world.setFilter(group.body, filterOf(group, mass));
+    m_world.wake(group.body);
+}
+
+u32 Destructible::mend(Span<const u32> pieces) {
+    if (m_groups.empty() || !m_world.alive(m_groups[0].body)) return 0;
+    u32 back = 0;
+    Array<u32> robbed; // groups that lost some
+    const auto wasRobbed = [&](u32 group) {
+        for (const u32 g : robbed) {
+            if (g == group) return true;
+        }
+        return false;
+    };
+    // One after the other, since some may only touch those that come back before them
+    for (bool more = true; more;) {
+        more = false;
+        for (const u32 piece : pieces) {
+            if (piece >= m_groupOf.size() || m_groupOf[piece] == 0 || m_data.pieces()[piece].volume <= 0.0f) continue;
+            bool touches = false;
+            for (const DestructibleData::Bond& bond : m_data.bonds()) touches = touches || (bond.a == piece && m_groupOf[bond.b] == 0) || (bond.b == piece && m_groupOf[bond.a] == 0);
+            if (!touches) continue;
+            if (const u32 from = m_groupOf[piece]; from != kGone) {
+                for (u32 i = 0; i < m_groups[from].pieces.size(); ++i) {
+                    if (m_groups[from].pieces[i] == piece) m_groups[from].pieces.removeAtSwap(i--);
+                }
+                if (!wasRobbed(from)) robbed.push(from);
+            }
+            m_groupOf[piece] = 0;
+            m_groups[0].pieces.push(piece);
+            for (u32 i = 0; i < m_damage.size(); ++i) {
+                const DestructibleData::Bond& bond = m_data.bonds()[i];
+                if ((bond.a != piece && bond.b != piece) || m_groupOf[bond.a] != 0 || m_groupOf[bond.b] != 0) continue;
+                if (m_damage[i] >= 1.0f) --m_brokenBonds;
+                m_damage[i] = 0.0f;
+            }
+            ++back;
+            more = true;
+        }
+    }
+    if (back == 0) return 0;
+    ++m_version;
+    reshape(0);
+    // What is left of the others may hang together no more, or be nothing at all.
+    for (u32 g = m_groups.size(); g-- > 1;) {
+        if (!wasRobbed(g)) continue;
+        if (!m_groups[g].pieces.empty()) {
+            reshape(g);
+            m_changed = true;
+            continue;
+        }
+        m_world.destroyBody(m_groups[g].body);
+        m_groups.removeAtSwap(g);
+        m_compounds.removeAtSwap(g);
+        if (g < m_groups.size()) {
+            for (const u32 p : m_groups[g].pieces) m_groupOf[p] = g;
+        }
+    }
+    if (m_changed) separate();
+    return back;
+}
+
 void Destructible::damage(Vec3 point, f32 impulse, f32 radius) {
     for (u32 g = 0; g < m_groups.size(); ++g) {
         if (m_world.alive(m_groups[g].body)) harm(g, m_world.pose(m_groups[g].body).toLocal(point), impulse, radius);
@@ -270,6 +347,7 @@ void Destructible::separate() {
             parts[index].pieces.push(piece);
         }
         if (parts.size() < 2) continue;
+        ++m_version;
         u32 largest = 0;
         f32 most = -1.0f;
         for (u32 i = 0; i < parts.size(); ++i) {
@@ -400,6 +478,7 @@ bool Destructible::update(f32 dt) {
                 continue;
             }
             m_world.destroyBody(group.body);
+            ++m_version;
             m_groupOf[group.pieces[0]] = kGone;
             m_groups.removeAtSwap(g);
             m_compounds.removeAtSwap(g);

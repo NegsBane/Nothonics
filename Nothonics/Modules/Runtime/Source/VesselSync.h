@@ -25,7 +25,7 @@ private:
         const physics::VesselDesc* desc = nullptr;
         UniquePtr<physics::Vessel> vessel;
         Array<bool> lost; // by piece
-        u32 broken = 0;
+        u32 version = 0;
     };
     ecs::World& m_world;
     physics::World& m_physics;

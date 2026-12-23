@@ -91,7 +91,7 @@ NT_TEST(Seafaring, SailsBeforeTheWindAndTurns) {
     Sea sea(0.4f, {0, 0, -10}); // towards -z, where the ship looks
     NT_REQUIRE(sea.ready);
     Ship& ship = sea.ships[0];
-    ship.create(sea.engine, sea.kit, {}, 0.0f, ShipColors::Pirate);
+    ship.create(sea.engine, sea.kit, {}, 0.0f, pirateLook());
     f32 leans = 1.0f;
     const auto watch = [&](f32) { leans = min(leans, upright(ship)); };
     sea.run(8.0f, watch);
@@ -117,8 +117,8 @@ NT_TEST(Seafaring, HolesAtTheWaterSinkIt) {
     NT_REQUIRE(sea.ready);
     Ship& pirate = sea.ships[0];
     Ship& navy = sea.ships[1];
-    pirate.create(sea.engine, sea.kit, {}, 0.0f, ShipColors::Pirate);
-    navy.create(sea.engine, sea.kit, {35.0f, 0, 0}, 0.0f, ShipColors::Navy);
+    pirate.create(sea.engine, sea.kit, {}, 0.0f, pirateLook());
+    navy.create(sea.engine, sea.kit, {35.0f, 0, 0}, 0.0f, navyLook());
     sea.run(3.0f, [](f32) {});
     u32 fired = 0;
     f32 lowest = navy.place().translation.y, seconds = 0.0f, sunkAt = 0.0f, listed = 0.0f;
@@ -150,7 +150,7 @@ NT_TEST(Seafaring, TheCaptainKeepsOffTheShoal) {
     Sea sea(0.3f, wind);
     NT_REQUIRE(sea.ready);
     Ship& ship = sea.ships[0];
-    ship.create(sea.engine, sea.kit, {}, 0.0f, ShipColors::Navy);
+    ship.create(sea.engine, sea.kit, {}, 0.0f, navyLook());
     Captain captain;
     captain.shoals.push({{0, -90.0f}, 50.0f}); // straight ahead, before the wind
     captain.home = {0, -200.0f};
@@ -163,4 +163,90 @@ NT_TEST(Seafaring, TheCaptainKeepsOffTheShoal) {
     NT_LOG_INFO("Ship", "Never nearer than %.0f m", static_cast<f64>(nearest));
     NT_EXPECT(nearest > 45.0f);
     NT_EXPECT(length(ship.place().translation) > 30.0f);
+}
+
+NT_TEST(Seafaring, HolesArePatchedFromTheDeck) {
+    Sea sea(0.2f, {0, 0, -3});
+    NT_REQUIRE(sea.ready);
+    Ship& ship = sea.ships[0];
+    ship.create(sea.engine, sea.kit, {}, 0.0f, navyLook());
+    sea.run(2.0f, [](f32) {});
+    // Shots from beside it, into the waterline and into the rail above
+    const Vec2 marks[] = {{0.05f, -3.0f}, {0.1f, -2.0f}, {0.05f, -1.0f}}; // height, place along it
+    for (const Vec2 mark : marks) {
+        runtime::ShotDesc shot;
+        shot.from = ship.toWorld({9.0f, mark.x + 1.0f, mark.y});
+        shot.velocity = normalize(ship.toWorld({2.7f, mark.x, mark.y}) - shot.from) * 90.0f;
+        shot.radius = 0.1f, shot.mass = 6.0f, shot.pieces = 2, shot.reach = 0.7f, shot.impulse = 800.0f, shot.passes = 0.0f;
+        shot.kind = ShipKit::kCannonball;
+        sea.engine.shots().fire(shot);
+        sea.run(0.5f, [](f32) {});
+    }
+    sea.run(5.0f, [](f32) {});
+    const u32 lost = ship.lost();
+    NT_REQUIRE(ship.vessel() != nullptr);
+    const f32 water = ship.vessel()->flooded();
+    NT_LOG_INFO("Ship", "%u lost, %u of them can be mended, %.3f flooded, %.3f m^3/s", lost, ship.damaged().size(), static_cast<f64>(water), static_cast<f64>(ship.vessel()->inflow()));
+    NT_EXPECT(lost >= 3 && ship.damaged().size() >= 3);
+    NT_EXPECT(ship.vessel()->inflow() > 0.003f && water > 0.0f);
+    // From the bow nothing can be done, and from the other side not here: they have to walk there.
+    NT_EXPECT(!ship.damage(ship.toWorld({0.0f, kForecastle, -9.0f})));
+    const Ship::Damage across = ship.damage(ship.toWorld({-2.0f, kDeckHeight, -2.2f}));
+    NT_EXPECT(!across || across.at.x < 0.3f);
+    const auto feet = [&] {
+        Vec3 to{2.1f, kDeckHeight, -2.2f};
+        if (!ship.damaged().empty()) {
+            const Aabb& box = sea.kit.plan.repairs[ship.damaged()[0]].box;
+            to = {box.min.x + box.max.x < 0.0f ? -2.1f : 2.1f, kDeckHeight, clamp((box.min.z + box.max.z) * 0.5f, -5.0f, 2.0f)};
+        }
+        return ship.toWorld(to);
+    };
+    const Ship::Damage first = ship.damage(ship.toWorld({2.1f, kDeckHeight, -2.0f}));
+    NT_REQUIRE(first);
+    NT_EXPECT(first.leaks && first.at.x > 1.5f);
+    u32 steps = 0;
+    sea.run(1.0f + Ship::kMendTime * static_cast<f32>(lost + 2), [&](f32 dt) { steps += ship.mend(feet(), dt); });
+    NT_LOG_INFO("Ship", "%u parts lost, %u patched, %u left, %u steps", lost, ship.patched(), ship.lost(), steps);
+    NT_EXPECT(ship.patched() == lost && ship.lost() == 0);
+    NT_EXPECT(ship.vessel()->inflow() < 0.003f);
+    const f32 most = ship.vessel()->flooded();
+    sea.run(10.0f, [](f32) {});
+    NT_LOG_INFO("Ship", "flooded %.4f, then %.4f; %.4f m^3/s", static_cast<f64>(most), static_cast<f64>(ship.vessel()->flooded()), static_cast<f64>(ship.vessel()->inflow()));
+    NT_EXPECT(ship.vessel()->flooded() < most || most < 0.001f); // the crew pumps
+    NT_EXPECT(!ship.sunk() && ship.lost() + ship.patched() == lost);
+}
+
+NT_TEST(Seafaring, LooksAreForEveryList) {
+    for (u32 i = 0; i < figureNames().size(); ++i) {
+        const Stopwatch watch;
+        const geometry::Mesh mesh = sculptFigure(static_cast<Figure>(i));
+        NT_LOG_INFO("Ship", "%s: %u triangles, %.2f s", figureNames()[i], mesh.indices.size() / 3, watch.elapsed().seconds());
+        if (static_cast<Figure>(i) == Figure::None) {
+            NT_EXPECT(mesh.positions.empty());
+            continue;
+        }
+        const Aabb box = mesh.bounds();
+        NT_EXPECT(mesh.indices.size() > 3000 && mesh.volume() > 0.02f);
+        NT_EXPECT(box.max.y < 0.85f && box.min.z < -0.45f && box.max.x < 0.75f);
+    }
+    // Paint for the sides repeats along the ship
+    asset::Image boards;
+    boards.width = boards.height = 4;
+    boards.pixels.resize(64);
+    for (u8& value : boards.pixels) value = 255;
+    for (const SidePaint& paint : sidePaints()) {
+        const asset::Image image = paintStripe(paint, boards, 256);
+        NT_REQUIRE(image.width == 256 && image.height == 67);
+        u32 jumps = 0;
+        for (u32 y = 0; y < image.height; ++y) {
+            const i32 a = image.at(255, y)[0], b = image.at(0, y)[0];
+            jumps += abs(a - b) > 60;
+        }
+        NT_EXPECT(paint.pattern == Stripe::Checkers || jumps < 14);
+    }
+    for (u32 seed = 0; seed < 50; ++seed) {
+        const ShipLook look = randomLook(seed);
+        NT_EXPECT(look.wood < woodKinds().size() && look.paint < sidePaints().size() && look.sails < sailDesigns().size() && look.flag < flagDesigns().size());
+        NT_EXPECT(look.cannons < cannonFinishes().size() && look.finish < figureFinishes().size() && look.figure < static_cast<u32>(Figure::None));
+    }
 }

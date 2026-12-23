@@ -124,15 +124,45 @@ void BreakableSync::breakUp(Record& record) {
         Piece piece;
         const Pose pose = record.thing->piecePose(i);
         piece.previous = piece.current = Transform{pose.position, pose.rotation, Vec3{1, 1, 1}};
-        piece.entity = m_world.create(LocalTransform{piece.current}, BreakablePiece{record.entity, i});
-        if (record.model->piece(i) != render::kInvalidMesh) {
-            MeshRenderer mesh;
-            mesh.mesh = record.model->piece(i);
-            for (const render::MaterialId material : materials) mesh.materials.push(material);
-            m_world.add<MeshRenderer>(piece.entity, move(mesh));
-        }
+        piece.entity = makePiece(record, i, materials.span());
         record.pieces.push(piece);
     }
+}
+
+Entity BreakableSync::makePiece(const Record& record, u32 index, Span<const render::MaterialId> materials) {
+    const Pose pose = record.thing->piecePose(index);
+    const Entity entity = m_world.create(LocalTransform{Transform{pose.position, pose.rotation, Vec3{1, 1, 1}}}, BreakablePiece{record.entity, index});
+    if (record.model->piece(index) != render::kInvalidMesh) {
+        MeshRenderer mesh;
+        mesh.mesh = record.model->piece(index);
+        for (const render::MaterialId material : materials) mesh.materials.push(material);
+        m_world.add<MeshRenderer>(entity, move(mesh));
+    }
+    return entity;
+}
+
+u32 BreakableSync::mend(Entity whole, Span<const u32> pieces, Span<const render::MaterialId> materials) {
+    Record* const record = m_records.find(whole);
+    if (!record || !record->thing || record->pieces.empty()) return 0;
+    Array<u32> away;
+    for (const u32 i : pieces) {
+        if (i < record->pieces.size() && record->thing->groupOf(i) != 0) away.push(i);
+    }
+    const u32 back = record->thing->mend(away.span());
+    const Breakable* const breakable = m_world.get<Breakable>(whole);
+    const Array<render::MaterialId> usual = breakable && !breakable->materials.empty() ? breakable->materials : record->model->materials();
+    for (const u32 i : away) {
+        if (record->thing->groupOf(i) != 0) continue;
+        Piece& piece = record->pieces[i];
+        if (piece.entity.isNull() || !m_world.alive(piece.entity)) piece.entity = makePiece(*record, i, usual.span());
+        const Pose pose = record->thing->piecePose(i);
+        piece.previous = piece.current = Transform{pose.position, pose.rotation, Vec3{1, 1, 1}};
+        if (MeshRenderer* const mesh = materials.empty() ? nullptr : m_world.getMut<MeshRenderer>(piece.entity)) {
+            mesh->materials.clear();
+            for (const render::MaterialId material : materials) mesh->materials.push(material);
+        }
+    }
+    return back;
 }
 
 void BreakableSync::afterStep(f32 dt) {

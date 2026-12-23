@@ -1,5 +1,7 @@
 #include <Game/BroadsideDemo.h>
 
+#include <Nothonics/Core/CVar.h>
+#include <Nothonics/Core/Number.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Packs/Basics/Sounds.h>
 #include <Nothonics/Packs/Nature/Plants.h>
@@ -18,6 +20,9 @@ using platform::Key;
 using Kind = Ship::Station::Kind;
 
 namespace {
+CVar<String> gLook("sandbox.shipLook", "", "Broadside demo: what the player's ship looks like at the start, a digit each for its wood, paint, sails, flag, cannons, figurehead and that one's finish");
+CVar<String> gView("sandbox.shipView", "", "Unattended runs of the Broadside demo: where the camera stays, as \"yaw distance height\", with a height of the middle after that and a place along the ship");
+
 constexpr Vec3 kUp{0, 1, 0};
 constexpr Vec2 kIsland{-150.0f, -150.0f};
 constexpr f32 kSeabed = -26.0f;
@@ -52,10 +57,13 @@ bool BroadsideDemo::build() {
     m_braceLeft = button("brace left", Key::Q, GamepadButton::DPadLeft);
     m_braceRight = button("brace right", Key::C, GamepadButton::DPadRight);
     m_trim = button("trim", Key::T, GamepadButton::DPadUp);
+    m_mend = button("mend", Key::G, GamepadButton::B);
     m_view = button("view", Key::V, GamepadButton::DPadDown);
     m_again = button("again", Key::R);
     m_follow.pivot = {0, 1.5f, 0};
     m_follow.shoulder = {0.35f, 0, 0};
+    u32* const parts[] = {&m_looks[0].wood, &m_looks[0].paint, &m_looks[0].sails, &m_looks[0].flag, &m_looks[0].cannons, &m_looks[0].figure, &m_looks[0].finish};
+    for (u32 i = 0; i < gLook.get().size() && i < 7; ++i) *parts[i] = static_cast<u32>(gLook.get()[i] - '0');
     newGame();
     captureMouse(true);
     return true;
@@ -145,7 +153,7 @@ void BroadsideDemo::newGame() {
     clear();
     engine().shots().clear();
     engine().overlay().clear();
-    for (u32 i = 0; i < 2; ++i) m_ships[i].create(engine(), m_kit, kStart[i], kStartYaw[i], i ? ShipColors::Navy : ShipColors::Pirate);
+    for (u32 i = 0; i < 2; ++i) m_ships[i].create(engine(), m_kit, kStart[i], kStartYaw[i], m_looks[i]);
     m_ships[0].orders.set = 0.35f, m_ships[0].orders.trims = true;
     Captain* const captains[] = {&m_captain, &m_own};
     for (Captain* const captain : captains) {
@@ -174,6 +182,13 @@ void BroadsideDemo::newGame() {
         m_hands[i].person.adjust = &BroadsideDemo::hold, m_hands[i].person.user = this;
     }
     m_station = {};
+    m_mends = nullptr, m_hammers = m_outside = 0.0f;
+    if (!world().alive(m_hammer)) {
+        MeshRenderer hammer(m_kit.hammer, paint(0x9A7146, 0.7f));
+        for (u32 i = 1; i <= kIron; ++i) hammer.materials.push(i == kIron ? paint(0x3A3D42, 0.4f, 0.9f) : hammer.materials[0]);
+        hammer.visible = false;
+        m_hammer = world().create(LocalTransform{}, move(hammer));
+    }
     m_follow.angles.yaw = m_lastYaw = kStartYaw[0], m_follow.angles.pitch = -0.32f;
     m_follow.jump(m_player.feet());
 }
@@ -262,6 +277,14 @@ void BroadsideDemo::work(f32 dt) {
     }
 }
 
+void BroadsideDemo::mending(f32 dt) {
+    m_mends = nullptr;
+    Ship* const ship = m_mend->down() && m_station.kind == Kind::None ? shipUnder(m_player.feet()) : nullptr;
+    const Ship::Damage damage = ship ? ship->damage(m_player.feet()) : Ship::Damage{};
+    if (damage && ship->mend(m_player.feet(), dt)) m_mends = ship, m_mendsAt = ship->toWorld(damage.at);
+    m_player.crouch(m_mends && m_mendsAt.y < m_player.feet().y + 0.7f);
+}
+
 void BroadsideDemo::hands(f32 dt) {
     const auto stand = [&](Person& person, const Ship& ship, Vec3 post, f32 yaw) {
         const Vec3 to = ship.toWorld(post) - person.feet();
@@ -279,6 +302,11 @@ void BroadsideDemo::hands(f32 dt) {
     }
     const Vec2 stick = m_move->vector();
     const bool swims = world().get<Character>(m_player.entity)->swimming;
+    if (m_mends) {
+        const Vec3 to = m_mendsAt - m_player.feet();
+        if (length(Vec3{to.x, 0, to.z}) > 0.15f) m_player.turn(yawOf(to), 9.0f, dt);
+        return m_player.walk({}, dt);
+    }
     const Vec3 wanted = (m_follow.ahead() * stick.y + m_follow.right() * stick.x) * (swims ? (m_run->down() ? 2.6f : 1.7f) : m_run->down() ? 5.0f : 2.6f);
     if (length(wanted) > 0.1f) m_player.turn(yawOf(wanted), 11.0f, dt);
     if (m_wantsJump) m_player.jump();
@@ -301,6 +329,7 @@ void BroadsideDemo::step(f32 dt) {
         m_own.command(m_ships[0], &m_ships[1], wind, dt);
         if (const Station near = m_ships[0].station(m_player.feet()); m_station.kind == Kind::None && near.kind == Kind::Helm) take(near);
     }
+    mending(dt);
     for (Ship& ship : m_ships) ship.step(dt);
     hands(dt);
 }
@@ -332,7 +361,15 @@ void BroadsideDemo::frame(f32 dt) {
     if (m_volley->pressed() && shipUnder(m_player.feet()) == &ship) broadside();
     const bool holding = m_station.kind == Kind::Helm || m_station.kind == Kind::Ropes;
     m_holds += ((holding ? 1.0f : 0.0f) - m_holds) * (1.0f - exp(-7.0f * dt));
+    m_hammers += ((m_mends ? 1.0f : 0.0f) - m_hammers) * (1.0f - exp(-10.0f * dt));
     for (Ship& each : m_ships) each.update(dt);
+    // The hammer is in the hand while it is needed
+    MeshRenderer* const hammer = world().getMut<MeshRenderer>(m_hammer);
+    hammer->visible = m_hammers > 0.3f && !m_player.joints().empty();
+    if (hammer->visible) {
+        const Transform hand = m_player.shownPlace() * m_player.joints()[characters::kWristR];
+        world().getMut<LocalTransform>(m_hammer)->value = hand * Transform{{0, -0.09f, -0.02f}, about({1, 0, 0}, -1.45f), Vec3{1.0f}};
+    }
 
     world().read(m_shots, [&](const ShotEvent& e) {
         if (e.type != ShipKit::kCannonball) return;
@@ -371,6 +408,21 @@ void BroadsideDemo::follow(f32 dt) {
         pose.rotation = Quat::lookRotation(turned.rotate({0, 0, -1}));
         m_follow.angles.yaw = yawOf(turned.rotate({0, 0, -1}));
     }
+    // Work on the side of a ship is seen from beside it
+    const Vec3 board = m_mends ? m_mends->toShip(m_mendsAt) : Vec3{};
+    const bool side = m_mends && abs(board.x) > hullWidth(clamp(board.y, 0.0f, kDeckHeight + 1.0f), board.z) - 0.6f;
+    if (side) {
+        if (m_outside < 0.05f) m_board = board;
+        m_board = nt::lerp(m_board, board, 1.0f - exp(-3.0f * dt)), m_boards = m_mends == &m_ships[1];
+    }
+    m_outside += ((side ? 1.0f : 0.0f) - m_outside) * (1.0f - exp(-(side ? 4.0f : 2.5f) * dt));
+    if (m_outside > 0.002f && m_ships[m_boards].exists()) {
+        const Transform on = engine().shownTransform(m_ships[m_boards].entity);
+        const f32 way = m_board.x < 0.0f ? -1.0f : 1.0f, seen = smoothstep(0.0f, 1.0f, m_outside);
+        const Vec3 from = on.transformPoint({m_board.x + way * 4.2f, 2.7f, m_board.z + 2.4f}), to = on.transformPoint({m_board.x, lerp(m_board.y, kDeckHeight + 0.6f, 0.45f), m_board.z});
+        pose.position = nt::lerp(pose.position, from, seen);
+        pose.rotation = slerp(pose.rotation, Quat::lookRotation(to - from), seen);
+    }
     if (unattended()) {
         // Around the battle, for who watches
         const f32 t = seconds(), scene = modulo(t, 40.0f);
@@ -379,6 +431,17 @@ void BroadsideDemo::follow(f32 dt) {
         const f32 a = t * 0.13f + (which ? 2.0f : 0.6f), far = scene > 36.0f ? 55.0f : 23.0f;
         const Vec3 middle = ship.translation + Vec3{0, 4.5f, 0};
         if (scene < 7.0f || scene > 14.0f) pose.position = middle + Vec3{cos(a) * far, 0.22f * far, sin(a) * far}, pose.rotation = Quat::lookRotation(middle - pose.position);
+    }
+    if (f32 view[5] = {0, 20, 5, 4.5f, 0}; unattended() && !gView.get().empty()) {
+        const StringView text = gView.get();
+        usize at = 0;
+        for (u32 i = 0; i < 5 && at < text.size(); ++i, ++at) {
+            const usize from = at;
+            while (at < text.size() && text[at] != ' ') ++at;
+            static_cast<void>(parseF32(StringView(text.data() + from, at - from), view[i]));
+        }
+        const Vec3 middle = shown.transformPoint({0, view[3], view[4]});
+        pose.position = middle + about(kUp, yaw + view[0]).rotate({0, 0, view[1]}) + Vec3{0, view[2], 0}, pose.rotation = Quat::lookRotation(middle - pose.position);
     }
     f32 surface = 0.0f; // the camera does not get wet, except with the player
     if (engine().forceFields().fluidAt(pose.position, surface) && feet.y > surface - 1.6f) pose.position.y = max(pose.position.y, surface + 0.35f);
@@ -391,9 +454,19 @@ void BroadsideDemo::hold(Person& person, animation::Pose& pose, Span<Transform>,
     BroadsideDemo& demo = *static_cast<BroadsideDemo*>(user);
     f32 much = 0.0f, wheel = 0.0f;
     bool ropes = false;
+
     if (&person == &demo.m_player) much = demo.m_holds, wheel = demo.m_ships[0].wheel(), ropes = demo.m_station.kind == Kind::Ropes;
     else if (&person == &demo.m_hands[0].person && demo.m_ships[1].aboard(person.feet())) much = 1.0f, wheel = demo.m_ships[1].wheel();
     if (much < 0.01f) return;
+    if (&person == &demo.m_player && demo.m_hammers > 0.01f) {
+        // One hand holds the board, the other strikes
+        const f32 t = modulo(demo.seconds() * 2.6f, 1.0f), blow = t < 0.65f ? smoothstep(0.0f, 0.65f, t) : 1.0f - smoothstep(0.65f, 0.8f, t);
+        const auto raise = [&](u32 joint, Quat to) { pose.joints[joint].rotation = slerp(pose.joints[joint].rotation, to, demo.m_hammers); };
+        raise(characters::kSpine, about({1, 0, 0}, -0.28f));
+        raise(characters::kShoulderR, about({1, 0, 0}, 0.75f + 0.85f * blow)), raise(characters::kElbowR, about({1, 0, 0}, 0.75f + 0.75f * blow));
+        raise(characters::kShoulderL, about({0, 0, 1}, 0.12f) * about({1, 0, 0}, 0.95f)), raise(characters::kElbowL, about({1, 0, 0}, 0.45f));
+        return;
+    }
     const auto put = [&](u32 joint, Quat to) { pose.joints[joint].rotation = slerp(pose.joints[joint].rotation, to, much); };
     for (u32 side = 0; side < 2; ++side) {
         const f32 s = side ? 1.0f : -1.0f, reach = ropes ? 0.25f * sin(demo.seconds() * 4.0f + (side ? kPi : 0.0f)) * (demo.m_move->vector().y != 0.0f ? 1.0f : 0.1f) : 0.22f * s * sin(wheel * 4.2f);
@@ -456,6 +529,36 @@ void BroadsideDemo::overlay(ui::Context& ui) {
         bar(low, 230.0f, "Her water", other->flooded(), blue, String::format("%u parts lost", m_ships[1].lost()));
     }
 
+    // Where the ship has holes; and what the hammer does
+    if (!unattended() && !ship.sunk() && m_station.kind != Kind::Gun) {
+        const auto mark = [&](Vec3 at, ui::Color color, f32 size) {
+            Vec2 pixel;
+            if (!onScreen(at, pixel)) return;
+            const Vec2 drop[] = {pixel + Vec2{0, -1.5f} * (size * u), pixel + Vec2{0.8f, 0.0f} * (size * u), pixel + Vec2{0, 0.9f} * (size * u), pixel + Vec2{-0.8f, 0.0f} * (size * u)};
+            list.lines(drop, color, 3.0f * u, true);
+        };
+        const Ship::Damage near = ship.damage(m_player.feet());
+        for (const u32 part : ship.damaged()) {
+            const ShipPlan::Repair& repair = m_kit.plan.repairs[part];
+            if (part != near.part && m_kit.plan.skin[part] > 0.0f) mark(ship.toWorld((repair.box.min + repair.box.max) * 0.5f), blue, 7.0f);
+        }
+        if (near) {
+            const Vec3 at = ship.toWorld(near.at);
+            mark(at, gold, 11.0f);
+            Vec2 pixel;
+            if (m_mends && onScreen(at, pixel)) {
+                Vec2 ring[25];
+                const f32 part = saturate(ship.mending());
+                for (u32 i = 0; i < 25; ++i) {
+                    const f32 a = kTwoPi * part * static_cast<f32>(i) / 24.0f;
+                    ring[i] = pixel + Vec2{sin(a), -cos(a)} * (34.0f * u);
+                }
+                list.circle(pixel, 40.0f * u, back);
+                list.lines(ring, gold, 7.0f * u, false);
+            }
+        }
+    }
+
     // At a gun: where the ball will fall
     if (m_station.kind == Kind::Gun && !unattended()) {
         Vec3 from, velocity, place;
@@ -484,6 +587,7 @@ void BroadsideDemo::overlay(ui::Context& ui) {
     case Kind::Gun: help = "Mouse: aim    Left button or Space: fire    E: leave the cannon"; break;
     case Kind::None:
         if (climb(m_player.feet(), up)) help = "E: climb aboard";
+        else if (const Ship::Damage near = ship.damage(m_player.feet())) help = m_mends ? "Keep holding G: every blow helps" : near.leaks ? "G (hold): patch the leak" : "G (hold): patch the damage";
         else switch (ship.station(m_player.feet()).kind) {
             case Kind::Helm: help = "E: take the wheel"; break;
             case Kind::Ropes: help = "E: work the sails"; break;
@@ -500,6 +604,42 @@ void BroadsideDemo::overlay(ui::Context& ui) {
     }
 }
 
+namespace {
+// True when something else has been chosen
+bool dressing(ui::Context& ui, ShipLook& look, Pcg32& random) {
+    const ShipLook before = look;
+    const auto choose = [&](StringView label, u32& index, const auto& list) {
+        Array<StringView> names;
+        for (const auto& entry : list) names.push(entry.name);
+        ui.combo(label, index, names.span());
+    };
+    choose("Sails", look.sails, sailDesigns()), choose("Side paint", look.paint, sidePaints()), choose("Wood", look.wood, woodKinds());
+    choose("Cannons", look.cannons, cannonFinishes());
+    Array<StringView> figures;
+    for (const char* const name : figureNames()) figures.push(name);
+    ui.combo("Figurehead", look.figure, figures.span());
+    choose("Its finish", look.finish, figureFinishes()), choose("Flag", look.flag, flagDesigns());
+    if (ui.button("Surprise me")) look = randomLook(random.nextU32());
+    return !(look == before);
+}
+} // namespace
+
+// Two shots into the side that the player is nearest to, from close by
+void BroadsideDemo::hole() {
+    const Ship& ship = m_ships[0];
+    const Vec3 feet = ship.toShip(m_player.feet());
+    const f32 side = feet.x < 0.0f ? -1.0f : 1.0f, along = clamp(feet.z, -5.0f, 2.0f);
+    for (u32 i = 0; i < 2; ++i) {
+        ShotDesc shot;
+        const f32 z = along - 0.8f + 1.6f * static_cast<f32>(i), height = i ? 1.85f : 0.45f;
+        shot.from = ship.toWorld({side * 7.0f, height + 0.5f, z});
+        shot.velocity = normalize(ship.toWorld({side * 2.7f, height, z}) - shot.from) * Ship::kShotSpeed + ship.velocity();
+        shot.radius = 0.1f, shot.mass = 6.0f, shot.pieces = 3, shot.reach = 0.7f, shot.impulse = 800.0f, shot.passes = 0.0f;
+        shot.mesh = m_kit.ball, shot.material = paint(0x2B2D31, 0.4f, 0.8f), shot.kind = ShipKit::kCannonball;
+        engine().shots().fire(shot);
+    }
+}
+
 void BroadsideDemo::widgets(ui::Context& ui) {
     if (ui.primaryButton("Start again (R)")) newGame();
     ui.slider("Waves", m_waves, 0.0f, 1.6f, "%.2f m");
@@ -509,8 +649,12 @@ void BroadsideDemo::widgets(ui::Context& ui) {
     if (ui.slider("Its direction", from, -180.0f, 180.0f, "%.0f deg")) m_windYaw = from * kDegreesToRadians;
     ui.checkbox("The wind shifts", m_shifts);
     ui.checkbox("The other ship fires back", m_defends);
-    ui.labelFormat("%u shots, %u hits", m_fired, m_hits);
-    ui.paragraph("WASD: walk. Shift: run. Space: jump. E: wheel, sails, cannons, climb aboard. F: broadside to where you look. V: farther away. R: start again. Tab: free the mouse.");
+    ui.labelFormat("%u shots, %u hits, %u parts patched", m_fired, m_hits, m_ships[0].patched());
+    if (ui.button("Hole my ship, to practice patching")) hole();
+    static constexpr StringView kWhose[] = {"My ship", "The other ship"};
+    ui.combo("Look of", m_dresses, kWhose);
+    if (dressing(ui, m_looks[m_dresses], m_random)) m_ships[m_dresses].dress(m_looks[m_dresses]);
+    ui.paragraph("WASD: walk. Shift: run. Space: jump. E: wheel, sails, cannons, climb aboard. G: hold it near a hole to patch it. F: broadside to where you look. V: farther away. R: start again. Tab: free the mouse.");
 }
 
 } // namespace sandbox

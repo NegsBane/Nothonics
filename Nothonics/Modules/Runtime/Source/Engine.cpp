@@ -647,6 +647,7 @@ physics::JointId Engine::jointOf(Entity entity) const { return m_physicsSync->jo
 physics::CharacterController* Engine::characterOf(Entity entity) const { return m_physicsSync->characterOf(entity); }
 physics::Destructible* Engine::destructibleOf(Entity entity) const { return m_breakableSync->find(entity); }
 physics::Vehicle* Engine::vehicleOf(Entity entity) const { return m_vehicleSync->find(entity); }
+u32 Engine::mend(Entity breakable, Span<const u32> pieces, Span<const render::MaterialId> materials) { return m_breakableSync->mend(breakable, pieces, materials); }
 Entity Engine::pieceOf(Entity breakable, u32 piece) const { return m_breakableSync->pieceOf(breakable, piece); }
 physics::Vessel* Engine::vesselOf(Entity entity) const { return m_vesselSync->find(entity); }
 void Engine::foam(const FoamRing& ring) { m_waterSync->foam(ring); }

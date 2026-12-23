@@ -101,6 +101,9 @@ public:
     void shatter();
     // Lets go of the anchors: what hung there falls.
     void release();
+    // Puts pieces back where they were in the first group, the one that stays when parts come off, wherever they are now.
+    // They hold on to what is there, as strong as new. Pieces that would touch nothing stay away; returns how many came back.
+    u32 mend(Span<const u32> pieces);
 
     struct Group { // pieces that hang together
         BodyId body;
@@ -115,6 +118,7 @@ public:
     BodyId body(u32 piece) const { return m_groupOf[piece] == kGone ? BodyId{} : m_groups[m_groupOf[piece]].body; }
     bool intact() const { return m_brokenBonds == 0; }
     u32 brokenBonds() const { return m_brokenBonds; }
+    u32 version() const { return m_version; } // another number when pieces have come off or back
     f32 largestPart() const; // of what hangs together: its share of the whole, 0 to 1
     const DestructibleData& data() const { return m_data; }
 
@@ -128,6 +132,7 @@ private:
     void breakBond(u32 bond);
     CollisionFilter filterOf(const Group& group, f32 mass) const;
     Shape shapeOf(const Array<u32>& pieces, UniquePtr<CompoundData>& out) const;
+    void reshape(u32 group); // after its pieces have changed
 
     World& m_world;
     const DestructibleData& m_data;
@@ -137,7 +142,7 @@ private:
     Array<u32> m_groupOf;
     Array<f32> m_damage; // per bond, of its strength; 1: broken
     Array<Hit> m_hits;   // of the last step
-    u32 m_brokenBonds = 0;
+    u32 m_brokenBonds = 0, m_version = 0;
     bool m_changed = false; // bonds have broken since separate()
     bool m_broke = false;   // and since update()
 };

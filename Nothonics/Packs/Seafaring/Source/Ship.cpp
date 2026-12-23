@@ -1,5 +1,6 @@
 #include <Nothonics/Packs/Seafaring/Ship.h>
 
+#include <Nothonics/Geometry/ModelFile.h>
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Packs/Basics/Effects.h>
@@ -16,44 +17,24 @@ constexpr Vec3 kUp{0, 1, 0};
 Quat about(Vec3 axis, f32 angle) { return Quat::fromAxisAngle(axis, angle); }
 f32 towards(f32 value, f32 to, f32 most) { return value + clamp(to - value, -most, most); }
 
-// Black with a skull above crossed bones, or blue with a white cross
-asset::Image paintFlag(ShipColors colors) {
+// A part of a picture, repeated
+asset::Image pieced(const asset::Image& from, u32 width, u32 height, Vec2 repeats) {
     asset::Image image;
-    image.width = 192, image.height = 128;
-    image.pixels.resize(image.width * image.height * 4);
-    for (u32 y = 0; y < image.height; ++y) {
-        for (u32 x = 0; x < image.width; ++x) {
-            const Vec2 p{(static_cast<f32>(x) + 0.5f) / 128.0f - 0.75f, 0.5f - (static_cast<f32>(y) + 0.5f) / 128.0f};
-            Vec3 color;
-            if (colors == ShipColors::Pirate) {
-                const auto ball = [&](Vec2 at, Vec2 size) { return square((p.x - at.x) / size.x) + square((p.y - at.y) / size.y) < 1.0f; };
-                const Vec2 q{abs(p.x), p.y};
-                bool white = ball({0, 0.13f}, {0.17f, 0.17f}) || (q.x < 0.095f && p.y > -0.08f && p.y < 0.08f);
-                if (length(Vec2{q.x - 0.068f, p.y - 0.1f}) < 0.047f) white = false;                       // eyes
-                if (p.y > 0.0f && p.y < 0.045f && q.x < (0.045f - p.y) * 0.5f) white = false;             // nose
-                if (p.y < -0.025f && p.y > -0.08f && modulo(p.x + 0.0125f, 0.036f) < 0.008f) white = false; // teeth
-                // Bones, with two knobs at each end
-                const f32 a = 0.42f;
-                const Vec2 d{cos(a), -sin(a)}, from{q.x, p.y + 0.2f};
-                const f32 along = p.x * d.x + (p.y + 0.2f) * d.y, across = abs(p.x * -d.y + (p.y + 0.2f) * d.x);
-                const f32 along2 = p.x * d.x - (p.y + 0.2f) * d.y, across2 = abs(p.x * d.y + (p.y + 0.2f) * d.x);
-                if ((abs(along) < 0.33f && across < 0.027f) || (abs(along2) < 0.33f && across2 < 0.027f)) white = true;
-                for (u32 k = 0; k < 4; ++k) {
-                    const f32 up = k < 2 ? 1.0f : -1.0f, side = k % 2 ? 1.0f : -1.0f;
-                    const Vec2 end = Vec2{cos(a) * 0.33f, up * sin(a) * 0.33f} + Vec2{-sin(a), up * cos(a)} * (side * 0.032f);
-                    if (length(from - end) < 0.037f) white = true;
-                }
-                color = white ? Vec3{225, 218, 200} : Vec3{22, 20, 22};
-            } else {
-                const bool cross_ = abs(p.y) < 0.09f || abs(p.x + 0.2f) < 0.09f, gold = abs(p.y) < 0.045f || abs(p.x + 0.2f) < 0.045f;
-                color = gold ? Vec3{196, 44, 40} : cross_ ? Vec3{232, 228, 215} : Vec3{32, 58, 112};
-            }
-            u8* const pixel = image.at(x, y);
-            pixel[0] = static_cast<u8>(color.x), pixel[1] = static_cast<u8>(color.y), pixel[2] = static_cast<u8>(color.z), pixel[3] = 255;
+    image.width = width, image.height = height;
+    image.pixels.resize(width * height * 4);
+    for (u32 y = 0; y < height; ++y) {
+        for (u32 x = 0; x < width; ++x) {
+            const u32 fx = static_cast<u32>((static_cast<f32>(x) + 0.5f) / static_cast<f32>(width) * repeats.x * static_cast<f32>(from.width)) % from.width;
+            const u32 fy = static_cast<u32>((static_cast<f32>(y) + 0.5f) / static_cast<f32>(height) * repeats.y * static_cast<f32>(from.height)) % from.height;
+            const u8 *const in = from.at(fx, fy);
+            u8* const out = image.at(x, y);
+            for (u32 k = 0; k < 4; ++k) out[k] = in[k];
         }
     }
     return image;
 }
+
+constexpr Vec2 kSailSize{8.4f, 4.5f}; // meters that the picture of a sail covers
 
 } // namespace
 
@@ -72,41 +53,24 @@ bool ShipKit::make(Engine& engine) {
             desc.normalTexture = scene->addTexture(surface.normal, false);
             desc.metalRoughTexture = scene->addTexture(surface.metalRough, false);
         };
-        // One picture of boards and one of wood, in all colors
-        render::MaterialDesc boards, wood, cloth;
-        textures(basics::makePlanks(1024, 8, {0.80f, 0.76f, 0.70f, 1}, {0.34f, 0.29f, 0.24f, 1}, 0.35f), boards);
-        textures(basics::makeWood(512, {0.82f, 0.77f, 0.70f, 1}, {0.4f, 0.34f, 0.28f, 1}), wood);
-        textures(basics::makeCanvas(512, 5, {0.93f, 0.9f, 0.83f, 1}), cloth);
-        struct Look {
-            u32 hull, bottom, band, deck, timber, dark, gold, canvas;
-        };
-        static constexpr Look kLooks[kShipColors] = {{0x7E5232, 0x4C3A2C, 0x7C211B, 0xC79F6E, 0xA9773F, 0x3A2A20, 0xD9A53A, 0x57504C}, {0xB8854A, 0x55604F, 0x2B4C86, 0xD9B98A, 0xC08F55, 0x33302E, 0xE3B54C, 0xFFF6E2}};
-        for (u32 c = 0; c < kShipColors; ++c) {
-            const Look& look = kLooks[c];
-            materials[c].resize(kStuffs);
-            const auto tinted = [&](render::MaterialDesc desc, u32 color, f32 brighter = 1.35f) {
-                const LinearColor tint = colorFromHex(color);
-                desc.baseColor = {tint.r * brighter, tint.g * brighter, tint.b * brighter, 1};
-                return scene->addMaterial(desc);
-            };
-            const auto plain = [&](u32 color, f32 roughness, f32 metallic) {
-                render::MaterialDesc desc;
-                desc.baseColor = colorFromHex(color), desc.roughness = roughness, desc.metallic = metallic;
-                return scene->addMaterial(desc);
-            };
-            materials[c][kHull] = tinted(boards, look.hull), materials[c][kBottom] = tinted(boards, look.bottom), materials[c][kBand] = tinted(boards, look.band);
-            materials[c][kDeck] = tinted(boards, look.deck), materials[c][kTimber] = tinted(wood, look.timber), materials[c][kDark] = tinted(wood, look.dark);
-            materials[c][kSplit] = tinted(boards, 0xB88A55), materials[c][kGold] = plain(look.gold, 0.3f, 1.0f), materials[c][kIron] = plain(0x2B2D31, 0.42f, 0.85f);
-            materials[c][kRope] = plain(0x5E4B33, 0.95f, 0.0f);
-            render::MaterialDesc glass;
-            glass.baseColor = {0.5f, 0.32f, 0.1f, 1}, glass.roughness = 0.12f, glass.emissive = {1.0f, 0.55f, 0.18f, 1}, glass.emissiveIntensity = 1400.0f;
-            materials[c][kGlass] = scene->addMaterial(glass);
-            cloth.doubleSided = true;
-            canvas[c] = tinted(cloth, look.canvas, 1.0f);
-            render::MaterialDesc picture;
-            picture.baseColorTexture = scene->addTexture(paintFlag(static_cast<ShipColors>(c)), true), picture.roughness = 0.9f, picture.doubleSided = true;
-            flag[c] = scene->addMaterial(picture);
-        }
+        // Pictures of boards, wood and sailcloth, for all colors
+        const basics::SurfaceTextures planks = basics::makePlanks(1024, 8, {0.80f, 0.76f, 0.70f, 1}, {0.34f, 0.29f, 0.24f, 1}, 0.35f);
+        const basics::SurfaceTextures sailcloth = basics::makeCanvas(512, 5, {0.93f, 0.9f, 0.83f, 1});
+        textures(planks, base.boards);
+        textures(basics::makeWood(512, {0.82f, 0.77f, 0.70f, 1}, {0.4f, 0.34f, 0.28f, 1}), base.wood);
+        base.side.roughness = base.sail.roughness = 1.0f;
+        const u32 high = static_cast<u32>(1024.0f * kStripeHeight / kStripeLength);
+        base.planks = pieced(planks.color, 1024, high, {1.0f, 0.5f}); // four boards from the deck to the rail
+        base.side.normalTexture = scene->addTexture(pieced(planks.normal, 1024, high, {1.0f, 0.5f}), false);
+        base.side.metalRoughTexture = scene->addTexture(pieced(planks.metalRough, 1024, high, {1.0f, 0.5f}), false);
+        base.canvas = pieced(sailcloth.color, 1024, 512, {2, 1});
+        base.sail.normalTexture = scene->addTexture(pieced(sailcloth.normal, 1024, 512, {2, 1}), false);
+        base.sail.metalRoughTexture = scene->addTexture(pieced(sailcloth.metalRough, 1024, 512, {2, 1}), false);
+        base.sail.doubleSided = true;
+        m_figures.clear(), m_patches.clear();
+        for (u32 i = 0; i < figureNames().size(); ++i) m_figures.push(render::kInvalidMesh);
+        for (u32 i = 0; i < plan.repairs.size(); ++i) m_patches.push(render::kInvalidMesh);
+        hammer = scene->addMesh(buildHammer(), "Hammer");
         for (u32 i = 0; i < kSails; ++i) {
             const ShipPlan::SailSpot& spot = plan.sails[i];
             yards[i] = spot.square ? scene->addMesh(buildYard(spot.yard), "Yard") : i == 4 ? scene->addMesh(buildSpars(spot), "Spars") : render::kInvalidMesh;
@@ -133,7 +97,26 @@ bool ShipKit::make(Engine& engine) {
     basics::addDust(splinters, kWood, 12, 1.5f, 0.35f, 1.4f, 0.4f, 6000.0f);
     sand = basics::makeSplinters(kSand, 50, 0.03f, 8.0f, 9000.0f);
     basics::addDust(sand, kSand, 14, 2.2f, 0.5f, 1.8f, 0.45f, 9000.0f);
-    return model.build(scene, parts.parts, {}, 0.03f, materials[0].span());
+    Array<render::MaterialId> usual;
+    if (scene) usual.push(scene->addMaterial({}));
+    return model.build(scene, parts.parts, {}, 0.03f, usual.span());
+}
+
+render::MeshId ShipKit::figure(Figure which) const {
+    if (which == Figure::None || m_figures.empty()) return render::kInvalidMesh;
+    render::MeshId& mesh = m_figures[static_cast<u32>(which)];
+    if (mesh != render::kInvalidMesh) return mesh;
+    const geometry::Mesh sculpture = sculptFigure(which);
+    Array<geometry::MeshLod> lods;
+    geometry::makeModelLods(sculpture, lods);
+    mesh = m_engine->scene().addMesh(sculpture, "Figurehead", lods.span());
+    return mesh;
+}
+
+render::MeshId ShipKit::patch(u32 part) const {
+    if (part >= m_patches.size() || plan.repairs[part].how != ShipPlan::Mending::Boards) return render::kInvalidMesh;
+    if (m_patches[part] == render::kInvalidMesh) m_patches[part] = m_engine->scene().addMesh(buildPatch(plan, part), "Patch");
+    return m_patches[part];
 }
 
 void ShipKit::show(const ShotEvent& event) const {
@@ -162,11 +145,79 @@ void ShipKit::show(const ShotEvent& event) const {
 
 // --- A ship -------------------------------------------------------------------------------------------------------------------------
 
+void Ship::dress(const ShipLook& look) {
+    if (!m_engine) return;
+    const ShipLook before = m_look;
+    m_look = look;
+    if (m_engine->headless()) return;
+    render::Scene& scene = m_engine->scene();
+    const bool first = m_painted != m_kit;
+    if (first) {
+        m_painted = m_kit;
+        m_materials.clear();
+        for (u32 i = 0; i < kStuffs; ++i) m_materials.push(scene.addMaterial({}));
+        m_plain = scene.addMaterial({}), m_emblem = scene.addMaterial({}), m_bundle = scene.addMaterial({}), m_flag = scene.addMaterial({});
+        for (render::TextureId& picture : m_pictures) picture = render::kNoTexture;
+    }
+    const WoodKind& kind = woodKinds()[look.wood % woodKinds().size()];
+    const SidePaint& paint = sidePaints()[look.paint % sidePaints().size()];
+    const SailDesign& design = sailDesigns()[look.sails % sailDesigns().size()];
+    const SailDesign& banner = flagDesigns()[look.flag % flagDesigns().size()];
+    const CannonFinish& cannon = cannonFinishes()[look.cannons % cannonFinishes().size()];
+    const FigureFinish& finish = figureFinishes()[look.finish % figureFinishes().size()];
+    const auto tinted = [&](u32 stuff, render::MaterialDesc desc, u32 color, f32 brighter = 1.35f) {
+        const LinearColor tint = colorFromHex(color);
+        desc.baseColor = {tint.r * brighter, tint.g * brighter, tint.b * brighter, 1};
+        scene.setMaterial(m_materials[stuff], desc);
+    };
+    const auto plain = [&](u32 stuff, u32 color, f32 roughness, f32 metallic) {
+        render::MaterialDesc desc;
+        desc.baseColor = colorFromHex(color), desc.roughness = roughness, desc.metallic = metallic;
+        scene.setMaterial(m_materials[stuff], desc);
+    };
+    tinted(kHull, m_kit->base.boards, kind.hull), tinted(kBottom, m_kit->base.boards, kind.bottom), tinted(kDeck, m_kit->base.boards, kind.deck);
+    tinted(kTimber, m_kit->base.wood, kind.timber), tinted(kDark, m_kit->base.wood, kind.dark);
+    tinted(kPaint, m_kit->base.boards, paint.ground), tinted(kSplit, m_kit->base.boards, 0xB88A55), tinted(kPatch, m_kit->base.boards, kind.patch, 1.5f);
+    tinted(kCarriage, m_kit->base.wood, cannon.carriage ? cannon.carriage : kind.timber);
+    plain(kGold, paint.metal, 0.3f, 1.0f), plain(kIron, 0x2B2D31, 0.42f, 0.85f), plain(kRope, 0x5E4B33, 0.95f, 0.0f);
+    plain(kGun, cannon.barrel, cannon.roughness, cannon.metallic), plain(kGunTrim, cannon.rings, 0.28f, 1.0f), plain(kFigure, finish.color, finish.roughness, finish.metallic);
+    render::MaterialDesc glass;
+    glass.baseColor = {0.5f, 0.32f, 0.1f, 1}, glass.roughness = 0.12f, glass.emissive = {1.0f, 0.55f, 0.18f, 1}, glass.emissiveIntensity = 1400.0f;
+    scene.setMaterial(m_materials[kGlass], glass);
+
+    // What is painted takes a moment, so only what is new
+    const auto picture = [&](u32 slot, render::MaterialId material, render::MaterialDesc desc, const asset::Image& image) {
+        const render::TextureId old = m_pictures[slot];
+        desc.baseColorTexture = m_pictures[slot] = scene.addTexture(image, true);
+        scene.setMaterial(material, desc);
+        if (old != render::kNoTexture) scene.removeTexture(old);
+    };
+    if (first || before.paint != look.paint) picture(0, m_materials[kBand], m_kit->base.side, paintStripe(paint, m_kit->base.planks));
+    if (first || before.sails != look.sails) {
+        const f32 aspect = kSailSize.x / kSailSize.y;
+        picture(1, m_plain, m_kit->base.sail, paintSail(design, m_kit->base.canvas, 1024, 512, aspect, false));
+        picture(2, m_emblem, m_kit->base.sail, paintSail(design, m_kit->base.canvas, 1024, 512, aspect, true));
+        render::MaterialDesc rolled = m_kit->base.sail;
+        rolled.baseColor = colorFromHex(design.cloth);
+        scene.setMaterial(m_bundle, rolled);
+    }
+    if (first || before.flag != look.flag) {
+        render::MaterialDesc desc;
+        desc.roughness = 0.9f, desc.doubleSided = true;
+        picture(3, m_flag, desc, paintSail(banner, m_kit->base.canvas, 384, 256, 1.5f, true));
+    }
+    if (m_figureShown < m_hung.size() && m_engine->world().alive(m_hung[m_figureShown].entity)) {
+        MeshRenderer* const shown = m_engine->world().getMut<MeshRenderer>(m_hung[m_figureShown].entity);
+        shown->mesh = m_kit->figure(static_cast<Figure>(look.figure % figureNames().size()));
+        shown->visible = shown->mesh != render::kInvalidMesh;
+    }
+}
+
 u32 Ship::hang(render::MeshId mesh, u32 part, Transform place, Entity parent) {
     ecs::World& world = m_engine->world();
     MeshRenderer shown;
     shown.mesh = mesh;
-    shown.materials = m_kit->materials[static_cast<u32>(colors)];
+    shown.materials = m_materials;
     shown.visible = mesh != render::kInvalidMesh;
     const Entity made = world.create(LocalTransform{place}, move(shown));
     ecs::setParent(world, made, parent.isNull() ? entity : parent);
@@ -174,19 +225,23 @@ u32 Ship::hang(render::MeshId mesh, u32 part, Transform place, Entity parent) {
     return m_hung.size() - 1;
 }
 
-void Ship::create(Engine& engine, const ShipKit& kit, Vec3 at, f32 facing, ShipColors look) {
+void Ship::create(Engine& engine, const ShipKit& kit, Vec3 at, f32 facing, const ShipLook& look) {
     destroy();
-    m_engine = &engine, m_kit = &kit, colors = look;
+    m_engine = &engine, m_kit = &kit;
+    m_hung.clear();
+    dress(look);
     orders = {};
     m_wheel = m_set = m_brace = m_swing = 0.0f, m_lost = 0, m_velocity = {}, m_spin = 0.0f;
     for (f32& a : m_angles) a = 0.0f;
     for (Gun& gun : guns) gun = {};
     m_place = m_next = Transform{at, about(kUp, facing), Vec3{1.0f}};
-    m_random = Pcg32(17 + static_cast<u32>(look) * 5);
+    m_random = Pcg32(17 + look.sails * 5);
+    m_version = m_patched = 0, m_mended = 0.0f, m_job = kMaxU32;
+    m_damaged.clear();
 
     Breakable breakable;
     breakable.model = &kit.model;
-    breakable.materials = kit.materials[static_cast<u32>(look)];
+    breakable.materials = m_materials;
     breakable.desc.density = 520.0f;
     breakable.desc.toughness = 9000.0f;
     breakable.desc.crackRadius = 1.0f;
@@ -198,27 +253,33 @@ void Ship::create(Engine& engine, const ShipKit& kit, Vec3 at, f32 facing, ShipC
     entity = world.create(LocalTransform{m_place}, move(breakable), SailingVessel{.desc = &kit.vessel, .skin = &kit.plan.skin});
 
     const ShipPlan& plan = kit.plan;
-    m_hung.clear();
     for (u32 i = 0; i < kSails; ++i) {
         const ShipPlan::SailSpot& spot = plan.sails[i];
         m_yards[i] = hang(kit.yards[i], spot.part, Transform::fromTranslation(spot.pivot));
         m_bundles[i] = hang(kit.bundles[i], spot.part, Transform{}, m_hung[m_yards[i]].entity);
         world.getMut<MeshRenderer>(m_hung[m_bundles[i]].entity)->materials.clear();
-        world.getMut<MeshRenderer>(m_hung[m_bundles[i]].entity)->materials.push(kit.canvas[static_cast<u32>(look)]);
+        world.getMut<MeshRenderer>(m_hung[m_bundles[i]].entity)->materials.push(m_bundle);
         m_sails[i] = makeUnique<Cloth>();
-        const f32 scale = 0.25f;
-        makeCloth(*m_sails[i], spot.columns, spot.rows, kit.canvas[static_cast<u32>(look)], scale, [&](f32 u, f32 v) { return corner(i, u, v, 1.0f); }, 0.5f);
+        // The picture on two of them, in the middle; the others show only its cloth
+        const f32 wide = 2.0f * max(spot.corners[3].x, spot.corners[1].x) / kSailSize.x;
+        const auto uv = [&](Vec3 p, f32 u, f32 v) { return spot.square ? Vec2{0.5f + (u - 0.5f) * min(wide, 1.0f), v} : Vec2{(p.x + p.z) / kSailSize.x, -p.y / kSailSize.y}; };
+        makeCloth(*m_sails[i], spot.columns, spot.rows, i == 1 || i == 2 ? m_emblem : m_plain, uv, [&](f32 u, f32 v) { return corner(i, u, v, 1.0f); }, 0.5f);
         world.getMut<SoftBody>(m_sails[i]->entity)->tears = true;
     }
     for (u32 m = 0; m < kMasts; ++m) m_rigging[m] = hang(kit.rigging[m], plan.masts[m].lower, Transform{});
     for (u32 g = 0; g < kGuns; ++g) m_barrels[g] = hang(kit.barrel, plan.guns[g].part, Transform::fromTranslation(plan.guns[g].at));
     m_wheelShown = hang(kit.wheel, plan.helmPart, Transform::fromTranslation(plan.helm));
-    m_rudderShown = hang(kit.rudder, 0, Transform::fromTranslation(plan.rudder));
+    m_rudderShown = hang(kit.rudder, plan.rudderPart, Transform::fromTranslation(plan.rudder));
+    m_figureShown = hang(kit.figure(static_cast<Figure>(look.figure % figureNames().size())), plan.figurePart, Transform{plan.figure, {}, Vec3{1.25f}});
+    if (!m_materials.empty()) {
+        Array<render::MaterialId>& materials = world.getMut<MeshRenderer>(m_hung[m_figureShown].entity)->materials;
+        materials.clear(), materials.push(m_materials[kFigure]);
+    }
     for (u32 f = 0; f < 2; ++f) {
         m_flags[f] = makeUnique<Cloth>();
         const Vec3 foot = plan.flags[f] + (f == 0 ? Vec3{0, 0.15f, 0} : Vec3{0, 1.0f, 0.36f});
         const f32 wide = f == 0 ? 1.7f : 1.9f;
-        makeCloth(*m_flags[f], 11, 8, kit.flag[static_cast<u32>(look)], 0.0f, [&](f32 u, f32 v) { return foot + Vec3{0, (1.0f - v) * wide * 0.62f, u * wide + (f == 1 ? (1.0f - v) * 0.36f : 0.0f)}; }, 0.12f);
+        makeCloth(*m_flags[f], 11, 8, m_flag, [](Vec3, f32 u, f32 v) { return Vec2{u, v}; }, [&](f32 u, f32 v) { return foot + Vec3{0, (1.0f - v) * wide * 0.62f, u * wide + (f == 1 ? (1.0f - v) * 0.36f : 0.0f)}; }, 0.12f);
     }
     // What it leaves on the water
     const auto wake = [&](Vec3 where, const Wake& how) { ecs::setParent(world, world.create(LocalTransform{Transform::fromTranslation(where)}, how), entity); };
@@ -244,7 +305,7 @@ void Ship::destroy() {
     m_engine = nullptr;
 }
 
-void Ship::makeCloth(Cloth& cloth, u32 columns, u32 rows, render::MaterialId material, f32 uvScale, FunctionRef<Vec3(f32 u, f32 v)> at, f32 weight) {
+void Ship::makeCloth(Cloth& cloth, u32 columns, u32 rows, render::MaterialId material, FunctionRef<Vec2(Vec3 p, f32 u, f32 v)> uv, FunctionRef<Vec3(f32 u, f32 v)> at, f32 weight) {
     cloth.columns = columns, cloth.rows = rows;
     physics::Deformable& body = cloth.body;
     const f32 wide = 1.0f / static_cast<f32>(columns - 1), high = 1.0f / static_cast<f32>(rows - 1);
@@ -262,7 +323,7 @@ void Ship::makeCloth(Cloth& cloth, u32 columns, u32 rows, render::MaterialId mat
             const f32 u = static_cast<f32>(c) * wide, v = static_cast<f32>(r) * high;
             const Vec3 p = at(u, v);
             body.addParticle(m_place.transformPoint(p), mass);
-            shown.uvs.push(uvScale > 0.0f ? Vec2{(p.x + p.z) * uvScale, -p.y * uvScale} : Vec2{u, v});
+            shown.uvs.push(uv(p, u, v));
         }
     }
     const auto link = [&](u32 a, u32 b, f32 compliance) {
@@ -417,9 +478,11 @@ void Ship::step(f32 dt) {
 
     // Whatever hung on a part that has come off goes with it
     const physics::Destructible* const thing = m_engine->destructibleOf(entity);
+    if (thing && thing->version() != m_version) survey();
+    if (ship) ship->pump = lost ? 0.0f : pumps;
+    if (!m_works) m_mended = 0.0f, m_job = kMaxU32;
+    m_works = false;
     if (thing && !thing->intact()) {
-        m_lost = 0;
-        for (u32 i = 0; i < m_kit->plan.skin.size(); ++i) m_lost += thing->groupOf(i) != 0;
         for (Hung& hung : m_hung) {
             if (hung.loose || thing->groupOf(hung.part) == 0) continue;
             const Entity piece = m_engine->pieceOf(entity, hung.part);
@@ -465,6 +528,107 @@ void Ship::update(f32) {
         const Quat turned = about(kUp, -side * kHalfPi + guns[g].turn) * about({1, 0, 0}, guns[g].elevation);
         place(m_barrels[g], turned, turned.rotate({0, 0, guns[g].recoil}));
     }
+}
+
+// --- Patching -----------------------------------------------------------------------------------------------------------------------
+
+void Ship::survey() {
+    const physics::Destructible& thing = *m_engine->destructibleOf(entity);
+    m_version = thing.version(), m_lost = 0;
+    m_damaged.clear();
+    // Those that touch the ship, or others that can come back before them
+    Array<bool> there;
+    for (u32 i = 0; i < m_kit->plan.repairs.size(); ++i) {
+        there.push(thing.groupOf(i) == 0);
+        m_lost += thing.groupOf(i) != 0;
+    }
+    if (m_lost == 0) return;
+    for (bool more = true; more;) {
+        more = false;
+        for (const auto& bond : thing.data().bonds()) {
+            if (there[bond.a] == there[bond.b]) continue;
+            const u32 part = there[bond.a] ? bond.b : bond.a;
+            if (m_kit->plan.repairs[part].how == ShipPlan::Mending::No) continue;
+            there[part] = more = true;
+            m_damaged.push(part);
+        }
+    }
+}
+
+Ship::Damage Ship::damage(Vec3 feet) const {
+    Damage best;
+    if (!m_engine || m_damaged.empty() || sunk()) return best;
+    const Vec3 p = toShip(feet);
+    if (!aboard(feet + Vec3{0, 0.2f, 0})) return best;
+    const physics::Destructible* const thing = m_engine->destructibleOf(entity);
+    if (!thing) return best;
+    f32 nearest = 1.3f;
+    // Below the deck they reach whatever is at their side of the ship
+    const bool edge = hullWidth(max(p.y, kDeckHeight), p.z) - abs(p.x) < 1.5f;
+    for (const u32 part : m_damaged) {
+        const ShipPlan::Repair& repair = m_kit->plan.repairs[part];
+        const Aabb& box = repair.box;
+        const Vec3 middle = (box.min + box.max) * 0.5f;
+        const bool below = box.max.y < p.y + 0.1f && middle.y < kDeckHeight - 0.05f, leaks = m_kit->plan.skin[part] > 0.0f;
+        Vec3 off = p + Vec3{0, 0.5f, 0};
+        off -= clamp(off, box.min, box.max);
+        if (below) {
+            if (!edge || (abs(middle.x) > 0.3f && middle.x * p.x < 0.0f)) continue;
+            off.x = 0.0f, off.y *= 0.05f;
+        } else {
+            off.y = max(abs(off.y) - 1.3f, 0.0f);
+        }
+        // The one that has been begun, then where the water comes in
+        const f32 away = length(off);
+        const f32 counts = away - (leaks ? 1.0f : 0.0f) - (part == m_job ? 3.0f : 0.0f);
+        if (away > 1.3f || counts >= nearest) continue;
+        bool touches = false; // the ship, as it is now
+        for (const auto& bond : thing->data().bonds()) touches = touches || (bond.a == part && thing->groupOf(bond.b) == 0) || (bond.b == part && thing->groupOf(bond.a) == 0);
+        if (!touches) continue;
+        nearest = counts;
+        best = {part, clamp(p + Vec3{0, 0.5f, 0}, box.min, box.max), leaks};
+        if (below) best.at.x = middle.x;
+    }
+    return best;
+}
+
+bool Ship::mend(Vec3 feet, f32 dt) {
+    const Damage next = damage(feet);
+    if (!next) return false;
+    if (next.part != m_job) m_job = next.part, m_mended = 0.0f;
+    m_works = true;
+    m_mended += dt, m_knock -= dt;
+    const Vec3 at = toWorld(next.at);
+    if (m_knock <= 0.0f) {
+        m_knock = 0.32f + 0.1f * m_random.nextFloat();
+        m_engine->playAt(at, m_kit->knock, 0.75f, 1.5f + 0.25f * m_random.nextFloat(), 6.0f);
+    }
+    if (m_mended < kMendTime) return true;
+    m_mended = 0.0f, m_job = kMaxU32;
+    const u32 part = next.part;
+    Array<render::MaterialId> fresh;
+    if (!m_materials.empty()) {
+        for (u32 i = 0; i < kStuffs; ++i) fresh.push(m_materials[kPatch]);
+    }
+    if (m_engine->mend(entity, {&part, 1}, fresh.span()) == 0) return true;
+    ++m_patched;
+    nailOver(part);
+    survey();
+    m_engine->playAt(at, m_kit->knock, 1.0f, 0.95f, 8.0f);
+    return true;
+}
+
+void Ship::nailOver(u32 part) {
+    if (m_materials.empty()) return;
+    // The boards of the last time have come back along with it.
+    ecs::World& world = m_engine->world();
+    const render::MeshId mesh = m_kit->patch(part);
+    if (mesh == render::kInvalidMesh) return;
+    for (const Hung& hung : m_hung) {
+        if (hung.part != part || !world.alive(hung.entity)) continue;
+        if (const MeshRenderer* const shown = world.get<MeshRenderer>(hung.entity); shown && shown->mesh == mesh) return;
+    }
+    hang(mesh, part, Transform{});
 }
 
 f32 Ship::yaw() const {
@@ -541,7 +705,7 @@ bool Ship::fire(u32 gun) {
     shot.from = at, shot.velocity = velocity;
     shot.radius = 0.1f, shot.mass = 6.0f;
     shot.pieces = 2, shot.reach = 0.7f, shot.impulse = 800.0f, shot.bursts = 6.0f, shot.passes = 0.42f, shot.tears = 0.5f;
-    shot.mesh = m_kit->ball, shot.material = m_kit->materials[static_cast<u32>(colors)].empty() ? 0 : m_kit->materials[static_cast<u32>(colors)][kIron];
+    shot.mesh = m_kit->ball, shot.material = m_materials.empty() ? 0 : m_materials[kIron];
     shot.owner = entity, shot.kind = ShipKit::kCannonball;
     m_engine->shots().fire(shot);
     if (!m_engine->headless()) m_engine->effects().play(m_kit->blast, Transform{at, Quat::fromTo(kUp, way), Vec3{1.0f}}.toMat4());

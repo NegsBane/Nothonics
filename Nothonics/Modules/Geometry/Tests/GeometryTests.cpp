@@ -1,3 +1,5 @@
+#include <Nothonics/Geometry/Clay.h>
+
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Core/Random.h>
 #include <Nothonics/Geometry/Boolean.h>
@@ -1203,4 +1205,38 @@ NT_TEST(GeometryFracture, PartsAreBondedWhereTheyTouch) {
     const Mesh sheet = makePlane({1, 1}).toMesh();
     parts[4].mesh = &sheet;
     NT_EXPECT(!assembleFracture(parts, {}, 0.005f, broken));
+}
+
+namespace {
+// The areas of a closed surface cancel out.
+bool watertight(const Mesh& mesh) {
+    Vec3 sum{};
+    f32 all = 0.0f;
+    for (u32 i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const Vec3 a = mesh.positions[mesh.indices[i]], area = cross(mesh.positions[mesh.indices[i + 1]] - a, mesh.positions[mesh.indices[i + 2]] - a);
+        sum += area, all += length(area);
+    }
+    return all > 0.0f && length(sum) < 1e-4f * all;
+}
+} // namespace
+
+NT_TEST(Clay, ShapesMeltIntoEachOtherAndAreClosed) {
+    Clay clay;
+    clay.ball({0, 0, 0}, 0.5f);
+    const Mesh ball = clay.toMesh(0.05f);
+    NT_EXPECT(EditableMesh::fromMesh(ball).isClosed());
+    NT_EXPECT_NEAR(ball.volume(), 4.0f / 3.0f * kPi * 0.125f, 0.01f);
+    for (u32 i = 0; i < ball.positions.size(); ++i) NT_EXPECT(dot(normalize(ball.positions[i]), ball.normals[i]) > 0.99f);
+    // Two that touch are one, softly; what is cut away makes it smaller
+    clay.mirrored = true;
+    clay.cone({0.3f, 0, 0}, 0.3f, {1.2f, 0, 0}, 0.1f, 0.2f);
+    const Mesh arms = clay.toMesh(0.05f);
+    NT_EXPECT(EditableMesh::fromMesh(arms).isClosed() && arms.volume() > ball.volume() + 0.1f);
+    NT_EXPECT_NEAR(arms.bounds().min.x, -1.3f, 0.02f);
+    NT_EXPECT_NEAR(arms.bounds().max.x, 1.3f, 0.02f);
+    clay.egg({0, 0.5f, 0}, {0.2f, 0.3f, 0.2f}, -0.02f);
+    const Mesh hollow = clay.toMesh(0.05f);
+    NT_EXPECT(watertight(ball) && watertight(arms) && watertight(hollow));
+    NT_EXPECT(hollow.volume() < arms.volume() - 0.01f);
+    NT_EXPECT(Clay{}.toMesh(0.1f).positions.empty());
 }

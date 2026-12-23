@@ -1,21 +1,20 @@
 #pragma once
 
 #include <Nothonics/Core/Random.h>
+#include <Nothonics/Packs/Seafaring/Looks.h>
 #include <Nothonics/Packs/Seafaring/ShipModel.h>
 #include <Nothonics/Physics/Deformable.h>
 #include <Nothonics/Runtime/Engine.h>
 
 namespace nt::packs::seafaring {
 
-enum class ShipColors : u8 { Pirate, Navy };
-inline constexpr u32 kShipColors = 2;
-
 // Everything that ships are made of, shared by all of them. Must outlive them.
 //
 //   ShipKit kit;   kit.make(engine);
-//   Ship ship;     ship.create(engine, kit, {0, 0, 0}, 0.0f, ShipColors::Pirate);
+//   Ship ship;     ship.create(engine, kit, {0, 0, 0}, 0.0f, pirateLook());
 //   each fixed step:  ship.orders.set = 1.0f;  ship.orders.wheel = 0.4f;  ship.step(dt);
 //   each frame:       ship.update(dt);
+//   at any time:      ship.dress(look);   while somebody hammers, in the step:  ship.mend(feet, dt);
 //   world.read(cursor, [&](const ShotEvent& e) { kit.show(e); });
 class ShipKit {
 public:
@@ -29,14 +28,19 @@ public:
     ShipPlan plan;
     physics::VesselDesc vessel;
     runtime::BreakableModel model;
-    Array<render::MaterialId> materials[kShipColors]; // by Stuff
-    render::MaterialId canvas[kShipColors]{}, flag[kShipColors]{};
-    render::MeshId yards[kSails]{}, bundles[kSails]{}, rigging[kMasts]{}, barrel = 0, wheel = 0, rudder = 0, ball = 0;
+    struct Cloth { // what ships are painted on, in light colors
+        render::MaterialDesc boards, wood, side, sail; // side: the band along the guns
+        asset::Image planks, canvas;
+    } base;
+    render::MeshId figure(Figure which) const; // made when they are first asked for
+    render::MeshId patch(u32 part) const;
+    render::MeshId yards[kSails]{}, bundles[kSails]{}, rigging[kMasts]{}, barrel = 0, wheel = 0, rudder = 0, ball = 0, hammer = 0;
     render::EffectDesc blast, splash, spray, splinters, sand;
     audio::Sound shots[3], splashes[2], cracks[3], creaks[3], tear, knock;
 
 private:
     runtime::Engine* m_engine = nullptr;
+    mutable Array<render::MeshId> m_figures, m_patches;
 };
 
 // A ship that sails, fights and sinks. Not to be moved in memory.
@@ -51,9 +55,12 @@ public:
     Ship(const Ship&) = delete;
     Ship& operator=(const Ship&) = delete;
 
-    void create(runtime::Engine& engine, const ShipKit& kit, Vec3 at, f32 yaw, ShipColors colors);
+    void create(runtime::Engine& engine, const ShipKit& kit, Vec3 at, f32 yaw, const ShipLook& look);
     void destroy(); // before the engine ends
     bool exists() const { return m_engine != nullptr; }
+
+    void dress(const ShipLook& look); // sails, paint, wood, cannons and figurehead change at once
+    const ShipLook& look() const { return m_look; }
 
     // What the crew is told. It takes them a while.
     struct Orders {
@@ -77,6 +84,23 @@ public:
     bool fire(u32 gun);
     void muzzle(u32 gun, Vec3& at, Vec3& velocity) const; // where a shot would start, in the world
     bool aim(u32 gun, Vec3 at, Vec3 velocity);            // at something that moves; false: it cannot turn that far
+
+    // What somebody with a hammer can put back who stands near a place in the world: planks, decks, rails; also those below the
+    // deck, from its edge. Masts and guns take a shipyard.
+    struct Damage {
+        u32 part = kMaxU32;
+        Vec3 at{}; // in the ship
+        bool leaks = false;
+        explicit operator bool() const { return part != kMaxU32; }
+    };
+    static constexpr f32 kMendTime = 1.1f; // seconds for a part
+    Damage damage(Vec3 feet) const;        // the next one to mend; leaks go first
+    // In each step while they work on it. False: there is nothing to do here.
+    bool mend(Vec3 feet, f32 dt);
+    f32 mending() const { return m_mended / kMendTime; } // 0 to 1, of the part at hand
+    u32 patched() const { return m_patched; }            // parts, so far
+    const Array<u32>& damaged() const { return m_damaged; } // all parts that can be mended
+    f32 pumps = 0.2f; // by the crew, m^3 per second: enough for small holes
 
     // Where somebody can lend a hand, near a place in the world.
     struct Station {
@@ -104,7 +128,6 @@ public:
     u32 lost() const { return m_lost; } // parts that have come off
 
     runtime::Entity entity;
-    ShipColors colors = ShipColors::Pirate;
 
 private:
     struct Hung { // something that moves along with a part, and falls with it
@@ -124,24 +147,37 @@ private:
         f32 made = -1.0f; // for how much of the sail that is set
     };
     u32 hang(render::MeshId mesh, u32 part, Transform place, runtime::Entity parent = {});
-    void makeCloth(Cloth& cloth, u32 columns, u32 rows, render::MaterialId material, f32 uvScale, FunctionRef<Vec3(f32 u, f32 v)> at, f32 weight);
+    void makeCloth(Cloth& cloth, u32 columns, u32 rows, render::MaterialId material, FunctionRef<Vec2(Vec3 p, f32 u, f32 v)> uv, FunctionRef<Vec3(f32 u, f32 v)> at, f32 weight);
     void stretch(Cloth& cloth, FunctionRef<Vec3(f32 u, f32 v)> at);
     Vec3 corner(u32 sail, f32 u, f32 v, f32 set) const; // in the ship
     Transform carrier(u32 part) const;                  // the ship, or the part when it has come off
     bool holds(u32 part) const;
     void sail(u32 index, f32 dt);
+    void survey(); // what has been lost
+    void nailOver(u32 part);
 
     runtime::Engine* m_engine = nullptr;
     const ShipKit* m_kit = nullptr;
     UniquePtr<Cloth> m_sails[kSails], m_flags[2];
     Array<Hung> m_hung;
-    u32 m_yards[kSails]{}, m_bundles[kSails]{}, m_barrels[kGuns]{}, m_rigging[kMasts]{}, m_wheelShown = 0, m_rudderShown = 0;
+    u32 m_yards[kSails]{}, m_bundles[kSails]{}, m_barrels[kGuns]{}, m_rigging[kMasts]{}, m_wheelShown = 0, m_rudderShown = 0, m_figureShown = 0;
     Transform m_place, m_next; // now, and after the coming step
     Vec3 m_velocity{};
     f32 m_spin = 0.0f;
     f32 m_wheel = 0.0f, m_set = 0.0f, m_brace = 0.0f, m_swing = 0.0f, m_creak = 3.0f;
     f32 m_angles[kSails]{};
-    u32 m_lost = 0;
+    u32 m_lost = 0, m_version = 0, m_patched = 0;
+    Array<u32> m_damaged;
+    f32 m_mended = 0.0f, m_knock = 0.0f; // seconds
+    u32 m_job = kMaxU32;
+    bool m_works = false;
+
+    // Its own colors, for as long as this object lives
+    ShipLook m_look;
+    const ShipKit* m_painted = nullptr;
+    Array<render::MaterialId> m_materials; // by Stuff
+    render::MaterialId m_plain = 0, m_emblem = 0, m_bundle = 0, m_flag = 0; // of the sails
+    render::TextureId m_pictures[4];
     Pcg32 m_random{3};
 };
 

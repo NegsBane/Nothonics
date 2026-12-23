@@ -2,6 +2,23 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-23: Capes, painted ships and patched holes
+
+### Added
+- **Sandbox, Capes:** a demo of flowing capes in eight cuts and ten designs, worn by a traveler, a knight or a swordswoman. Change the colors, or drop a picture onto the window to wear it.
+- **Sandbox, Broadside:** the window changes the look of both ships: sails, side paint, wood, cannons, figurehead and flag. Hold `G` near a hole to patch it.
+- **Characters:** `Cape`: a cape of any cut that hangs from the shoulders, folds, flows in the wind and slides over the body.
+- **Asset pack Medieval:** `WornCape`, with cuts, painted designs, collars and clasps.
+- **Asset pack Seafaring:** `ShipLook`: 11 sail designs, 9 side paints, 6 kinds of wood, 6 cannon finishes, 7 figureheads in 5 finishes, and 7 flags. `Ship::dress` changes them at any time.
+- **Asset pack Seafaring:** `Ship::mend`: lost planks, decks and rails come back as new boards with battens nailed across. The crew pumps.
+- **Asset pack Basics:** `emblemAt`: a sun, an eagle, a star, a skull, an anchor, a compass and a kraken to paint on anything.
+- **Geometry:** `Clay`: sculpting in code with round shapes that melt into each other.
+- **Physics:** `Destructible::mend` puts pieces back, and `Vessel::closeHole` keeps the water out again. **Runtime:** `Engine::mend` does both, in other materials if wanted.
+- **Physics:** cloth slides over moving limbs (`Deformable::setLimbs`), flutters in turbulent air, and can be held open by struts. **Runtime:** `SoftBody` calls the game before each step and when it is drawn.
+
+### Changed
+- **Asset pack Seafaring:** `Ship::create` takes a `ShipLook` (`pirateLook()`, `navyLook()`) in place of `ShipColors`.
+
 ## 2026-12-23: Ships that sail, fight and sink
 
 ### Added

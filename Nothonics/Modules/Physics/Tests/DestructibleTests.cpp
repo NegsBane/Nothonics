@@ -276,3 +276,52 @@ NT_TEST(Destructible, FallsWhenItIsReleased) {
     NT_EXPECT_NEAR(world.body(lamp.body(0)).mass(), 2000.0f, 20.0f);
     NT_EXPECT(lamp.intact());
 }
+
+NT_TEST(Destructible, WhatHasComeOffIsMended) {
+    constexpr f32 kDt = 1.0f / 60.0f;
+    World world(WorldDesc{.gravity = Vec3{}});
+    geometry::Fracture broken;
+    geometry::FractureSettings settings;
+    settings.pieces = 30;
+    NT_REQUIRE(geometry::fractureMesh(geometry::makeCube({4, 2, 0.3f}).toMesh(), settings, broken));
+    DestructibleData data;
+    NT_REQUIRE(data.build(broken));
+    DestructibleDesc desc;
+    desc.velocity = {1, 0, 0};
+    desc.debrisSeconds = 1.0f;
+    Destructible raft(world, data, desc);
+    const auto run = [&](u32 steps) {
+        for (u32 i = 0; i < steps; ++i) world.step(kDt), raft.update(kDt);
+    };
+    const f32 mass = world.body(raft.body(0)).mass();
+    const auto lost = [&] {
+        Array<u32> list;
+        for (u32 i = 0; i < data.pieces().size(); ++i) {
+            if (raft.groupOf(i) != 0) list.push(i);
+        }
+        return list;
+    };
+    raft.strike({.point = {1.9f, 0, 0.2f}, .impulse = {0, 0, -40}, .pieces = 6});
+    run(10);
+    const Array<u32> off = lost();
+    NT_EXPECT(off.size() >= 6);
+    const u32 before = raft.version();
+    const f32 lighter = world.body(raft.group(0).body).mass();
+    NT_EXPECT(lighter < mass * 0.95f);
+
+    // Nothing to do for what is in its place; one of those that are away comes back first.
+    const u32 there[] = {raft.group(0).pieces[0]};
+    NT_EXPECT_EQ(raft.mend(there), 0u);
+    run(80); // single ones have vanished by now
+    NT_EXPECT_EQ(raft.mend(off.span()), off.size());
+    NT_EXPECT(raft.version() != before);
+    NT_EXPECT_EQ(raft.groupCount(), 1u);
+    NT_EXPECT(raft.intact());
+    NT_EXPECT_NEAR(world.body(raft.group(0).body).mass(), mass, mass * 1e-3f);
+    for (const u32 i : off) NT_EXPECT(length(raft.piecePose(i).position - world.pose(raft.group(0).body).toWorld(data.pieces()[i].center)) < 1e-4f);
+    run(30);
+    NT_EXPECT_EQ(raft.groupCount(), 1u);
+    // And it breaks again.
+    raft.strike({.point = world.pose(raft.group(0).body).toWorld({1.9f, 0, 0.2f}), .impulse = {0, 0, -40}, .pieces = 6});
+    NT_EXPECT(lost().size() >= 6);
+}

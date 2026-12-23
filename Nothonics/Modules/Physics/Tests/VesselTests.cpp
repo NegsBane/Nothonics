@@ -151,6 +151,29 @@ NT_TEST(Vessel, AHoleBelowTheWaterlineSinksIt) {
     NT_EXPECT(length(sea.world.velocity(sea.body)) < 0.3f);
 }
 
+NT_TEST(Vessel, AHoleIsClosedAndThePumpsWork) {
+    Sea sea;
+    Vessel& ship = sea.start();
+    ship.addHole({3, -1.0f, 2}, 0.1f), ship.addHole({3, -1.0f, 2.3f}, 0.1f), ship.addHole({-3, -1.0f, -6}, 0.05f);
+    NT_EXPECT_EQ(ship.holes().size(), 2u); // those near each other are one
+    sea.run(5.0f);
+    const f32 leaks = ship.inflow();
+    NT_EXPECT_NEAR(ship.closeHole({3, -1.0f, 2.1f}, 0.1f), 0.1f, 1e-5f);
+    NT_EXPECT_EQ(ship.holes().size(), 2u); // half of it
+    NT_EXPECT_NEAR(ship.closeHole({3, -1.0f, 2.1f}, 0.3f), 0.1f, 1e-5f); // no more than there is
+    NT_EXPECT_NEAR(ship.closeHole({0, 0, 9}, 0.3f), 0.0f, 1e-6f);        // too far away
+    sea.run(1.0f);
+    NT_EXPECT(ship.inflow() > 0.0f && ship.inflow() < 0.5f * leaks);
+    ship.closeHole({-3, -1.0f, -6}, 1.0f);
+    NT_EXPECT(ship.holes().empty());
+    sea.run(1.0f);
+    NT_EXPECT_NEAR(ship.inflow(), 0.0f, 1e-6f);
+    const f32 water = ship.flooded();
+    ship.pump = 0.5f;
+    sea.run(4.0f);
+    NT_EXPECT(water > 0.0f && ship.flooded() < water);
+}
+
 NT_TEST(Vessel, WavesReachAHoleAboveTheWaterline) {
     f32 water[2];
     for (u32 run = 0; run < 2; ++run) {
@@ -192,4 +215,40 @@ NT_TEST(Deformable, TearsAndTheWindGoesThrough) {
     NT_EXPECT(sail.version() != version);
     NT_EXPECT(sail.crossing({0.1f, 2.6f, 2}, {0.1f, 2.6f, -2}) > 1.0f);
     NT_EXPECT_EQ(sail.tear({40, 0, 0}, 1.0f), 0u);
+}
+
+NT_TEST(Deformable, LimbsPushItAndStrutsKeepItOpen) {
+    World world;
+    Deformable cloth;
+    makeClothGrid(cloth, 11, 11, 0.1f, 0.4f, Pose{{-0.5f, 2, 0}, {}});
+    for (u32 c = 0; c < 11; ++c) cloth.pin(c);
+    cloth.settings.damping = 2.0f;
+    // An arm that comes from behind, goes forward and stays there
+    RoundedCone arm{{-0.6f, 1.4f, -0.4f}, {0.6f, 1.4f, -0.4f}, 0.1f, 0.06f};
+    for (u32 i = 0; i < 180; ++i) {
+        const f32 z = min(-0.4f + static_cast<f32>(i) * 0.02f, 0.3f);
+        arm.a.z = arm.b.z = z;
+        cloth.setLimbs(Span<const RoundedCone>(&arm, 1));
+        cloth.step(world, 1.0f / 60.0f);
+    }
+    for (const Vec3 p : cloth.positions()) {
+        Vec3 q = p;
+        NT_EXPECT(!pushOut(arm, 0.5f * cloth.settings.thickness, q));
+        if (p.y < 1.42f && p.y > 1.38f) NT_EXPECT(p.z > 0.3f); // none is left behind it
+    }
+
+    Vec3 inside{0, 1.45f, 0.3f}, normal;
+    f32 along = 0.0f;
+    NT_EXPECT(pushOut(arm, 0.0f, inside, &normal, &along));
+    NT_EXPECT_NEAR(along, 0.5f, 1e-3f);
+    NT_EXPECT_NEAR(length(inside - Vec3{0, 1.4f, 0.3f}), 0.08f, 1e-4f);
+    NT_EXPECT(normal.y > 0.99f);
+
+    Deformable two;
+    two.addParticle({0, 0, 0}, 0.0f), two.addParticle({0, -1.0f, 0}, 1.0f), two.addParticle({0, -0.95f, 0}, 1.0f);
+    two.addDistance(0, 1), two.addStrut(1, 2, 0.5f), two.addStrut(0, 2, 0.1f);
+    two.finish();
+    for (u32 i = 0; i < 60; ++i) two.step(world, 1.0f / 60.0f);
+    NT_EXPECT(two.length(1) > 0.49f);
+    NT_EXPECT(two.length(2) > 0.4f); // may be longer
 }

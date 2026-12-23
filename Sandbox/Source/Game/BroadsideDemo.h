@@ -40,10 +40,12 @@ private:
     void take(const Station& station);
     void work(nt::f32 dt); // at the station
     void broadside();
+    void hole();
     void hands(nt::f32 dt); // the crews
     bool target(nt::Vec3& at) const; // what the camera looks at
     Ship* shipUnder(nt::Vec3 feet);
     bool climb(nt::Vec3 feet, nt::Vec3& to); // up the side of a ship, for swimmers
+    void mending(nt::f32 dt); // with the hammer
     static void hold(nt::characters::Person& person, nt::animation::Pose& pose, nt::Span<nt::Transform> model, nt::f32 dt, void* user);
 
     struct Hand { // somebody of a crew
@@ -55,12 +57,21 @@ private:
 
     nt::packs::seafaring::ShipKit m_kit;
     Ship m_ships[2]; // the player's, and the other one
+    nt::packs::seafaring::ShipLook m_looks[2] = {nt::packs::seafaring::pirateLook(), nt::packs::seafaring::navyLook()};
     nt::packs::seafaring::Captain m_captain, m_own;
     nt::characters::PersonKit m_pirate, m_officer, m_deckhand;
     nt::characters::Person m_player;
     Hand m_hands[5];
     Station m_station;
     nt::f32 m_holds = 0.0f; // 0 to 1: hands at the wheel
+    Ship* m_mends = nullptr; // the ship that the player is patching
+    nt::Vec3 m_mendsAt{};    // and where, in the world
+    nt::f32 m_outside = 0.0f; // 0 to 1: the camera shows the side of the ship that is being patched
+    nt::Vec3 m_board{};       // where, in that ship
+    nt::u32 m_boards = 0;     // the ship
+    nt::f32 m_hammers = 0.0f; // 0 to 1: how far the arm is raised for it
+    Entity m_hammer;
+    nt::u32 m_dresses = 0; // the ship whose look the window changes
     nt::ecs::EventCursor<nt::runtime::ShotEvent> m_shots;
     nt::Pcg32 m_random{9};
 
@@ -81,7 +92,7 @@ private:
     nt::u32 m_hits = 0, m_fired = 0;
     nt::f32 m_told = 0.0f; // seconds since the end of a ship was told
 
-    nt::input::Action *m_move = nullptr, *m_run = nullptr, *m_jump = nullptr, *m_use = nullptr, *m_fire = nullptr, *m_volley = nullptr, *m_braceLeft = nullptr, *m_braceRight = nullptr, *m_trim = nullptr, *m_again = nullptr, *m_view = nullptr;
+    nt::input::Action *m_move = nullptr, *m_run = nullptr, *m_jump = nullptr, *m_use = nullptr, *m_fire = nullptr, *m_volley = nullptr, *m_braceLeft = nullptr, *m_braceRight = nullptr, *m_trim = nullptr, *m_mend = nullptr, *m_again = nullptr, *m_view = nullptr;
     bool m_wantsJump = false;
     nt::u32 m_salvo = 0;       // guns that are still to fire, a bit for each
     nt::f32 m_salvoWait = 0.0f;

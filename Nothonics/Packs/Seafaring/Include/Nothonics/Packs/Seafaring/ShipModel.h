@@ -7,6 +7,7 @@
 
 #include <Nothonics/Core/UniquePtr.h>
 #include <Nothonics/Geometry/Fracture.h>
+#include <Nothonics/Math/Transform.h>
 #include <Nothonics/Physics/Vessel.h>
 
 namespace nt::packs::seafaring {
@@ -15,7 +16,7 @@ namespace nt::packs::seafaring {
 enum Stuff : u32 {
     kHull,   // planks of the sides
     kBottom, // and below the water
-    kBand,   // the painted ones along the guns
+    kBand,   // the painted ones along the guns: once from the deck to the rail, see kStripeLength in Looks.h
     kDeck,
     kTimber, // masts, beams, stairs
     kDark,   // rails, wales
@@ -24,6 +25,12 @@ enum Stuff : u32 {
     kGlass,
     kSplit,  // inside
     kRope,
+    kPaint,    // the color of the band, without its pattern: lids, walls, railings
+    kCarriage, // of the guns
+    kGun,
+    kGunTrim,
+    kFigure,   // at the bow
+    kPatch,    // new boards, where something has been mended
     kStuffs,
 };
 
@@ -58,9 +65,26 @@ struct ShipPlan {
     Vec3 helm{};   // the middle of the wheel
     u32 helmPart = 0;
     Vec3 rudder{}; // the top of its post
+    u32 rudderPart = 0;
+    Vec3 figure{}; // the place of the figurehead
+    u32 figurePart = 0;
     Vec3 lanterns[2]{};
     Vec3 flags[2]{}; // foot of the flag: on the mainmast and at the stern
     Array<f32> skin; // for runtime::SailingVessel
+    // How somebody mends a part who stands nearby.
+    enum class Mending : u8 {
+        No,    // it takes a shipyard
+        Yes,   // it comes back, of new wood
+        Boards // and battens are nailed across, at `patch`
+    };
+    struct Repair {
+        Mending how = Mending::No;
+        Aabb box{}; // of the part
+        Transform patch; // the middle of its outer face: x along it, y across, z out of it
+        Vec2 size{};     // half of the face
+        bool inside = false; // can be seen from there, too
+    };
+    Array<Repair> repairs; // for each part
 };
 
 // Half the width of the hull at a height and a place along the ship.
@@ -80,6 +104,8 @@ geometry::Mesh buildYard(f32 half);             // along x
 geometry::Mesh buildSpars(const ShipPlan::SailSpot& spot); // of a sail behind a mast: above and below it
 geometry::Mesh buildBundle(f32 half);           // a sail that is taken in, below the yard
 geometry::Mesh buildBarrel();                   // muzzle towards -z, turns around the origin
+geometry::Mesh buildPatch(const ShipPlan& plan, u32 part); // what is nailed over a part that has been mended; empty for some
+geometry::Mesh buildHammer();                   // held at the origin, its head up
 geometry::Mesh buildWheel();                    // turns around z
 geometry::Mesh buildRudder();                   // turns around y, reaches towards +z
 inline constexpr f32 kMuzzle = 1.42f;           // from the barrel's pivot

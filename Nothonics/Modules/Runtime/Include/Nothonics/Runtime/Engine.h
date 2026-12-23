@@ -235,6 +235,8 @@ public:
     physics::JointId jointOf(Entity entity) const;
     physics::CharacterController* characterOf(Entity entity) const;
     physics::Destructible* destructibleOf(Entity entity) const; // of a Breakable
+    // Puts pieces back where they were: see physics::Destructible::mend. materials: what they look like from now on; empty: as before.
+    u32 mend(Entity breakable, Span<const u32> pieces, Span<const render::MaterialId> materials = {});
     Entity pieceOf(Entity breakable, u32 piece) const; // the entity with BreakablePiece; null while it is whole or when it is gone
     physics::Vehicle* vehicleOf(Entity entity) const; // of a WheeledVehicle, from its second step on
     physics::Vessel* vesselOf(Entity entity) const;   // of a SailingVessel, as soon as it has a body

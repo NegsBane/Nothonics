@@ -27,7 +27,7 @@ void VesselSync::step(f32 dt) {
             record.vessel = makeUnique<physics::Vessel>(m_physics, body, *ship.desc);
             record.body = body;
             record.desc = ship.desc;
-            record.broken = 0;
+            record.version = 0;
             record.lost.clear();
             record.lost.resize(parts ? static_cast<u32>(parts->data().pieces().size()) : 0u);
             for (bool& lost : record.lost) lost = false;
@@ -41,14 +41,17 @@ void VesselSync::afterStep() {
     for (Record& record : m_records.records()) {
         const SailingVessel* const ship = m_world.alive(record.entity) ? m_world.get<SailingVessel>(record.entity) : nullptr;
         const physics::Destructible* const parts = m_breakables.find(record.entity);
-        if (!ship || !ship->skin || !record.vessel || !parts || parts->brokenBonds() == record.broken) continue;
-        record.broken = parts->brokenBonds();
+        if (!ship || !ship->skin || !record.vessel || !parts || parts->version() == record.version) continue;
+        record.version = parts->version();
         const Span<const physics::DestructibleData::Piece> pieces = parts->data().pieces();
         for (u32 i = 0; i < pieces.size() && i < record.lost.size(); ++i) {
-            if (record.lost[i] || parts->groupOf(i) == 0) continue;
-            record.lost[i] = true;
+            const bool lost = parts->groupOf(i) != 0;
+            if (record.lost[i] == lost) continue;
+            record.lost[i] = lost;
             const f32 thick = pieces[i].part < ship->skin->size() ? (*ship->skin)[pieces[i].part] : 0.0f;
-            if (thick > 0.0f) record.vessel->addHole(pieces[i].center, pieces[i].volume / thick);
+            if (thick <= 0.0f) continue;
+            if (lost) record.vessel->addHole(pieces[i].center, pieces[i].volume / thick);
+            else record.vessel->closeHole(pieces[i].center, pieces[i].volume / thick);
         }
     }
 }

@@ -5,6 +5,7 @@
 #include <Nothonics/Geometry/Uv.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Math/Transform.h>
+#include <Nothonics/Packs/Seafaring/Looks.h>
 
 namespace nt::packs::seafaring {
 
@@ -91,6 +92,7 @@ struct Yard { // where ships are built
     ShipParts& out;
     ShipPlan& plan;
     Pcg32 random{7};
+    ShipPlan::Mending mending = ShipPlan::Mending::Yes; // for the coming parts
 
     u32 put(const EditableMesh& mesh, f32 strength = 1.0f, f32 skin = 0.0f, f32 smoothing = 0.5f) {
         out.meshes.push(makeUnique<Mesh>(mesh.toMesh(smoothing)));
@@ -99,7 +101,14 @@ struct Yard { // where ships are built
         part.strength = strength;
         out.parts.push(part);
         plan.skin.push(skin);
+        plan.repairs.push({mending, out.meshes.back()->bounds(), {}, {}, false});
         return out.parts.size() - 1;
+    }
+    // Where the battens go on the part that was built last
+    void face(Vec3 at, Vec3 along_, Vec3 outside, Vec2 half, bool inside = false) {
+        ShipPlan::Repair& repair = plan.repairs.back();
+        const Vec3 z = normalize(outside), y = normalize(cross(z, along_)), x = cross(y, z);
+        repair.how = ShipPlan::Mending::Boards, repair.patch = Transform{at, Quat::fromMat3(Mat3::fromColumns(x, y, z)), Vec3{1.0f}}, repair.size = half, repair.inside = inside;
     }
     u32 put(Piece& piece, f32 strength = 1.0f, f32 smoothing = 0.6f) { return put(piece.mesh, strength, 0.0f, smoothing); }
 
@@ -126,7 +135,11 @@ struct Yard { // where ships are built
         const f32 v0 = row, v1 = row + boards / 8.0f;
         for (u32 i = 0; i < steps; ++i) {
             const f32 u0 = shift + size * static_cast<f32>(i) / static_cast<f32>(steps), u1 = shift + size * static_cast<f32>(i + 1) / static_cast<f32>(steps);
-            quad(at(i, 0, 0), at(i + 1, 0, 0), at(i + 1, 1, 0), at(i, 1, 0), {u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}, stuff, true);
+            const auto uv = [&](u32 n, Vec2 usual) { // what is painted on the side goes on from plank to plank
+                const Vec3 p = mesh.position(n);
+                return stuff == kBand ? Vec2{p.z / kStripeLength, (p.y - kDeckHeight) / kStripeHeight} : usual;
+            };
+            quad(at(i, 0, 0), at(i + 1, 0, 0), at(i + 1, 1, 0), at(i, 1, 0), uv(at(i, 0, 0), {u0, v0}), uv(at(i + 1, 0, 0), {u1, v0}), uv(at(i + 1, 1, 0), {u1, v1}), uv(at(i, 1, 0), {u0, v1}), stuff, true);
             quad(at(i, 0, 1), at(i, 1, 1), at(i + 1, 1, 1), at(i + 1, 0, 1), {u0, v0}, {u0, v1}, {u1, v1}, {u1, v0}, kSplit, true);
             quad(at(i, 1, 0), at(i + 1, 1, 0), at(i + 1, 1, 1), at(i, 1, 1), {u0, 0.03f}, {u1, 0.03f}, {u1, 0.09f}, {u0, 0.09f}, kSplit, false);
             quad(at(i, 0, 0), at(i, 0, 1), at(i + 1, 0, 1), at(i + 1, 0, 0), {u0, 0.03f}, {u0, 0.09f}, {u1, 0.09f}, {u1, 0.03f}, kSplit, false);
@@ -134,6 +147,8 @@ struct Yard { // where ships are built
         quad(at(0, 0, 0), at(0, 1, 0), at(0, 1, 1), at(0, 0, 1), {0, 0.02f}, {0.1f, 0.02f}, {0.1f, 0.05f}, {0, 0.05f}, kSplit, false);
         quad(at(steps, 0, 0), at(steps, 0, 1), at(steps, 1, 1), at(steps, 1, 0), {0, 0.02f}, {0, 0.05f}, {0.1f, 0.05f}, {0.1f, 0.02f}, kSplit, false);
         put(mesh, 1.0f, skin, 0.7f);
+        const f32 s = (s0 + s1) * 0.5f, h = (h0 + h1) * 0.5f;
+        face(hullAt(side, s, h) + outward(side, s, h) * out_, hullAt(side, s1, h) - hullAt(side, s0, h), outward(side, s, h), {0.5f * length(hullAt(side, s1, h) - hullAt(side, s0, h)), 0.5f * length(hullAt(side, s, h1) - hullAt(side, s, h0))}, h0 >= 1.0f);
     }
 
     // A beam of rectangular section along a path: `wide` along `across`, `high` at a right angle to that.
@@ -220,6 +235,8 @@ struct Yard { // where ships are built
                     mesh.addFace(side, sides, kSplit, false);
                 }
                 put(mesh);
+                const Vec2 middle = (left[0] + right[0] + left[count - 1] + right[count - 1]) * 0.25f;
+                face({middle.x, y, middle.y}, {0, 0, 1}, kUp, {0.5f * (left[count - 1].y - left[0].y), 0.25f * (right[0].x - left[0].x + right[count - 1].x - left[count - 1].x)});
             }
         }
     }
@@ -257,8 +274,8 @@ void buildSides(Yard& y) {
         // The castles
         const f32 aft[] = {kRailTop, kRailTop + 0.55f, kRailTop + 1.05f, kAftTop};
         for (u32 k = 0; k < 3; ++k) {
-            run(kQuarterFront, 7.0f, aft[k], aft[k + 1], k == 1 ? kBand : kHull);
-            run(7.0f, 12.0f, aft[k], aft[k + 1], k == 1 ? kBand : kHull);
+            run(kQuarterFront, 7.0f, aft[k], aft[k + 1], k == 1 ? kPaint : kHull);
+            run(7.0f, 12.0f, aft[k], aft[k + 1], k == 1 ? kPaint : kHull);
         }
         run(-14.0f, -9.0f, kRailTop, kForeTop, kHull), run(-9.0f, kForecastleEnd, kRailTop, kForeTop, kHull);
         // Rails
@@ -272,6 +289,7 @@ void buildSides(Yard& y) {
 
 void buildBones(Yard& y) {
     // Keel, stem and sternpost
+    y.mending = ShipPlan::Mending::No;
     Vec3 path[7];
     const auto line = [&](f32 s0, f32 s1, f32 below) {
         for (u32 i = 0; i < 7; ++i) {
@@ -295,8 +313,9 @@ void buildBones(Yard& y) {
         const f32 h = lerp(-1.4f, 1.3f, static_cast<f32>(i) / 6.0f);
         path[i] = {0, h, sternAt(h) + 0.12f};
     }
-    y.beam(path, {1, 0, 0}, 0.24f, 0.24f, kHull, 2.0f);
+    y.plan.rudderPart = y.beam(path, {1, 0, 0}, 0.24f, 0.24f, kHull, 2.0f);
     // Ribs, and the beams that carry the deck
+    y.mending = ShipPlan::Mending::Yes;
     for (u32 k = 0; k < 6; ++k) {
         const f32 z = -7.4f + 2.9f * static_cast<f32>(k);
         for (const f32 side : kSides) {
@@ -340,9 +359,11 @@ void buildStern(Yard& y) {
             const Vec2 uvs[] = {uv(p), uv(q), uv(r), uv(s)};
             mesh.addFace(list, uvs, stuff, false);
         };
-        const u32 stuff = k < 3 ? kBottom : k == 6 ? kBand : k == 8 ? kBand : kHull;
+        const u32 stuff = k < 3 ? kBottom : k == 6 || k == 8 ? kPaint : kHull;
         quad(0, 1, 2, 3, stuff), quad(5, 4, 7, 6, kSplit), quad(1, 0, 4, 5, kSplit), quad(3, 2, 6, 7, kSplit), quad(2, 1, 5, 6, kSplit), quad(0, 3, 7, 4, kSplit);
         y.put(mesh, 1.0f, k < 5 ? 0.11f : 0.0f);
+        const Vec3 up = normalize(b - a - Vec3{b.x - a.x, 0, 0});
+        y.face(Vec3{0, (a.y + b.y) * 0.5f, (a.z + b.z) * 0.5f + 0.06f}, {1, 0, 0}, cross(Vec3{1, 0, 0}, up), {0.45f * (a.x + b.x), 0.5f * length(b - a)});
     }
     // The great windows
     const f32 lean = atan(0.22f);
@@ -401,7 +422,7 @@ void buildDecks(Yard& y) {
     for (u32 k = 0; k < 6; ++k) {
         const f32 wide = 2.0f * aft / 6.0f, x = -aft + wide * (static_cast<f32>(k) + 0.5f);
         Piece board(y.random);
-        board.box({wide - 0.01f, kQuarterdeck - kDeckHeight - 0.075f, 0.08f}, kBand, {x, (kQuarterdeck + kDeckHeight) * 0.5f - 0.035f, kQuarterFront + 0.02f});
+        board.box({wide - 0.01f, kQuarterdeck - kDeckHeight - 0.075f, 0.08f}, kPaint, {x, (kQuarterdeck + kDeckHeight) * 0.5f - 0.035f, kQuarterFront + 0.02f});
         if (k == 2 || k == 3) { // leaves of the door
             const f32 middle = k == 2 ? -0.42f : 0.42f;
             board.box({0.8f, 1.4f, 0.06f}, kTimber, {middle, kDeckHeight + 0.72f, kQuarterFront - 0.04f});
@@ -411,11 +432,12 @@ void buildDecks(Yard& y) {
             board.lathe({{0, 0.05f}, {0.035f, 0.03f}, {0.02f, 0}, {0, 0}}, kGold, {middle < 0 ? -0.09f : 0.09f, kDeckHeight + 0.72f, kQuarterFront - 0.07f}, about({1, 0, 0}, -kHalfPi), 8);
         }
         y.put(board);
+        if (k != 2 && k != 3) y.face({x, (kQuarterdeck + kDeckHeight) * 0.5f, kQuarterFront - 0.02f}, kUp, {0, 0, -1}, {0.8f, 0.5f * wide});
     }
     for (u32 k = 0; k < 5; ++k) {
         const f32 wide = 2.0f * fore / 5.0f, x = -fore + wide * (static_cast<f32>(k) + 0.5f);
         Piece board(y.random);
-        board.box({wide - 0.01f, kForecastle - kDeckHeight - 0.075f, 0.08f}, kBand, {x, (kForecastle + kDeckHeight) * 0.5f - 0.035f, kForecastleEnd - 0.02f});
+        board.box({wide - 0.01f, kForecastle - kDeckHeight - 0.075f, 0.08f}, kPaint, {x, (kForecastle + kDeckHeight) * 0.5f - 0.035f, kForecastleEnd - 0.02f});
         y.put(board);
     }
 
@@ -441,7 +463,7 @@ void buildDecks(Yard& y) {
         const u32 count = max(2u, static_cast<u32>((x1 - x0) / 0.24f));
         for (u32 i = 0; i < count; ++i) {
             const f32 x = lerp(x0 + 0.06f, x1 - 0.06f, static_cast<f32>(i) / static_cast<f32>(count - 1));
-            rail.lathe({{0, 0.8f}, {0.03f, 0.79f}, {0.022f, 0.66f}, {0.05f, 0.34f}, {0.045f, 0.2f}, {0.025f, 0.12f}, {0.04f, 0.04f}, {0, 0.04f}}, kBand, {x, height, z}, {}, 8);
+            rail.lathe({{0, 0.8f}, {0.03f, 0.79f}, {0.022f, 0.66f}, {0.05f, 0.34f}, {0.045f, 0.2f}, {0.025f, 0.12f}, {0.04f, 0.04f}, {0, 0.04f}}, kPaint, {x, height, z}, {}, 8);
         }
         y.put(rail);
     };
@@ -465,6 +487,7 @@ void buildDecks(Yard& y) {
 }
 
 void buildMasts(Yard& y) {
+    y.mending = ShipPlan::Mending::No;
     struct Look {
         f32 z, deck, joint, top, radius;
     };
@@ -509,6 +532,10 @@ void buildMasts(Yard& y) {
     const Vec3 middle = nt::lerp(heel, tip, 0.55f);
     Piece inner(y.random), outer(y.random);
     inner.rod(heel, middle, 0.19f, 0.15f, kTimber, 12);
+    inner.box({0.62f, 0.62f, 0.3f}, kDark, {0, kForecastle + 0.3f, heel.z}); // it stands on the deck, and lies on the stem
+    inner.box({0.22f, 0.95f, 0.34f}, kDark, {0, 3.05f, -11.5f});
+    const f32 lashed[] = {-0.13f, 0.0f, 0.13f};
+    for (const f32 at : lashed) inner.lathe({{0, 0.035f}, {0.21f, 0.03f}, {0.21f, -0.03f}, {0, -0.035f}}, kRope, nt::lerp(heel, tip, 0.45f + at * 0.15f), Quat::fromTo(kUp, normalize(tip - heel)), 12);
     outer.rod(middle, tip, 0.15f, 0.08f, kTimber, 12);
     outer.lathe({{0, 0.05f}, {0.17f, 0.04f}, {0.17f, -0.04f}, {0, -0.05f}}, kIron, middle, Quat::fromTo(kUp, normalize(tip - heel)), 12);
     y.put(inner, 2.0f);
@@ -552,22 +579,24 @@ void buildFittings(Yard& y) {
         const f32 s = gun.side, x = gun.at.x, z = gun.at.z;
         const auto at = [&](f32 out, f32 up, f32 aside) { return Vec3{x + s * out, kDeckHeight + up, z + aside}; };
         for (const f32 side : kSides) {
-            carriage.box({1.15f, 0.12f, 0.1f}, kTimber, at(-0.12f, 0.27f, side * 0.21f));
-            carriage.box({0.85f, 0.12f, 0.1f}, kTimber, at(-0.02f, 0.39f, side * 0.21f));
-            carriage.box({0.5f, 0.12f, 0.1f}, kTimber, at(0.08f, 0.51f, side * 0.21f));
+            carriage.box({1.15f, 0.12f, 0.1f}, kCarriage, at(-0.12f, 0.27f, side * 0.21f));
+            carriage.box({0.85f, 0.12f, 0.1f}, kCarriage, at(-0.02f, 0.39f, side * 0.21f));
+            carriage.box({0.5f, 0.12f, 0.1f}, kCarriage, at(0.08f, 0.51f, side * 0.21f));
             for (u32 i = 0; i < 2; ++i) {
                 const Vec3 hub = at(i ? 0.28f : -0.5f, 0.13f, side * 0.33f);
                 carriage.lathe({{0, 0.045f}, {0.06f, 0.045f}, {0.13f, 0.035f}, {0.13f, -0.035f}, {0, -0.035f}}, kDark, hub, about({1, 0, 0}, side * kHalfPi), 14);
             }
         }
         for (u32 i = 0; i < 2; ++i) carriage.box({0.12f, 0.12f, 0.62f}, kIron, at(i ? 0.28f : -0.5f, 0.14f, 0));
-        carriage.box({0.7f, 0.06f, 0.36f}, kTimber, at(-0.15f, 0.26f, 0));
+        carriage.box({0.7f, 0.06f, 0.36f}, kCarriage, at(-0.15f, 0.26f, 0));
+        y.mending = ShipPlan::Mending::No;
         gun.part = y.put(carriage, 1.0f, 0.4f);
+        y.mending = ShipPlan::Mending::Yes;
         // The lid of the port, open
         Piece lid(y.random);
         const f32 w = hullWidth(kDeckHeight + 0.95f, z);
         const Quat open = about({0, 0, 1}, s * 0.25f);
-        lid.box({0.56f, 0.06f, 0.7f}, kBand, {s * (w + 0.27f), kDeckHeight + 1.01f, z}, open);
+        lid.box({0.56f, 0.06f, 0.7f}, kPaint, {s * (w + 0.27f), kDeckHeight + 1.01f, z}, open);
         lid.box({0.5f, 0.02f, 0.62f}, kDark, {s * (w + 0.27f), kDeckHeight + 0.97f, z}, open);
         y.put(lid);
     }
@@ -605,7 +634,9 @@ void buildFittings(Yard& y) {
     }
     stand.rod({0, y.plan.helm.y, y.plan.helm.z - 0.42f}, {0, y.plan.helm.y, y.plan.helm.z}, 0.05f, 0.05f, kIron, 10);
     stand.lathe({{0, 0.1f}, {0.13f, 0.1f}, {0.13f, -0.1f}, {0, -0.1f}}, kRope, {0, y.plan.helm.y, y.plan.helm.z - 0.2f}, about({1, 0, 0}, kHalfPi), 14);
+    y.mending = ShipPlan::Mending::No;
     y.plan.helmPart = y.put(stand);
+    y.mending = ShipPlan::Mending::Yes;
     Piece compass(y.random);
     compass.box({0.42f, 0.72f, 0.34f}, kDark, {0, kQuarterdeck + 0.36f, 4.55f});
     compass.box({0.48f, 0.05f, 0.4f}, kTimber, {0, kQuarterdeck + 0.74f, 4.55f});
@@ -649,29 +680,14 @@ void buildFittings(Yard& y) {
         }
         y.put(anchor);
     }
-    // The figure at the bow: a bird of gold with spread wings
-    Piece figure(y.random);
-    const Vec3 chest{0, 3.05f, bowAt(3.05f) - 1.0f};
-    const auto ball = [&](Vec3 at, Vec3 size, Quat turned = {}) {
-        EditableMesh body = geometry::makeUvSphere(1.0f, 14, 9);
-        body.transform(Mat4::scale(size));
-        figure.add(static_cast<EditableMesh&&>(body), kGold, chest + at, turned);
-    };
-    ball({0, 0, 0}, {0.17f, 0.36f, 0.2f}, about({1, 0, 0}, -0.55f));
-    ball({0, 0.34f, -0.24f}, {0.09f, 0.2f, 0.1f}, about({1, 0, 0}, -0.4f));
-    ball({0, 0.53f, -0.33f}, {0.1f, 0.1f, 0.13f});
-    figure.rod(chest + Vec3{0, 0.53f, -0.42f}, chest + Vec3{0, 0.44f, -0.62f}, 0.055f, 0.008f, kGold, 8);
-    for (const f32 side : kSides) {
-        for (u32 i = 0; i < 6; ++i) {
-            const f32 t = static_cast<f32>(i) / 5.0f;
-            const Vec3 root = chest + Vec3{side * 0.1f, 0.16f - 0.24f * t, 0.05f}, end = chest + Vec3{side * lerp(0.35f, 0.62f, t * (1.6f - t)), 0.62f - 0.85f * t, 0.75f + 0.35f * t};
-            const Vec3 d = end - root;
-            EditableMesh feather = geometry::makeUvSphere(1.0f, 8, 7);
-            feather.transform(Mat4::scale({0.025f, length(d) * 0.55f, 0.09f}));
-            figure.add(static_cast<EditableMesh&&>(feather), kGold, nt::lerp(root, end, 0.5f), Quat::fromTo(kUp, normalize(d)));
-        }
-    }
-    y.put(figure, 1.0f, 1.0f);
+    // What carries the figure at the bow
+    Piece bracket(y.random);
+    y.plan.figure = {0, 2.88f, bowAt(2.88f) - 1.15f};
+    const Vec3 root{0, 2.62f, bowAt(2.62f) - 0.2f}, end = y.plan.figure + Vec3{0, -0.12f, 0.16f};
+    bracket.rod(root, end, 0.2f, 0.12f, kDark, 12);
+    for (u32 i = 0; i < 2; ++i) bracket.rod(nt::lerp(root, end, 0.45f + 0.35f * static_cast<f32>(i)), nt::lerp(root, end, 0.55f + 0.35f * static_cast<f32>(i)), 0.2f - 0.025f * static_cast<f32>(i), 0.19f - 0.025f * static_cast<f32>(i), kGold, 12);
+    y.mending = ShipPlan::Mending::No;
+    y.plan.figurePart = y.put(bracket, 1.0f, 0.8f);
 }
 
 } // namespace
@@ -855,16 +871,66 @@ Mesh buildBarrel() {
     const Vec2 outline[] = {{0, 1.42f}, {0.0f, 0.9f}, {0.062f, 0.9f}, {0.065f, 1.42f}, {0.105f, 1.42f}, {0.128f, 1.38f}, {0.122f, 1.33f}, {0.09f, 1.27f}, {0.095f, 1.1f}, {0.115f, 1.09f}, {0.115f, 1.04f}, {0.1f, 1.03f},
                             {0.13f, 0.25f}, {0.15f, 0.24f}, {0.15f, 0.17f}, {0.137f, 0.16f}, {0.155f, -0.3f}, {0.178f, -0.32f}, {0.178f, -0.4f}, {0.15f, -0.43f}, {0.07f, -0.49f}, {0.045f, -0.53f}, {0.066f, -0.58f}, {0.055f, -0.64f}, {0, -0.66f}};
     // (Without the first point, which would close the mouth)
-    gun.add(geometry::makeLathe(Span<const Vec2>(outline + 1, sizeof(outline) / sizeof(outline[0]) - 1), 24), kIron, {}, about({1, 0, 0}, -kHalfPi));
-    gun.rod({-0.25f, 0, 0}, {0.25f, 0, 0}, 0.05f, 0.05f, kIron, 12);
-    gun.box({0.05f, 0.05f, 0.09f}, kGold, {0, 0.165f, 0.33f});
+    gun.add(geometry::makeLathe(Span<const Vec2>(outline + 1, sizeof(outline) / sizeof(outline[0]) - 1), 24), kGun, {}, about({1, 0, 0}, -kHalfPi));
+    gun.rod({-0.25f, 0, 0}, {0.25f, 0, 0}, 0.05f, 0.05f, kGun, 12);
+    gun.box({0.05f, 0.05f, 0.09f}, kGunTrim, {0, 0.165f, 0.33f});
     for (const f32 z : kSides) {
         EditableMesh ring = geometry::makeTorus(0.05f, 0.012f, 14, 6);
-        gun.add(static_cast<EditableMesh&&>(ring), kIron, {z * 0.05f, 0.16f, -0.02f}, about({0, 0, 1}, kHalfPi));
+        gun.add(static_cast<EditableMesh&&>(ring), kGun, {z * 0.05f, 0.16f, -0.02f}, about({0, 0, 1}, kHalfPi));
     }
     EditableMesh band = geometry::makeTorus(0.128f, 0.012f, 24, 8);
-    gun.add(static_cast<EditableMesh&&>(band), kGold, {0, 0, -1.36f}, about({1, 0, 0}, kHalfPi));
+    gun.add(static_cast<EditableMesh&&>(band), kGunTrim, {0, 0, -1.36f}, about({1, 0, 0}, kHalfPi));
+    // Rings along it
+    const Vec2 rings[] = {{-1.065f, 0.117f}, {-0.205f, 0.152f}, {0.36f, 0.18f}};
+    for (const Vec2 at : rings) {
+        EditableMesh ring = geometry::makeTorus(at.y, 0.009f, 24, 8);
+        gun.add(static_cast<EditableMesh&&>(ring), kGunTrim, {0, 0, at.x}, about({1, 0, 0}, kHalfPi));
+    }
     return finish(gun, 0.8f);
+}
+
+Mesh buildPatch(const ShipPlan& plan, u32 part) {
+    const ShipPlan::Repair& repair = plan.repairs[part];
+    if (repair.how != ShipPlan::Mending::Boards) return {};
+    Pcg32 random(500 + part);
+    Piece patch(random);
+    const Transform& at = repair.patch;
+    const auto batten = [&](Vec2 a, Vec2 b, f32 height, f32 side) {
+        const Vec2 d = b - a;
+        const Quat turned = at.rotation * about({0, 0, 1}, atan2(d.y, d.x));
+        const Vec2 middle = (a + b) * 0.5f;
+        patch.box({length(d), 0.15f + 0.04f * random.nextFloat(), 0.036f}, kPatch, at.transformPoint({middle.x, middle.y, height}), turned);
+        for (u32 i = 0; i < 4; ++i) { // nails, two at each end
+            const Vec2 p = nt::lerp(a, b, i < 2 ? 0.09f : 0.91f) + normalize(Vec2{-d.y, d.x}) * (i % 2 ? 0.04f : -0.04f);
+            patch.lathe({{0, 0.012f}, {0.01f, 0.01f}, {0.016f, 0.0f}, {0, 0}}, kIron, at.transformPoint({p.x, p.y, height + side * 0.018f}), at.rotation * about({1, 0, 0}, side * kHalfPi), 7);
+        }
+    };
+    const auto crooked = [&](f32 most) { return (random.nextFloat() * 2.0f - 1.0f) * most; };
+    const f32 half = repair.size.x, high = repair.size.y + 0.09f;
+    const u32 across = max(1u, static_cast<u32>(half * 2.0f / 0.95f));
+    for (u32 face = 0; face < (repair.inside ? 2u : 1u); ++face) {
+        const f32 side = face ? -1.0f : 1.0f, height = face ? -kPlank - 0.02f : 0.02f;
+        for (u32 i = 0; i < across; ++i) {
+            const f32 x = lerp(-half, half, (static_cast<f32>(i) + 0.5f) / static_cast<f32>(across)) + crooked(0.08f), lean = crooked(0.13f);
+            batten({x - lean, -high - 0.05f * random.nextFloat()}, {x + lean, high + 0.05f * random.nextFloat()}, height, side);
+        }
+        // One over the others
+        if (half > 0.5f) {
+            const f32 x = crooked(half * 0.3f), wide = min(half * 0.8f, 0.75f), tilt = min(high * 0.5f, 0.16f) * (random.nextFloat() < 0.5f ? -1.0f : 1.0f);
+            batten({x - wide, -tilt}, {x + wide, tilt}, height + side * 0.036f, side);
+        }
+    }
+    return finish(patch, 0.4f);
+}
+
+Mesh buildHammer() {
+    Pcg32 random(9);
+    Piece hammer(random);
+    hammer.rod({0, -0.1f, 0}, {0, 0.24f, 0}, 0.015f, 0.013f, kTimber, 8);
+    hammer.box({0.045f, 0.045f, 0.09f}, kIron, {0, 0.24f, -0.02f});
+    hammer.rod({0, 0.24f, -0.06f}, {0, 0.24f, -0.09f}, 0.026f, 0.026f, kIron, 10);
+    hammer.box({0.03f, 0.014f, 0.06f}, kIron, {0, 0.232f, 0.05f}, about({1, 0, 0}, 0.3f));
+    return finish(hammer);
 }
 
 Mesh buildWheel() {

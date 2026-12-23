@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[100% Complete] [793 of 793 Items Complete]
+[100% Complete] [798 of 798 Items Complete]
 
 ## Build & Infrastructure
 
@@ -430,6 +430,7 @@
   - [x] Mirror
   - [x] Boolean (union, subtract, intersect)
 - [x] Catmull-Clark subdivision
+- [x] Sculpting with shapes that melt into each other
 - [x] UV unwrapping
 - [x] UV packing
 - [x] Mesh simplification and LOD generation
@@ -515,11 +516,13 @@
 - [x] Buoyancy
 - [x] Vessels (hull, sails, rudder, flooding)
 - [x] Cloth that tears
+- [x] Cloth over moving limbs
 - [x] Swimming
 - [x] Force fields and wind
 - [x] Moving platforms for the character controller
 - [x] Large worlds (origin shifting)
 - [x] Destruction / fracture
+- [x] Mending of what has broken
 
 ## Animation
 
@@ -781,6 +784,7 @@
 - [x] Opponents that fight by themselves
 - [x] Guards that patrol, see, hear, chase and search
 - [x] Bodies that fall
+- [x] Capes
 
 ## Asset Packs
 
@@ -869,6 +873,7 @@
   - [x] Networking
   - [x] Sword and shield duel (hit boxes per body part, attack, block, parry, dodge)
   - [x] Dungeon to smash
-  - [x] Sea battle (sailing, cannons, damage, sinking)
+  - [x] Sea battle (sailing, cannons, damage, sinking, patching, looks of the ships)
+  - [x] Capes (cuts, designs, own pictures)
 - [x] Complete small 3D game
 - [x] Complete small 2D game

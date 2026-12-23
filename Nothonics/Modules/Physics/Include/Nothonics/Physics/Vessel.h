@@ -89,6 +89,8 @@ public:
 
     // In the ship's space. Holes that are near each other are one.
     void addHole(Vec3 at, f32 area);
+    // So much of the holes around there is closed, the nearest first. Returns how much of it was open.
+    f32 closeHole(Vec3 at, f32 area, f32 reach = 1.5f);
     void addWater(u32 hold, f32 volume);
     void repair(bool alsoDry = true); // no holes, no water
 

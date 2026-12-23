@@ -90,6 +90,23 @@ void Vessel::addHole(Vec3 at, f32 area) {
     m_holes.push({at, area});
 }
 
+f32 Vessel::closeHole(Vec3 at, f32 area, f32 reach) {
+    f32 closed = 0.0f;
+    while (area - closed > 1e-5f) {
+        u32 best = kMaxU32;
+        f32 away = reach;
+        for (u32 i = 0; i < m_holes.size(); ++i) {
+            if (const f32 d = distance(m_holes[i].at, at); d < away) away = d, best = i;
+        }
+        if (best == kMaxU32) break;
+        const f32 part = min(m_holes[best].area, area - closed);
+        closed += part;
+        m_holes[best].area -= part;
+        if (m_holes[best].area < 1e-4f) m_holes.removeAt(best);
+    }
+    return closed;
+}
+
 void Vessel::addWater(u32 hold, f32 volume) { m_holds[hold].water = clamp(m_holds[hold].water + volume, 0.0f, m_holds[hold].room); }
 
 void Vessel::repair(bool alsoDry) {

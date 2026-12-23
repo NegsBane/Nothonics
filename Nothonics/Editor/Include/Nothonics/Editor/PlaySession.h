@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Nothonics/Editor/Picture.h>
 #include <Nothonics/Runtime/Game.h>
 #include <Nothonics/UI/DrawList.h>
 
@@ -35,15 +36,13 @@ public:
     void step() { m_step = true; } // while paused: one frame of 1/60 s
     runtime::Engine& engine() { return *m_engine; }
 
-    // Events of the window, whose picture of the game is at `picture`
-    void handleEvent(const platform::Event& event, const ui::Rect& picture);
+    // Events of the window, which shows the picture there
+    void handleEvent(const platform::Event& event, const ui::Rect& shown);
     // Ends the session if the game wants to.
     void update(f64 deltaSeconds, f32 uiScale);
-    // The picture's size: another one is a new picture. Before anything draws the old one in this frame.
-    void setSize(platform::Extent2D size);
-    rhi::TextureView* picture() const { return m_target ? rhi::textureView(m_target) : nullptr; }
-    Delegate<void()> beforePictureGoes;
-    // Outside a pass. The picture is ready to be read afterwards.
+    Picture picture;
+    void setSize(platform::Extent2D size) { if (m_engine) picture.setSize(m_desc.device, size); }
+    // Outside a pass
     void render(rhi::CommandList* commands);
 
 private:
@@ -52,12 +51,10 @@ private:
     UniquePtr<runtime::Engine> m_engine;
     runtime::Game* m_game = nullptr;
     String m_sceneFolder, m_sceneFile;
-    rhi::Texture* m_target = nullptr;
     void lookWithoutCamera();
     ecs::Entity m_camera; // ours, while the game has none
     u32 m_blind = 0; // frames without any
     bool m_paused = false, m_step = false;
-    bool m_fresh = false; // nothing is in the picture yet
 };
 
 } // namespace nt::editor

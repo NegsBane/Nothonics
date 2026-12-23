@@ -30,7 +30,7 @@ void encodeModel(const ModelData& model, Array<u8>& out, const ModelFileSettings
 bool isModelFile(Span<const u8> file);
 bool decodeModel(Span<const u8> file, ModelData& out, String* error = nullptr);
 
-// A model of any kind that the engine reads: this, glTF or OBJ. `load` reads files that it refers to.
+// A model of any kind that the engine reads: this, those of the editor (EditableModel.h), glTF or OBJ. `load` reads files that it refers to.
 bool readModel(StringView path, Span<const u8> file, ResourceLoader load, ModelData& out, String* error = nullptr);
 // The same, and reads the file itself with `load` too; files it refers to are looked for in its folder.
 bool loadModel(StringView path, ResourceLoader load, ModelData& out, String* error = nullptr);

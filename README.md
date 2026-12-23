@@ -67,6 +67,7 @@ When a drawn picture differs from its golden image, `RenderTestOutput` in the fo
 |---|---|---|
 | `.scene`, `.prefab` | Entities with their components, for levels and for things that are used many times. Prefabs can contain others, and each use can change what it needs | [SceneFile.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/SceneFile.h) |
 | `.material` | Colors, textures and settings of a surface, and its shader | [Assets.h](Nothonics/Modules/Runtime/Include/Nothonics/Runtime/Assets.h) |
+| `.model` | A model made in the editor, with its polygons and materials | [EditableModel.h](Nothonics/Modules/Geometry/Include/Nothonics/Geometry/EditableModel.h) |
 | `.shader` | A Slang file to compile, for a material or for passes of the game's own | [ShaderFile.h](Nothonics/Modules/RHI/Include/Nothonics/RHI/ShaderFile.h) |
 | `.collider` | A collision shape: simple ones, or made from a model | [ShapeFile.h](Nothonics/Modules/Physics/Include/Nothonics/Physics/ShapeFile.h) |
 | `.skeleton`, `.clip` | Skeletons and animations from models, to share between characters | [AnimationFile.h](Nothonics/Modules/Animation/Include/Nothonics/Animation/AnimationFile.h) |

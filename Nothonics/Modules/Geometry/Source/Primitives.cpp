@@ -86,11 +86,17 @@ struct GridBuilder {
         return v;
     }
     void grid(Vec3 o, Vec3 u, Vec3 v, u32 nu, u32 nv, bool smooth) {
+        // From the middle, so that grids that meet from opposite directions round the same way
+        const Vec3 center = o + (u + v) * 0.5f;
+        const auto at = [&](u32 i, u32 j) {
+            const auto share = [](u32 k, u32 n) { return (2.0f * static_cast<f32>(k) - static_cast<f32>(n)) / (2.0f * static_cast<f32>(n)); };
+            return vertex(center + u * share(i, nu) + v * share(j, nv));
+        };
         for (u32 j = 0; j < nv; ++j) {
             for (u32 i = 0; i < nu; ++i) {
                 const f32 s0 = static_cast<f32>(i) / static_cast<f32>(nu), s1 = static_cast<f32>(i + 1) / static_cast<f32>(nu);
                 const f32 t0 = static_cast<f32>(j) / static_cast<f32>(nv), t1 = static_cast<f32>(j + 1) / static_cast<f32>(nv);
-                const u32 q[4] = {vertex(o + u * s0 + v * t0), vertex(o + u * s1 + v * t0), vertex(o + u * s1 + v * t1), vertex(o + u * s0 + v * t1)};
+                const u32 q[4] = {at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)};
                 const Vec2 uv[4] = {{s0, 1.0f - t0}, {s1, 1.0f - t0}, {s1, 1.0f - t1}, {s0, 1.0f - t1}};
                 mesh.addFace(Span<const u32>(q, 4), Span<const Vec2>(uv, 4), 0, smooth);
             }

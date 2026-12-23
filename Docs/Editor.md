@@ -95,7 +95,37 @@ Drag a file into the scene to place it:
 
 Files from the Windows Explorer can be dropped into the window. They are copied into the folder that the asset window shows.
 
-Changes made by other programs show at once. A double click opens scenes and prefabs here, and all other files in the program that Windows has for them.
+Changes made by other programs show at once. A double click opens scenes, prefabs and `.model` files here, and all other files in the program that Windows has for them.
+
+## Models
+
+**File > Model** makes a new model, a cube to begin with. A double click on a `.model` file in the asset browser opens one. It gets a tab beside that of the scene, and the inspector shows its tools. Files from other programs (`.glb`, `.gltf`, `.obj`) stay as they are and open in the program that belongs to them.
+
+**1**, **2** and **3** choose whether vertices, edges or faces are selected. What was selected stays, as far as it can. A double click selects a whole loop of edges, or the whole part. The arrows and rings move, turn and scale what is selected; with **Shift**, faces and the edges of holes are pulled out instead, which makes new walls.
+
+Each tool works with useful numbers at once. Its settings then appear at the top of the inspector, and changing them does the same step over again.
+
+| Tool | Does |
+|---|---|
+| Shapes | Adds a box, sphere, cylinder, cone, torus, capsule or plane |
+| Extrude (**Ctrl+E**) | Pulls out faces, or edges at a hole |
+| Inset (**I**) | Makes a smaller face in each |
+| Bevel (**Ctrl+B**) | Takes the sharpness off edges |
+| Cut a loop (**Ctrl+R**) | Cuts all around, across the selected edge |
+| Bridge (**B**) | Joins two faces, or two holes |
+| Fill (**P**) | Closes a hole, or makes a face between vertices |
+| Merge (**M**), Weld | One vertex of all that are selected, or of all that are at the same place |
+| Dissolve (**Shift+Delete**) | Makes one face of two |
+| Combine | The selected part with the others: together, cut out of them, or what both share |
+| Mirror, Subdivide, Origin | Adds the other half; makes the model finer; puts it on the ground |
+
+- **Subdivisions** make the model in the game finer and rounder, while one still works on the few faces that it is made from. The lines show those.
+- **Materials:** each has a `.material` file, or a color of its own. "Give it to the selected faces" assigns it.
+- **Texture coordinates (U)** opens a window with the picture of the material. "Unwrap" lays the faces out flat. A click takes a corner or a whole part, and dragging moves it, turns it with **Ctrl** or scales it with **Shift**.
+- **Red lines** are edges with a face on one side only. Combining needs parts without them.
+- **Export as .glb** is for other programs. The game takes the `.model` file itself, and the cooker packs it like any other model.
+
+Saving changes the model in all scenes at once.
 
 ## Prefabs
 
@@ -138,10 +168,23 @@ To make a setup program or a Web page for players, build the target `<game>_pack
 | **Ctrl+A**, **Escape** | Select all, nothing |
 | **Ctrl+N**, **Ctrl+O** | New scene, open |
 | **Ctrl+S**, **Ctrl+Shift+S** | Save, save as |
+| **Ctrl+W** | Close the tab |
 | **F5**, **F6**, **F7** | Play or stop, pause, one frame |
 | **7**, **1**, **3**, **5** on the number pad | From above, from the front, from the right, perspective |
 
 Copied objects are text, in the format of scene files.
+
+In models:
+
+| Key | Does |
+|---|---|
+| **1**, **2**, **3** | Vertices, edges, faces |
+| **L** | Selects all that is connected |
+| **Alt+L**, **Shift+Alt+L** | The loop of the edge, and the ring beside it |
+| **.**, **,** | More around the selection, less |
+| **Ctrl+I** | What is not selected |
+| **Z** | See through the model, and select what is behind |
+| **U** | Texture coordinates |
 
 ## For the code of the game
 

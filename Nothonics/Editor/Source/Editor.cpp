@@ -18,7 +18,7 @@ using ui::Color;
 using ui::Rect;
 
 static constexpr const char* kLog = "Editor";
-static constexpr f32 kTopHeight = 84.0f, kStatusHeight = 26.0f;
+static constexpr f32 kTopHeight = 84.0f, kTabHeight = 34.0f, kStatusHeight = 26.0f;
 static constexpr const char* kViewNames[] = {"Perspective", "From above", "From the front", "From the right"};
 
 Editor::~Editor() = default;
@@ -49,7 +49,11 @@ bool Editor::onStart(runtime::Engine& engine) {
         m_cameras[i] = engine.world().create(ecs::LocalTransform{}, move(camera), runtime::EditorCamera{});
     }
     m_assets.onOpen = [this](StringView path) { openFile(path); };
-    m_play.beforePictureGoes = [this] {
+    m_stage.picture.beforeItGoes = [this] {
+        if (m_stageImage != 0) m_engine->uiRenderer().removeImage(m_stageImage);
+        m_stageImage = 0;
+    };
+    m_play.picture.beforeItGoes = [this] {
         if (m_playImage != 0) m_engine->uiRenderer().removeImage(m_playImage);
         m_playImage = 0;
     };
@@ -72,13 +76,17 @@ bool Editor::onStart(runtime::Engine& engine) {
 
 void Editor::onStop(runtime::Engine&) {
     m_play.stop();
+    showScene();
+    for (AssetEditor* asset : m_assetEditors) asset->dispose();
+    m_assetEditors.clear();
+    m_stage.stop();
     saveSettings();
     m_watcher.stop();
     m_work.reset();
 }
 
 bool Editor::onClose(runtime::Engine&) {
-    if (!m_work->document.modified()) return true;
+    if (!modified(Next::Quit, {})) return true;
     ask(Next::Quit);
     return false;
 }
@@ -106,14 +114,14 @@ void Editor::loadSettings(ui::Context& ui) {
     if (!known) return;
     m_nextPath = root["scene"].asString();
     if (!m_work->files.has(m_nextPath)) m_nextPath.clear();
-    m_snap.on = root["snap"].asBool();
+    m_tools.snap.on = root["snap"].asBool();
     const auto number = [&](StringView key, f32& value) {
         if (root[key].isNumber() && root[key].asNumber() > 0.0) value = static_cast<f32>(root[key].asNumber());
     };
-    number("snapMove", m_snap.move);
-    number("snapRotate", m_snap.rotate);
-    number("snapScale", m_snap.scale);
-    m_local = root["local"].asBool();
+    number("snapMove", m_tools.snap.move);
+    number("snapRotate", m_tools.snap.rotate);
+    number("snapScale", m_tools.snap.scale);
+    m_tools.local = root["local"].asBool();
     if (root["views"].isNumber()) setViewCount(static_cast<u32>(root["views"].asInt()));
     const JsonValue& view = root["view"];
     if (view.size() != 6) return;
@@ -131,9 +139,9 @@ void Editor::saveSettings() {
     m_engine->ui().saveLayout(m_layout);
     String text;
     JsonWriter json(text, true);
-    json.beginObject().key("scene").string(m_work->path()).key("snap").boolean(m_snap.on);
-    json.key("snapMove").number(m_snap.move).key("snapRotate").number(m_snap.rotate).key("snapScale").number(m_snap.scale);
-    json.key("local").boolean(m_local).key("views").integer(m_viewCount);
+    json.beginObject().key("scene").string(m_work->path()).key("snap").boolean(m_tools.snap.on);
+    json.key("snapMove").number(m_tools.snap.move).key("snapRotate").number(m_tools.snap.rotate).key("snapScale").number(m_tools.snap.scale);
+    json.key("local").boolean(m_tools.local).key("views").integer(m_viewCount);
     const Viewport& v = m_views[0];
     json.key("view").beginArray(true).number(v.focus.x).number(v.focus.y).number(v.focus.z).number(v.distance).number(v.yaw).number(v.pitch).endArray();
     json.key("layout").string(m_layout).endObject();
@@ -144,10 +152,19 @@ void Editor::saveSettings() {
 
 // --- Files -----------------------------------------------------------------------------------------------------------------
 
+bool Editor::modified(Next next, StringView path) const {
+    if (next != Next::CloseAsset && m_work->document.modified()) return true;
+    if (next == Next::New || next == Next::Open) return false;
+    for (const AssetEditor* asset : m_assetEditors) {
+        if (asset->modified() && (next == Next::Quit || asset->path() == path)) return true;
+    }
+    return false;
+}
+
 void Editor::ask(Next next, StringView path) {
     m_next = next;
     m_nextPath = path;
-    if (m_work->document.modified()) m_askChanges = true;
+    if (modified(next, path)) m_askChanges = true;
     else go(next, path);
 }
 
@@ -163,15 +180,80 @@ void Editor::go(Next next, StringView path) {
         break;
     }
     case Next::Quit: requestQuit(); break;
+    case Next::CloseAsset: closeAsset(file); break;
     }
+    if (next == Next::New || next == Next::Open) showScene();
 }
 
 void Editor::openFile(StringView path) {
     if (path.endsWith(".scene") || path.endsWith(".prefab")) return ask(Next::Open, path);
+    if (openAsset(path)) return;
     platform::openExternally(platform::pathJoin(m_desc.folder, path));
 }
 
+// --- Other editors ----------------------------------------------------------------------------------------------------------------
+
+// False: there is none for this kind of file
+bool Editor::openAsset(StringView path) {
+    for (u32 i = 0; i < m_assetEditors.size(); ++i) {
+        if (m_assetEditors[i]->path() == path) return showAsset(i), true;
+    }
+    AssetEditor* const asset = makeAssetEditor(path, *m_work, m_stage);
+    if (!asset) return false;
+    String error;
+    if ((!m_stage.running() && !m_stage.start(m_engine->device(), m_desc.folder, &error)) || !asset->open(path, &error)) {
+        m_work->say(String::format("%s: %s", String(path).cStr(), error.cStr()));
+        asset->dispose();
+        return true;
+    }
+    asset->tools = &m_tools;
+    asset->view.show(asset->bounds());
+    m_assetEditors.push(asset);
+    showAsset(m_assetEditors.size() - 1);
+    return true;
+}
+
+void Editor::showAsset(u32 index) {
+    if (index == m_shown) return;
+    endHold();
+    if (m_play.running()) stopPlaying();
+    if (AssetEditor* before = shownAsset()) {
+        before->hide();
+        m_stage.clear();
+    }
+    m_shown = index < m_assetEditors.size() ? index : kScene;
+    if (AssetEditor* now = shownAsset()) now->show();
+    m_seenSelection = m_work->selectionVersion();
+}
+
+void Editor::closeAsset(StringView path) {
+    for (u32 i = 0; i < m_assetEditors.size(); ++i) {
+        if (m_assetEditors[i]->path() != path) continue;
+        const u32 shown = m_shown;
+        if (shown == i) showScene();
+        m_assetEditors[i]->dispose();
+        m_assetEditors.removeAt(i);
+        if (shown != kScene && shown > i) m_shown = shown - 1;
+        return;
+    }
+}
+
+void Editor::saveAsset(AssetEditor& asset) {
+    String error;
+    m_work->say(asset.save(&error) ? String::format("Saved %s", asset.path().cStr()) : error);
+}
+
+void Editor::undo() {
+    if (AssetEditor* asset = shownAsset()) asset->undo();
+    else m_work->document.undo();
+}
+void Editor::redo() {
+    if (AssetEditor* asset = shownAsset()) asset->redo();
+    else m_work->document.redo();
+}
+
 void Editor::save(bool as) {
+    if (AssetEditor* asset = shownAsset(); asset && m_next == Next::Nothing) return saveAsset(*asset);
     if (as || m_work->path().empty()) {
         m_saveAs = m_work->path().empty() ? String("Levels/New.scene") : m_work->path();
         m_dialogError.clear();
@@ -188,6 +270,7 @@ void Editor::save(bool as) {
 
 void Editor::startPlaying() {
     endHold();
+    showScene();
     PlaySession::Desc desc;
     desc.device = m_engine->device();
     desc.folder = m_desc.folder;
@@ -202,7 +285,7 @@ void Editor::startPlaying() {
 }
 
 void Editor::startCooking() {
-    if (m_work->document.modified()) return m_work->say("Save the scene first: the game gets what is in the files");
+    if (modified(Next::Quit, {})) return m_work->say("Save everything first: the game gets what is in the files");
     m_cook.start(m_desc.folder);
     m_work->say("Cooking the assets...");
 }
@@ -225,6 +308,7 @@ void Editor::layOutViews(const Rect& area) {
     m_area = area;
     const Vec2 half = area.size() * 0.5f;
     const f32 scale = m_engine->ui().scale();
+    if (AssetEditor* asset = shownAsset()) asset->view.rect = area, asset->view.scale = scale;
     for (u32 i = 0; i < kViews; ++i) {
         Viewport& view = m_views[i];
         view.scale = scale;
@@ -235,6 +319,7 @@ void Editor::layOutViews(const Rect& area) {
 }
 
 Viewport* Editor::viewAt(Vec2 mouse) {
+    if (AssetEditor* asset = shownAsset()) return asset->view.rect.contains(mouse) ? &asset->view : nullptr;
     for (u32 i = 0; i < m_viewCount; ++i) {
         if (m_views[i].rect.contains(mouse)) return &m_views[i];
     }
@@ -242,7 +327,7 @@ Viewport* Editor::viewAt(Vec2 mouse) {
 }
 
 void Editor::updateViews(f64 deltaSeconds) {
-    Viewport& active = m_views[m_active];
+    Viewport& active = activeView();
     if (m_hold == Hold::Look) {
         const auto axis = [&](u32 plus, u32 minus) { return (m_keys[plus] ? 1.0f : 0.0f) - (m_keys[minus] ? 1.0f : 0.0f); };
         const Vec3 way{axis(3, 1), axis(4, 5), axis(2, 0)};
@@ -264,11 +349,16 @@ void Editor::updateViews(f64 deltaSeconds) {
         runtime::CameraView& camera = *world.getMut<runtime::CameraView>(m_cameras[i]);
         camera.lens = lens;
         camera.viewport = {view.rect.min.x / screen.x, view.rect.min.y / screen.y, view.rect.width() / screen.x, view.rect.height() / screen.y};
-        camera.active = i < m_viewCount && !m_play.running() && !view.rect.empty();
+        camera.active = i < m_viewCount && !m_play.running() && !shownAsset() && !view.rect.empty();
     }
 }
 
 void Editor::focusSelection() {
+    if (AssetEditor* asset = shownAsset()) {
+        Aabb box = asset->bounds();
+        if (length(box.size()) < 0.02f) box.expand(box.min - Vec3{0.02f}), box.expand(box.max + Vec3{0.02f});
+        return asset->view.show(box);
+    }
     Aabb box = Aabb::empty();
     for (const NodeId node : m_work->selection()) {
         const Aabb one = m_work->view.boundsOf(node);
@@ -380,27 +470,32 @@ NodeId Editor::iconAt(const Viewport& view, Vec2 mouse) const {
     return best;
 }
 
+// Finer near the ground, always around where one looks
+static void drawGrid(render::DebugDraw& lines, const Viewport& view, f32 finest) {
+    const f32 height = view.kind == ViewKind::Perspective ? view.distance : view.height;
+    f32 step = finest;
+    while (step * 40.0f < height) step *= 10.0f;
+    const f32 size = step * 100.0f;
+    const Vec3 center{floor(view.focus.x / step + 0.5f) * step, 0, floor(view.focus.z / step + 0.5f) * step};
+    const LinearColor faint{0.35f, 0.37f, 0.42f, 0.35f}, strong{0.45f, 0.48f, 0.55f, 0.6f};
+    for (i32 i = -50; i <= 50; ++i) {
+        const f32 x = center.x + static_cast<f32>(i) * step, z = center.z + static_cast<f32>(i) * step, half = size * 0.5f;
+        const auto tenth = [&](f32 at) { return abs(at / step - floor(at / (step * 10.0f) + 0.5f) * 10.0f) < 0.5f; };
+        const LinearColor alongZ = abs(x) < step * 0.5f ? LinearColor{0.2f, 0.35f, 0.9f, 0.9f} : tenth(x) ? strong : faint;
+        const LinearColor alongX = abs(z) < step * 0.5f ? LinearColor{0.9f, 0.25f, 0.25f, 0.9f} : tenth(z) ? strong : faint;
+        lines.line({x, 0, center.z - half}, {x, 0, center.z + half}, alongZ);
+        lines.line({center.x - half, 0, z}, {center.x + half, 0, z}, alongX);
+    }
+}
+
 void Editor::drawHelpers() {
     if (m_engine->headless()) return;
-    render::DebugDraw& lines = m_engine->debugDraw();
-    const Viewport& view = m_views[m_active];
-    if (m_grid && !m_play.running()) {
-        // Finer near the ground, always around where one looks
-        const f32 height = view.kind == ViewKind::Perspective ? view.distance : view.height;
-        f32 step = 1.0f;
-        while (step * 40.0f < height) step *= 10.0f;
-        const f32 size = step * 100.0f;
-        const Vec3 center{floor(view.focus.x / step + 0.5f) * step, 0, floor(view.focus.z / step + 0.5f) * step};
-        const LinearColor faint{0.35f, 0.37f, 0.42f, 0.35f}, strong{0.45f, 0.48f, 0.55f, 0.6f};
-        for (i32 i = -50; i <= 50; ++i) {
-            const f32 x = center.x + static_cast<f32>(i) * step, z = center.z + static_cast<f32>(i) * step, half = size * 0.5f;
-            const auto tenth = [&](f32 at) { return abs(at / step - floor(at / (step * 10.0f) + 0.5f) * 10.0f) < 0.5f; };
-            const LinearColor alongZ = abs(x) < step * 0.5f ? LinearColor{0.2f, 0.35f, 0.9f, 0.9f} : tenth(x) ? strong : faint;
-            const LinearColor alongX = abs(z) < step * 0.5f ? LinearColor{0.9f, 0.25f, 0.25f, 0.9f} : tenth(z) ? strong : faint;
-            lines.line({x, 0, center.z - half}, {x, 0, center.z + half}, alongZ);
-            lines.line({center.x - half, 0, z}, {center.x + half, 0, z}, alongX);
-        }
+    if (AssetEditor* asset = shownAsset()) {
+        if (m_tools.grid) drawGrid(m_stage.engine().debugDraw(), asset->view, 0.1f);
+        return;
     }
+    render::DebugDraw& lines = m_engine->debugDraw();
+    if (m_tools.grid && !m_play.running()) drawGrid(lines, m_views[m_active], 1.0f);
     ecs::World& world = m_engine->world();
     for (const NodeId node : m_work->selection()) {
         const Entity entity = m_work->view.entityOf(node);
@@ -457,7 +552,7 @@ void Editor::drawHelpers() {
 
 // --- The mouse in the scene ----------------------------------------------------------------------------------------------------
 
-Transform Editor::gizmoPivot() const { return m_work->pivot(m_local || m_mode == GizmoMode::Scale); }
+Transform Editor::gizmoPivot() const { return m_work->pivot(m_tools.local || m_tools.mode == GizmoMode::Scale); }
 
 void Editor::click(Vec2 mouse, bool add) {
     const Viewport* view = viewAt(mouse);
@@ -492,11 +587,11 @@ void Editor::selectBox(Vec2 from, Vec2 to, bool add) {
 }
 
 void Editor::moveSelection(Vec2 mouse) {
-    GizmoSnap snap = m_snap;
+    GizmoSnap snap = m_tools.snap;
     if (m_engine->hasUi() && (m_engine->ui().modifiers() & platform::kModifierControl)) snap.on = !snap.on;
     const GizmoChange change = m_gizmo.drag(mouse, snap);
     for (const Workspace::Moved& moved : m_start) m_work->setWorldPlace(moved.node, change.apply(moved.start));
-    m_work->document.commit(m_mode == GizmoMode::Move ? "Move" : m_mode == GizmoMode::Rotate ? "Rotate" : "Scale", 0x47697A6D00000000ull + m_dragNumber);
+    m_work->document.commit(m_tools.mode == GizmoMode::Move ? "Move" : m_tools.mode == GizmoMode::Rotate ? "Rotate" : "Scale", 0x47697A6D00000000ull + m_dragNumber);
 }
 
 void Editor::endHold() {
@@ -522,8 +617,8 @@ Vec3 Editor::dropPlace(const Viewport& view, Vec2 mouse, NodeId* on) {
         place = t > 0.0f && t < 2.0f * view.distance + 1.5e4f && (view.kind != ViewKind::Perspective || t < 500.0f) ? ray.at(t) : view.focus;
     }
     place = {floor(place.x * 1000.0f + 0.5f) / 1000.0f + 0.0f, floor(place.y * 1000.0f + 0.5f) / 1000.0f + 0.0f, floor(place.z * 1000.0f + 0.5f) / 1000.0f + 0.0f};
-    if (m_snap.on) {
-        const auto snapped = [&](f32 v) { return floor(v / m_snap.move + 0.5f) * m_snap.move; };
+    if (m_tools.snap.on) {
+        const auto snapped = [&](f32 v) { return floor(v / m_tools.snap.move + 0.5f) * m_tools.snap.move; };
         place = {snapped(place.x), place.y, snapped(place.z)};
     }
     return place;
@@ -540,7 +635,8 @@ void Editor::sceneEvent(const Event& event) {
         m_mouse = mouse;
         Viewport* view = viewAt(mouse);
         if (!view || m_hold != Hold::Nothing) return;
-        m_active = static_cast<u32>(view - m_views);
+        AssetEditor* const asset = shownAsset();
+        if (!asset) m_active = static_cast<u32>(view - m_views);
         m_pressed = mouse;
         m_moved = false;
         m_holdButton = event.mouseButton.button;
@@ -551,7 +647,9 @@ void Editor::sceneEvent(const Event& event) {
         } else if (m_holdButton == MouseButton::Left) {
             if (alt) {
                 m_hold = Hold::Orbit;
-            } else if (!m_work->selection().empty() && m_gizmo.begin(*view, mouse, m_mode, gizmoPivot())) {
+            } else if (asset) {
+                if (asset->press(mouse, event.mouseButton.modifiers)) m_hold = Hold::Asset;
+            } else if (!m_work->selection().empty() && m_gizmo.begin(*view, mouse, m_tools.mode, gizmoPivot())) {
                 m_hold = Hold::Gizmo;
                 m_start.clear();
                 m_work->movedBySelection(m_start);
@@ -564,13 +662,18 @@ void Editor::sceneEvent(const Event& event) {
     case EventType::MouseMove: {
         const Vec2 mouse{static_cast<f32>(event.mouseMove.x), static_cast<f32>(event.mouseMove.y)}, moved = mouse - m_mouse;
         m_mouse = mouse;
-        Viewport& view = m_views[m_active];
+        Viewport& view = activeView();
+        if (AssetEditor* asset = shownAsset()) {
+            asset->hover(mouse);
+            if (m_hold == Hold::Asset) return asset->drag(mouse, m_engine->hasUi() ? m_engine->ui().modifiers() : u8{0});
+        }
         if (!m_moved && length(mouse - m_pressed) < 4.0f * view.scale) return;
         if (m_hold == Hold::Nothing) return;
         const Vec2 step = m_moved ? moved : mouse - m_pressed; // with the first pixels, which could have been a click
         m_moved = true;
         switch (m_hold) {
         case Hold::Nothing:
+        case Hold::Asset:
         case Hold::Box: break;
         case Hold::Look: view.look(step); break;
         case Hold::Orbit: view.orbit(step); break;
@@ -584,6 +687,10 @@ void Editor::sceneEvent(const Event& event) {
         if (event.mouseButton.button != m_holdButton || m_hold == Hold::Nothing) return;
         const Hold was = m_hold;
         endHold();
+        if (AssetEditor* asset = shownAsset()) {
+            if (was == Hold::Asset) asset->release({static_cast<f32>(event.mouseButton.x), static_cast<f32>(event.mouseButton.y)}, event.mouseButton.modifiers);
+            return;
+        }
         if (was == Hold::Box) {
             if (m_moved) selectBox(m_pressed, m_mouse, control || shift);
             else click(m_mouse, control || shift);
@@ -599,7 +706,7 @@ void Editor::sceneEvent(const Event& event) {
         return;
     }
     case EventType::MouseWheel: {
-        Viewport* view = m_hold == Hold::Look ? &m_views[m_active] : viewAt(m_mouse);
+        Viewport* view = m_hold == Hold::Look ? &activeView() : viewAt(m_mouse);
         if (!view) return;
         if (m_hold == Hold::Look && view->kind == ViewKind::Perspective) {
             view->speed = clamp(view->speed * pow(1.2f, event.mouseWheel.delta), 0.1f, 1000.0f);
@@ -615,7 +722,10 @@ void Editor::sceneEvent(const Event& event) {
 
 void Editor::onEvent(runtime::Engine&, const Event& event) {
     if (event.window) m_window = event.window;
-    if (event.type == EventType::FocusLost) endHold();
+    if (event.type == EventType::FocusLost) {
+        if (AssetEditor* asset = shownAsset(); asset && m_hold == Hold::Asset) asset->cancel();
+        endHold();
+    }
     if (event.type == EventType::KeyDown || event.type == EventType::KeyUp) m_shift = (event.key.modifiers & platform::kModifierShift) != 0;
     if (event.type == EventType::FilesDropped) {
         // Into the project, in the folder that the browser shows
@@ -662,13 +772,29 @@ void Editor::copySelection() {
 bool Editor::shortcut(Key key, u8 modifiers) {
     Workspace& work = *m_work;
     const bool control = modifiers & platform::kModifierControl, shift = modifiers & platform::kModifierShift;
+    AssetEditor* const asset = shownAsset();
+    if (asset && key == Key::Escape && m_hold == Hold::Asset) {
+        asset->cancel();
+        endHold();
+        return true;
+    }
     if (control) {
         switch (key) {
-        case Key::Z: shift ? work.document.redo() : work.document.undo(); return true;
-        case Key::Y: work.document.redo(); return true;
+        case Key::Z: shift ? redo() : undo(); return true;
+        case Key::Y: redo(); return true;
         case Key::S: save(shift); return true;
         case Key::N: ask(Next::New); return true;
         case Key::O: m_askOpen = true; return true;
+        case Key::W:
+            if (asset) ask(Next::CloseAsset, asset->path());
+            return true;
+        default: break;
+        }
+    }
+    if (asset && m_hold != Hold::Look && asset->key(key, modifiers)) return true;
+    if (asset && (control || key == Key::H || key == Key::Delete || key == Key::F2 || key == Key::Escape)) return false; // for the scene
+    if (control) {
+        switch (key) {
         case Key::D: work.duplicate(); return true;
         case Key::G: work.group(); return true;
         case Key::A: work.selectAll(); return true;
@@ -686,13 +812,13 @@ bool Editor::shortcut(Key key, u8 modifiers) {
         }
     }
     switch (key) {
-    case Key::Q: m_mode = GizmoMode::Select; return true;
-    case Key::W: m_mode = GizmoMode::Move; return true;
-    case Key::E: m_mode = GizmoMode::Rotate; return true;
-    case Key::R: m_mode = GizmoMode::Scale; return true;
-    case Key::X: m_local = !m_local; return true;
+    case Key::Q: m_tools.mode = GizmoMode::Select; return true;
+    case Key::W: m_tools.mode = GizmoMode::Move; return true;
+    case Key::E: m_tools.mode = GizmoMode::Rotate; return true;
+    case Key::R: m_tools.mode = GizmoMode::Scale; return true;
+    case Key::X: m_tools.local = !m_tools.local; return true;
     case Key::F: focusSelection(); return true;
-    case Key::G: m_grid = !m_grid; return true;
+    case Key::G: m_tools.grid = !m_tools.grid; return true;
     case Key::H:
         for (const NodeId node : work.selection()) work.document.edit(node).hidden = !work.document.find(node)->hidden;
         work.document.commit("Hide or show");
@@ -706,10 +832,10 @@ bool Editor::shortcut(Key key, u8 modifiers) {
     case Key::F7:
         if (m_play.running()) m_play.setPaused(true), m_play.step();
         return true;
-    case Key::Numpad1: m_views[m_active].kind = ViewKind::Front; return true;
-    case Key::Numpad3: m_views[m_active].kind = ViewKind::Right; return true;
-    case Key::Numpad7: m_views[m_active].kind = ViewKind::Top; return true;
-    case Key::Numpad5: m_views[m_active].kind = ViewKind::Perspective; return true;
+    case Key::Numpad1: activeView().kind = ViewKind::Front; return true;
+    case Key::Numpad3: activeView().kind = ViewKind::Right; return true;
+    case Key::Numpad7: activeView().kind = ViewKind::Top; return true;
+    case Key::Numpad5: activeView().kind = ViewKind::Perspective; return true;
     case Key::Escape:
         if (m_hold == Hold::Gizmo) {
             const bool changed = m_moved;
@@ -731,12 +857,25 @@ void Editor::onUpdate(runtime::Engine&, f64 deltaSeconds) {
     for (const platform::FileChange& change : changes) {
         if (change.type != platform::FileChangeType::Modified) m_filesChanged = true;
         if (change.path != m_work->path()) m_work->fileChanged(change.path);
+        for (u32 i = 0; i < m_assetEditors.size(); ++i) {
+            if (m_assetEditors[i]->path() != change.path) continue;
+            // On the stage only the one that is shown
+            if (i == m_shown) m_assetEditors[i]->readAgain();
+            else m_assetEditors[i]->readHidden();
+        }
     }
     if (m_filesChanged) m_work->files.read(m_desc.folder);
     m_filesChanged = false;
     updateViews(deltaSeconds);
     m_work->update();
+    if (m_work->selectionVersion() != m_seenSelection) showScene(); // something in the list of objects was chosen
+    m_seenSelection = m_work->selectionVersion();
     drawHelpers();
+    if (AssetEditor* asset = shownAsset()) {
+        m_stage.look(asset->view.camera());
+        asset->update(deltaSeconds);
+        m_stage.update(deltaSeconds);
+    }
     const bool ran = m_play.running();
     m_play.update(deltaSeconds, m_engine->hasUi() ? m_engine->ui().scale() / max(uiScale, 0.1f) : 1.0f);
     if (ran && !m_play.running()) stopPlaying();
@@ -748,7 +887,10 @@ void Editor::onUpdate(runtime::Engine&, f64 deltaSeconds) {
     }
 }
 
-void Editor::onPrepare(runtime::Engine&, rhi::CommandList* commands) { m_play.render(commands); }
+void Editor::onPrepare(runtime::Engine&, rhi::CommandList* commands) {
+    m_play.render(commands);
+    if (shownAsset()) m_stage.render(commands);
+}
 
 void Editor::onUi(runtime::Engine& engine, ui::Context& ui) {
     Workspace& work = *m_work;
@@ -758,13 +900,14 @@ void Editor::onUi(runtime::Engine& engine, ui::Context& ui) {
     }();
     const f32 scale = ui.scale();
     // The bar at the top
-    f32 top = 0.0f;
-    if (ui.beginWindow("##top", {.position = {0, 0}, .size = {screen.x / scale, kTopHeight}, .anchored = true, .titleBar = false, .movable = false, .resizable = false, .dockable = false})) {
+    const f32 height = kTopHeight + (m_assetEditors.empty() ? 0.0f : kTabHeight);
+    if (ui.beginWindow("##top", {.position = {0, 0}, .size = {screen.x / scale, height}, .anchored = true, .titleBar = false, .movable = false, .resizable = false, .dockable = false})) {
         menuBar(ui);
         toolBar(ui);
+        if (!m_assetEditors.empty()) tabBar(ui);
     }
     ui.endWindow();
-    top = floor(kTopHeight * scale);
+    const f32 top = floor(height * scale);
     const f32 bottom = screen.y - floor(kStatusHeight * scale);
     layOutViews(ui.dockSpace("main", {{0, top}, {screen.x, bottom}}));
 
@@ -773,7 +916,7 @@ void Editor::onUi(runtime::Engine& engine, ui::Context& ui) {
         const Vec2 size = m_area.size();
         if (size.x >= 16.0f && size.y >= 16.0f) {
             m_play.setSize({static_cast<u32>(size.x), static_cast<u32>(size.y)});
-            if (m_playImage == 0 && m_play.picture()) m_playImage = engine.uiRenderer().addImage(m_play.picture());
+            if (m_playImage == 0 && !m_play.picture.empty()) m_playImage = engine.uiRenderer().addImage(m_play.picture.view());
             if (m_playImage != 0) back.image(m_playImage, m_area);
         }
         if (const runtime::Levels& levels = m_play.engine().levels(); levels.changing() && levels.cover() >= 1.0f) {
@@ -782,12 +925,25 @@ void Editor::onUi(runtime::Engine& engine, ui::Context& ui) {
             back.text(m_area.center() - ui::measureText(style, text) * 0.5f, style, text, ui.style().textDim);
         }
         back.frame(m_area, m_play.paused() ? ui.style().warning : m_playFocus ? ui.style().accent : ui.style().border, 2.0f * scale);
+    } else if (AssetEditor* asset = shownAsset()) {
+        const Vec2 size = m_area.size();
+        if (size.x >= 16.0f && size.y >= 16.0f) {
+            m_stage.setSize({static_cast<u32>(size.x), static_cast<u32>(size.y)});
+            if (m_stageImage == 0 && !m_stage.picture.empty()) m_stageImage = engine.uiRenderer().addImage(m_stage.picture.view());
+            if (m_stageImage != 0) back.image(m_stageImage, m_area);
+        }
+        if (m_tools.grid && (asset->view.kind == ViewKind::Front || asset->view.kind == ViewKind::Right)) drawFlatGrid(back, asset->view);
+        back.pushClip(m_area);
+        asset->overlay(ui, back);
+        const ui::TextStyle style{ui.fontFamily(), 13.0f * scale};
+        back.text(m_area.min + Vec2{8.0f, 6.0f} * scale, style, kViewNames[static_cast<u32>(asset->view.kind)], ui.style().text);
+        back.popClip();
     } else {
         for (u32 i = 0; i < m_viewCount; ++i) {
             const Viewport& view = m_views[i];
-            if (m_grid && (view.kind == ViewKind::Front || view.kind == ViewKind::Right)) drawFlatGrid(back, view);
+            if (m_tools.grid && (view.kind == ViewKind::Front || view.kind == ViewKind::Right)) drawFlatGrid(back, view);
             drawIcons(back, view);
-            if (!work.selection().empty()) m_gizmo.draw(back, view, m_mouse, m_mode, gizmoPivot());
+            if (!work.selection().empty()) m_gizmo.draw(back, view, m_mouse, m_tools.mode, gizmoPivot());
             if (m_viewCount > 1) back.frame(view.rect, i == m_active ? ui.style().accent.faded(0.7f) : ui.style().border, scale);
             const ui::TextStyle style{ui.fontFamily(), 13.0f * scale};
             const Vec2 at = view.rect.min + Vec2{8.0f, 6.0f} * scale;
@@ -802,7 +958,16 @@ void Editor::onUi(runtime::Engine& engine, ui::Context& ui) {
     }
 
     m_objects.draw(ui, work);
-    m_inspector.draw(ui, work);
+    if (AssetEditor* asset = shownAsset()) {
+        if (ui.beginWindow("Inspector", {.size = {320, 600}})) {
+            ui.heading(platform::pathFileName(asset->path()));
+            asset->panel(ui);
+        }
+        ui.endWindow();
+        asset->windows(ui);
+    } else {
+        m_inspector.draw(ui, work);
+    }
     m_assets.draw(ui, work);
     m_console.draw(ui);
     m_profiler.draw(ui);
@@ -812,7 +977,7 @@ void Editor::onUi(runtime::Engine& engine, ui::Context& ui) {
 
     // Something from the asset browser, let go in the scene
     String file;
-    if (!m_play.running() && ui.dropTarget(kDragFile, m_area, file)) {
+    if (!m_play.running() && !shownAsset() && ui.dropTarget(kDragFile, m_area, file)) {
         if (const Viewport* view = viewAt(ui.mouse())) {
             NodeId on = kNoNode;
             const Vec3 place = dropPlace(*view, ui.mouse(), &on);
@@ -833,6 +998,7 @@ void Editor::onUi(runtime::Engine& engine, ui::Context& ui) {
     }
     dialogs(ui);
     if (!ui.busy() && m_hold != Hold::Gizmo) work.document.seal();
+    if (AssetEditor* asset = shownAsset(); asset && !ui.busy() && m_hold != Hold::Asset) asset->seal();
     if (m_hold == Hold::Look || m_hold == Hold::Orbit) ui.setCursor(platform::CursorShape::Move);
     work.view.outline(m_play.running() ? Span<const NodeId>() : work.selection().span());
 }
@@ -879,6 +1045,13 @@ void Editor::menuBar(ui::Context& ui) {
         if (ui.menuItem("Save", "Ctrl+S")) save();
         if (ui.menuItem("Save as...", "Ctrl+Shift+S")) save(true);
         ui.separator();
+        for (const NewFile& kind : newFiles()) {
+            if (!ui.menuItem(kind.label)) continue;
+            m_newFile = &kind;
+            m_newName = kind.name;
+            m_askNew = true;
+        }
+        ui.separator();
         if (ui.menuItem("Project settings", {}, m_showProject)) m_showProject = !m_showProject;
         ui.beginDisabled(m_cook.running());
         if (ui.menuItem("Cook and launch")) startCooking();
@@ -888,11 +1061,13 @@ void Editor::menuBar(ui::Context& ui) {
         ui.endMenu();
     }
     if (ui.beginMenu("Edit")) {
-        ui.beginDisabled(!work.document.canUndo());
-        if (ui.menuItem(String::format("Undo %s##undo", String(work.document.undoLabel()).cStr()), "Ctrl+Z")) work.document.undo();
+        const AssetEditor* const asset = shownAsset();
+        const StringView undone = asset ? asset->undoLabel() : work.document.undoLabel(), redone = asset ? asset->redoLabel() : work.document.redoLabel();
+        ui.beginDisabled(asset ? undone.empty() : !work.document.canUndo());
+        if (ui.menuItem(String::format("Undo %s##undo", String(undone).cStr()), "Ctrl+Z")) undo();
         ui.endDisabled();
-        ui.beginDisabled(!work.document.canRedo());
-        if (ui.menuItem(String::format("Redo %s##redo", String(work.document.redoLabel()).cStr()), "Ctrl+Y")) work.document.redo();
+        ui.beginDisabled(asset ? redone.empty() : !work.document.canRedo());
+        if (ui.menuItem(String::format("Redo %s##redo", String(redone).cStr()), "Ctrl+Y")) redo();
         ui.endDisabled();
         ui.separator();
         if (ui.menuItem("Cut", "Ctrl+X")) shortcut(Key::X, platform::kModifierControl);
@@ -914,11 +1089,11 @@ void Editor::menuBar(ui::Context& ui) {
         ui.separator();
         static constexpr const char* keys[] = {"Num 5", "Num 7", "Num 1", "Num 3"};
         for (u32 i = 0; i < 4; ++i) {
-            if (ui.menuItem(kViewNames[i], keys[i], m_views[m_active].kind == static_cast<ViewKind>(i))) m_views[m_active].kind = static_cast<ViewKind>(i);
+            if (ui.menuItem(kViewNames[i], keys[i], activeView().kind == static_cast<ViewKind>(i))) activeView().kind = static_cast<ViewKind>(i);
         }
         ui.separator();
         if (ui.menuItem("Show the selection", "F")) focusSelection();
-        if (ui.menuItem("Grid", "G", m_grid)) m_grid = !m_grid;
+        if (ui.menuItem("Grid", "G", m_tools.grid)) m_tools.grid = !m_tools.grid;
         if (ui.menuItem("Icons", {}, m_icons)) m_icons = !m_icons;
         if (ui.menuItem("Physics", {}, m_engine->drawPhysics)) m_engine->drawPhysics = !m_engine->drawPhysics;
         if (ui.menuItem("Navigation", {}, m_engine->drawNavigation)) m_engine->drawNavigation = !m_engine->drawNavigation;
@@ -952,16 +1127,16 @@ void Editor::toolBar(ui::Context& ui) {
     };
     const f32 widths[] = {66, 62, 66, 62, 12, 66, 58, 90, 12, 70, 66, 58, 12, 80};
     ui.row(widths);
-    if (tool("Select", m_mode == GizmoMode::Select, "Q")) m_mode = GizmoMode::Select;
-    if (tool("Move", m_mode == GizmoMode::Move, "W")) m_mode = GizmoMode::Move;
-    if (tool("Rotate", m_mode == GizmoMode::Rotate, "E")) m_mode = GizmoMode::Rotate;
-    if (tool("Scale", m_mode == GizmoMode::Scale, "R")) m_mode = GizmoMode::Scale;
+    if (tool("Select", m_tools.mode == GizmoMode::Select, "Q")) m_tools.mode = GizmoMode::Select;
+    if (tool("Move", m_tools.mode == GizmoMode::Move, "W")) m_tools.mode = GizmoMode::Move;
+    if (tool("Rotate", m_tools.mode == GizmoMode::Rotate, "E")) m_tools.mode = GizmoMode::Rotate;
+    if (tool("Scale", m_tools.mode == GizmoMode::Scale, "R")) m_tools.mode = GizmoMode::Scale;
     ui.label("");
-    if (tool(m_local ? "Local##axes" : "World##axes", false, "X: along the axes of the object, or of the world")) m_local = !m_local;
-    if (tool("Snap", m_snap.on, "In steps. Ctrl while dragging: the other way around")) m_snap.on = !m_snap.on;
-    if (m_mode == GizmoMode::Rotate) ui.drag("##step", m_snap.rotate, 0.5f, 0.1f, 180.0f, "%.4g deg");
-    else if (m_mode == GizmoMode::Scale) ui.drag("##step", m_snap.scale, 0.01f, 0.001f, 10.0f, "%.4g");
-    else ui.drag("##step", m_snap.move, 0.01f, 0.001f, 1000.0f, "%.4g m");
+    if (tool(m_tools.local ? "Local##axes" : "World##axes", false, "X: along the axes of the object, or of the world")) m_tools.local = !m_tools.local;
+    if (tool("Snap", m_tools.snap.on, "In steps. Ctrl while dragging: the other way around")) m_tools.snap.on = !m_tools.snap.on;
+    if (m_tools.mode == GizmoMode::Rotate) ui.drag("##step", m_tools.snap.rotate, 0.5f, 0.1f, 180.0f, "%.4g deg");
+    else if (m_tools.mode == GizmoMode::Scale) ui.drag("##step", m_tools.snap.scale, 0.01f, 0.001f, 10.0f, "%.4g");
+    else ui.drag("##step", m_tools.snap.move, 0.01f, 0.001f, 1000.0f, "%.4g m");
     ui.label("");
     const bool running = m_play.running();
     if (tool(running ? "Stop##play" : "Play##play", running, "F5")) running ? stopPlaying() : startPlaying();
@@ -971,6 +1146,31 @@ void Editor::toolBar(ui::Context& ui) {
     ui.endDisabled();
     ui.label("");
     if (tool(m_viewCount == 1 ? "1 view##views" : m_viewCount == 2 ? "2 views##views" : "4 views##views", false, "How many views")) setViewCount(m_viewCount == 1 ? 2 : m_viewCount == 2 ? 4 : 1);
+}
+
+void Editor::tabBar(ui::Context& ui) {
+    // The scene, then the others, each with a button to close it. As many as fit.
+    static constexpr u32 kMost = 6;
+    const u32 first = m_assetEditors.size() > kMost ? min(m_assetEditors.size() - kMost, m_shown == kScene ? 0u : m_shown) : 0, count = min(m_assetEditors.size() - first, kMost);
+    Array<f32> widths;
+    widths.push(170.0f);
+    for (u32 i = 0; i < count; ++i) widths.push(170.0f), widths.push(26.0f);
+    ui.row(widths);
+    const String scene = String::format("%s%s##scene", m_work->path().empty() ? "New scene" : String(platform::pathFileName(m_work->path())).cStr(), m_work->document.modified() ? " *" : "");
+    if (m_shown == kScene ? ui.primaryButton(scene) : ui.button(scene)) showScene();
+    u32 wanted = m_shown;
+    String closing;
+    for (u32 i = first; i < first + count; ++i) {
+        const AssetEditor& asset = *m_assetEditors[i];
+        ui.pushId(asset.path());
+        const String label = String::format("%s%s##tab", String(platform::pathFileName(asset.path())).cStr(), asset.modified() ? " *" : "");
+        if (i == m_shown ? ui.primaryButton(label) : ui.button(label)) wanted = i;
+        ui.tooltip(asset.path());
+        if (ui.button("x")) closing = asset.path();
+        ui.popId();
+    }
+    if (!closing.empty()) ask(Next::CloseAsset, closing);
+    else if (wanted != m_shown) showAsset(wanted);
 }
 
 void Editor::statusBar(ui::Context& ui, f32 top) {
@@ -984,6 +1184,7 @@ void Editor::statusBar(ui::Context& ui, f32 top) {
     if (work.document.modified()) left += " *";
     left.appendFormat("   %u objects", work.document.count());
     if (!work.selection().empty()) left.appendFormat(", %u selected", work.selection().size());
+    if (const AssetEditor* asset = shownAsset()) left = String::format("%s%s", asset->path().cStr(), asset->modified() ? " *" : "");
     const Vec2 at{10.0f * scale, top + 5.0f * scale};
     list.text(at, style, left, ui.style().text);
     list.text({screen.x * 0.35f, at.y}, style, work.message, ui.style().textDim);
@@ -1047,15 +1248,24 @@ void Editor::dialogs(ui::Context& ui) {
     if (m_askChanges) ui.openPopup("Changes that are not saved");
     if (m_askSave) ui.openPopup("Save the scene as");
     if (m_askOpen) m_openFilter.clear(), ui.openPopup("Open a scene");
-    const bool focusSave = m_askSave, focusOpen = m_askOpen;
-    m_askChanges = m_askSave = m_askOpen = false;
+    if (m_askNew) m_dialogError.clear(), ui.openPopup("New file");
+    const bool focusSave = m_askSave, focusOpen = m_askOpen, focusNew = m_askNew;
+    m_askChanges = m_askSave = m_askOpen = m_askNew = false;
 
     if (ui.beginModal("Changes that are not saved")) {
-        ui.paragraph("The scene has changed since it was saved.");
+        if (m_next != Next::CloseAsset && m_work->document.modified()) ui.label(m_work->path().empty() ? StringView("New scene") : m_work->path().view());
+        for (const AssetEditor* asset : m_assetEditors) {
+            if (asset->modified() && (m_next == Next::Quit || (m_next == Next::CloseAsset && asset->path() == m_nextPath))) ui.label(asset->path());
+        }
         ui.row(3);
         if (ui.primaryButton("Save")) {
             ui.closePopup();
-            save();
+            for (AssetEditor* asset : m_assetEditors) {
+                if (asset->modified() && (m_next == Next::Quit || (m_next == Next::CloseAsset && asset->path() == m_nextPath))) saveAsset(*asset);
+            }
+            if (m_next != Next::CloseAsset && m_work->document.modified()) save();
+            else if (!modified(m_next, m_nextPath)) go(m_next, m_nextPath);
+            else m_next = Next::Nothing;
         }
         if (ui.button("Do not save")) {
             ui.closePopup();
@@ -1088,6 +1298,35 @@ void Editor::dialogs(ui::Context& ui) {
             ui.closePopup();
             m_next = Next::Nothing;
         }
+        ui.endPopup();
+    }
+    if (ui.beginModal("New file", 460.0f) && m_newFile) {
+        if (focusNew) ui.focusNext();
+        ui.textField("File", m_newName, m_newFile->name);
+        const bool enter = ui.submitted();
+        if (!m_dialogError.empty()) ui.label(m_dialogError, ui.style().error);
+        ui.row(2);
+        if (ui.primaryButton("Create") || enter) {
+            const StringView ending = platform::pathExtension(m_newFile->name);
+            if (!m_newName.view().endsWith(ending)) m_newName += ending;
+            const String path = asset::assetPath(m_newName), full = platform::pathJoin(m_desc.folder, path);
+            if (path.empty()) {
+                m_dialogError = "It has to be in the asset folder";
+            } else if (m_work->files.has(path)) {
+                m_dialogError = "There is a file with this name";
+            } else {
+                const String content = m_newFile->content();
+                platform::createDirectory(String(platform::pathParent(full)).cStr());
+                if (platform::writeFileAtomic(full.cStr(), content.cStr(), content.size()) != platform::FileError::None) {
+                    m_dialogError = "The file cannot be written";
+                } else {
+                    m_work->files.read(m_desc.folder);
+                    ui.closePopup();
+                    openAsset(path);
+                }
+            }
+        }
+        if (ui.button("Cancel")) ui.closePopup();
         ui.endPopup();
     }
     if (ui.beginModal("Open a scene", 460.0f)) {

@@ -2,6 +2,20 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-22: Making models
+
+### Added
+- **Editor, models:** a tab for `.model` files with shapes, selection of vertices, edges and faces, 20 tools whose settings can be changed afterwards, shapes cut out of each other, subdivision, materials, texture coordinates and export to `.glb`.
+- **Editor:** tabs for files other than scenes, each with its own undo. They are drawn on a `Stage`, a small world of its own.
+- **Geometry, `.model` files:** models as they were made, with polygons and materials. Scenes, collision shapes, navigation meshes and the cooker take them like any other model.
+- **Geometry:** `extrudeEdges`, `fillHole`, `makeFace`, `flipFaces` for some faces, `dissolveEdges`, `copyFaces`, `connectedFaces`, `edgeLoop` and `edgeRing`.
+- **Runtime:** materials of a model can be `.material` files (`MaterialInfo::file`). Cooked models have version 2 for it; older ones still load.
+- **UI:** `mouseDown` and `wheel` for widgets of one's own.
+
+### Fixed
+- **Geometry:** cubes with a number of segments such as 3 or 5 had open seams, since opposite sides were rounded differently.
+- **Geometry:** some damaged cooked models could make the reader write past the end of the texture coordinates.
+
 ## 2026-12-22: The editor
 
 [Docs/Editor.md](Docs/Editor.md) is the guide.

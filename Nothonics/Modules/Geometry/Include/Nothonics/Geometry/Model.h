@@ -19,6 +19,7 @@ enum class AlphaMode : u8 { Opaque, Mask, Blend };
 
 struct MaterialInfo {
     String name;
+    String file; // of the engine's own: "Materials/Wood.material". Then the rest is only for programs without it
     LinearColor baseColor{1, 1, 1, 1};
     f32 metallic = 1.0f;
     f32 roughness = 1.0f;

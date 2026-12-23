@@ -50,7 +50,14 @@ void ModelSync::forget(const Model& model) {
 // Puts the materials of the component in the place of the model's own, or those back.
 void ModelSync::applyMaterials(Record& record, const ModelAsset& asset, bool spawned) {
     Array<render::MaterialId> wanted;
-    for (const AssetHandle<RenderMaterial>& handle : asset.materials) wanted.push(handle.get() ? handle.get()->id : render::kInvalidId);
+    const auto idOf = [](const AssetHandle<RenderMaterial>& handle) { return handle.get() ? handle.get()->id : render::kInvalidId; };
+    for (const AssetHandle<RenderMaterial>& handle : asset.materials) wanted.push(idOf(handle));
+    for (u32 i = 0; i < record.model->materialCount(); ++i) {
+        const AssetHandle<RenderMaterial> file = record.model->materialFile(i);
+        if (!file || (i < wanted.size() && wanted[i] != render::kInvalidId)) continue;
+        while (wanted.size() <= i) wanted.push(render::kInvalidId);
+        wanted[i] = idOf(file);
+    }
     bool same = !spawned && wanted.size() == record.materials.size();
     for (u32 i = 0; same && i < wanted.size(); ++i) same = wanted[i] == record.materials[i];
     if (same || (spawned && wanted.empty())) return;
@@ -113,6 +120,11 @@ struct ModelLoader {
         if (context.waiting()) return false;
         if (!read) return context.fail("%s", error.cStr());
         if (!drawn) return true;
+        model.m_materialFiles.clear();
+        for (const geometry::MaterialInfo& material : data.materials) {
+            AssetHandle<RenderMaterial>& handle = model.m_materialFiles.emplace();
+            if (!material.file.empty()) handle = context.require<RenderMaterial>(material.file.view());
+        }
         // Ask for all textures before decoding any.
         for (const geometry::TextureInfo& texture : data.textures) {
             Span<const u8> unused;

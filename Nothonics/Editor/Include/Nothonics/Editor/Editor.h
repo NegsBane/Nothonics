@@ -8,6 +8,7 @@
 // It is a runtime::Game itself, on an engine that only shows (EngineDesc::editing). Docs/Editor.md is for those who use it.
 
 #include <Nothonics/Core/CommandLine.h>
+#include <Nothonics/Editor/AssetEditor.h>
 #include <Nothonics/Editor/Gizmo.h>
 #include <Nothonics/Editor/Panels.h>
 #include <Nothonics/Editor/PlaySession.h>
@@ -64,17 +65,22 @@ public:
     const String& folder() const { return m_desc.folder; }
     const Viewport& viewport(u32 index) const { return m_views[index]; }
     void setViewCount(u32 count); // 1, 2 or 4
-    void setMode(GizmoMode mode) { m_mode = mode; }
+    void setMode(GizmoMode mode) { m_tools.mode = mode; }
+    // Editors for other files than scenes, in tabs beside it
+    bool openAsset(StringView path);
+    AssetEditor* shownAsset() const { return m_shown < m_assetEditors.size() ? m_assetEditors[m_shown] : nullptr; } // null: the scene
+    void showScene() { showAsset(kScene); }
     void startPlaying();
     void startCooking();
     void stopPlaying();
 
 private:
-    enum class Next : u8 { Nothing, New, Open, Quit }; // after the question about changes that are not saved
-    enum class Hold : u8 { Nothing, Look, Orbit, Pan, Zoom, Gizmo, Box };
+    enum class Next : u8 { Nothing, New, Open, Quit, CloseAsset }; // after the question about changes that are not saved
+    enum class Hold : u8 { Nothing, Look, Orbit, Pan, Zoom, Gizmo, Box, Asset };
 
     void menuBar(ui::Context& ui);
     void toolBar(ui::Context& ui);
+    void tabBar(ui::Context& ui);
     void statusBar(ui::Context& ui, f32 top);
     void dialogs(ui::Context& ui);
     void projectPanel(ui::Context& ui);
@@ -107,6 +113,14 @@ private:
     String settingsPath() const;
     Transform gizmoPivot() const;
     Viewport* viewAt(Vec2 mouse);
+    Viewport& activeView() { return shownAsset() ? shownAsset()->view : m_views[m_active]; }
+
+    void showAsset(u32 index);
+    void closeAsset(StringView path);
+    void saveAsset(AssetEditor& asset);
+    bool modified(Next next, StringView path) const; // is there something that would be lost?
+    void undo();
+    void redo();
 
     EditorDesc m_desc;
     runtime::Engine* m_engine = nullptr;
@@ -121,7 +135,7 @@ private:
     Entity m_cameras[kViews];
     u32 m_viewCount = 1, m_active = 0;
     ui::Rect m_area; // the middle, for the views or the game
-    bool m_grid = true, m_icons = true;
+    bool m_icons = true;
 
     // The mouse in the scene
     Hold m_hold = Hold::Nothing;
@@ -131,9 +145,7 @@ private:
     bool m_keys[6] = {}; // W A S D E Q
     bool m_shift = false;
     Gizmo m_gizmo;
-    GizmoMode m_mode = GizmoMode::Move;
-    GizmoSnap m_snap;
-    bool m_local = false;
+    EditTools m_tools;
     Array<Workspace::Moved> m_start;
     u64 m_dragNumber = 1;
 
@@ -147,6 +159,17 @@ private:
     runtime::ProjectSettings m_project;
     String m_savedProject;
     bool m_openContext = false;
+
+    // Other editors
+    static constexpr u32 kScene = 0xFFFFFFFFu;
+    Stage m_stage;
+    ui::ImageId m_stageImage = 0;
+    Array<AssetEditor*> m_assetEditors;
+    u32 m_shown = kScene;
+    u32 m_seenSelection = 0; // Workspace::selectionVersion
+    const NewFile* m_newFile = nullptr;
+    String m_newName;
+    bool m_askNew = false;
 
     // Dialogs
     Next m_next = Next::Nothing;

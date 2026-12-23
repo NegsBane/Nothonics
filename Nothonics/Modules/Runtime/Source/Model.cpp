@@ -69,6 +69,10 @@ bool Model::addRig(const ModelData& data, i32 skin, i32 morphNode, Array<u32>* j
     return true;
 }
 
+asset::AssetHandle<RenderMaterial> Model::materialFile(u32 index) const {
+    return index < m_materialFiles.size() ? m_materialFiles[index] : asset::AssetHandle<RenderMaterial>();
+}
+
 bool Model::create(const ModelData& data, render::Scene* scene, ResourceLoader load, const ModelSettings& settings) {
     ModelPreparation prepared;
     if (scene) prepareModel(data, load, settings, prepared);

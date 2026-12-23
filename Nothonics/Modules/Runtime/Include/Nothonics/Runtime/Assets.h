@@ -5,7 +5,7 @@
 //   engine.assets().mountDirectory("Assets");
 //   world.create(LocalTransform{}, ModelAsset{engine.assets().load<Model>("Robot.glb"), Name("Walk")});
 //
-//   Model               .glb .gltf .obj           ModelAsset
+//   Model               .glb .gltf .obj .model    ModelAsset
 //   RenderMaterial      .material                 Primitive, ModelAsset
 //   ColorTexture, DataTexture  images .dds .ktx2  (materials)
 //   SpriteImage, PixelImage    images             SpriteAsset

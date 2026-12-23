@@ -11,12 +11,15 @@
 //   robot.play(engine.world(), entity, robot.findAnimation("Walk"));
 
 #include <Nothonics/Animation/Clip.h>
+#include <Nothonics/Asset/AssetManager.h>
 #include <Nothonics/Asset/Texture.h>
 #include <Nothonics/Core/UniquePtr.h>
 #include <Nothonics/Geometry/Simplify.h>
 #include <Nothonics/Runtime/Components.h>
 
 namespace nt::runtime {
+
+struct RenderMaterial; // Assets.h
 
 struct ModelSettings {
     bool levelsOfDetail = true;       // makes coarser versions of the meshes for the distance
@@ -66,6 +69,8 @@ public:
 
     u32 materialCount() const { return m_materials.size(); }
     render::MaterialId material(u32 index) const { return m_materials[index]; }
+    // Materials in files of their own (geometry::MaterialInfo::file), which ModelAsset uses; others are empty.
+    asset::AssetHandle<RenderMaterial> materialFile(u32 index) const;
     Aabb bounds() const { return m_bounds; } // of the rest pose
 
 private:
@@ -103,6 +108,7 @@ private:
     Array<geometry::MeshMorphs*> m_morphs;
     Array<render::MeshId> m_meshes;
     Array<render::MaterialId> m_materials;
+    Array<asset::AssetHandle<RenderMaterial>> m_materialFiles;
     Array<render::TextureId> m_textures;
     Aabb m_bounds = Aabb::empty();
     // From a job, for create() on the main thread

@@ -218,6 +218,8 @@ public:
     // --- Pointer and keys, for widgets of one's own -----------------------------------------------------------------
     Vec2 mouse() const { return m_mouse; } // pixels
     u8 modifiers() const { return m_modifiers; } // platform::KeyModifier
+    bool mouseDown(platform::MouseButton button) const { return static_cast<u32>(button) < 3 && m_down[static_cast<u32>(button)]; }
+    f32 wheel() const { return m_wheel; } // turned in this frame, for widgets that take it when the pointer is over them
     // A widget is held or edited: changes until then belong together, for undo.
     bool busy() const { return m_active != 0 || m_edit.id != 0; }
     void setCursor(platform::CursorShape shape) { m_nextCursor = shape; } // in this frame

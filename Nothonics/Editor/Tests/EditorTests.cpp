@@ -1,6 +1,7 @@
 #include "Stage.h"
 
 #include <Nothonics/Editor/Editor.h>
+#include <Nothonics/Editor/ModelEditor.h>
 #include <Nothonics/Render/Image.h>
 #include <Nothonics/Test/Test.h>
 
@@ -229,6 +230,133 @@ NT_TEST(Editor, WorkInTheScene) {
             return h.next(30);
         case 10:
             h.take("four_views");
+            return h.next(3);
+        default:
+            passed = true;
+            h.finished = true;
+            return;
+        }
+    });
+    hands.context = &ntTestContext;
+    if (!runHands(hands)) return test::skipTest("no GPU");
+    NT_EXPECT(passed);
+}
+
+NT_TEST(Editor, ModelBuilder) {
+    TestFolder folder("NothonicsEditorModelTests");
+    fill(folder);
+    folder.write("Models/Table.model", newModel());
+    render::Image squares;
+    squares.width = squares.height = 64;
+    squares.pixels.resize(64 * 64 * 4);
+    for (u32 i = 0; i < 64 * 64; ++i) {
+        const bool light = ((i / 8) ^ (i / 512)) & 1;
+        const u8 color[] = {static_cast<u8>(light ? 230 : 60), static_cast<u8>(light ? 220 : 90), static_cast<u8>(light ? 200 : 140), 255};
+        __builtin_memcpy(squares.pixels.data() + i * 4, color, 4);
+    }
+    platform::createDirectory(platform::pathJoin(folder.path, "Textures").cStr());
+    render::writePng(platform::pathJoin(folder.path, "Textures/Squares.png").cStr(), squares);
+    folder.write("Materials/Squares.material", R"({"baseColorTexture": "@Textures/Squares.png"})");
+    EditorDesc desc;
+    desc.folder = folder.path;
+    desc.scene = "Levels/First.scene";
+    desc.remember = false;
+    static bool passed;
+    passed = false;
+    Hands hands(move(desc), [](Hands& h) {
+        ::nt::test::Context& ntTestContext = *h.context;
+        ModelEditor* const editor = static_cast<ModelEditor*>(h.editor.shownAsset());
+        const auto at = [&](Vec3 point) {
+            Vec2 pixel{-1, -1};
+            editor->view.project(point, pixel);
+            return pixel;
+        };
+        const auto click = [&](Vec2 p, u8 modifiers = 0) {
+            h.move_(p);
+            h.button(p, true, MouseButton::Left, modifiers);
+            h.button(p, false, MouseButton::Left, modifiers);
+        };
+        static Vec2 from, to;
+        switch (h.step) {
+        case 0:
+            NT_EXPECT(h.editor.openAsset("Models/Table.model") && h.editor.shownAsset() != nullptr);
+            return h.next(40);
+        case 1:
+            h.take("model");
+            click(at({0, 1, 0})); // the top
+            return h.next(2);
+        case 2: {
+            NT_REQUIRE(editor->work.selection().items.size() == 1);
+            NT_EXPECT_NEAR(editor->work.mesh().faceNormal(editor->work.selection().items[0]).y, 1.0f, 1e-5f);
+            // Pulled up by the arrow, with Shift: something new comes out
+            const f32 size = Gizmo::kSize * editor->view.scale * editor->view.unitsPerPixel({0, 1, 0});
+            from = at({0, 1 + size * 0.8f, 0});
+            to = at({0, 1.6f + size * 0.8f, 0});
+            h.move_(from);
+            h.button(from, true, MouseButton::Left, platform::kModifierShift);
+            return h.next(1);
+        }
+        case 3:
+            h.move_((from + to) * 0.5f);
+            return h.next(1);
+        case 4:
+            h.move_(to);
+            return h.next(1);
+        case 5:
+            h.button(to, false);
+            NT_EXPECT_EQ(editor->work.mesh().faceCount(), 10u);
+            NT_EXPECT_NEAR(editor->work.mesh().bounds().max.y, 1.6f, 0.03f);
+            h.key(Key::I); // inset
+            NT_EXPECT_EQ(editor->work.mesh().faceCount(), 14u);
+            h.key(Key::Num2);
+            NT_EXPECT_EQ(editor->work.selection().edges.size(), 4u);
+            h.key(Key::B, platform::kModifierControl);
+            return h.next(3);
+        case 6:
+            h.take("model_bevel");
+            return h.next(3);
+        case 7: {
+            geometry::EditableModel look;
+            look.materials = editor->work.model().materials;
+            look.materials[0].file = "Materials/Squares.material";
+            look.subdivisions = 2;
+            editor->work.setProperties(look, "Look");
+            h.key(Key::Num1);
+            h.key(Key::A, platform::kModifierControl);
+            editor->work.run(ToolSettings::of(ModelTool::Unwrap));
+            h.key(Key::U);
+            return h.next(20);
+        }
+        case 8:
+            h.take("model_uvs");
+            return h.next(3);
+        case 9:
+            // Undo is that of the model, saving its file, and a click in the list of objects leads back to the scene
+            h.key(Key::Z, platform::kModifierControl);
+            NT_EXPECT(!h.document().canUndo() && editor->modified());
+            h.key(Key::S, platform::kModifierControl);
+            NT_EXPECT(!editor->modified());
+            h.editor.work().selectAll();
+            return h.next(3);
+        case 10:
+            NT_EXPECT(h.editor.shownAsset() == nullptr);
+            NT_EXPECT(h.editor.work().place("Models/Table.model", Transform::fromTranslation({-4, 0, 0})) != kNoNode);
+            return h.next(40);
+        case 11:
+            h.take("model_in_scene");
+            return h.next(3);
+        case 12:
+            NT_EXPECT(h.editor.openAsset("Models/Table.model"));
+            h.key(Key::F5); // which plays the scene
+            NT_EXPECT(h.editor.play().running() && !h.editor.shownAsset());
+            return h.next(10);
+        case 13:
+            h.key(Key::F5);
+            h.editor.openAsset("Models/Table.model");
+            return h.next(3);
+        case 14:
+            h.key(Key::W, platform::kModifierControl); // closes it
+            NT_EXPECT(!h.editor.shownAsset());
             return h.next(3);
         default:
             passed = true;

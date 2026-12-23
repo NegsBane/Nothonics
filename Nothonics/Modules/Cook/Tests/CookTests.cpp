@@ -391,9 +391,12 @@ NT_TEST(Cook, Models) {
     Array<u8> file;
     geometry::exportGltf(model, geometry::GltfFormat::Binary, file);
     write(settings.source, "Ball.glb", file.data(), file.size());
+    // One made in the editor, with a material in a file
+    writeText(settings.source, "Leaf.model", R"({"materials": [{"file": "@Green.material"}], "points": [0,0,0, 1,0,0, 0,1,0], "faces": [3], "corners": [0,1,2]})");
+    writeText(settings.source, "Green.material", R"({"baseColor": [0, 1, 0]})");
     CookReport report;
     NT_REQUIRE(cookAssets(settings, report));
-    NT_EXPECT(report.files == 2 && report.converted == 2); // not the .mtl
+    NT_EXPECT(report.files == 4 && report.converted >= 3); // not the .mtl
     Package package;
     NT_REQUIRE(package.open(settings.package.cStr()));
     Array<u8> data;
@@ -405,6 +408,11 @@ NT_TEST(Cook, Models) {
     NT_EXPECT(back.textures.size() == 1 && decodeTexture(back.textures[0].data.span(), t) && t.format == TextureFormat::BC5 && t.mips == 5);
     NT_REQUIRE(package.read(package.find(assetId("Tri.obj")), data) && geometry::readModel("Tri.obj", data.span(), noFiles, back));
     NT_EXPECT(back.materials.size() == 1 && back.materials[0].baseColor.g == 0.0f);
+    NT_REQUIRE(package.read(package.find(assetId("Leaf.model")), data) && geometry::isModelFile(data.span()) && geometry::readModel("Leaf.model", data.span(), noFiles, back));
+    NT_EXPECT(back.materials.size() == 1 && back.materials[0].file == "Green.material");
+    platform::deleteFile(platform::pathJoin(settings.source, "Green.material").cStr());
+    CookReport missing;
+    NT_EXPECT(!cookAssets(settings, missing) && missing.problems.size() == 1);
 }
 
 NT_TEST(Cook, FindsWrongReferences) {

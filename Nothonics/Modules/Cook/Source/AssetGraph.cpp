@@ -41,7 +41,7 @@ CookedKind kindByName(StringView path) {
     constexpr Kind kKinds[] = {
         {".png", CookedKind::Texture},   {".jpg", CookedKind::Texture},   {".jpeg", CookedKind::Texture},     {".tga", CookedKind::Texture},       {".bmp", CookedKind::Texture},
         {".hdr", CookedKind::Texture},   {".wav", CookedKind::Sound},     {".ogg", CookedKind::Sound},        {".mp3", CookedKind::Sound},         {".glb", CookedKind::Model},
-        {".gltf", CookedKind::Model},    {".obj", CookedKind::Model},     {".font", CookedKind::Font},        {".material", CookedKind::Material}, {".shader", CookedKind::Shader},
+        {".gltf", CookedKind::Model},    {".model", CookedKind::Model},   {".obj", CookedKind::Model},     {".font", CookedKind::Font},        {".material", CookedKind::Material}, {".shader", CookedKind::Shader},
         {".scene", CookedKind::Scene},   {".prefab", CookedKind::Scene},  {".collider", CookedKind::Collider}, {".skeleton", CookedKind::Skeleton}, {".clip", CookedKind::Clip},
         {".terrain", CookedKind::Terrain}, {".navmesh", CookedKind::NavMesh},     {".ui", CookedKind::Layout},  {".strings", CookedKind::Strings},
         {".script", CookedKind::Script}, {".settings", CookedKind::Scene}, // (of the project: names its first scene)
@@ -186,6 +186,7 @@ void AssetGraph::connectModel(u32 index, Array<String>& problems) {
         if (const String path = pathOf(texture); !path.empty()) note(path.view(), use);
     };
     for (const geometry::MaterialInfo& material : model.materials) {
+        if (!material.file.empty()) (void)use(index, (String("@") + material.file.view()).view(), false, problems);
         noteOne(material.normalTexture, TextureUse::Normal);
         noteOne(material.metallicRoughnessTexture, TextureUse::Data);
         noteOne(material.occlusionTexture, TextureUse::Data);

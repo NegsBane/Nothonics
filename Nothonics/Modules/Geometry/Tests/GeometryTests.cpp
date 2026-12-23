@@ -262,6 +262,99 @@ NT_TEST(GeometryModeling, ExtrudeInsetAndLoopCut) {
     NT_EXPECT_NEAR(cut.volume(), 1.0f, 1e-4f);
 }
 
+NT_TEST(GeometryModeling, OpenEdges) {
+    // A hole in a cube: filled again, and pulled out into a chimney.
+    EditableMesh open = makeCube();
+    const u32 top = faceFacing(open, {0, 1, 0});
+    Array<u32> rim;
+    open.faceVertices(top, rim);
+    open.removeFaces(Span<const u32>(&top, 1));
+    Array<u32> edges;
+    for (u32 h = 0; h < open.halfEdgeCount(); ++h) {
+        if (open.isBoundaryEdge(h)) edges.push(h);
+    }
+    NT_REQUIRE(edges.size() == 4);
+    EditableMesh filled = open;
+    NT_EXPECT(fillHole(filled, edges[2]) != kNone && closedManifold(filled) && abs(filled.volume() - 1.0f) < 1e-5f);
+    NT_EXPECT(fillHole(filled, 0) == kNone);
+    EditableMesh made = open;
+    NT_EXPECT(makeFace(made, rim, {0, -1, 0}) != kNone && closedManifold(made) && abs(made.volume() - 1.0f) < 1e-5f); // as its neighbors
+    EditableMesh taller = open;
+    const Array<u32> sides = extrudeEdges(taller, edges, 0.5f);
+    NT_EXPECT(sides.size() == 4 && taller.isManifold() && taller.faceCount() == 9 && taller.vertexCount() == 12);
+    NT_EXPECT_NEAR(taller.bounds().max.y, 1.0f, 1e-5f); // straight up, as the walls go
+    for (u32 h = 0; h < taller.halfEdgeCount(); ++h) {
+        if (taller.isBoundaryEdge(h)) NT_EXPECT_NEAR(taller.position(taller.origin(h)).y, 1.0f, 1e-5f);
+    }
+    // One alone in space looks where it is told to.
+    EditableMesh alone;
+    const u32 ids[] = {alone.addVertex({0, 0, 0}), alone.addVertex({1, 0, 1}), alone.addVertex({1, 0, 0}), alone.addVertex({0, 0, 1})};
+    NT_EXPECT(makeFace(alone, ids, {0, -1, 0}) == 0 && alone.faceNormal(0).y < -0.99f && abs(alone.faceArea(0) - 1.0f) < 1e-5f);
+    // An edge of a plane, with the corner between two of them
+    EditableMesh plane = makePlane({2, 2});
+    const u32 two[] = {0, 1};
+    NT_EXPECT_EQ(extrudeEdges(plane, two, 0.5f).size(), 2u);
+    NT_EXPECT(plane.vertexCount() == 7 && abs(plane.bounds().min.y) < 1e-6f && abs(plane.bounds().max.y) < 1e-6f);
+    NT_EXPECT_NEAR(max(plane.bounds().size().x, plane.bounds().size().z), 2.5f, 1e-4f);
+}
+
+NT_TEST(GeometryModeling, DissolveAndFlip) {
+    // A cut that is taken back leaves the cube, without the vertices on its edges.
+    EditableMesh cut = makeCube();
+    loopCut(cut, cut.faceHalfEdge(faceFacing(cut, {0, 0, 1})), 0.25f);
+    Array<u32> edges;
+    for (u32 h = 0; h < cut.halfEdgeCount(); ++h) {
+        if (cut.origin(h) >= 8 && cut.target(h) >= 8 && cut.origin(h) < cut.target(h)) edges.push(h);
+    }
+    NT_REQUIRE(edges.size() == 4);
+    NT_EXPECT_EQ(dissolveEdges(cut, edges), 4u);
+    NT_EXPECT(cut.faceCount() == 6 && cut.vertexCount() == 8 && closedManifold(cut) && abs(cut.volume() - 1.0f) < 1e-5f);
+    // Real corners stay: two sides of the cube become one bent polygon.
+    const u32 edge = cut.faceHalfEdge(0);
+    NT_EXPECT_EQ(dissolveEdges(cut, Span<const u32>(&edge, 1)), 1u);
+    NT_EXPECT(cut.faceCount() == 5 && cut.vertexCount() == 8 && closedManifold(cut));
+    // All edges of a grid at once, with those that the joined polygons share twice.
+    EditableMesh grid = makePlane({1, 1}, 4, 4);
+    edges.clear();
+    for (u32 h = 0; h < grid.halfEdgeCount(); ++h) edges.push(h);
+    dissolveEdges(grid, edges);
+    NT_EXPECT(grid.faceCount() == 1 && grid.vertexCount() == 4 && abs(grid.faceArea(0) - 1.0f) < 1e-5f);
+
+    EditableMesh two = makeCube();
+    EditableMesh other = makeCube();
+    other.transform(Mat4::translation({3, 0, 0}));
+    two.append(other);
+    const u32 one = 8;
+    const Array<u32> part = connectedFaces(two, Span<const u32>(&one, 1));
+    NT_EXPECT(part.size() == 6 && part[0] == 6 && part[5] == 11);
+    flipFaces(two, part);
+    NT_EXPECT(two.isManifold() && abs(two.volume()) < 1e-5f);
+    const EditableMesh copy = copyFaces(two, part);
+    NT_EXPECT(copy.vertexCount() == 8 && copy.faceCount() == 6 && abs(copy.volume() + 1.0f) < 1e-4f && copy.bounds().min.x > 2.4f);
+}
+
+NT_TEST(GeometryModeling, LoopsAndRings) {
+    const EditableMesh cube = makeCube({1, 1, 1}, 4);
+    for (u32 h = 0; h < cube.halfEdgeCount(); h += 7) {
+        const Array<u32> ring = edgeRing(cube, h);
+        NT_EXPECT_EQ(ring.size(), 16u); // around the cube
+    }
+    for (u32 n = 1; n <= 40; ++n) NT_EXPECT(makeCube({0.7f, 1.3f, 3.1f}, n).isClosed());
+    const EditableMesh odd = makeCube({1, 1, 1}, 3);
+    for (u32 h = 0; h < odd.halfEdgeCount(); ++h) NT_EXPECT_EQ(edgeRing(odd, h).size(), 12u);
+    const EditableMesh torus = makeTorus(0.5f, 0.2f, 12, 8);
+    const Array<u32> around = edgeLoop(torus, 0), across = edgeLoop(torus, torus.next(0));
+    NT_EXPECT((around.size() == 12 && across.size() == 8) || (around.size() == 8 && across.size() == 12));
+    const EditableMesh plane = makePlane({1, 1}, 3, 2);
+    u32 open = 0, inner = 0;
+    while (!plane.isBoundaryEdge(open)) ++open;
+    while (plane.isBoundaryEdge(inner)) ++inner;
+    NT_EXPECT_EQ(edgeLoop(plane, open).size(), 10u);
+    const u32 straight = edgeLoop(plane, inner).size(); // from side to side
+    NT_EXPECT(straight == 2 || straight == 3);
+    NT_EXPECT(edgeRing(plane, open).size() == 3 || edgeRing(plane, open).size() == 4);
+}
+
 NT_TEST(GeometryModeling, Bevel) {
     EditableMesh one = makeCube();
     const u32 h = one.faceHalfEdge(0);

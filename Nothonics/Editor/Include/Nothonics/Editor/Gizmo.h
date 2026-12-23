@@ -13,6 +13,14 @@ struct GizmoSnap {
     f32 scale = 0.1f;
 };
 
+// What the bar at the top says, for the scene and all other editors
+struct EditTools {
+    GizmoMode mode = GizmoMode::Move;
+    GizmoSnap snap;
+    bool local = false; // along the axes of what is selected
+    bool grid = true;
+};
+
 // What the user has done since the handle was taken
 struct GizmoChange {
     Transform pivot;

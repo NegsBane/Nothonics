@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[94% Complete] [728 of 768 Items Complete]
+[95% Complete] [737 of 768 Items Complete]
 
 ## Build & Infrastructure
 
@@ -776,15 +776,15 @@
 - [x] Transform gizmos (translate, rotate, scale)
 - [x] Undo / redo
 - [x] Play-in-editor
-- [ ] Model builder
-  - [ ] Primitive creation
-  - [ ] Vertex / edge / face selection
-  - [ ] Modeling tools
-  - [ ] Booleans
-  - [ ] Subdivision preview
-  - [ ] UV editor
-  - [ ] Material assignment
-  - [ ] Export to engine format
+- [x] Model builder
+  - [x] Primitive creation
+  - [x] Vertex / edge / face selection
+  - [x] Modeling tools
+  - [x] Booleans
+  - [x] Subdivision preview
+  - [x] UV editor
+  - [x] Material assignment
+  - [x] Export to engine format
 - [ ] Terrain maker
   - [ ] New terrain setup
   - [ ] Procedural generation controls

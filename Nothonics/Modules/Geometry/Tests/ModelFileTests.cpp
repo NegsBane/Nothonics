@@ -2,6 +2,7 @@
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Core/VersionedFile.h>
 #include <Nothonics/Geometry/Formats.h>
+#include <Nothonics/Geometry/EditableModel.h>
 #include <Nothonics/Geometry/ModelFile.h>
 #include <Nothonics/Geometry/Optimize.h>
 #include <Nothonics/Geometry/Primitives.h>
@@ -152,10 +153,75 @@ NT_TEST(ModelFile, DamagedFiles) {
     bool valid = true;
     test::fuzz(file.span().subspan(24), [&](Span<const u8> damaged) {
         Array<u8> whole;
-        writeVersionedFile({fileType("MODL"), 1, 1, {}}, damaged, whole);
+        writeVersionedFile({fileType("MODL"), 2, 2, {}}, damaged, whole);
         ModelData loaded;
         if (!decodeModel(whole.span(), loaded)) return;
         for (const Mesh& mesh : loaded.meshes) valid &= mesh.validate();
     });
     NT_EXPECT(valid);
+}
+
+static Span<const u8> bytesOf(const String& text) { return {reinterpret_cast<const u8*>(text.cStr()), text.size()}; }
+
+NT_TEST(ModelFile, MadeInTheEditor) {
+    EditableModel model;
+    model.mesh = makeCube({2, 1, 3});
+    model.mesh.setFaceMaterial(2, 1);
+    for (u32 f = 0; f < 6; ++f) model.mesh.setFaceSmooth(f, f != 3);
+    model.smoothing = 30.0f;
+    model.materials.emplace().name = "Wood";
+    model.materials.emplace().file = "Materials/Iron.material";
+    model.materials[1].metallic = 0.25f;
+    const String text = writeEditableModel(model);
+    EditableModel back;
+    String error;
+    NT_REQUIRE(isEditableModel(bytesOf(text)) && readEditableModel(bytesOf(text), back, &error));
+    NT_EXPECT(writeEditableModel(back) == text);
+    NT_EXPECT(back.mesh.faceCount() == 6 && back.mesh.isClosed() && back.mesh.faceMaterial(2) == 1 && back.mesh.faceMaterial(1) == 0 && !back.mesh.faceSmooth(3) && back.mesh.faceSmooth(2));
+    NT_EXPECT(back.mesh.uv(5) == model.mesh.uv(5) && back.materials[1].file == "Materials/Iron.material" && back.materials[1].metallic == 0.25f);
+
+    // Everything that reads models reads it; the engine's own files keep the names of the materials
+    ModelData data, cooked;
+    NT_REQUIRE(readModel("Box.model", bytesOf(text), noResources, data, &error));
+    NT_EXPECT(data.meshes.size() == 1 && data.meshes[0].indices.size() == 36 && data.meshes[0].submeshes.size() == 2 && data.materials.size() == 2);
+    Array<u8> file;
+    encodeModel(data, file);
+    NT_REQUIRE(decodeModel(file.span(), cooked, &error));
+    NT_EXPECT(cooked.materials[0].file.empty() && cooked.materials[1].file == "Materials/Iron.material");
+
+    model.subdivisions = 2;
+    makeModelData(model, data);
+    NT_EXPECT(data.meshes[0].indices.size() == 36 * 16);
+    NT_EXPECT(data.meshes[0].validate());
+
+    // Damaged texts are refused or give a sound mesh
+    bool sound = true;
+    test::fuzz(bytesOf(text), [&](Span<const u8> damaged) {
+        EditableModel loaded;
+        if (!readEditableModel(damaged, loaded)) return;
+        loaded.subdivisions = min(loaded.subdivisions, 1u);
+        ModelData made;
+        makeModelData(loaded, made);
+        sound = sound && made.meshes[0].validate();
+    });
+    NT_EXPECT(sound);
+    const char* const wrong[] = {"{\"corners\": []}", "{\"points\": [0, 0], \"faces\": [], \"corners\": []}", "{\"points\": [0,0,0, 1,0,0, 0,1,0], \"faces\": [3], \"corners\": [0, 1, 3]}",
+                                 "{\"points\": [0,0,0, 1,0,0, 0,1,0], \"faces\": [3], \"corners\": [0, 1]}", "{\"points\": [0,0,0, 1,0,0, 0,1,0], \"faces\": [3], \"corners\": [0, 1, 1]}"};
+    for (const char* const w : wrong) {
+        error.clear();
+        NT_EXPECT(!readEditableModel(bytesOf(String(w)), back, &error) && !error.empty());
+    }
+}
+
+NT_TEST(ModelFile, OlderVersion) {
+    // Files of version 1 end before the names of the materials' files
+    ModelData model = testModel(6);
+    Array<u8> file, old;
+    encodeModel(model, file);
+    VersionedFile opened;
+    NT_REQUIRE(opened.open({fileType("MODL"), 2, 2, {}}, file.span()));
+    writeVersionedFile({fileType("MODL"), 1, 1, {}}, opened.content().first(opened.content().size() - 1), old);
+    ModelData back;
+    NT_REQUIRE(decodeModel(old.span(), back));
+    NT_EXPECT(back.materials.size() == model.materials.size() && back.meshes.size() == model.meshes.size());
 }

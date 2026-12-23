@@ -77,21 +77,17 @@ void PlaySession::destroyGame() {
 void PlaySession::stop() {
     if (!m_engine) return;
     if (m_desc.device) rhi::waitIdle(m_desc.device);
-    if (m_target) {
-        if (beforePictureGoes) beforePictureGoes();
-        rhi::destroyTexture(m_desc.device, m_target);
-        m_target = nullptr;
-    }
+    picture.destroy();
     m_game->onStop(*m_engine);
     m_engine->shutdown();
     destroyGame();
     m_engine.reset();
 }
 
-void PlaySession::handleEvent(const Event& event, const ui::Rect& picture) {
+void PlaySession::handleEvent(const Event& event, const ui::Rect& shown) {
     if (!m_engine) return;
     Event e = event;
-    const i32 left = static_cast<i32>(picture.min.x), top = static_cast<i32>(picture.min.y);
+    const i32 left = static_cast<i32>(shown.min.x), top = static_cast<i32>(shown.min.y);
     switch (e.type) {
     case EventType::MouseMove: e.mouseMove.x -= left, e.mouseMove.y -= top; break;
     case EventType::MouseButtonDown:
@@ -99,7 +95,7 @@ void PlaySession::handleEvent(const Event& event, const ui::Rect& picture) {
     case EventType::TouchBegin:
     case EventType::TouchMove:
     case EventType::TouchEnd:
-    case EventType::TouchCancel: e.touch.x -= picture.min.x, e.touch.y -= picture.min.y; break;
+    case EventType::TouchCancel: e.touch.x -= shown.min.x, e.touch.y -= shown.min.y; break;
     // Those are about the editor's window
     case EventType::CloseRequested:
     case EventType::Resized:
@@ -128,31 +124,13 @@ void PlaySession::update(f64 deltaSeconds, f32 uiScale) {
     if (m_game->quitRequested() || m_engine->scripts().quitRequested()) stop();
 }
 
-void PlaySession::setSize(platform::Extent2D size) {
-    if (!m_engine || !m_desc.device || size.width == 0 || size.height == 0) return;
-    if (m_target) {
-        if (rhi::textureDesc(m_target).width == size.width && rhi::textureDesc(m_target).height == size.height) return;
-        if (beforePictureGoes) beforePictureGoes();
-        rhi::destroyTexture(m_desc.device, m_target); // once the GPU is done with it
-    }
-    rhi::TextureDesc desc;
-    desc.format = rhi::swapchainFormat(m_desc.device);
-    desc.width = size.width;
-    desc.height = size.height;
-    desc.usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled | rhi::TextureUsage::CopySource;
-    desc.debugName = "Game";
-    m_target = rhi::createTexture(m_desc.device, desc);
-    m_fresh = true;
-}
-
 void PlaySession::render(rhi::CommandList* commands) {
-    if (!m_engine || !m_target || (m_paused && !m_fresh)) return; // as it was
+    if (!m_engine || picture.empty() || (m_paused && !picture.fresh())) return; // as it was
     m_game->onPrepare(*m_engine, commands);
-    rhi::cmdBarrier(commands, rhi::TextureBarrier{m_target, m_fresh ? rhi::ResourceState::Undefined : rhi::ResourceState::ShaderRead, rhi::ResourceState::ColorAttachment});
-    m_fresh = false;
-    m_engine->render(commands, m_target);
-    m_game->onRender(*m_engine, commands, m_target);
-    rhi::cmdBarrier(commands, rhi::TextureBarrier{m_target, rhi::ResourceState::ColorAttachment, rhi::ResourceState::ShaderRead});
+    rhi::Texture* const target = picture.begin(commands);
+    m_engine->render(commands, target);
+    m_game->onRender(*m_engine, commands, target);
+    picture.end(commands);
 }
 
 } // namespace nt::editor

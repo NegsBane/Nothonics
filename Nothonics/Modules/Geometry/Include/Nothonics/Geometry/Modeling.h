@@ -45,4 +45,27 @@ void mergeVertices(EditableMesh& mesh, Span<const u32> vertices);
 // to their mirror so the halves join.
 void mirror(EditableMesh& mesh, Vec3 normal, f32 distance = 0.0f, bool weld = true, f32 weldDistance = 1e-4f);
 
+// Pulls a quad out of each boundary edge: copies of its vertices, moved away from its face by `distance` within the face's
+// plane. Neighbors stay joined. Returns the new faces; the copies are their last two vertices.
+Array<u32> extrudeEdges(EditableMesh& mesh, Span<const u32> halfEdges, f32 distance);
+// A polygon in the hole that this boundary edge belongs to. kNone: it is not at one.
+u32 fillHole(EditableMesh& mesh, u32 halfEdge);
+// A polygon with these vertices, in the order around their middle. It faces as its neighbors do; without any, `toward`.
+u32 makeFace(EditableMesh& mesh, Span<const u32> vertices, Vec3 toward = {0, 1, 0});
+// Turns these faces around. Together with their neighbors they are no surface anymore, unless whole parts are turned.
+void flipFaces(EditableMesh& mesh, Span<const u32> faces);
+// Removes edges by making one polygon of the two at each; vertices left in the middle of a straight edge go too (vertex and
+// face indices change). Returns how many edges were removed.
+u32 dissolveEdges(EditableMesh& mesh, Span<const u32> halfEdges);
+
+// --- Parts and loops
+// These faces as a mesh of their own
+EditableMesh copyFaces(const EditableMesh& mesh, Span<const u32> faces);
+// All faces that hang together with these through shared vertices, sorted
+Array<u32> connectedFaces(const EditableMesh& mesh, Span<const u32> faces);
+// The edges that go straight on from this one: through vertices with four edges, or along the boundary.
+Array<u32> edgeLoop(const EditableMesh& mesh, u32 halfEdge);
+// The edges beside this one across quads, which loopCut would cut.
+Array<u32> edgeRing(const EditableMesh& mesh, u32 halfEdge);
+
 } // namespace nt::geometry

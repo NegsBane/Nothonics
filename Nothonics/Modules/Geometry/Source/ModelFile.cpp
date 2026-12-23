@@ -1,6 +1,7 @@
 #include <Nothonics/Core/NumberStream.h>
 #include <Nothonics/Core/VersionedFile.h>
 #include <Nothonics/Geometry/Formats.h>
+#include <Nothonics/Geometry/EditableModel.h>
 #include <Nothonics/Geometry/ModelFile.h>
 #include <Nothonics/Geometry/Optimize.h>
 #include <Nothonics/Math/Packing.h>
@@ -11,7 +12,15 @@ namespace {
 
 f32 powerOfTwo(i32 exponent) { return __builtin_bit_cast(f32, static_cast<u32>(clamp(exponent, -126, 127) + 127) << 23); }
 
-constexpr FileFormat kModelFile{fileType("MODL"), 1, 1, {}};
+// Version 2: the files of materials, at the end
+bool addMaterialFiles(Span<const u8> older, Array<u8>& newer) {
+    newer.resize(static_cast<u32>(older.size()) + 1);
+    __builtin_memcpy(newer.data(), older.data(), older.size());
+    newer.back() = 0; // none
+    return true;
+}
+constexpr FileUpgrade kUpgrades[] = {&addMaterialFiles};
+constexpr FileFormat kModelFile{fileType("MODL"), 2, 1, kUpgrades};
 
 // --- Streams of vectors ---------------------------------------------------------------------------------------------
 
@@ -103,6 +112,7 @@ bool readStream(BinaryReader& in, Span<f32> values, u32 components, bool& there)
         }
         return true;
     case Packing::Octahedral: {
+        if (components < 3) return false; // damaged: no direction
         Array<u32> packed;
         packed.resize(count);
         if (!readNumbers(in, count, [&](u32 i, u32 v) { packed[i] = v & 0xFFFF; })) return false;
@@ -389,6 +399,14 @@ void encodeModel(const ModelData& model, Array<u8>& file, const ModelFileSetting
             writeArray(out, c.values, c.times.empty() ? 1 : c.values.size() / c.times.size());
         }
     }
+    u32 files = 0;
+    for (const MaterialInfo& m : model.materials) files += m.file.empty() ? 0 : 1;
+    out.writeVarU64(files);
+    for (u32 i = 0; i < model.materials.size(); ++i) {
+        if (model.materials[i].file.empty()) continue;
+        out.writeVarU64(i);
+        out.writeString(model.materials[i].file.view());
+    }
     writeVersionedFile(kModelFile, out.bytes(), file);
 }
 
@@ -488,6 +506,11 @@ bool decodeModel(Span<const u8> file, ModelData& result, String* error) {
             if (!readArray(in, c.times) || !readArray(in, c.values)) return damaged();
         }
     }
+    for (u32 count = readCount(in), i = 0; i < count && !in.failed(); ++i) {
+        const u64 material = in.readVarU64();
+        if (in.failed() || material >= model.materials.size()) return damaged();
+        readName(in, model.materials[static_cast<u32>(material)].file);
+    }
     if (in.failed() || !in.atEnd()) return damaged();
     // What the parts say about each other
     const i32 nodes = static_cast<i32>(model.nodes.size()), meshes = static_cast<i32>(model.meshes.size()), skins = static_cast<i32>(model.skins.size());
@@ -518,6 +541,12 @@ bool decodeModel(Span<const u8> file, ModelData& result, String* error) {
 
 bool readModel(StringView path, Span<const u8> file, ResourceLoader load, ModelData& out, String* error) {
     if (isModelFile(file)) return decodeModel(file, out, error);
+    if (path.endsWith(".model") || isEditableModel(file)) {
+        EditableModel made;
+        if (!readEditableModel(file, made, error)) return false;
+        makeModelData(made, out);
+        return true;
+    }
     if (path.endsWith(".obj") || path.endsWith(".OBJ")) return importObj({reinterpret_cast<const char*>(file.data()), file.size()}, load, out, error);
     return importGltf(file, load, out, error);
 }

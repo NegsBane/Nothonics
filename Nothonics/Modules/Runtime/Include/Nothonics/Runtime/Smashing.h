@@ -42,7 +42,7 @@ struct Smashable {
     f32 pitch = 1.0f;         // of its sounds: large things are lower
     bool looseAtLast = false; // the last blow also frees it from what it is fixed to: doors, walls
     f32 collapse = 0.0f;      // meters: the last blow is felt this far, so that bricks do not stay on top of each other. 0: as usual
-    Entity light{};           // of a torch, with its flame: goes out with it (see putOut)
+    Entity light{};           // of a torch, with its flame: goes out with it (see putOut). As a child of the thing it also moves with it
     // Kept by the engine
     u32 taken = 0;
     bool ruined = false;

@@ -2,6 +2,8 @@
 
 #include <Nothonics/Math/Scalar.h>
 
+#include "EntityTable.h"
+
 namespace nt::runtime {
 
 namespace {
@@ -91,8 +93,7 @@ void Smashing::darken(const Smashable& thing) {
     if (thing.light.isNull() || !world.alive(thing.light)) return;
     const LightFlicker* const flame = world.get<LightFlicker>(thing.light);
     if (flame && !flame->burns) return;
-    const LocalTransform* const at = world.get<LocalTransform>(thing.light);
-    if (at && thing.style && thing.style->lightOut && !m_engine.headless()) m_engine.effects().play(*thing.style->lightOut, at->value.translation);
+    if (thing.style && thing.style->lightOut && !m_engine.headless()) m_engine.effects().play(*thing.style->lightOut, currentWorldTransform(world, thing.light).translation);
     putOut(world, thing.light);
 }
 

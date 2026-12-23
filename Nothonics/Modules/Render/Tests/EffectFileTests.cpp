@@ -35,6 +35,17 @@ NT_TEST(EffectFile, ReadsAndWrites) {
     NT_EXPECT(second.emitters[1].texture == "@Textures/Star.png" && last.color.at(0.5f).g == 0.5f && last.color.at(0.0f).a == 1.0f);
 }
 
+NT_TEST(EffectFile, KeepsFlames) {
+    EffectFile file, again;
+    EffectEmitter& flame = file.emitters.emplace().values;
+    flame.draw = EffectDraw::Flames, flame.flameWidth = 0.4f, flame.flameWildness = 0.25f;
+    String text;
+    writeEffectFile(file, text);
+    NT_REQUIRE(readEffectFile(bytesOf(text), again) && again.emitters.size() == 1);
+    const EffectEmitter& read = again.emitters[0].values;
+    NT_EXPECT(read.draw == EffectDraw::Flames && read.flameWidth == 0.4f && read.flameWildness == 0.25f);
+}
+
 NT_TEST(EffectFile, SaysWhatIsWrong) {
     const StringView wrong[] = {"{", "{}", R"({"emitters": [{"size": "big"}]})", R"({"emitters": [{"size": [[0, 1], [2, 1]]}]})", R"({"emitters": [{"size": [[0.5, 1], [0.2, 1]]}]})",
                                 R"({"emitters": [{"color": [[0, 1]]}]})", R"({"emitters": [{"draw": "Balls"}]})", R"({"emitters": [{"bursts": [3]}]})", R"({"emitters": [{"sub": [{"emitter": "Nobody"}]}]})",

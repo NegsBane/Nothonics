@@ -14,8 +14,8 @@ bool MedievalKit::make(Engine& engine) {
     if (!models.make(engine)) return false;
 
     constexpr LinearColor kWood{0.62f, 0.42f, 0.22f, 1}, kClay{0.6f, 0.36f, 0.24f, 1}, kStone{0.55f, 0.5f, 0.43f, 1};
-    flame = basics::makeFlames({.wide = 0.045f, .size = 0.21f, .speed = 1.0f, .rate = 30.0f});
-    fire = basics::makeFlames();
+    flame = basics::makeFlames({.wide = 0.075f, .high = 0.42f});
+    fire = basics::makeFlames({.wide = 0.25f, .high = 0.62f});
     candle = basics::makeCandle();
     sparks = basics::makeSparks();
     burst = basics::makeSparkBurst();
@@ -82,6 +82,7 @@ Entity MedievalKit::place(Kind kind, Vec3 at, f32 yaw, const Aabb& anchors) {
     thing.looseAtLast = kind == Kind::Wall || kind == Kind::Door;
     thing.collapse = kind == Kind::Wall ? 3.2f : 0.0f;
     const Transform where{at, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}};
+    ++m_count;
     if (kind == Kind::Torch || kind == Kind::Brazier) {
         const bool torch = kind == Kind::Torch;
         LightSource light;
@@ -93,11 +94,12 @@ Entity MedievalKit::place(Kind kind, Vec3 at, f32 yaw, const Aabb& anchors) {
         AudioSource sound(burning, true);
         sound.voice.volume = torch ? 0.25f : 0.5f, sound.voice.pitch = 0.9f + 0.03f * static_cast<f32>(m_count % 8), sound.voice.minDistance = 1.0f;
         // The light is a little off the wall, so that it does not burn a hole into it
-        const Vec3 top = where.transformPoint(torch ? Vec3{0, 0.36f, 0.3f} : Vec3{0, 0.88f, 0});
+        const Vec3 top = torch ? Vec3{0, 0.36f, 0.3f} : Vec3{0, 0.82f, 0};
         thing.light = world.create(LocalTransform{Transform::fromTranslation(top)}, EffectPlayer{torch ? &flame : &fire}, light, flicker, move(sound));
     }
-    ++m_count;
-    return world.create(LocalTransform{where}, breakable, thing, Placed{kind});
+    const Entity entity = world.create(LocalTransform{where}, breakable, thing, Placed{kind});
+    if (!thing.light.isNull()) ecs::setParent(world, thing.light, entity); // whoever pushes it pushes its fire
+    return entity;
 }
 
 Kind MedievalKit::kindOf(Entity entity) const {

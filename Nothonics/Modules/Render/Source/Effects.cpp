@@ -8,6 +8,8 @@
 
 #include "EffectParticles.additiveFragment.h"
 #include "EffectParticles.alphaFragment.h"
+#include "EffectParticles.flameFragment.h"
+#include "EffectParticles.flameVertex.h"
 #include "EffectParticles.quadVertex.h"
 #include "EffectParticles.trailVertex.h"
 #include "FeatureCommon.h"
@@ -40,6 +42,7 @@ struct ParticleEffects::Gpu {
     BindGroupLayout* layout = nullptr;
     Pipeline* quads[2] = {}; // alpha, additive
     Pipeline* trails[2] = {};
+    Pipeline* flames = nullptr;
     Sampler* sampler = nullptr;
     Array<rhi::Texture*> textures;
 };
@@ -66,7 +69,8 @@ bool ParticleEffects::initialize(Renderer& renderer, Scene* scene) {
                                       {2, Format::RGBA32Float, __builtin_offsetof(Vertex, color)}};
     const VertexBufferLayout quadLayout{sizeof(Quad), true, quad}, vertexLayout{sizeof(Vertex), false, vertex};
     ShaderModule* const shaders[] = {g.objects.shader(kEffectParticles_quadVertex), g.objects.shader(kEffectParticles_trailVertex),
-                                     g.objects.shader(kEffectParticles_alphaFragment), g.objects.shader(kEffectParticles_additiveFragment)};
+                                     g.objects.shader(kEffectParticles_alphaFragment), g.objects.shader(kEffectParticles_additiveFragment),
+                                     g.objects.shader(kEffectParticles_flameVertex), g.objects.shader(kEffectParticles_flameFragment)};
     for (u32 additive = 0; additive < 2 && !g.objects.failed; ++additive) {
         const ColorTargetState targets[] = {{kHdrFormat, additive ? BlendState::additive() : BlendState::alpha()}, {kMotionFormat, noWrites()}};
         GraphicsPipelineDesc desc;
@@ -82,6 +86,18 @@ bool ParticleEffects::initialize(Renderer& renderer, Scene* scene) {
         desc.vertexBuffers = {&vertexLayout, 1};
         desc.debugName = "Effect trails";
         g.trails[additive] = g.objects.keep(createGraphicsPipeline(g.objects.device, desc));
+    }
+    if (!g.objects.failed) {
+        const ColorTargetState targets[] = {{kHdrFormat, BlendState::premultiplied()}, {kMotionFormat, noWrites()}};
+        GraphicsPipelineDesc desc;
+        desc.layout = layout;
+        desc.vertex = shaders[4];
+        desc.fragment = shaders[5];
+        desc.vertexBuffers = {&quadLayout, 1};
+        desc.colorTargets = targets;
+        desc.depth = depthTest(kDepthFormat, false);
+        desc.debugName = "Effect flames";
+        g.flames = g.objects.keep(createGraphicsPipeline(g.objects.device, desc));
     }
     SamplerDesc sampler;
     sampler.addressU = sampler.addressV = sampler.addressW = AddressMode::ClampToEdge;
@@ -174,6 +190,7 @@ EffectId ParticleEffects::play(const EffectDesc& desc, const Mat4& transform, u6
     Effect& effect = *m_effects[slot];
     effect.desc = desc;
     effect.transform = transform;
+    effect.before = transform.columns[3].xyz();
     effect.random = Pcg32(seed ? seed : ++m_seed * 0x9E3779B97F4A7C15ull);
     effect.emitters.resize(desc.emitters.size());
     for (const EffectEmitter& e : desc.emitters) {
@@ -401,6 +418,12 @@ void ParticleEffects::simulateEmitter(Effect& effect, u32 index, f32 from, f32 t
 }
 
 void ParticleEffects::simulate(Effect& effect, f32 dt) {
+    if (dt > 0.0f) {
+        const Vec3 now = effect.transform.columns[3].xyz(), moved = (now - effect.before) / dt;
+        // Faster than anybody carries a fire: it has been put somewhere else
+        effect.velocity = lengthSquared(moved) > 30.0f * 30.0f ? Vec3{} : lerp(moved, effect.velocity, exp(-7.0f * dt));
+        effect.before = now;
+    }
     f32 from = effect.time;
     effect.time += dt;
     for (u32 i = 0; i < effect.emitters.size(); ++i) simulateEmitter(effect, i, from, effect.time, dt);
@@ -451,6 +474,7 @@ void ParticleEffects::shiftOrigin(Vec3 offset) {
     for (UniquePtr<Effect>& effect : m_effects) {
         if (!effect) continue;
         effect->transform.columns[3] -= Vec4{offset, 0.0f};
+        effect->before -= offset;
         for (u32 i = 0; i < effect->emitters.size(); ++i) {
             if (effect->desc.emitters[i].attached) continue;
             for (EffectParticle& p : effect->emitters[i].particles) p.position -= offset;
@@ -532,6 +556,16 @@ void ParticleEffects::transparent(FeatureContext& context) {
             return LinearColor{c.r * p.tint.r * glow, c.g * p.tint.g * glow, c.b * p.tint.b * glow, c.a * p.tint.a};
         };
         const auto place = [&](Vec3 p) { return e.attached ? batch.effect->transform.transformPoint(p) : p; };
+        const auto flameOf = [&](const EffectParticle& p, f32 life) {
+            const f32 high = max(e.size.at(life) * p.scale, 1e-3f), rises = sqrt(9.81f * high), wild = saturate(e.flameWildness);
+            // What has risen is where the fire has been.
+            Vec3 lean = e.attached ? batch.effect->velocity * (-0.9f * high / rises) : Vec3{};
+            if (const f32 far = length(lean); far > high) lean *= high / far;
+            // Out of a bowl that has been tipped over comes a narrower one.
+            const f32 level = e.attached ? abs(normalize(batch.effect->transform.transformVector({0, 1, 0})).y) : 1.0f;
+            const f32 time = p.age * rises / high * (0.2f + 0.4f * wild);
+            return Quad{Vec4{place(p.position), high}, Vec4{lean, static_cast<f32>(p.seed & 1023)}, Vec4{time, e.flameWidth * lerp(0.6f, 1.0f, level), wild, e.additive ? 0.0f : 1.0f}, colorOf(p, life)};
+        };
         if (e.draw == EffectDraw::Trails) {
             Vertex* out = static_cast<Vertex*>(vertices.cpu) + batch.first;
             for (const EffectParticle& p : emitter.particles) {
@@ -573,6 +607,10 @@ void ParticleEffects::transparent(FeatureContext& context) {
                 const f32 u = static_cast<f32>(picture % e.columns) / static_cast<f32>(e.columns), v = static_cast<f32>(picture / e.columns) / static_cast<f32>(e.rows);
                 const Vec3 velocity = e.attached ? batch.effect->transform.transformVector(p.velocity) : p.velocity;
                 Quad& quad = out[i];
+                if (e.draw == EffectDraw::Flames) {
+                    quad = flameOf(p, life);
+                    continue;
+                }
                 quad.positionSize = Vec4{place(p.position), e.size.at(life) * p.scale};
                 quad.axisRotation = e.draw == EffectDraw::Streaks ? Vec4{velocity * (e.stretch * 0.5f), 0.0f} : Vec4{0, 0, 0, p.rotation};
                 quad.uvRect = Vec4{u, v, u + 1.0f / static_cast<f32>(e.columns), v + 1.0f / static_cast<f32>(e.rows)};
@@ -581,7 +619,7 @@ void ParticleEffects::transparent(FeatureContext& context) {
         }
         if (batch.count == 0) continue;
         const bool isTrail = e.draw == EffectDraw::Trails;
-        Pipeline* const pipeline = (isTrail ? m_gpu->trails : m_gpu->quads)[e.additive ? 1 : 0];
+        Pipeline* const pipeline = e.draw == EffectDraw::Flames ? m_gpu->flames : (isTrail ? m_gpu->trails : m_gpu->quads)[e.additive ? 1 : 0];
         if (pipeline != bound) {
             cmdBindPipeline(cmd, pipeline);
             cmdBindGroup(cmd, 0, context.frameGroup);

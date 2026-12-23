@@ -2,8 +2,8 @@
 
 // Particle effects that are composed of several emitters, and simulated on the CPU: explosions, fires with sparks and
 // smoke, magic, debris, swords with trails. Particles change along curves, bounce off the world, and start other
-// emitters when they are born, hit something or die. They draw as billboards, streaks, meshes or trails, and a game can
-// steer them. For very many simple particles (rain, dust, 100,000 sparks) use ParticleSystem, which runs on the GPU.
+// emitters when they are born, hit something or die. They draw as billboards, streaks, meshes, trails or flames, and a
+// game can steer them. For very many simple particles (rain, dust, 100,000 sparks) use ParticleSystem, which runs on the GPU.
 //
 //   EffectDesc explosion;
 //   EffectEmitter& debris = explosion.emitters.emplace();
@@ -87,6 +87,7 @@ enum class EffectDraw : u8 {
     Streaks,    // along the velocity: `stretch` seconds of it long
     Meshes,     // instances of `mesh`, lit and casting shadows as any other
     Trails,     // ribbons along where the particles have been
+    Flames,     // tongues of fire, that a shader makes: each particle is a sheet of them. See flameWidth
     None,       // only to start sub-emitters, or drawn by the game
 };
 enum class EffectCollision : u8 {
@@ -158,6 +159,12 @@ struct EffectEmitter {
     MaterialId material = 0;
     bool castShadows = true;
     f32 trailTime = 0.4f;   // seconds that a trail lasts; its width is `size`, and it narrows to nothing
+    // Flames stand on their particle, upright whichever way the effect is turned, and `size` high. Three to six at a time
+    // that take turns make a fire. The color is that of the middle: tips are darker, folds nearly white. Its alpha says how
+    // much there is of the flame, from 0 to 1: it grows out of the ground and sinks back. Attached ones lean when they are
+    // carried. They cover part of what is behind them, unless they are additive.
+    f32 flameWidth = 0.7f;    // of the height
+    f32 flameWildness = 1.0f; // 0: one calm flame, as of a candle; 1: many tongues that lick around
 };
 
 struct EffectDesc {
@@ -254,6 +261,7 @@ private:
     struct Effect {
         EffectDesc desc;
         Mat4 transform = Mat4::identity();
+        Vec3 before{}, velocity{}; // where it was in the last update, and how fast it moves, smoothed
         Array<Emitter> emitters;
         Array<Spawn> spawns;
         Pcg32 random;
@@ -269,8 +277,8 @@ private:
     };
     struct Quad {
         Vec4 positionSize;
-        Vec4 axisRotation; // along which it is stretched (half its length), or zero; rotation
-        Vec4 uvRect;
+        Vec4 axisRotation; // along which it is stretched (half its length), or zero; rotation. Flames: how far the tip leans; a number of its own
+        Vec4 uvRect;       // flames: time, width, wildness, how much covers
         LinearColor color;
     };
     struct Texture {

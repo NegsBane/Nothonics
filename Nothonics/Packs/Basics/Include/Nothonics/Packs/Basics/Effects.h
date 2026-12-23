@@ -8,15 +8,13 @@ namespace nt::packs::basics {
 
 // --- Fire
 struct FlameLook {
-    f32 wide = 0.16f;   // radius of what burns, meters
-    f32 size = 0.4f;    // of the flames
-    f32 speed = 1.5f;   // m/s
-    f32 rate = 34.0f;   // flames per second
-    f32 nits = 900.0f;
+    f32 wide = 0.2f;    // radius of what burns, meters
+    f32 high = 0.6f;    // of the flames
+    f32 nits = 620.0f;
     bool embers = true; // sparks that rise now and then
 };
-render::EffectDesc makeFlames(const FlameLook& look = {});
-render::EffectDesc makeCandle();      // goes along with what carries it
+render::EffectDesc makeFlames(const FlameLook& look = {}); // these go along with what carries them, and always point up
+render::EffectDesc makeCandle();
 render::EffectDesc makeCampfire();    // with smoke that the sky lights, and sparks that swirl
 render::EffectDesc makeBrazierFire(); // a large one for the daylight
 

@@ -1,6 +1,6 @@
 # Nothonics Engine Checklist
 
-[100% Complete] [805 of 805 Items Complete]
+[100% Complete] [806 of 806 Items Complete]
 
 ## Build & Infrastructure
 
@@ -399,6 +399,7 @@
 - [x] Anti-aliasing without history (FXAA / SMAA, MSAA)
 - [x] CPU-controlled, mesh and trail particles
 - [x] Particle effect composition (curves, sub-emitters, collisions)
+- [x] Procedural flames
 - [x] 2D tilemaps
 - [x] 2D lighting
 - [x] Outlines and selection highlights

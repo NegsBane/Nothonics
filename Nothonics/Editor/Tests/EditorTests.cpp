@@ -1055,14 +1055,14 @@ NT_TEST(Editor, Effects) {
         case 2: {
             if (look("effect_fire")) return;
             // It stands still, and the same moment looks the same each time.
-            NT_EXPECT(editor->particleCount() == before && before > 30);
+            NT_EXPECT(editor->particleCount() == before && before > 15);
             editor->showAt(0.2f);
             NT_EXPECT(editor->particleCount() < before);
             editor->showAt(1.5f);
             NT_EXPECT(editor->particleCount() == before);
-            // Twice as much of it: seen at once
+            // Three times as many embers: seen at once
             render::EffectFile next = editor->effect();
-            next.emitters[0].values.rate *= 2.0f;
+            next.emitters[1].values.rate *= 3.0f;
             editor->change(next, "More");
             return h.next(3);
         }

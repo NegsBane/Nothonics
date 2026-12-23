@@ -41,8 +41,14 @@ SurfaceTextures makeSkin(u32 size, LinearColor skin);
 // Strands of hair upwards, in locks. Repeats.
 SurfaceTextures makeHair(u32 size, LinearColor hair);
 
+// Burnt wood and coal, dark with a little ash. Repeats, as does what glows in its cracks, for MaterialDesc::emissiveTexture.
+SurfaceTextures makeCoal(u32 size);
+asset::Image makeCoalGlow(u32 size);
+
 // uvScale: how often it repeats on a mesh whose texture coordinates go from 0 to 1.
 render::MaterialId addMaterial(render::Scene& scene, const SurfaceTextures& textures, f32 uvScale = 1.0f);
+// Coals that glow, for under a fire.
+render::MaterialId addCoals(render::Scene& scene, f32 nits = 300.0f, f32 uvScale = 1.0f);
 // Flat ground of tiles of 1 m around the origin, at height 0. Colors are sRGB.
 ecs::Entity addGround(runtime::Engine& engine, f32 size, u32 light = 0x9AA3AD, u32 dark = 0x7C8590);
 

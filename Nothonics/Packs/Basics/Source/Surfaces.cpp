@@ -72,6 +72,45 @@ f32 clouds(f32 u, f32 v, u32 cells, u32 seed) { return 0.55f * noise(u, v, cells
 
 } // namespace
 
+namespace {
+// How hot a coal is: 0 to 1 in its cracks, and nothing where it is covered with ash
+f32 heatOfCoal(f32 u, f32 v) {
+    const f32 bend = 0.08f * noise(u, v, 5, 5, 91);
+    const f32 wide = 1.0f - abs(2.0f * noise(fract(u + bend), v, 6, 6, 92) - 1.0f), fine = 1.0f - abs(2.0f * noise(u, fract(v + bend), 14, 14, 93) - 1.0f);
+    return saturate((smoothstep(0.68f, 1.0f, wide) + 0.35f * smoothstep(0.7f, 1.0f, fine)) * smoothstep(0.25f, 0.7f, clouds(u, v, 3, 94)));
+}
+} // namespace
+
+SurfaceTextures makeCoal(u32 size) {
+    return bake(size, [&](u32 x, u32 y) {
+        const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);
+        const f32 heat = heatOfCoal(u, v), ash = smoothstep(0.5f, 0.8f, clouds(u, v, 6, 95)) * (1.0f - heat), grain = noise(u, v, 40, 40, 96);
+        Texel t;
+        t.color = shade(mix({0.012f, 0.01f, 0.01f, 1}, {0.2f, 0.19f, 0.18f, 1}, ash), 0.7f + 0.5f * grain);
+        t.height = static_cast<f32>(size) * 0.02f * (1.0f - heat) + grain;
+        t.roughness = 0.95f;
+        t.occlusion = 1.0f;
+        return t;
+    });
+}
+
+asset::Image makeCoalGlow(u32 size) {
+    asset::Image out;
+    out.width = out.height = size;
+    out.pixels.resize(size * size * 4);
+    for (u32 y = 0; y < size; ++y) {
+        for (u32 x = 0; x < size; ++x) {
+            const f32 heat = 0.1f + 0.9f * heatOfCoal((static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size));
+            // Dark red, orange, yellow
+            const f32 color[3] = {pow(heat, 1.3f), 0.42f * pow(heat, 2.8f), 0.03f * pow(heat, 5.0f)};
+            u8* p = out.at(x, y);
+            for (u32 k = 0; k < 3; ++k) p[k] = static_cast<u8>(linearToSrgb(color[k]) * 255.0f + 0.5f);
+            p[3] = 255;
+        }
+    }
+    return out;
+}
+
 SurfaceTextures makeBricks(u32 size, u32 columns, u32 rows, LinearColor brick, LinearColor mortar) {
     const f32 width = static_cast<f32>(size) / static_cast<f32>(columns), depth = static_cast<f32>(size) / static_cast<f32>(rows);
     const f32 joint = depth * 0.07f, slope = depth * 0.08f;
@@ -354,6 +393,16 @@ render::MaterialId addMaterial(render::Scene& scene, const SurfaceTextures& text
     desc.normalTexture = scene.addTexture(textures.normal, false);
     desc.metalRoughTexture = scene.addTexture(textures.metalRough, false);
     return scene.addMaterial(desc);
+}
+
+render::MaterialId addCoals(render::Scene& scene, f32 nits, f32 uvScale) {
+    const render::MaterialId coal = addMaterial(scene, makeCoal(256), uvScale);
+    render::MaterialDesc desc = scene.material(coal);
+    desc.emissive = {1, 1, 1, 1};
+    desc.emissiveIntensity = nits;
+    desc.emissiveTexture = scene.addTexture(makeCoalGlow(256), true);
+    scene.setMaterial(coal, desc);
+    return coal;
 }
 
 ecs::Entity addGround(runtime::Engine& engine, f32 size, u32 light, u32 dark) {

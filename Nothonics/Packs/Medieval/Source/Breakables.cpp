@@ -15,7 +15,7 @@ using geometry::EditableMesh;
 namespace {
 
 // Materials, in the order of the list that every model gets
-enum Look : u32 { kPlank, kSplit, kIron, kBrass, kRock, kRubble, kClay, kGlaze, kShard, kEmber, kGold, kWax, kRed, kBlue, kGreen, kPaper, kLooks };
+enum Look : u32 { kPlank, kSplit, kIron, kBrass, kRock, kRubble, kClay, kGlaze, kShard, kEmber, kCoal, kGold, kWax, kRed, kBlue, kGreen, kPaper, kLooks };
 
 constexpr Vec3 kUp{0, 1, 0};
 constexpr f32 kGap = 0.007f; // parts this near to each other hold together
@@ -337,10 +337,11 @@ void buildIdol(Builder& b) {
 // --- Things of metal, and fire ------------------------------------------------------------------------------------------------------
 
 void addEmbers(Builder& b, Vec3 middle, f32 radius, u32 count, f32 size) {
-    b.add(geometry::makeIcoSphere(size * 1.35f, 1), kEmber, middle).strength = 0.3f;
+    const auto turned = [&] { return about(normalize(Vec3{b.chance() - 0.5f, b.chance() - 0.5f, b.chance() + 0.1f}), kTwoPi * b.chance()); };
+    b.add(geometry::makeIcoSphere(size * 1.35f, 1), kCoal, middle, turned()).strength = 0.3f;
     for (u32 i = 0; i < count; ++i) {
         const f32 a = kTwoPi * static_cast<f32>(i) / static_cast<f32>(count);
-        b.add(geometry::makeIcoSphere(size * (0.8f + 0.4f * b.chance()), 1), kEmber, middle + Vec3{cos(a) * radius, 0.01f * b.chance(), sin(a) * radius}).strength = 0.3f;
+        b.add(geometry::makeIcoSphere(size * (0.8f + 0.4f * b.chance()), 1), kCoal, middle + Vec3{cos(a) * radius, 0.01f * b.chance(), sin(a) * radius}, turned()).strength = 0.3f;
     }
 }
 
@@ -376,7 +377,7 @@ void buildBrazier(Builder& b) {
     addEmbers(b, {0, kHigh - 0.085f, 0}, 0.11f, 7, 0.052f);
     for (u32 i = 0; i < 9; ++i) {
         const f32 a = kTwoPi * (static_cast<f32>(i) + 0.5f) / 9.0f;
-        b.add(geometry::makeIcoSphere(0.04f, 1), kEmber, Vec3{cos(a) * 0.19f, kHigh - 0.055f, sin(a) * 0.19f}).strength = 0.3f;
+        b.add(geometry::makeIcoSphere(0.04f, 1), kCoal, Vec3{cos(a) * 0.19f, kHigh - 0.055f, sin(a) * 0.19f}, about({0, 1, 0}, a * 2.7f)).strength = 0.3f;
     }
 }
 
@@ -521,8 +522,8 @@ geometry::Mesh makeSlab(Vec3 size, f32 repeats, Vec3 up, Vec2 shift) {
     return mesh.toMesh(0.6f);
 }
 
-bool BreakableKit::make(runtime::Engine& engine) {
-    render::Scene& scene = engine.scene();
+namespace {
+void addLooks(render::Scene& scene, render::MaterialId (&looks)[kLooks]) {
     const auto plain = [&](u32 color, f32 roughness, f32 metallic) {
         render::MaterialDesc desc;
         desc.baseColor = colorFromHex(color);
@@ -530,7 +531,6 @@ bool BreakableKit::make(runtime::Engine& engine) {
         desc.metallic = metallic;
         return scene.addMaterial(desc);
     };
-    render::MaterialId looks[kLooks];
     looks[kPlank] = basics::addMaterial(scene, basics::makeWood(512, colorFromHex(0x9C8054), colorFromHex(0x57442B)), 1.6f);
     looks[kSplit] = basics::addMaterial(scene, basics::makeWood(256, colorFromHex(0xD9B27C), colorFromHex(0xB0824E)), 2.5f);
     looks[kIron] = plain(0x55585E, 0.5f, 1.0f);
@@ -546,18 +546,26 @@ bool BreakableKit::make(runtime::Engine& engine) {
     ember.emissive = colorFromHex(0xFF5A14);
     ember.emissiveIntensity = 260.0f;
     looks[kEmber] = scene.addMaterial(ember);
+    looks[kCoal] = basics::addCoals(scene);
     looks[kGold] = plain(0xF2C14A, 0.24f, 1.0f);
     looks[kWax] = plain(0xEFE6CF, 0.5f, 0.0f);
     looks[kRed] = plain(0x7E2A22, 0.7f, 0.0f);
     looks[kBlue] = plain(0x2B4468, 0.7f, 0.0f);
     looks[kGreen] = plain(0x37543A, 0.7f, 0.0f);
     looks[kPaper] = plain(0xC9B48A, 0.95f, 0.0f);
+}
+} // namespace
+
+bool BreakableKit::make(runtime::Engine& engine) {
+    render::Scene* const scene = engine.headless() ? nullptr : &engine.scene();
+    render::MaterialId looks[kLooks] = {};
+    if (scene) addLooks(*scene, looks);
     wood = looks[kPlank], iron = looks[kIron], stone = looks[kRock], brass = looks[kBrass];
 
     for (u32 i = 0; i < kKinds; ++i) {
         Builder builder;
         geometry::FractureSettings settings;
-        if (!buildParts(static_cast<Kind>(i), builder, settings) || !m_models[i].build(&scene, builder.parts, settings, kGap, looks)) {
+        if (!buildParts(static_cast<Kind>(i), builder, settings) || !m_models[i].build(scene, builder.parts, settings, kGap, looks)) {
             NT_LOG_ERROR("Medieval", "The %s cannot be built", infoOf(static_cast<Kind>(i)).name);
             return false;
         }

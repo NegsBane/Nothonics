@@ -15,6 +15,7 @@ NT_REFLECT_ENUM_BEGIN(nt::render::EffectDraw)
     NT_REFLECT_ENUM_VALUE(Streaks)
     NT_REFLECT_ENUM_VALUE(Meshes)
     NT_REFLECT_ENUM_VALUE(Trails)
+    NT_REFLECT_ENUM_VALUE(Flames)
     NT_REFLECT_ENUM_VALUE(None)
 NT_REFLECT_ENUM_END()
 
@@ -69,6 +70,8 @@ NT_REFLECT_STRUCT_BEGIN(nt::render::EffectEmitter)
     NT_REFLECT_FIELD(rows)
     NT_REFLECT_FIELD(castShadows)
     NT_REFLECT_FIELD(trailTime)
+    NT_REFLECT_FIELD(flameWidth)
+    NT_REFLECT_FIELD(flameWildness)
 NT_REFLECT_STRUCT_END()
 
 namespace nt::render {

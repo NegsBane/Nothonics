@@ -2,6 +2,20 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-23: Fire that looks like fire
+
+### Added
+- **Render:** `EffectDraw::Flames`: tongues of fire made by a shader, with bright folds, dark gaps and tips that curl. They always point up, lean back when they are carried, and cover part of what is behind them, so that they also show by day. `flameWidth` and `flameWildness` take them from a candle to a bonfire, and other colors make other fires.
+- **Editor:** flames in the effect editor. A new effect begins with them.
+- **Asset pack Basics:** `addCoals`, `makeCoal` and `makeCoalGlow`: dark coals with cracks that glow.
+
+### Changed
+- **Asset pack Basics:** `makeFlames`, `makeCandle`, `makeCampfire` and `makeBrazierFire` burn with the new flames. `FlameLook` has the height of the fire instead of the size, speed and rate of its particles.
+- **Asset pack Medieval:** braziers and torches hold real coals. The kit can also be made without graphics, for servers and tests.
+
+### Fixed
+- **Asset pack Medieval:** the fire, light and crackling of a brazier or a torch go along when it is pushed or knocked over. Before, they stayed where it had stood.
+
 ## 2026-12-23: A ranger with a bow
 
 ### Added

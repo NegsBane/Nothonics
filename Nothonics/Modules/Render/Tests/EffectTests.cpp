@@ -262,6 +262,65 @@ NT_TEST(RenderEffects, Drawing) {
     effects.shutdown();
 }
 
+// Fire stands on its particle and points up, however the effect is turned, and leans back when it is carried.
+NT_TEST(RenderEffects, FlamesPointUp) {
+    rendertest::Stage s;
+    if (!s) return;
+    ParticleEffects effects;
+    NT_REQUIRE(effects.initialize(s.renderer, &s.t.scene));
+    s.renderer.addFeature(&effects);
+    const Vec3 center = rendertest::Stage::kCenter;
+    s.t.scene.addInstance(s.t.scene.addMesh(rendertest::square(1.0f)), s.t.scene.addMaterial(s.flat({0, 0, 0, 1})), rendertest::trs(center + Vec3{0, 0, -3}, 40.0f));
+    EffectDesc fire;
+    fire.loops = true;
+    EffectEmitter e = still();
+    e.draw = EffectDraw::Flames, e.attached = true, e.additive = false, e.softness = 0.0f;
+    e.rate = 12.0f, e.size = 1.0f, e.flameWidth = 0.6f;
+    e.color = LifeCurve<LinearColor>(LinearColor{1, 0.25f, 0.003f, 1});
+    fire.emitters.push(e);
+    // The light above, below, left and right of the foot
+    struct Lit {
+        u32 above = 0, below = 0, left = 0, right = 0;
+    };
+    const auto look = [&](Lit& lit) {
+        if (!s.draw({0, 0, 3}, center, 2)) return false;
+        lit = {};
+        for (u32 y = 0; y < s.image.height; ++y) {
+            for (u32 x = 0; x < s.image.width; ++x) {
+                const u8* const p = s.image.at(x, y);
+                if (p[0] < 40) continue;
+                NT_EXPECT(p[0] >= p[2]); // not blue
+                ++(y < s.image.height / 2 ? lit.above : lit.below);
+                if (y < s.image.height / 3) ++(x < s.image.width / 2 ? lit.left : lit.right); // the tips
+            }
+        }
+        return true;
+    };
+    const auto step = [&] { for (u32 i = 0; i < 60; ++i) effects.update(1.0f / 60.0f); };
+    Lit lit;
+    const EffectId id = effects.play(fire, center);
+    step();
+    NT_REQUIRE(look(lit));
+    rendertest::savePng(s.image, "flames");
+    NT_EXPECT(lit.above > 1200 && lit.below * 8 < lit.above);
+    // Tipped over
+    effects.move(id, Transform{center, Quat::fromAxisAngle({0, 0, 1}, kHalfPi)}.toMat4());
+    step();
+    NT_REQUIRE(look(lit));
+    NT_EXPECT(lit.above > 700 && lit.below * 8 < lit.above);
+    // Carried to the right, to where it was before
+    for (u32 i = 0; i < 60; ++i) {
+        effects.move(id, Mat4::translation(center + Vec3{static_cast<f32>(i) * 0.05f - 2.95f, 0, 0}));
+        effects.update(1.0f / 60.0f);
+    }
+    NT_REQUIRE(look(lit));
+    rendertest::savePng(s.image, "flames_carried");
+    NT_EXPECT(lit.left > 4 * lit.right);
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(s.gpu.device), 0u);
+    s.renderer.removeFeature(&effects);
+    effects.shutdown();
+}
+
 // Water replaces what is behind it, so it comes before particles even when it is added after them.
 NT_TEST(RenderEffects, OverWater) {
     rendertest::Stage s;

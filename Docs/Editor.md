@@ -188,7 +188,7 @@ An effect has one or more **emitters**, each with a row in the timeline. A bar i
 
 - **Start** says where particles begin and how fast. The handles in the picture move that place.
 - **Along its life** has curves for size, color and drag: click on one to add a point, drag it, and take it away with the right button.
-- **Look** draws particles as pictures, streaks, models or trails, which glow or cover what is behind them.
+- **Look** draws particles as pictures, streaks, models or trails, which glow or cover what is behind them. **Flames** are tongues of fire that need no picture: three to six at a time make a fire, *Width* and *Wildness* take it from a candle to a bonfire, and the color's opacity makes each one grow and sink back.
 - **Meets things** lets them bounce off the world.
 - **Starts others** lets a particle start those of another emitter when it begins, hits something or ends: that is how rockets become stars, and drops splash.
 - **View** shows one emitter alone, moves the effect in a circle, and changes the light. An effect for daylight has to be far brighter than one for the night.

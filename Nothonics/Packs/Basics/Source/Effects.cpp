@@ -1,5 +1,7 @@
 #include <Nothonics/Packs/Basics/Effects.h>
 
+#include <Nothonics/Math/Scalar.h>
+
 namespace nt::packs::basics {
 
 using namespace render;
@@ -10,6 +12,18 @@ namespace {
 constexpr Colors kBurning[] = {{0, {1, 0.62f, 0.22f, 0}}, {0.12f, {1, 0.5f, 0.12f, 0.75f}}, {0.55f, {1, 0.2f, 0.02f, 0.45f}}, {1, {0.4f, 0.03f, 0, 0}}};
 constexpr Colors kBright[] = {{0, {1, 0.65f, 0.25f, 0}}, {0.15f, {1, 0.5f, 0.12f, 0.8f}}, {0.6f, {1, 0.18f, 0.02f, 0.5f}}, {1, {0.4f, 0.03f, 0, 0}}};
 constexpr Colors kSmoke[] = {{0, {0.1f, 0.1f, 0.1f, 0}}, {0.2f, {0.12f, 0.12f, 0.12f, 0.35f}}, {1, {0.3f, 0.3f, 0.3f, 0}}};
+
+// Five sheets or so that take turns, on a disk of this radius
+EffectEmitter& addFlames(EffectDesc& effect, f32 wide, f32 high, f32 nits) {
+    constexpr Colors kFlames[] = {{0, {1, 0.24f, 0.002f, 0}}, {0.25f, {1, 0.24f, 0.002f, 1}}, {0.6f, {1, 0.24f, 0.002f, 1}}, {1, {1, 0.24f, 0.002f, 0}}};
+    EffectEmitter& flame = effect.emitters.emplace();
+    flame.draw = EffectDraw::Flames, flame.additive = false, flame.attached = true;
+    flame.lifetime = {0.9f, 1.7f}, flame.rate = 4.2f, flame.duration = 4.0f, flame.capacity = 12;
+    flame.extent = {wide * 0.6f, 0, 0}, flame.speed = 0.0f, flame.gravity = {};
+    flame.size = high, flame.scale = {0.7f, 1.1f}, flame.flameWidth = max(wide * 1.9f / high, 0.35f);
+    flame.color.set(kFlames), flame.intensity = nits, flame.softness = 0.06f;
+    return flame;
+}
 } // namespace
 
 // --- Fire ---------------------------------------------------------------------------------------------------------------------------
@@ -17,35 +31,26 @@ constexpr Colors kSmoke[] = {{0, {0.1f, 0.1f, 0.1f, 0}}, {0.2f, {0.12f, 0.12f, 0
 EffectDesc makeFlames(const FlameLook& look) {
     EffectDesc effect;
     effect.loops = true;
-    EffectEmitter& flame = effect.emitters.emplace();
-    flame.rate = look.rate, flame.duration = 4.0f, flame.capacity = 64, flame.extent = {look.wide, 0, 0}, flame.spread = 0.18f, flame.lifetime = {0.35f, 0.7f}, flame.speed = {look.speed * 0.6f, look.speed}, flame.spin = {-1.5f, 1.5f}, flame.gravity = {0, 0.9f, 0}, flame.turbulence = 1.2f;
-    const Sizes flames[] = {{0, look.size * 0.5f}, {0.25f, look.size}, {1, look.size * 0.2f}};
-    flame.size.set(flames);
-    flame.color.set(kBurning), flame.intensity = look.nits;
+    addFlames(effect, look.wide, look.high, look.nits);
     if (!look.embers) return effect;
     EffectEmitter& glow = effect.emitters.emplace(); // sparks that rise now and then
-    glow.rate = look.rate * 0.12f, glow.duration = 4.0f, glow.capacity = 24, glow.extent = {look.wide, 0, 0}, glow.spread = 0.4f, glow.lifetime = {0.6f, 1.6f}, glow.speed = {0.6f, 1.5f}, glow.gravity = {0, 0.6f, 0}, glow.turbulence = 3.0f, glow.size = {0.012f, 0.004f};
+    glow.rate = 4.0f, glow.duration = 4.0f, glow.capacity = 24, glow.extent = {look.wide, 0, 0}, glow.spread = 0.4f, glow.lifetime = {0.6f, 1.6f}, glow.speed = {0.6f, 1.5f}, glow.gravity = {0, 0.6f, 0}, glow.turbulence = 3.0f, glow.size = {0.012f, 0.004f};
     glow.color = {LinearColor{1, 0.6f, 0.2f, 1}, LinearColor{1, 0.2f, 0.03f, 0}}, glow.intensity = 2500.0f;
     return effect;
 }
 
 EffectDesc makeCandle() {
-    EffectDesc effect = makeFlames({.wide = 0.004f, .size = 0.045f, .speed = 0.16f, .rate = 14.0f, .embers = false});
-    EffectEmitter& flame = effect.emitters[0];
-    flame.turbulence = 0.1f, flame.attached = true, flame.gravity = {0, 0.1f, 0};
+    EffectDesc effect;
+    effect.loops = true;
+    EffectEmitter& flame = addFlames(effect, 0.0f, 0.075f, 620.0f);
+    flame.flameWidth = 0.32f, flame.flameWildness = 0.0f, flame.scale = {0.9f, 1.1f}, flame.softness = 0.01f;
     return effect;
 }
 
 EffectDesc makeCampfire() {
     EffectDesc effect;
     effect.loops = true;
-    EffectEmitter& flames = effect.emitters.emplace();
-    flames.rate = 45.0f, flames.duration = 4.0f, flames.capacity = 128;
-    flames.extent = {0.35f, 0, 0}, flames.spread = 0.25f, flames.lifetime = {0.5f, 1.0f}, flames.speed = {1.0f, 2.2f}, flames.spin = {-1.5f, 1.5f};
-    const Sizes flameSize[] = {{0, 0.25f}, {0.3f, 0.65f}, {1, 0.15f}};
-    flames.size.set(flameSize);
-    flames.color.set(kBright);
-    flames.intensity = 900.0f, flames.gravity = {0, 1.5f, 0}, flames.turbulence = 2.5f;
+    addFlames(effect, 0.38f, 1.35f, 620.0f);
     EffectEmitter& smoke = effect.emitters.emplace();
     smoke.rate = 9.0f, smoke.duration = 4.0f, smoke.capacity = 64;
     smoke.offset = {0, 1.0f, 0}, smoke.extent = {0.2f, 0, 0}, smoke.spread = 0.2f, smoke.lifetime = {2.5f, 4.0f}, smoke.speed = {0.8f, 1.4f}, smoke.spin = {-0.5f, 0.5f};
@@ -63,11 +68,7 @@ EffectDesc makeCampfire() {
 EffectDesc makeBrazierFire() {
     EffectDesc effect;
     effect.loops = true;
-    EffectEmitter& flame = effect.emitters.emplace();
-    flame.rate = 34.0f, flame.duration = 4.0f, flame.capacity = 96, flame.extent = {0.2f, 0, 0}, flame.spread = 0.2f, flame.lifetime = {0.4f, 0.8f}, flame.speed = {0.8f, 1.7f}, flame.spin = {-1.5f, 1.5f}, flame.gravity = {0, 1.2f, 0}, flame.turbulence = 2.0f;
-    const Sizes flames[] = {{0, 0.2f}, {0.3f, 0.45f}, {1, 0.1f}};
-    flame.size.set(flames);
-    flame.color.set(kBright), flame.intensity = 9000.0f;
+    addFlames(effect, 0.24f, 0.95f, 9000.0f);
     return effect;
 }
 

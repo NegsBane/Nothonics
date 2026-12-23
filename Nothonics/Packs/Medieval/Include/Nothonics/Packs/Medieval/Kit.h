@@ -18,7 +18,7 @@ public:
 
     bool make(runtime::Engine& engine);
     // anchors: what touches this box, in the thing's space, is fixed to the world: the foot of a wall, the back of a torch.
-    // A light is an entity of its own, Smashable::light, which stays when the thing is destroyed.
+    // A light with its fire is a child of the thing, Smashable::light, and goes where that goes: destroyRecursive takes both.
     runtime::Entity place(Kind kind, Vec3 at, f32 yaw = 0.0f, const Aabb& anchors = Aabb::empty());
     Kind kindOf(runtime::Entity entity) const; // of one that is there
 

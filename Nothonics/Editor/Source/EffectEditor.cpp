@@ -44,19 +44,20 @@ void makeSmokeIn(EffectFile& effect, f32 delay, f32 rate) {
 void makeFire(EffectFile& effect) {
     effect.loops = true;
     EffectEmitter& flames = add(effect, "Flames").values;
+    flames.draw = EffectDraw::Flames;
+    flames.additive = false;
+    flames.attached = true;
     flames.duration = 2.0f;
-    flames.rate = 45.0f;
-    flames.extent = {0.22f, 0.1f, 0.22f};
-    flames.spread = 0.15f;
-    flames.lifetime = {0.5f, 0.95f};
-    flames.speed = {0.7f, 1.3f};
-    flames.spin = {-1.5f, 1.5f};
-    flames.size.set({{0.0f, 0.22f}, {0.3f, 0.34f}, {1.0f, 0.05f}});
-    flames.color.set({{0.0f, {1, 0.55f, 0.15f, 0}}, {0.15f, {1, 0.5f, 0.12f, 0.6f}}, {0.6f, {1, 0.2f, 0.03f, 0.4f}}, {1.0f, {0.6f, 0.05f, 0, 0}}});
-    flames.intensity = 12000.0f;
-    flames.gravity = {0, 1.6f, 0};
-    flames.turbulence = 1.5f;
-    flames.turbulenceScale = 0.5f;
+    flames.rate = 4.0f;
+    flames.extent = {0.15f, 0, 0};
+    flames.lifetime = {0.9f, 1.7f};
+    flames.speed = 0.0f;
+    flames.scale = {0.7f, 1.1f};
+    flames.size = 0.9f;
+    flames.color.set({{0.0f, {1, 0.24f, 0.002f, 0}}, {0.25f, {1, 0.24f, 0.002f, 1}}, {0.6f, {1, 0.24f, 0.002f, 1}}, {1.0f, {1, 0.24f, 0.002f, 0}}});
+    flames.intensity = 9000.0f;
+    flames.gravity = {};
+    flames.softness = 0.06f;
     EffectEmitter& embers = add(effect, "Embers").values;
     embers.duration = 2.0f;
     embers.rate = 8.0f;
@@ -774,7 +775,7 @@ void EffectEditor::startPanel(ui::Context& ui, EffectEmitter& e, bool& changed) 
 }
 
 void EffectEditor::lifePanel(ui::Context& ui, EffectEmitter& e, bool& changed) {
-    changed |= curveField(ui, e.draw == EffectDraw::Trails ? StringView("Width") : StringView("Size"), e.size, m_sizeKey, " m");
+    changed |= curveField(ui, e.draw == EffectDraw::Trails ? StringView("Width") : e.draw == EffectDraw::Flames ? StringView("Height") : StringView("Size"), e.size, m_sizeKey, " m");
     changed |= colorCurveField(ui, "Color", e.color, m_colorKey);
     ui.tooltip("Click to add a color, drag it, and take it away with the right button");
     changed |= ui.drag("Brightness", e.intensity, max(e.intensity, 1.0f) * 0.01f, 0.0f, 1e7f, "%.4g");
@@ -788,13 +789,23 @@ void EffectEditor::lifePanel(ui::Context& ui, EffectEmitter& e, bool& changed) {
 
 void EffectEditor::lookPanel(ui::Context& ui, Emitter& emitter, bool& changed) {
     EffectEmitter& e = emitter.values;
-    static constexpr StringView kinds[] = {"Pictures", "Streaks", "Models", "Trails", "Nothing"};
+    static constexpr StringView kinds[] = {"Pictures", "Streaks", "Models", "Trails", "Flames", "Nothing"};
     changed |= choice(ui, "Drawn as", e.draw, kinds);
     if (e.draw == EffectDraw::None) return ui.label("Only to start other emitters", ui.style().textDim);
     if (e.draw == EffectDraw::Meshes) {
         changed |= pickFile(ui, "Model", emitter.mesh, ".glb .gltf .model .obj .3mf");
         changed |= pickFile(ui, "Material", emitter.material, ".material");
         changed |= ui.checkbox("Casts shadows", e.castShadows);
+        return;
+    }
+    if (e.draw == EffectDraw::Flames) {
+        changed |= ui.drag("Width", e.flameWidth, 0.005f, 0.05f, 10.0f, "%.2f");
+        ui.tooltip("As a part of the height");
+        changed |= ui.drag("Wildness", e.flameWildness, 0.005f, 0.0f, 1.0f, "%.2f");
+        ui.tooltip("0 is one calm flame, as of a candle, and 1 many tongues that lick around");
+        bool covers = !e.additive;
+        if (ui.checkbox("Covers what is behind", covers)) e.additive = !covers, changed = true;
+        changed |= ui.drag("Soft edges", e.softness, 0.005f, 0.0f, 100.0f, "%.2f m");
         return;
     }
     changed |= pickFile(ui, "Picture", emitter.texture, kPictures);

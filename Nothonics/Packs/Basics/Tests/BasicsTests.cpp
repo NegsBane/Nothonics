@@ -24,11 +24,24 @@ NT_TEST(Basics, SoundsCanBeHeardAndDoNotClip) {
 NT_TEST(Basics, SurfacesHaveAllTheirPictures) {
     const LinearColor light{0.5f, 0.4f, 0.3f, 1}, dark{0.2f, 0.15f, 0.1f, 1};
     const SurfaceTextures all[] = {makeBricks(64, 4, 4, light, dark), makeTiles(64, 2, light, dark), makeStones(64, 2, 2, light, dark), makeWood(64, light, dark), makeGlaze(64, light, dark),
-                                   makeTooledLeather(64, 3, light, dark), makeQuilt(64, 2, light, dark), makeBark(64, light, dark), makeHammered(64, 5, light, dark), makeSkin(64, light), makeHair(64, dark)};
+                                   makeTooledLeather(64, 3, light, dark), makeQuilt(64, 2, light, dark), makeBark(64, light, dark), makeHammered(64, 5, light, dark), makeSkin(64, light), makeHair(64, dark), makeCoal(64)};
     for (const SurfaceTextures& textures : all) {
         const asset::Image* const images[] = {&textures.color, &textures.normal, &textures.metalRough};
         for (const asset::Image* const image : images) NT_EXPECT(image->width == 64u && image->height == 64u && image->pixels.size() == 64u * 64u * 4u);
     }
+}
+
+// Mostly dark, with cracks that glow from red to yellow.
+NT_TEST(Basics, CoalsGlowInTheirCracks) {
+    const asset::Image glow = makeCoalGlow(64);
+    NT_REQUIRE(glow.width == 64u && glow.height == 64u);
+    u32 dark = 0, hot = 0;
+    for (u32 i = 0; i < 64 * 64; ++i) {
+        const u8* const p = glow.pixels.data() + i * 4;
+        NT_EXPECT(p[0] >= p[1] && p[1] >= p[2]);
+        dark += p[0] < 110, hot += p[0] > 200;
+    }
+    NT_EXPECT(dark > 64 * 64 / 3 && hot > 64 * 64 / 50 && hot < 64 * 64 / 2);
 }
 
 NT_TEST(Basics, EffectsThatLoopSaySo) {

@@ -184,6 +184,7 @@ void particles(Fields& f, ParticleEmitter& p) {
     f("gravity", e.gravity);
     f("groundHeight", e.groundHeight);
     f("softness", e.softness);
+    f("stretch", e.stretch);
     f("additive", e.additive);
     f("lit", e.lit);
     f("enabled", e.enabled);

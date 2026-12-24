@@ -14,7 +14,7 @@ struct AtmosphereParams {
     float4 sun;                // direction towards the sun (xyz), illuminance (w)
     float4 sunColor;           // rgb, angular radius (w)
     float4 skybox;             // intensity (0: none), sine and cosine of its rotation, mip level of the environment
-    float4 skyboxTint;
+    float4 skyboxTint;         // rgb, whether the ground below the horizon shows (w)
 };
 [[vk::binding(0, 2)]] ConstantBuffer<AtmosphereParams> gAtmosphere;
 [[vk::binding(1, 2)]] Texture2D<float4> gTransmittanceLut;
@@ -296,7 +296,9 @@ SkyTargets skyFragment(SkyOut input) {
     const float4 world = mul(gFrame.inverseViewProjection, float4(input.ndc, 0.0001, 1.0));
     const float3 direction = normalize(world.xyz / world.w - gFrame.cameraPosition.xyz);
     SkyTargets out;
-    out.color = float4(skyRadiance(direction, true), 1.0);
+    float3 seen = direction;
+    if (!hasSkybox() && gAtmosphere.skyboxTint.w < 0.5) seen = normalize(float3(seen.x, max(seen.y, 0.004), seen.z));
+    out.color = float4(skyRadiance(seen, true), 1.0);
     // The sky moves only with camera rotation.
     const float4 previous = mul(gFrame.previousViewProjection, float4(gFrame.cameraPosition.xyz + direction * 1e4, 1.0));
     const float4 current = mul(gFrame.unjitteredViewProjection, float4(gFrame.cameraPosition.xyz + direction * 1e4, 1.0));

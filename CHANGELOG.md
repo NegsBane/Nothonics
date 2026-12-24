@@ -2,6 +2,31 @@
 
 All notable changes to Nothonics are recorded here, newest first.
 
+## 2026-12-24: Parties, beasts, mounts and places without an end
+
+### Added
+- **Characters:** `FolkLook` and `makeFolk`: people of many kinds, from halflings and elves to orcs, skeletons and folk with the head of a bull, in whatever they wear. The same words make the same body.
+- **Characters:** `CreatureLook`, `makeCreature` and `Creature`: wolves, spiders, dragons, serpents with many heads, swarms and angry trees, which walk, slither and fly by themselves.
+- **Characters:** `Sculptor`: bodies of round shapes that melt into each other, tied to a skeleton.
+- **Characters:** `Mount`: any creature carries anybody who fits. The rider steers it, and it gallops and jumps.
+- **Characters:** `Fray`: many against many, on any number of sides. Those whom no player leads follow, choose somebody, take turns, block, dodge, shoot and cast. The game's `FrayRules` say what a blow is worth.
+- **Characters:** `Leader`: the one whom the player leads, over the shoulder, on foot and in the saddle. The player can become any other one of the party at any time.
+- **Characters:** `Fighter` fights with any weapon (`Arms`), and can sprint, crouch, jump, cast, fall and get up again. `Person` comes in any size, sits and lies.
+- **Asset pack Places:** a new one. `Place` builds dungeons and towns from a plan of cells: corridors for three side by side, doors for two, roofs that go when you are below, water, traps, and things that break. `Land` is open country without an end, made around whoever travels. `weatherOf` makes rain and snow.
+- **Asset pack Medieval:** `Armory`: 14 kinds of weapons, and shields, books and torches for the other hand.
+- **Asset pack Seafaring:** `Voyage`: a party on a ship. One of them steers or walks about, and whoever falls overboard swims back and climbs aboard.
+- **Platform:** `tellHost` and `nextHostMessage`: texts between a program and the page around it, or the program that embeds it. The loader of the Web has `post`, `onMessage` and `args` for it.
+- **Render:** `AtmosphereDesc::groundVisible`: off, haze takes the place of the planet's bare ground below the horizon, for games whose land ends before the eye does.
+- **Runtime:** `Engine::unseenLayers`: bodies that keep others out, but that cameras and arrows pass. `Engine::cameraBlocked` can ignore several entities.
+- **Runtime:** `GameDesc::picture`, together with `frames`, saves the last frame of a game as a PNG.
+- **Sandbox:** the demos Party, Halls, Town, Land and Bestiary.
+
+- **Render:** `ParticleEmitterDesc::stretch`: particles of the GPU drawn out along their flight, for rain and sparks.
+- **Asset pack Places:** snow that settles: `Land::snow` turns the country white chunk by chunk, but for deserts, and `PlaceKit::frost` the trees, hedges and stones. `Place::mark` draws frames that shine on the ground, to show where something would go. Rocks outdoors are boulders.
+
+### Changed
+- **Build:** Shipping programs no longer contain paths of the computer that built them.
+
 ## 2026-12-23: Fire that looks like fire
 
 ### Added

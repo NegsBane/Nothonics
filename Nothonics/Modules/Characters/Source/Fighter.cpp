@@ -85,6 +85,25 @@ const Move& moveOf(Attack attack) {
     return kMoves[static_cast<u32>(attack)];
 }
 
+// Gathers it at the side, and lets it go straight ahead: the hand of the shield is the one that casts
+constexpr Key kCast[] = {
+    {0.0f, kReady},
+    {0.28f, {.hand = {0.24f, -0.12f, -0.22f}, .blade = {-0.05f, 0.95f, -0.25f}, .edge = {0.5f, -0.6f, 0.3f}, .shield = {-0.26f, 0.02f, -0.16f}, .normal = {-0.5f, 0.2f, -0.8f}, .twist = 0.45f, .bend = -0.04f, .sink = 0.05f}},
+    {0.42f, {.hand = {0.22f, 0.02f, -0.4f}, .blade = {-0.05f, 0.75f, -0.65f}, .edge = {0.5f, -0.6f, 0.3f}, .shield = {-0.05f, 0.16f, -0.56f}, .normal = {0, 0.1f, -1}, .twist = -0.35f, .bend = 0.14f, .sink = 0.08f}},
+    {0.58f, {.hand = {0.22f, 0.02f, -0.38f}, .blade = {-0.05f, 0.8f, -0.6f}, .edge = {0.5f, -0.6f, 0.3f}, .shield = {-0.05f, 0.16f, -0.55f}, .normal = {0, 0.1f, -1}, .twist = -0.32f, .bend = 0.13f, .sink = 0.08f}},
+    {0.85f, kReady},
+};
+
+// The left arm holds the bow out, and the right one draws to the cheek
+constexpr Key kLoose[] = {
+    {0.0f, kReady},
+    {0.16f, {.hand = {-0.02f, 0.14f, -0.48f}, .blade = {-0.6f, 0.1f, -0.75f}, .edge = {0.6f, -0.2f, 0.5f}, .shield = {-0.12f, 0.17f, -0.56f}, .normal = {0, 0, -1}, .twist = -0.4f, .bend = 0.0f, .sink = 0.03f}},
+    {0.36f, {.hand = {0.12f, 0.2f, -0.1f}, .blade = {-0.6f, 0.1f, -0.75f}, .edge = {0.6f, -0.2f, 0.5f}, .shield = {-0.1f, 0.19f, -0.6f}, .normal = {0, 0, -1}, .twist = -0.7f, .bend = -0.02f, .sink = 0.04f}},
+    {0.43f, {.hand = {0.16f, 0.19f, -0.03f}, .blade = {-0.6f, 0.1f, -0.75f}, .edge = {0.6f, -0.2f, 0.5f}, .shield = {-0.1f, 0.19f, -0.6f}, .normal = {0, 0, -1}, .twist = -0.72f, .bend = -0.02f, .sink = 0.04f}},
+    {0.6f, {.hand = {0.24f, 0.14f, -0.02f}, .blade = {-0.6f, 0.2f, -0.7f}, .edge = {0.6f, -0.2f, 0.5f}, .shield = {-0.12f, 0.14f, -0.56f}, .normal = {0, 0, -1}, .twist = -0.6f, .bend = 0.0f, .sink = 0.03f}},
+    {0.85f, kReady},
+};
+
 // In a row, each begins where the one before has ended
 Attack after(Attack attack) { return attack == Attack::Slash ? Attack::Backhand : attack == Attack::Backhand ? Attack::Overhead : Attack::Slash; }
 
@@ -197,17 +216,42 @@ bool touches(const Segment& blade, const Shield& shield, Vec3& at) {
 }
 
 void Fighter::create(Engine& engine, const PersonKit& kit, const Gear& gear, render::MaterialId colors, Vec3 feet, f32 yaw) {
+    Arms arms;
+    arms.weapon = gear.sword, arms.other = gear.shield, arms.shield = true;
+    arms.materials.pushAll(gear.steel, gear.iron, gear.grip);
+    arms.otherMaterials.pushAll(colors, gear.wood, gear.wood, gear.iron);
+    create(engine, kit, arms, feet, yaw);
+}
+
+void Fighter::equip(const Arms& arms) {
+    m_arms = arms;
+    hold();
+}
+
+// Shows what is in the hands
+void Fighter::hold() {
+    ecs::World& world = m_engine->world();
+    const auto show = [&](ecs::Entity& entity, render::MeshId mesh, const Array<render::MaterialId>& materials) {
+        if (world.alive(entity)) world.destroy(entity);
+        entity = world.create(LocalTransform{});
+        if (mesh == render::kInvalidMesh) return;
+        MeshRenderer shown;
+        shown.mesh = mesh, shown.materials = materials;
+        world.add(entity, move(shown));
+    };
+    show(sword, m_arms.weapon, m_arms.materials);
+    show(shield, m_arms.other, m_arms.otherMaterials);
+}
+
+void Fighter::create(Engine& engine, const PersonKit& kit, const Arms& arms, Vec3 feet, f32 yaw, f32 size) {
     m_engine = &engine;
     m_kit = &kit;
-    person.create(engine, kit, feet, yaw);
+    m_arms = arms;
+    person.create(engine, kit, feet, yaw, size);
     person.adjust = &Fighter::adjust;
     person.user = this;
-    MeshRenderer steel(gear.sword, gear.steel);
-    steel.materials.pushAll(gear.iron, gear.grip);
-    sword = engine.world().create(LocalTransform{}, move(steel));
-    MeshRenderer round(gear.shield, colors);
-    round.materials.pushAll(gear.wood, gear.wood, gear.iron);
-    shield = engine.world().create(LocalTransform{}, move(round));
+    hold();
+    m_sprint = m_crouch = m_jump = m_released = false;
     health = stamina = shownHealth = 100.0f;
     engine.world().add(person.entity, Health{});
     m_act = Act::Ready;
@@ -243,8 +287,27 @@ bool Fighter::striking() const {
     return m_act == Act::Attack && m_clock >= move.from && m_clock <= move.to;
 }
 f32 Fighter::untilStrike() const { return m_act == Act::Attack ? moveOf(m_attack).from - m_clock : 9.0f; }
-f32 Fighter::power() const { return moveOf(m_attack).damage; }
-Vec3 Fighter::chest() const { return person.shownPlace().transformPoint(m_model[kChest].translation); }
+f32 Fighter::power() const { return moveOf(m_attack).damage * m_arms.power; }
+Vec3 Fighter::chest() const { return person.shownPlace().transformPoint(person.joints()[kChest].translation); }
+bool Fighter::stopsFrom(Vec3 from) const {
+    const Vec3 to = from - person.feet();
+    return blocks() && dot(unit(Vec3{to.x, 0, to.z}), facing()) > 0.25f;
+}
+Vec3 Fighter::castsFrom() const {
+    if (m_arms.twoHanded && m_engine->world().alive(sword)) return m_engine->world().get<LocalTransform>(sword)->value.transformPoint({0, 0, -m_arms.from - m_arms.reach});
+    return person.shownPlace().transformPoint(person.joints()[kWristL].transformPoint({0, -0.1f, 0}));
+}
+
+bool Fighter::cast() {
+    if (m_act != Act::Ready && m_act != Act::Rebound) return false;
+    m_blend = 0.18f, m_released = false;
+    begin(Act::Cast);
+    return true;
+}
+bool Fighter::released() {
+    if (m_act != Act::Cast || m_released || m_clock < 0.42f) return false;
+    return m_released = true;
+}
 
 void Fighter::begin(Act next) {
     m_act = next;
@@ -321,7 +384,7 @@ void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponen
     if (Health* const shown = m_engine->world().getMut<Health>(person.entity)) shown->now = health;
     m_opponent = opponent;
     m_opponentStands = opponentStands;
-    m_clock += dt, m_since += dt, m_raised += dt, m_rest += dt;
+    m_clock += dt * pace(), m_since += dt, m_raised += dt, m_rest += dt;
     m_limp = max(m_limp - dt, 0.0f), spent = max(spent - dt, 0.0f);
     for (f32& since : struck) since += dt;
     shownHealth += (health - shownHealth) * (1.0f - exp(-(shownHealth - health < 1.0f ? 9.0f : 3.0f) * dt));
@@ -332,8 +395,11 @@ void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponen
     const bool raised = command.block && stamina > 1.0f;
     if (raised && !m_block) m_raised = 0.0f;
     m_block = raised;
-    m_run = command.run && !m_block && stamina > 5.0f && length(command.move) > 0.3f;
-    if (m_run && m_act == Act::Ready) stamina = max(stamina - 5.0f * dt, 0.0f), m_rest = 0.4f;
+    m_crouch = command.crouch && m_act == Act::Ready;
+    m_jump |= command.jump && m_act == Act::Ready && stamina > 6.0f;
+    m_run = (command.run || command.sprint) && !m_crouch && !m_block && stamina > 5.0f && length(command.move) > 0.3f;
+    m_sprint = m_run && command.sprint;
+    if (const f32 cost = m_sprint ? speeds.sprintCost : speeds.runCost; m_run && cost > 0.0f && m_act == Act::Ready) stamina = max(stamina - cost * dt, 0.0f), m_rest = 0.4f;
 
     const auto dodge = [&] {
         if (stamina < 12.0f) return false;
@@ -352,13 +418,13 @@ void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponen
         if (command.dodge && dodge()) break;
         if (command.thrust) beginAttack(Attack::Thrust);
         else if (command.heavy) beginAttack(Attack::Overhead);
-        else if (command.attack) beginAttack(m_run ? Attack::Overhead : Attack::Slash);
+        else if (command.attack) beginAttack(m_arms.thrusts ? Attack::Thrust : m_run ? Attack::Overhead : Attack::Slash);
         break;
     case Act::Attack:
         if (m_clock < move.from) m_aim += (command.aim - m_aim) * (1.0f - exp(-14.0f * dt));
         if ((command.attack || command.thrust || command.heavy) && m_clock > move.from * 0.6f) {
             m_queued = true;
-            m_next = command.thrust ? Attack::Thrust : command.heavy ? Attack::Overhead : after(m_attack);
+            m_next = command.thrust || (m_arms.thrusts && !command.heavy) ? Attack::Thrust : command.heavy ? Attack::Overhead : after(m_attack);
         }
         if (command.dodge && (m_clock < move.from * 0.7f || m_clock > move.to) && dodge()) break; // not in the middle of it
         if (m_queued && m_clock >= move.chain) beginAttack(m_next);
@@ -391,11 +457,19 @@ void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponen
     case Act::Stagger:
         if (m_clock > 1.05f) m_blend = 0.35f, begin(Act::Ready);
         break;
+    case Act::Cast:
+        if (command.dodge && m_clock < 0.3f && dodge()) break;
+        if (m_clock > 0.8f) m_blend = 0.3f, begin(Act::Ready);
+        break;
     case Act::Fallen: break;
     }
 }
 
 void Fighter::step(f32 dt) {
+    if (m_act == Act::Fallen || person.sits()) return;
+    if (m_jump) person.jump(4.4f * sqrt(person.size())), stamina = max(stamina - 6.0f, 0.0f), m_rest = 0.0f;
+    m_jump = false;
+    person.crouch(m_crouch);
     const f32 slow = m_limp > 0.0f ? 0.7f : 1.0f;
     const Vec3 to = m_opponent - person.feet();
     const f32 distance = length(Vec3{to.x, 0, to.z});
@@ -405,7 +479,7 @@ void Fighter::step(f32 dt) {
     switch (m_act) {
     case Act::Ready: {
         const f32 back = dot(m_move, ahead);
-        const f32 speed = m_run ? 4.6f : m_block ? 1.35f : back < -0.3f ? 1.9f : 2.35f;
+        const f32 speed = person.crouches() ? speeds.crouch : m_sprint ? speeds.sprint : m_run ? speeds.run : m_block ? speeds.block : back < -0.3f ? speeds.back : speeds.walk;
         wanted = m_move * (speed * slow);
         break;
     }
@@ -413,8 +487,8 @@ void Fighter::step(f32 dt) {
         // The step goes with the swing, but not into somebody
         const Move& move = moveOf(m_attack);
         const f32 t = saturate((m_clock - move.from * 0.55f) / (move.to - move.from * 0.55f)), bump = sin(kPi * t);
-        const f32 room = m_opponentStands ? saturate((distance - 1.05f) / 0.3f) : 1.0f;
-        wanted = ahead * (move.lunge * 0.5f * kPi / (move.to - move.from * 0.55f) * bump * room) + m_move * (0.6f * (1.0f - bump));
+        const f32 room = m_opponentStands ? saturate((distance - apart() - 0.1f) / 0.3f) : 1.0f;
+        wanted = ahead * (move.lunge * person.size() * m_arms.pace * 0.5f * kPi / (move.to - move.from * 0.55f) * bump * room) + m_move * (0.6f * (1.0f - bump));
         agility = 30.0f;
         turn = m_clock < move.from ? 7.0f : 1.2f;
         break;
@@ -426,6 +500,7 @@ void Fighter::step(f32 dt) {
         break;
     }
     case Act::Rebound: wanted = m_move * 0.8f; break;
+    case Act::Cast: wanted = m_move * 1.1f; break;
     case Act::Hurt:
     case Act::Stagger: turn = 1.5f; break;
     case Act::Fallen: break;
@@ -434,11 +509,11 @@ void Fighter::step(f32 dt) {
     wanted += m_push;
     m_push *= exp(-6.0f * dt);
     if (length(m_push) > 0.3f) agility = max(agility, 40.0f);
-    if (m_opponentStands && distance < 0.95f && distance > 0.01f) {
+    if (m_opponentStands && distance < apart() && distance > 0.01f && abs(to.y) < 1.5f) {
         const Vec3 away = -Vec3{to.x, 0, to.z} * (1.0f / distance);
         const f32 closing = -dot(wanted, away);
         if (closing > 0.0f) wanted += away * closing;
-        wanted += away * ((0.95f - distance) * 7.0f);
+        wanted += away * ((apart() - distance) * 7.0f);
         agility = max(agility, 40.0f);
     }
     // Eyes on the other, unless running somewhere else
@@ -483,6 +558,7 @@ Stance Fighter::wanted() const {
         }
         return stance;
     }
+    case Act::Cast: return m_arms.bow ? sample(kLoose, m_clock) : sample(kCast, m_clock);
     case Act::Rebound:
     case Act::Fallen: break;
     }
@@ -544,13 +620,13 @@ f32 Fighter::sweepWorld(const FighterShape& next, f32 dt) {
     filter.ignore = m_engine->bodyOf(person.entity);
     const Vec3 hilt = next.blade.a - now.blade.a, tip = next.blade.b - now.blade.b;
     // A little thicker than it is: what is nearly hit is hit
-    constexpr f32 kRadius = 0.03f;
+    const f32 kRadius = m_arms.thick * person.size();
     const u32 steps = static_cast<u32>(clamp(ceil(max(length(hilt), length(tip)) / (1.6f * kRadius)), 1.0f, 24.0f));
     f32 stopped = 1.0f;
     for (u32 i = m_setsOut ? 0 : 1; i <= steps && stopped >= 1.0f; ++i) {
         const f32 t = static_cast<f32>(i) / static_cast<f32>(steps);
         const Vec3 a = now.blade.a + hilt * t, b = now.blade.b + tip * t, along = b - a;
-        const physics::Shape blade = physics::Shape::makeCapsule(0.5f * length(along) - kRadius, kRadius);
+        const physics::Shape blade = physics::Shape::makeCapsule(max(0.5f * length(along) - kRadius, 0.01f), kRadius);
         bodies.overlap(blade, physics::Pose{(a + b) * 0.5f, Quat::fromTo(kY, unit(along))}, [&](const physics::OverlapHit& hit) {
             for (const physics::BodyId met : m_met) {
                 if (met == hit.body) return;
@@ -631,7 +707,7 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
 
     const Transform place = person.shownPlace();
     const Quat toModel = conjugate(place.rotation);
-    const Vec3 eyes = toModel.rotate(m_gaze - place.translation);
+    const Vec3 eyes = toModel.rotate(m_gaze - place.translation) / person.size();
     animation::applyLookAt(skeleton, pose, model, kHead, {0, 0, -1}, eyes, m_attention, 1.1f, 1);
 
     const Vec3 chest = model[kChest].translation;
@@ -664,7 +740,7 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
     // The own sword and shield keep apart too: the shield makes room
     const Transform held{model[kWristR].translation + model[kWristR].rotation.rotate(kGrip), model[kWristR].rotation, Vec3{1.0f}};
     f32 room = 0.0f;
-    for (u32 i = 0; i <= 16; ++i) {
+    for (u32 i = 0; m_arms.shield && i <= 16; ++i) {
         const Vec3 off = held.transformPoint({0, 0, 0.1f - (kBlade + 0.18f) * static_cast<f32>(i) / 16.0f}) - middle;
         const f32 height = dot(off, normal), least = Shield::kThickness * 0.5f + kBladeRadius + 0.02f;
         if (length(off - normal * height) > Shield::kRadius + 0.02f || abs(height) > least) continue;
@@ -673,15 +749,22 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
     }
     middle += normal * room;
     const Vec3 up = unit(kY - normal * normal.y, kX);
-    arm(kShoulderL, kElbowL, kWristL, middle - normal * 0.062f, up, {}, model[kShoulderL].translation + Vec3{-0.6f, -0.7f, 0.3f}, 0.8f);
+    const Transform weapon{held.translation, held.rotation, Vec3{1.0f}};
+    if (m_arms.twoHanded && m_act != Act::Cast) arm(kShoulderL, kElbowL, kWristL, weapon.transformPoint({0, 0, -m_arms.second}), weapon.rotation.rotate({0, 0, -1}), {}, model[kShoulderL].translation + Vec3{-0.6f, -0.7f, 0.3f}, 0.9f);
+    else if (!m_arms.shield) { // the fist guards, or holds something of its own
+        const Vec3 fist = m_act == Act::Cast ? middle : m_act == Act::Attack ? chest + nt::lerp(Vec3{-0.24f, -0.12f, -0.26f}, s.shield, 0.35f) : chest + (m_run ? s.shield : nt::lerp(Vec3{-0.2f, -0.2f, -0.24f}, Vec3{-0.08f, 0.1f, -0.36f}, m_guard));
+        const Vec3 points = m_arms.bow ? (m_act == Act::Cast ? kY : unit(Vec3{0.35f, 0.9f, -0.25f})) : m_arms.other != render::kInvalidMesh ? unit(Vec3{0.25f, 0.6f, -0.7f}) : unit(Vec3{0.5f, 0.75f, -0.3f});
+        arm(kShoulderL, kElbowL, kWristL, fist + Vec3{0, breath * 0.7f, 0}, points, {}, model[kShoulderL].translation + Vec3{-0.6f, -0.7f, 0.3f}, 0.8f);
+    } else arm(kShoulderL, kElbowL, kWristL, middle - normal * 0.062f, up, {}, model[kShoulderL].translation + Vec3{-0.6f, -0.7f, 0.3f}, 0.8f);
     for (u32 i = 0; i < kJointCount; ++i) m_model[i] = model[i];
     // What is held goes with the hands
     ecs::World& world = m_engine->world();
     const Transform hand = m_model[kWristR];
-    world.getMut<LocalTransform>(sword)->value = Transform{place.transformPoint(hand.translation + hand.rotation.rotate(kGrip)), place.rotation * hand.rotation, Vec3{1.0f}};
+    world.getMut<LocalTransform>(sword)->value = Transform{place.transformPoint(hand.translation + hand.rotation.rotate(kGrip)), place.rotation * hand.rotation, Vec3{person.size()}};
     const Transform left = m_model[kWristL];
     const Vec3 fist = left.translation + left.rotation.rotate(kGrip);
-    world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist + normal * 0.062f), place.rotation * Quat::lookRotation(normal, up), Vec3{1.0f}};
+    if (m_arms.shield) world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist + normal * 0.062f), place.rotation * Quat::lookRotation(normal, up), Vec3{person.size()}};
+    else world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist), place.rotation * left.rotation, Vec3{person.size()}};
 }
 
 void Fighter::fill(FighterShape& shape) const {
@@ -712,7 +795,7 @@ void Fighter::fill(FighterShape& shape) const {
         limb(of(BodyPart::FootL), side ? kAnkleR : kAnkleL, {0, -0.045f, 0.01f}, {0, -0.05f, -0.12f}, 0.036f);
     }
     const Transform& grip = world.get<LocalTransform>(sword)->value;
-    shape.blade = {grip.transformPoint({0, 0, -0.1f}), grip.transformPoint({0, 0, -0.08f - kBlade})};
+    shape.blade = {grip.transformPoint({0, 0, -m_arms.from}), grip.transformPoint({0, 0, -m_arms.from - m_arms.reach})};
     const Transform& round = world.get<LocalTransform>(shield)->value;
     shape.shield = {round.translation, round.rotation.rotate({0, 0, -1})};
 }
@@ -721,12 +804,37 @@ void Fighter::bonePoses(const animation::RagdollBinding& binding, Span<physics::
     binding.toBones(Span<const Transform>(m_model, kJointCount), person.shownPlace(), bones);
 }
 
+void Fighter::fall(Vec3 push) {
+    if (m_act == Act::Fallen) return;
+    health = 0.0f;
+    m_block = m_queued = false;
+    m_act = Act::Fallen;
+    person.lie(true, dot(push, facing()) > 0.0f);
+    ecs::World& world = m_engine->world();
+    if (Health* const shown = world.getMut<Health>(person.entity)) shown->now = 0.0f;
+    // Out of the hands
+    const Vec3 feet = person.feet(), right = Vec3{-facing().z, 0, facing().x};
+    const f32 size = person.size();
+    world.getMut<LocalTransform>(sword)->value = Transform{feet + right * (0.6f * size) + Vec3{0, 0.03f, 0}, about(kY, person.yaw + 0.7f) * about(kZ, kHalfPi), Vec3{size}};
+    world.getMut<LocalTransform>(shield)->value = Transform{feet - right * (0.7f * size) + Vec3{0, 0.05f, 0}, about(kY, person.yaw - 0.4f) * (m_arms.shield ? about(kX, kHalfPi) : about(kZ, kHalfPi)), Vec3{size}};
+}
+
+void Fighter::rise(f32 withHealth) {
+    if (m_act != Act::Fallen || !person.exists()) return;
+    person.lie(false);
+    health = withHealth;
+    m_fresh = true;
+    m_blend = 0.6f;
+    begin(Act::Ready);
+}
+
 void Fighter::fallDown() {
     destroy();
     m_act = Act::Fallen;
 }
 
 void Fighter::place(const Fighter* rival) {
+    if (m_act == Act::Fallen) return;
     const f32 dt = static_cast<f32>(m_engine->time().delta);
     before = now;
     fill(now);

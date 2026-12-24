@@ -8,7 +8,7 @@ target_include_directories(SandboxGame PUBLIC Source)
 target_link_libraries(SandboxGame
     PUBLIC Nothonics::Platform Nothonics::Jobs Nothonics::Input Nothonics::RHI Nothonics::Render Nothonics::Physics Nothonics::Gameplay
         Nothonics::Audio Nothonics::UI Nothonics::Network Nothonics::Runtime Nothonics::AI
-        Nothonics::Characters Nothonics::BasicsPack Nothonics::MedievalPack Nothonics::NaturePack Nothonics::VehiclesPack Nothonics::PixelsPack Nothonics::SeafaringPack
+        Nothonics::Characters Nothonics::BasicsPack Nothonics::MedievalPack Nothonics::NaturePack Nothonics::VehiclesPack Nothonics::PixelsPack Nothonics::SeafaringPack Nothonics::PlacesPack
     PRIVATE Nothonics::CompilerOptions)
 
 add_executable(Sandbox Source/Host/Main.cpp)

@@ -47,7 +47,8 @@ public:
     Person(const Person&) = delete;
     Person& operator=(const Person&) = delete;
 
-    void create(runtime::Engine& engine, const PersonKit& kit, Vec3 feet, f32 yaw);
+    // size: 1 is a grown human, 0.6 a halfling, 2 an ogre.
+    void create(runtime::Engine& engine, const PersonKit& kit, Vec3 feet, f32 yaw, f32 size = 1.0f);
     void destroy();
     bool exists() const { return m_engine != nullptr; }
 
@@ -59,6 +60,15 @@ public:
     bool crouches() const { return m_crouches; }
     void teleport(Vec3 feet, f32 yaw);
 
+    // On a horse, or at the oars: sits astride at a joint of something else, and goes along with it, without colliding.
+    void sitOn(ecs::Entity animated, u32 joint, Vec3 seat, f32 theirSize = 1.0f); // seat: where the hips are, from the joint
+    void standUp(Vec3 feet, f32 yaw);
+    bool sits() const { return m_sits; }
+    // Falls to the ground and stays there, or gets up again. Nothing collides with those who lie.
+    void lie(bool down, bool forward = false);
+    bool lies() const { return m_lies; }
+    f32 astride = 0.62f;                // how far the knees are apart, radians to each side
+
     Vec3 feet() const;      // after the last step
     Vec3 shownFeet() const; // as drawn
     Transform shownPlace() const; // the feet and which way they face, as drawn
@@ -69,7 +79,9 @@ public:
     Span<const Transform> joints() const { return m_model.span(); } // of the last frame, from the feet: by Joint
     const HumanoidLook& look() const { return m_kit->look; }
     const PersonKit& kit() const { return *m_kit; }
-    f32 height() const { return m_halfHeight + kRadius; }          // of the entity above the feet
+    f32 height() const { return m_halfHeight + m_radius; }         // of the entity above the feet
+    f32 size() const { return m_size; }
+    f32 radius() const { return m_radius; }
 
     ecs::Entity entity; // the Character
     ecs::Entity body;   // the mesh, below it
@@ -90,6 +102,11 @@ private:
     Array<Transform> m_model;
     Vec3 m_velocity{};
     void swimming(f32 dt, bool swims, const animation::Skeleton& skeleton);
+    f32 standing() const;
+    f32 m_size = 1.0f, m_radius = kRadius;
+    bool m_sits = false, m_lies = false, m_forward = false;
+    f32 m_lying = 0.0f, m_lieSpeed = 0.0f;
+    void lying(f32 dt, const animation::Skeleton& skeleton);
     f32 m_halfHeight = 0.0f, m_crouch = 0.0f, m_swims = 0.0f, m_stroke = 0.0f, m_ahead = 0.0f;
     bool m_crouches = false;
     ecs::Entity m_ground; // that it stood on in the last frame, and where that was

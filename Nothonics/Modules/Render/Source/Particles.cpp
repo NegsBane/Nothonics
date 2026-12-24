@@ -33,7 +33,7 @@ struct alignas(16) GpuEmitter { // must match Emitter in Particles.slang
     f32 deltaTime;
     u32 seed;
     u32 lit;
-    u32 padding;
+    f32 stretch;
 };
 static_assert(sizeof(GpuEmitter) == 160, "Must match Emitter in Particles.slang");
 
@@ -213,6 +213,7 @@ void ParticleSystem::prepare(FeatureContext& context) {
         g.deltaTime = dt;
         g.seed = m_seed++;
         g.lit = d.lit ? 1u : 0u;
+        g.stretch = d.stretch;
         e.cursor = (e.cursor + spawn) % d.capacity;
     }
     m_shift = {};

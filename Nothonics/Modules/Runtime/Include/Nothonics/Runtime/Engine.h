@@ -211,10 +211,13 @@ public:
     void foam(const FoamRing& ring);
     // A sound at a place, with everything else as usual.
     audio::VoiceId playAt(Vec3 at, const audio::Sound& sound, f32 volume = 1.0f, f32 pitch = 1.0f, f32 minDistance = 2.5f);
+    // Layers of bodies that nobody sees: they keep others out, but cameras, looks and arrows pass (the rim of a pond).
+    u32 unseenLayers = 0;
     // What is in the way of a camera, for those in Cameras.h: bodies, Characters and terrain. `ignore`: whom it follows.
     // Cameras that fly are kept out of everything, those that follow somebody only by what stays: loose things may pass.
     gameplay::CameraHit cameraTouches(Vec3 from, Vec3 to, f32 radius, Entity ignore = {}) const;
-    f32 cameraBlocked(Vec3 from, Vec3 to, f32 radius, Entity ignore = {}) const;
+    // `ignoreAlso`: others that may stand in between, such as companions.
+    f32 cameraBlocked(Vec3 from, Vec3 to, f32 radius, Entity ignore = {}, Span<const Entity> ignoreAlso = {}) const;
     // The nearest place where it touches nothing, after something has moved onto it.
     Vec3 cameraOutside(Vec3 at, f32 radius, Entity ignore = {}) const;
     // Not when headless

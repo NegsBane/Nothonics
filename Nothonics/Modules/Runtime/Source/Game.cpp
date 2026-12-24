@@ -8,6 +8,7 @@
 #include <Nothonics/Platform/FileSystem.h>
 #include <Nothonics/Platform/Path.h>
 #include <Nothonics/Platform/Time.h>
+#include <Nothonics/Render/Image.h>
 #include <Nothonics/Runtime/Project.h>
 
 namespace nt::runtime {
@@ -115,6 +116,17 @@ public:
             m_game.onPrepare(m_engine, commands);
             m_engine.render(commands, target);
             m_game.onRender(m_engine, commands, target);
+#if !NT_PLATFORM_WEB
+            if (m_desc.picture && m_frames == m_desc.frames) {
+                render::TextureCapture capture;
+                capture.start(m_device, commands, target, rhi::ResourceState::ColorAttachment);
+                rhi::endFrame(m_device);
+                rhi::waitIdle(m_device);
+                render::Image image;
+                if (!capture.poll(image) || !render::writePng(m_desc.picture, image)) NT_LOG_WARNING(kLog, "Could not save %s", m_desc.picture);
+                return;
+            }
+#endif
             rhi::endFrame(m_device);
             m_engine.updateWindow(context.window);
         }

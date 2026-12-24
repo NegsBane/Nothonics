@@ -33,6 +33,7 @@ struct ParticleEmitterDesc {
     Vec3 gravity{0, -9.81f, 0};
     f32 groundHeight = -1e30f; // particles bounce off this plane
     f32 softness = 0.3f;       // fade distance against the scene (m)
+    f32 stretch = 0.0f;        // drawn out along the flight, this many seconds of it: rain, sparks. 0: round
     bool additive = true;
     bool lit = false;          // lit by the sky and sun instead of emissive
     bool enabled = true;

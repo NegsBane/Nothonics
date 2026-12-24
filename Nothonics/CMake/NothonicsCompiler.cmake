@@ -28,6 +28,8 @@ target_compile_definitions(NothonicsCompilerOptions INTERFACE
     $<$<PLATFORM_ID:Windows>:_WIN32_WINNT=0x0A00 WINVER=0x0A00 NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE>
 )
 
+get_filename_component(NT_REPOSITORY "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+
 if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
     # --- clang-cl + MSVC libraries (check build) ---------------------------------------------
     target_compile_options(NothonicsCompilerOptions INTERFACE
@@ -57,6 +59,8 @@ else()
         $<$<CONFIG:Development>:-O2>
         $<$<CONFIG:Profile>:-O2>
         $<$<CONFIG:Shipping>:-O3 -flto=thin>
+        # Players get no paths of the computer that built it, which have the name of whoever sits there.
+        $<$<CONFIG:Shipping>:-fmacro-prefix-map=${NT_REPOSITORY}/=>
     )
     target_link_options(NothonicsCompilerOptions INTERFACE
         $<$<PLATFORM_ID:Windows>:-static -Wl,--pdb=>

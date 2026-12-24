@@ -26,6 +26,7 @@ struct GameDesc {
     // For tests
     u64 frames = 0;      // quits after this many
     bool hidden = false; // without a visible window
+    const char* picture = nullptr; // with `frames`: the last one is saved here, as a PNG. Not on the Web
     EngineDesc engine;
 };
 

@@ -374,6 +374,14 @@ export async function loadNothonics(options = {}) {
                 }) ?? false;
             },
         },
+        // A text for the program: HostMessages.h. What it says comes to options.onMessage.
+        post(text) {
+            env.call(() => {
+                const [pointer, length] = env.allocateString(text);
+                instance.exports.nt_embed_post(pointer, env.pointer(length));
+                env.free(pointer, length);
+            });
+        },
         // Runs main(). Returns its exit code, or undefined if the program keeps running in a frame
         // loop (then `exited` resolves with the code when it ends).
         run() {

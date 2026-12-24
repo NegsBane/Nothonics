@@ -52,13 +52,32 @@ bool touches(const Segment& blade, const Shield& shield, Vec3& at);
 
 enum class Attack : u8 { Slash, Backhand, Overhead, Thrust, Count };
 
+// What somebody fights with: any weapon, whose grip is at the origin and which goes along -z with its edges up and down.
+struct Arms {
+    render::MeshId weapon = render::kInvalidMesh; // none: fists
+    Array<render::MaterialId> materials;
+    render::MeshId other = render::kInvalidMesh; // in the left hand: a shield, or something that is held as the weapon is
+    Array<render::MaterialId> otherMaterials;
+    bool shield = false;     // `other` is a round shield that faces -z
+    f32 from = 0.1f;         // where what hurts begins, along the weapon, and how far it goes from there. The grip is at 0
+    f32 reach = 0.78f;
+    f32 thick = 0.03f;
+    f32 pace = 1.0f;         // of its attacks: daggers are faster than hammers
+    bool twoHanded = false;
+    f32 second = -0.16f;     // where the left hand holds it, along the weapon
+    bool thrusts = false;    // spears
+    bool bow = false;        // `other`, whose limbs go along z: a cast draws it
+    f32 power = 1.0f;
+};
+
 // What a player or the computer wants a fighter to do.
 struct Command {
     Vec3 move{}; // along the ground, up to 1 long
-    bool run = false;
+    bool run = false, sprint = false, crouch = false;
     bool block = false;          // as long as it is set; the first moment of it parries
     bool attack = false, thrust = false, dodge = false; // once
     bool heavy = false;          // once: over the head and down
+    bool jump = false;           // once
     f32 aim = 0.0f;          // -1 legs, 0 chest, 1 head
     Vec3 face{};             // not 0: attacks go this way, when there is no opponent
 };
@@ -85,7 +104,7 @@ enum class BladePasses : u8 { Through, Stops };
 // which the joints are solved, so all of it blends from any moment into any other.
 class Fighter {
 public:
-    enum class Act : u8 { Ready, Attack, Rebound, Dodge, Hurt, Stagger, Fallen };
+    enum class Act : u8 { Ready, Attack, Rebound, Dodge, Hurt, Stagger, Fallen, Cast };
 
     // Meshes and materials that all fighters share. The grip of the sword is at the origin and its blade goes along -z, with the
     // edges up and down; the shield faces -z. The Medieval pack has some: makeSwordAndShield.
@@ -95,12 +114,17 @@ public:
     };
 
     void create(runtime::Engine& engine, const PersonKit& kit, const Gear& gear, render::MaterialId colors, Vec3 feet, f32 yaw);
+    void create(runtime::Engine& engine, const PersonKit& kit, const Arms& arms, Vec3 feet, f32 yaw, f32 size = 1.0f);
+    void equip(const Arms& arms); // others, at any time
+    const Arms& arms() const { return m_arms; }
     void destroy();
 
     void update(f32 dt, const Command& command, Vec3 opponent, bool opponentStands); // each frame, before the engine
     void step(f32 dt);                                             // each fixed step
     void place(const Fighter* other);                                  // after the engine: where everything is now
     void bonePoses(const animation::RagdollBinding& binding, Span<physics::Pose> bones) const; // in the world
+    void fall(Vec3 push);   // stays there; what it held lies beside it
+    void rise(f32 withHealth); // and gets up again
     void fallDown(); // takes the body and the gear away: something else shows them
 
     // What happens to it
@@ -108,6 +132,9 @@ public:
     void strikes();                             // its blade has met somebody
     void defends(f32 power, bool parry);    // its shield has stopped a blade
     void hurt(BodyPart part, f32 damage, Vec3 at, Vec3 push);
+    bool cast();                                // a gesture: true when it begins. What comes of it is let go when released() says so
+    bool released();                            // once, for each cast
+    Vec3 castsFrom() const;                     // the hand that casts, or the tip of a staff
     void push(Vec3 velocity) { m_push += velocity; }
     void meet(Fighter* other) { m_rival = other; } // whom the blade can hit; null: nobody
     Contact take();                                // what the blade has met in this frame, once
@@ -123,11 +150,19 @@ public:
     f32 untilStrike() const;            // seconds
     bool open() const { return m_act == Act::Stagger; }
     bool blocks() const { return m_block && (m_act == Act::Ready); }
+    bool dodges() const { return m_act == Act::Dodge && m_clock < 0.34f; }
+    bool stopsFrom(Vec3 place) const; // blocks, and faces it
     bool parries() const { return blocks() && m_raised < 0.24f; }
     f32 power() const;                  // damage of this attack
     Vec3 facing() const { return person.facing(); }
     Vec3 chest() const;
     static constexpr f32 kBlade = 0.8f;
+
+    struct Speeds {
+        f32 walk = 2.35f, back = 1.9f, block = 1.35f, run = 4.6f, sprint = 6.4f, crouch = 1.5f;
+        f32 runCost = 5.0f, sprintCost = 13.0f; // stamina each second
+    } speeds;
+    f32 opponentRadius = Person::kRadius; // bodies keep apart
 
     Person person;
     // Also in the runtime::Health of person.entity, for a runtime::HealthBar.
@@ -140,6 +175,9 @@ public:
     f32 spent = 0.0f;        // seconds without strength
 
 private:
+    f32 pace() const { return m_act == Act::Attack ? m_arms.pace : 1.0f; }
+    f32 apart() const { return 0.39f + person.radius() + opponentRadius; }
+    void hold();
     static void adjust(Person& person, animation::Pose& pose, Span<Transform> model, f32 dt, void* user);
     void solve(animation::Pose& pose, Span<Transform> model, f32 dt);
     void compose(animation::Pose& pose, Span<Transform> model);
@@ -153,6 +191,8 @@ private:
 
     runtime::Engine* m_engine = nullptr;
     const PersonKit* m_kit = nullptr;
+    Arms m_arms;
+    bool m_sprint = false, m_crouch = false, m_jump = false, m_released = false;
     Act m_act = Act::Ready;
     Attack m_attack = Attack::Slash, m_next = Attack::Slash;
     u32 m_attacks = 0;

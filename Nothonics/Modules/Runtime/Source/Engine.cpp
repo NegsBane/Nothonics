@@ -573,10 +573,13 @@ gameplay::CameraHit Engine::cameraTouches(Vec3 from, Vec3 to, f32 radius, Entity
     if (!m_physics->shapeCast(physics::Shape::makeSphere(radius), physics::Pose{from, {}}, to - from, hit, filter)) return {};
     return {hit.fraction, hit.normal};
 }
-f32 Engine::cameraBlocked(Vec3 from, Vec3 to, f32 radius, Entity ignore) const {
+f32 Engine::cameraBlocked(Vec3 from, Vec3 to, f32 radius, Entity ignore, Span<const Entity> ignoreAlso) const {
     physics::QueryFilter filter;
-    filter.dynamics = false;
+    filter.dynamics = false, filter.layers = ~unseenLayers;
     if (!ignore.isNull()) filter.ignore = bodyOf(ignore);
+    Array<physics::BodyId> others;
+    for (const Entity& entity : ignoreAlso) others.push(bodyOf(entity));
+    filter.ignoreAlso = others.span();
     physics::ShapeHit hit;
     return m_physics->shapeCast(physics::Shape::makeSphere(radius), physics::Pose{from, {}}, to - from, hit, filter) ? hit.fraction : 1.0f;
 }
@@ -675,8 +678,18 @@ const animation::Pose* Engine::poseOf(Entity entity) const {
 }
 Transform Engine::shownTransform(Entity entity) const {
     Transform at = currentWorldTransform(*m_world, entity);
-    if (ecs::parentOf(*m_world, entity).isNull() && !m_physicsSync->shownAt(entity, static_cast<f32>(m_timestep.alpha()), at)) m_breakableSync->shownAt(entity, static_cast<f32>(m_timestep.alpha()), at);
-    return at;
+    const f32 alpha = static_cast<f32>(m_timestep.alpha());
+    Entity root = entity;
+    for (Entity above = ecs::parentOf(*m_world, root); !above.isNull(); above = ecs::parentOf(*m_world, root)) root = above;
+    if (root == entity) {
+        if (!m_physicsSync->shownAt(entity, alpha, at)) m_breakableSync->shownAt(entity, alpha, at);
+        return at;
+    }
+    // Goes along with what it is a part of
+    const Transform now = currentWorldTransform(*m_world, root);
+    Transform shown = now;
+    if (!m_physicsSync->shownAt(root, alpha, shown) && !m_breakableSync->shownAt(root, alpha, shown)) return at;
+    return shown * (inverse(now) * at);
 }
 Transform Engine::jointTransform(Entity entity, u32 joint) const {
     const AnimationSync::Record* record = m_animationSync->find(entity);

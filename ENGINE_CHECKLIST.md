@@ -224,6 +224,7 @@
 - [x] Audio input device (microphone)
 - [x] Gamepads without XInput (HID)
 - [x] Window icon
+- [x] Texts to and from the page or program around it
 
 ## Jobs
 
@@ -789,13 +790,24 @@
 - [x] Capes
 - [x] Archers (bow that bends, quiver, aiming while walking, arrows that stick)
 - [x] Sculpted figures of separate parts tied to the skeleton
+- [x] People of many kinds from a description (`FolkLook`)
+- [x] Animals and monsters from a description (`CreatureLook`)
+- [x] Mounts
+- [x] Parties: one is led, the others follow and fight by themselves, many against many
+- [x] Sprint, crouch, jump and cast in a fight
 
 ## Asset Packs
 
 - [x] Packs that games name one by one (`nt_add_game(... PACKS ...)`)
 - [x] Basics (surfaces, sounds, effects)
 - [x] Medieval
+  - [x] Armory
+- [x] Places
+  - [x] Dungeons and towns from cells
+  - [x] Open country without an end
+  - [x] Rain and snow
 - [x] Seafaring
+  - [x] Voyages of a party
 - [x] Nature
 - [x] Vehicles
   - [x] Cars from model files
@@ -883,5 +895,7 @@
   - [x] Sea battle (sailing, cannons, damage, sinking, patching, looks of the ships)
   - [x] Capes (cuts, designs, own pictures)
   - [x] Ranger with a bow
+  - [x] Party, Halls, Town and Land
+  - [x] Bestiary
 - [x] Complete small 3D game
 - [x] Complete small 2D game

@@ -89,3 +89,12 @@ nothonicsFeatures.push((env) => {
         },
     };
 });
+
+// Texts between the page and the program: HostMessages.h, module.post and LoadOptions.onMessage. Also without a page.
+nothonicsFeatures.push((env) => ({
+    hostMessage(pointer, length) {
+        const text = env.string(pointer, length);
+        // Not from inside the module's own call, so that the page may post an answer at once
+        queueMicrotask(() => env.options.onMessage?.(text));
+    },
+}));

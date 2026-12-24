@@ -24,7 +24,7 @@ void updateAtmosphere(FrameContext& f, CommandList* cmd) {
     rhi::Texture* skybox = f.scene->skyboxTexture();
     const f32 boxLevel = skybox ? max(log2(static_cast<f32>(textureDesc(skybox).width) / static_cast<f32>(kEnvironmentSize)), 0.0f) : 0.0f;
     p.skybox = Vec4{skybox ? max(box.intensity, 1e-6f) : 0.0f, sin(box.rotation), cos(box.rotation), boxLevel};
-    p.skyboxTint = Vec4{box.tint.r, box.tint.g, box.tint.b, 1.0f};
+    p.skyboxTint = Vec4{box.tint.r, box.tint.g, box.tint.b, a.groundVisible ? 1.0f : 0.0f};
     TextureView* skyboxView = skybox ? textureView(skybox) : r.dummyCubeView;
     const TransientAllocation params = allocateTransient(r.device, sizeof(p), 256);
     __builtin_memcpy(params.cpu, &p, sizeof(p));
@@ -84,7 +84,7 @@ void updateAtmosphere(FrameContext& f, CommandList* cmd) {
         f32 intensity;
         u32 skyboxVersion;
         Vec4 skybox, skyboxTint; // no padding: hashed
-    } key{normalize(sun.direction), sun.illuminance, staticKey, f.scene->environmentIntensity, f.scene->skyboxVersion(), p.skybox, p.skyboxTint};
+    } key{normalize(sun.direction), sun.illuminance, staticKey, f.scene->environmentIntensity, f.scene->skyboxVersion(), p.skybox, Vec4{p.skyboxTint.xyz(), 1.0f}};
     const u64 envKey = hash64(&key, sizeof(key));
     if (!f.settings.ibl || (f.sceneState->environmentValid && f.sceneState->environmentKey == envKey)) return;
     ScopedMarker marker(cmd, "Environment");

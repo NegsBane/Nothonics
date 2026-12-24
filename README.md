@@ -156,6 +156,10 @@ Training writes `Profiles/Windows-x64.profdata`. Regenerate it after significant
 
 **Capes** (`--demo=Capes`) shows capes that trail, fly and stir in the wind. **WASD** walk · **Shift** run · **Space** jump · **Q**/**E** another cut · **Z**/**X** another design. The window sets the colors, the wind and who wears it. Drop a picture onto the window to wear that.
 
+**Party** (`--demo=Party`) is four friends against goblins, wolves and a dragon; you lead one, and the others fight by themselves. **Halls** (`--demo=Halls`) takes them below the earth, **Town** (`--demo=Town`) through a town with houses to enter, and **Land** (`--demo=Land`) across open country without an end. **WASD** walk · mouse to look · **left click** strike · **G** heavy blow · **right click** block, and parry if pressed just before the blow · **left Alt** dodge · **Space** jump · **C** crouch · **Shift** sprint · **F** cast · **E** mount or dismount · **Q** or **1**–**4** lead another one · **B**, at the shore in Land, puts to sea or lands.
+
+**Bestiary** (`--demo=Bestiary`) shows people of many kinds and clothes, beasts and monsters, all grown from a few words.
+
 **Vehicle** (`--demo=Vehicle`) is a test ground with a jump, bumps, a bank, cones and a wall of boxes, and two cars: a classic one of simple boxes, and a detailed coupe from a model file. **C**, or **Car** in the window, changes between them, and **Paint** colors them. **W**/**S** go and brake, or back · **A**/**D** steer · **Space** handbrake · **R** back on the wheels · **Backspace** start over · right mouse button to look around.
 
 **Demos of single features:** Physics (stacks, joints, explosions), Character, Ragdoll (with cloth and soft bodies), Sprites (2D physics, tiles, lamps with shadows), Animation, Terrain, Particles, Entities (50,000 at once), Controls (keys that can be changed) and Navigation (guards to hide from). The window of each says what its keys do.
@@ -219,9 +223,10 @@ A pack is a static library of small pieces that don't know each other, and the l
 | Pack | Contents |
 |---|---|
 | **Basics** | Surfaces (bricks, tiles, stones, wood, bark, leather, quilt, metal, skin, hair, glaze), emblems to paint (sun, eagle, skull, kraken, ...), sounds (blows, steps, breaking, coins, fire, engine, music), effects (flames, sparks, dust, explosions, magic, fireworks), and the measured head for headphones |
-| **Medieval** | 21 things to smash, from vases and barrels to a chandelier and a brick wall, with their sounds, dust and lights; capes in eight cuts and ten designs; knights, sword and shield, a spiked ball; a ranger with bow, arrows and targets |
+| **Medieval** | 21 things to smash, from vases and barrels to a chandelier and a brick wall, with their sounds, dust and lights; capes in eight cuts and ten designs; knights, sword and shield, a spiked ball; a ranger with bow, arrows and targets; an armory of 14 kinds of weapons, with shields, books and torches |
+| **Places** | Dungeons and towns from a plan of cells, with doors, roofs, water, traps and things that break; open country without an end, with nine kinds of land; rain, and snow that settles; frames on the ground that show where something goes |
 | **Nature** | Trees, an old forest with logs, ferns, mushrooms and boulders, floating islands, crystals |
-| **Seafaring** | A sailing ship of 447 parts, with sails of cloth, a wheel, eight cannons and flags, that sails, breaks, sinks and can be patched; sails, paint, woods, cannon finishes and figureheads to choose from; captains who sail and fight it; pirates, officers and deckhands |
+| **Seafaring** | A sailing ship of 447 parts, with sails of cloth, a wheel, eight cannons and flags, that sails, breaks, sinks and can be patched; sails, paint, woods, cannon finishes and figureheads to choose from; captains who sail and fight it; pirates, officers and deckhands; voyages for a party, who climb back aboard when they fall into the water |
 | **Vehicles** | A sports car to drive, with its sound, brake lights and smoking tires: of simple boxes, or in the shape of a model file whose parts have the right names |
 | **Pixels** | Little pictures for 2D games: a hero, slimes, coins, crates, torches, doors |
 

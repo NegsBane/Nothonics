@@ -95,6 +95,9 @@ struct AtmosphereDesc {
     f32 bottomRadius = 6360.0f;
     f32 topRadius = 6460.0f;
     f32 sunDiscIntensity = 1.0f;
+    // Whether the picture shows the planet's bare ground where nothing covers it below the horizon. Off, it shows the haze of
+    // the horizon there: right where the game's own ground or sea ends before the eye does. The light stays the same.
+    bool groundVisible = true;
 };
 
 struct FogDesc {

@@ -43,6 +43,11 @@ NT_EMBED_API("nt_embed_resize") void ntEmbedResize(nt::u32 width, nt::u32 height
 NT_EMBED_API("nt_embed_stop") void ntEmbedStop();
 // Sets a console variable from the host: returns 1 on success.
 NT_EMBED_API("nt_embed_set_cvar") int ntEmbedSetCVar(const char* name, const char* value);
+// Texts to the application and from it: see HostMessages.h. On the Web, use the loader's module.post and onMessage.
+NT_EMBED_API("nt_embed_post") void ntEmbedPost(const char* text, nt::usize length);
+#if !NT_PLATFORM_WEB
+NT_EMBED_API("") void ntEmbedListen(void (*listener)(void* user, const char* text, nt::usize length), void* user);
+#endif
 
 } // extern "C"
 

@@ -1,4 +1,4 @@
-// GPU particles. Each emitter owns a ring of particle slots: every frame the CPU says which slots
+// GPU particles, round ones or streaks. Each emitter owns a ring of particle slots: every frame the CPU says which slots
 // respawn (the ring cursor and count), and simulateParticles spawns those and integrates the rest
 // on the GPU. Particles draw as camera-facing billboards, soft against the scene depth.
 #include "Render/Lighting.slang"
@@ -26,7 +26,7 @@ struct Emitter {
     float deltaTime;
     uint seed;
     uint lit;          // 1: lit by the sky and sun (smoke); 0: emissive (sparks, fire)
-    uint padding;
+    float stretch;     // seconds of its flight that a particle is drawn out along; 0: round
 };
 
 struct ParticlePush {
@@ -117,7 +117,18 @@ ParticleOut particleVertex(uint vertexId : SV_VertexID, uint instance : SV_Insta
     const float size = lerp(e.life.z, e.life.w, t);
     const float3 right = gFrame.view[0].xyz;
     const float3 up = gFrame.view[1].xyz;
-    const float3 world = p.position + (right * out.corner.x + up * out.corner.y) * (size * 0.5);
+    float3 across = right * (size * 0.5), along = up * (size * 0.5);
+    if (e.stretch > 0.0) {
+        // As seen from the eye: what comes straight at it stays round
+        const float3 flight = mul(gFrame.view, float4(p.velocity, 0.0)).xyz;
+        const float speed = length(flight.xy);
+        if (speed > 0.01) {
+            const float2 way = flight.xy / speed;
+            across = (right * way.y - up * way.x) * (size * 0.5);
+            along = (right * way.x + up * way.y) * (size * 0.5) + p.velocity * (e.stretch * 0.5);
+        }
+    }
+    const float3 world = p.position + across * out.corner.x + along * out.corner.y;
     out.position = mul(gFrame.viewProjection, float4(world, 1.0));
     out.color = lerp(e.colorStart, e.colorEnd, t);
     out.viewDepth = -mul(gFrame.view, float4(world, 1.0)).z;

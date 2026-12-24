@@ -90,6 +90,7 @@ public:
     // Turns the next attack toward the thing in front that is meant, at its height. Returns it, or null.
     ecs::Entity aim(Command& command, Vec3 ahead, f32 reach = 1.9f);
     void aimAt(Command& command, ecs::Entity thing);
+    static void meets(void* user, const BladeHit& hit, BladePasses& passes); // for those who look first what it is
     Span<const Landed> land(); // does what the blade has met in this frame
 
     bool ruins = false;                            // one blow is enough for anything
@@ -101,7 +102,6 @@ private:
         BladeHit hit;
         bool heavy = false, ruins = false, debris = false;
     };
-    static void meets(void* user, const BladeHit& hit, BladePasses& passes);
     bool strikesNew(ecs::Entity entity); // once per attack
 
     runtime::Engine* m_engine = nullptr;

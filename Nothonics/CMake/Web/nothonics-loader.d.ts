@@ -10,6 +10,10 @@ export interface LoadOptions {
     onOutput?: (stream: ConsoleStream, line: string) => void;
     /** Called when the module traps or throws (after the crash report is written to onOutput). */
     onCrash?: (error: unknown) => void;
+    /** Receives the texts that the program sends with platform::tellHost. */
+    onMessage?: (text: string) => void;
+    /** Command line arguments of the program. */
+    args?: string[];
     /** How frames are scheduled: requestAnimationFrame (default) or timers (headless test pages). */
     frameTimer?: 'animation' | 'timeout';
     /** Milliseconds between frames that are driven by timers. Defaults to 16. */
@@ -36,6 +40,8 @@ export interface NothonicsModule {
      * the program keeps running in a frame loop (see `exited`). A crash returns 134.
      */
     run(): number | undefined;
+    /** Sends a text to the program, which gets it from platform::nextHostMessage. */
+    post(text: string): void;
     /** Resolves with the exit code once the program has ended (returned, exited or crashed). */
     readonly exited: Promise<number>;
 }

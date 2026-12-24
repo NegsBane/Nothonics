@@ -178,13 +178,15 @@ NT_TEST(DemoSelector, FindsNames) {
     Screen screen({1600, 900});
     const auto name = [&] { return StringView(demos()[screen.selector.selected()].name); };
     screen.key(Key::T);
-    NT_EXPECT(name() == "Terrain");
+    NT_EXPECT(name() == "Town");
     screen.frames(120); // a pause: a new name
     const Key pla[] = {Key::P, Key::L, Key::A};
     for (const Key key : pla) screen.key(key);
     NT_EXPECT(name() == "Platform");
     screen.frames(120);
     // The same letter again goes through all names that start with it
+    screen.key(Key::P);
+    NT_EXPECT(name() == "Party");
     screen.key(Key::P);
     NT_EXPECT(name() == "Physics");
     screen.key(Key::P);

@@ -24,6 +24,7 @@ Exchange settle(Fighter& by, Fighter& to, const Contact& contact, f32 harm) {
         const bool parried = to.parries(), open = to.open();
         to.defends(by.power(), parried);
         by.blocked(parried);
+        by.stop(parried ? 0.1f : 0.04f), to.stop(parried ? 0.1f : 0.04f);
         result.what = parried ? What::Parried : to.open() && !open ? What::GuardBroken : What::Blocked;
     } else if (contact.kind == Contact::Kind::Blade) {
         by.blocked(false);
@@ -38,6 +39,8 @@ Exchange settle(Fighter& by, Fighter& to, const Contact& contact, f32 harm) {
         result.push = unit(level(contact.velocity) * 0.12f + way, way);
         to.hurt(contact.part, result.damage, contact.at, result.push);
         by.strikes();
+        const f32 held = by.attack() == Attack::Overhead ? 0.11f : 0.065f; // a blade that bites holds for a moment
+        by.stop(held), to.stop(held);
         result.what = What::Hit;
     }
     return result;
@@ -52,7 +55,7 @@ FighterSounds::Heard FighterSounds::play(Engine& engine, const Fighter& fighter)
         const audio::Sound* const sound = fighter.attack() == Attack::Overhead && greatSwing ? greatSwing : swing;
         if (sound) engine.playAt(fighter.chest(), *sound, 0.5f * volume, 0.9f + 0.08f * static_cast<f32>(m_swings % 4));
     }
-    if (const u32 taken = fighter.person.gait.steps(); taken != m_steps) {
+    if (const u32 taken = fighter.person.steps(); taken != m_steps) {
         m_steps = taken;
         heard.step = true;
         const f32 speed = length(fighter.person.velocity());
@@ -238,6 +241,18 @@ Span<const SmashingBlade::Landed> SmashingBlade::land() {
     m_landed.clear();
     Smashing& smashing = m_engine->smashing();
     const Vec3 ahead = m_fighter->facing();
+    // Right in front of a thing the end of a weapon passes over it, or beyond. The blow was meant for it all the same.
+    const bool strikes = m_fighter->striking();
+    if (m_strikes && !strikes && m_fighter->act() == Fighter::Act::Attack && !m_fighter->landed && (m_attack != m_fighter->attacks() || m_struck.empty())) {
+        const Smashable* const thing = !m_aimed.isNull() && m_engine->world().alive(m_aimed) ? m_engine->world().get<Smashable>(m_aimed) : nullptr;
+        const Vec3 feet = m_fighter->person.feet(), near = thing ? smashing.nearestOn(m_aimed, feet + Vec3{0, 1.1f, 0}) : Vec3{}, to = level(near - feet);
+        if (thing && !thing->ruined && length(to) < 1.5f && near.y - feet.y < 2.3f && (length(to) < 0.1f || dot(unit(to, ahead), ahead) > 0.4f)) {
+            Met met;
+            met.entity = m_aimed, met.hit.at = near, met.hit.velocity = ahead * 6.0f, met.heavy = m_fighter->attack() == Attack::Overhead, met.ruins = ruins;
+            m_met.push(met);
+        }
+    }
+    m_strikes = strikes;
     for (const Met& met : m_met) {
         const Vec3 way = unit(unit(met.hit.velocity, ahead) + ahead * 0.9f + Vec3{0, 0.55f, 0}, ahead);
         Landed landed{met.entity, met.hit.at, met.heavy, false, met.debris};

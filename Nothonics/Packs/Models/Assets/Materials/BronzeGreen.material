@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "BronzeGreen/Color.jpg",
+  "metalRoughTexture": "BronzeGreen/ORM.jpg",
+  "normalTexture": "BronzeGreen/Normal.jpg"
+}

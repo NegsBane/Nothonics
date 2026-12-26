@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "BarkBirch/Color.jpg",
+  "metalRoughTexture": "BarkBirch/ORM.jpg",
+  "normalTexture": "BarkBirch/Normal.jpg"
+}

@@ -291,6 +291,61 @@ NT_TEST(Runtime, JointsBreakAndZonesPush) {
     NT_EXPECT_EQ(h.engine.forceFields().count(), 0u);
 }
 
+NT_TEST(Runtime, LaddersAreClimbedBothWays) {
+    Headless h;
+    h.ground();
+    // A loft 3 m up, its edge 0.45 m behind the ladder's line, and a wall below the edge
+    h.world->create(LocalTransform{Transform::fromTranslation({0, 2.9f, -2.45f})}, Collider{physics::Shape::makeBox({2, 0.1f, 2}), {}, {}, false});
+    h.world->create(LocalTransform{Transform::fromTranslation({0, 1.4f, -0.55f})}, Collider{physics::Shape::makeBox({2, 1.4f, 0.1f}), {}, {}, false});
+    const Entity ladder = h.world->create(LocalTransform{}, Ladder{{0, 0, 0}, {0, 3.0f, -1.2f}});
+    const Entity who = h.world->create(LocalTransform{Transform::fromTranslation({0, 0.92f, 2})}, Character{});
+    const auto wants = [&](Vec3 velocity) { h.world->getMut<Character>(who)->velocity = velocity; };
+    const auto is = [&]() -> const Character& { return *h.world->get<Character>(who); };
+    const auto feet = [&] { return h.position(who).y - 0.9f; };
+    h.run(5);
+    NT_EXPECT(!is().climbing);
+    wants({0, 0, -2});
+    h.run(100);
+    NT_EXPECT(is().climbing && !is().grounded);
+    NT_EXPECT(is().ladder.z < -0.99f);
+    // Who wants nothing hangs on
+    wants({});
+    h.run(30);
+    const f32 hangs = feet();
+    NT_EXPECT(hangs > 0.3f && hangs < 2.7f);
+    h.run(60);
+    NT_EXPECT(is().climbing);
+    NT_EXPECT_NEAR(feet(), hangs, 0.03f);
+    wants({0, 0, -2});
+    for (u32 i = 0; i < 300 && (is().climbing || h.position(who).z > -1.5f); ++i) h.run(1);
+    NT_EXPECT(!is().climbing && is().grounded);
+    NT_EXPECT_NEAR(feet(), 3.0f, 0.06f);
+    NT_EXPECT(h.position(who).z < -1.0f);
+    // Back over the edge and down
+    wants({0, 0, 1.5f});
+    f32 fastest = 0.0f;
+    for (u32 i = 0; i < 420 && h.position(who).z < 1.0f; ++i) h.run(1), fastest = min(fastest, is().achieved.y);
+    NT_EXPECT(fastest > -2.5f && fastest < -1.0f); // did not fall
+    NT_EXPECT_NEAR(feet(), 0.0f, 0.06f);
+    NT_EXPECT(is().grounded && !is().climbing);
+    // Beside it there is nothing to climb, and a jump lets go
+    h.world->getMut<LocalTransform>(who)->value.translation = {1.0f, 0.92f, 1.0f};
+    wants({0, 0, -2});
+    h.run(90);
+    NT_EXPECT(!is().climbing && feet() < 0.1f);
+    h.world->getMut<LocalTransform>(who)->value.translation = {0, 0.92f, 1.0f};
+    h.run(90);
+    NT_EXPECT(is().climbing && feet() > 0.5f);
+    wants({});
+    h.world->getMut<Character>(who)->jumpSpeed = 3.0f;
+    h.run(70);
+    NT_EXPECT(!is().climbing && is().grounded && feet() < 0.1f);
+    h.world->getMut<Ladder>(ladder)->enabled = false;
+    wants({0, 0, -2});
+    h.run(90);
+    NT_EXPECT(!is().climbing);
+}
+
 NT_TEST(Runtime, CharactersTurnWithTheirGround) {
     Headless h;
     const Entity table = h.world->create(LocalTransform{Transform::fromTranslation({0, -0.1f, 0})}, Collider{.shape = Shape::makeBox({3, 0.1f, 3}), .material = {}, .filter = {}}, RigidBody{.type = BodyType::Kinematic});

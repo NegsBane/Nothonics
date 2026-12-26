@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Moss/Color.jpg",
+  "metalRoughTexture": "Moss/ORM.jpg",
+  "normalTexture": "Moss/Normal.jpg"
+}

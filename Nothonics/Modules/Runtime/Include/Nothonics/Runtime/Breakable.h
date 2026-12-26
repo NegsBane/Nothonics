@@ -19,6 +19,9 @@ public:
     bool build(render::Scene* scene, const geometry::Mesh& mesh, const geometry::FractureSettings& settings, Span<const render::MaterialId> materials);
     // Of parts that come off as such: see geometry::assembleFracture.
     bool build(render::Scene* scene, Span<const geometry::FracturePart> parts, const geometry::FractureSettings& settings, f32 gap, Span<const render::MaterialId> materials);
+    // The same in two steps: the slow one needs neither the GPU nor the main thread, a loader's job for example.
+    bool prepare(geometry::Fracture&& broken, geometry::Mesh&& whole);
+    void show(render::Scene* scene, Span<const render::MaterialId> materials);
     void release(render::Scene& scene); // after the last entity
 
     const physics::DestructibleData& data() const { return m_data; }
@@ -27,12 +30,13 @@ public:
     const Array<render::MaterialId>& materials() const { return m_materials; }
 
 private:
-    void draw(render::Scene* scene, const geometry::Mesh& whole, const geometry::Fracture& broken, Span<const render::MaterialId> materials);
-
     physics::DestructibleData m_data;
     render::MeshId m_whole = render::kInvalidMesh;
     Array<render::MeshId> m_pieces;
     Array<render::MaterialId> m_materials;
+    // Between the two steps
+    geometry::Mesh m_wholeShape;
+    Array<geometry::Mesh> m_pieceShapes;
 };
 
 // The entity follows its largest part. Engine::destructibleOf is for damage by other means than collisions: a sword's

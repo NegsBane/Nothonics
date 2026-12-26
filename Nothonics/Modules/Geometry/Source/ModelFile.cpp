@@ -41,7 +41,8 @@ Span<const f32> floatsOf(const Array<T>& values) { return {reinterpret_cast<cons
 template <typename T>
 Span<f32> floatsOf(Array<T>& values) { return {reinterpret_cast<f32*>(values.data()), values.size() * sizeof(T) / sizeof(f32)}; }
 
-enum class Packing : u8 { None, Plain, Grid, Octahedral, Unit16 };
+enum class Packing : u8 { None, Plain, Grid, Octahedral, Unit16, Octahedral10, Unit8 };
+constexpr f32 kOctahedral10 = 511.0f;
 
 // Rounded to multiples of a power of two, 2^exponent, if that is possible.
 bool gridOf(Span<const f32> values, i32 coarsest, i32& exponent) {
@@ -60,7 +61,7 @@ void writeStream(BinaryWriter& out, Span<const f32> values, u32 components, Pack
     i32 exponent = 0;
     if (values.empty()) wanted = Packing::None;
     if (wanted == Packing::Grid && !gridOf(values, coarsest, exponent)) wanted = Packing::Plain;
-    if (wanted == Packing::Unit16) {
+    if (wanted == Packing::Unit16 || wanted == Packing::Unit8) {
         for (const f32 v : values) {
             if (!(v >= 0.0f && v <= 1.0f)) wanted = Packing::Plain;
         }
@@ -78,6 +79,20 @@ void writeStream(BinaryWriter& out, Span<const f32> values, u32 components, Pack
     }
     case Packing::Unit16:
         for (u32 c = 0; c < components; ++c) writeNumbers(out, count, [&](u32 i) { return static_cast<u32>(values[i * components + c] * 65535.0f + 0.5f); });
+        break;
+    case Packing::Unit8:
+        for (u32 c = 0; c < components; ++c) writeNumbers(out, count, [&](u32 i) { return static_cast<u32>(values[i * components + c] * 255.0f + 0.5f); });
+        break;
+    case Packing::Octahedral10:
+        for (u32 half = 0; half < 2; ++half) {
+            writeNumbers(out, count, [&](u32 i) {
+                const f32* v = &values[i * components];
+                const Vec3 n{v[0], v[1], v[2]};
+                const Vec2 flat = encodeOctahedral(lengthSquared(n) > 0.0f ? normalize(n) : Vec3{0, 0, 1});
+                return static_cast<u32>(static_cast<i32>(floor((half ? flat.y : flat.x) * kOctahedral10 + 0.5f)));
+            });
+        }
+        if (components == 4) writeNumbers(out, count, [&](u32 i) { return values[i * 4 + 3] < 0.0f ? 1u : 0u; });
         break;
     case Packing::Octahedral: // the fourth component is a sign
         for (u32 half = 0; half < 2; ++half) {
@@ -111,6 +126,22 @@ bool readStream(BinaryReader& in, Span<f32> values, u32 components, bool& there)
             if (!readNumbers(in, count, [&](u32 i, u32 v) { values[i * components + c] = static_cast<f32>(v & 0xFFFF) / 65535.0f; })) return false;
         }
         return true;
+    case Packing::Unit8:
+        for (u32 c = 0; c < components; ++c) {
+            if (!readNumbers(in, count, [&](u32 i, u32 v) { values[i * components + c] = static_cast<f32>(v & 0xFF) / 255.0f; })) return false;
+        }
+        return true;
+    case Packing::Octahedral10: {
+        if (components < 3) return false;
+        const auto flat = [](u32 v) { return clamp(static_cast<f32>(static_cast<i32>(v)) / kOctahedral10, -1.0f, 1.0f); };
+        if (!readNumbers(in, count, [&](u32 i, u32 v) { values[i * components] = flat(v); })) return false;
+        if (!readNumbers(in, count, [&](u32 i, u32 v) { values[i * components + 1] = flat(v); })) return false;
+        for (u32 i = 0; i < count; ++i) {
+            const Vec3 n = decodeOctahedral({values[i * components], values[i * components + 1]});
+            for (u32 k = 0; k < 3; ++k) values[i * components + k] = n[k];
+        }
+        return components != 4 || readNumbers(in, count, [&](u32 i, u32 v) { values[i * 4 + 3] = v ? -1.0f : 1.0f; });
+    }
     case Packing::Octahedral: {
         if (components < 3) return false; // damaged: no direction
         Array<u32> packed;
@@ -179,15 +210,17 @@ bool readIndices(BinaryReader& in, Array<u32>& indices, u32 limit) {
     return readNumbers(in, indices.size(), [&](u32 i, u32 v) { indices[i] = v; });
 }
 
-void writeMesh(BinaryWriter& out, const Mesh& mesh, bool rounded) {
+void writeMesh(BinaryWriter& out, const Mesh& mesh, const ModelFileSettings& settings) {
+    const bool rounded = settings.rounded, small = settings.small;
     const u32 vertices = mesh.vertexCount();
     out.writeVarU64(vertices);
-    const Packing grid = rounded ? Packing::Grid : Packing::Plain, unit = rounded ? Packing::Unit16 : Packing::Plain, direction = rounded ? Packing::Octahedral : Packing::Plain;
-    put(out, mesh.positions, grid, -13);
+    const Packing grid = rounded ? Packing::Grid : Packing::Plain, unit = small ? Packing::Unit8 : rounded ? Packing::Unit16 : Packing::Plain;
+    const Packing direction = small ? Packing::Octahedral10 : rounded ? Packing::Octahedral : Packing::Plain;
+    put(out, mesh.positions, grid, small ? -11 : -13);
     put(out, mesh.normals, direction);
     put(out, mesh.tangents, direction);
-    put(out, mesh.uvs, grid, -14);
-    put(out, mesh.uvs2, grid, -14);
+    put(out, mesh.uvs, grid, small ? -12 : -14);
+    put(out, mesh.uvs2, grid, small ? -12 : -14);
     put(out, mesh.colors, unit);
     put(out, mesh.weights, unit);
     out.write(static_cast<u8>(!mesh.joints.empty()));
@@ -320,7 +353,7 @@ void encodeModel(const ModelData& model, Array<u8>& file, const ModelFileSetting
     BinaryWriter out;
     const bool rounded = settings.rounded;
     out.writeVarU64(model.meshes.size());
-    for (const Mesh& mesh : model.meshes) writeMesh(out, mesh, rounded);
+    for (const Mesh& mesh : model.meshes) writeMesh(out, mesh, settings);
 
     out.writeVarU64(model.lods.size());
     for (const Array<MeshLod>& lods : model.lods) {

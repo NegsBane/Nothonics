@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Works_Water/Color.jpg",
+  "metalRoughTexture": "Works_Water/ORM.jpg",
+  "normalTexture": "Works_Water/Normal.jpg",
+  "normalScale": 0.6,
+  "uvScale": 0.83333
+}

@@ -468,6 +468,34 @@ NT_TEST(Cook, FindsWrongReferences) {
     for (const CookedAsset& asset : report.assets) NT_EXPECT(asset.path != "Menu.ui" || (asset.kind == CookedKind::Layout && asset.uses.size() == 1));
 }
 
+// Pictures for browsers stay pictures, but not larger than allowed.
+NT_TEST(Cook, SmallerPictures) {
+    const String root = makeTestDirectory("Smaller");
+    CookSettings settings;
+    settings.source = platform::pathJoin(root, "Assets");
+    settings.package = platform::pathJoin(root, "Game.ntpak");
+    settings.cache = platform::pathJoin(root, "Cache");
+    settings.target = CookTarget::Web;
+    writePicture(settings.source, "A.png", 1);
+    writePicture(settings.source, "B.png", 2);
+    writeText(settings.source, "B.material", R"({"baseColorTexture": "B.png", "_atlas": true})");
+    const u32 sizes[] = {4096, 8, 8};
+    for (u32 i = 0; i < 3; ++i) { // the last time from the cache
+        CookReport report;
+        settings.maxTextureSize = sizes[i];
+        NT_REQUIRE(cookAssets(settings, report));
+        AssetManager assets;
+        registerLoaders(assets);
+        NT_REQUIRE(assets.mountPackage(settings.package));
+        const AssetHandle<Blob> a = assets.load<Blob>("A.png"), b = assets.load<Blob>("B.png");
+        NT_REQUIRE(assets.finishLoading() && a.ready() && b.ready());
+        Image one, two;
+        NT_REQUIRE(decodeImage(a.get()->data.span(), one) && decodeImage(b.get()->data.span(), two));
+        NT_EXPECT(one.width == min(sizes[i], 16u) && two.width == 16);
+        NT_EXPECT_EQ(report.converted, i ? 2u : 1u); // the material, always
+    }
+}
+
 NT_TEST(Cook, ReportsProblems) {
     const String root = makeTestDirectory("Problems");
     CookSettings settings;

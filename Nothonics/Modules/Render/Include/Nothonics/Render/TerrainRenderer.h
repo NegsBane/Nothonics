@@ -26,6 +26,8 @@ struct TerrainMaterial {
     f32 tiling = 4.0f;
 };
 
+inline constexpr u32 kTerrainLayers = 8;
+
 struct TerrainDesc {
     u32 resolution = 0;           // heightmap samples per side: 2^n + 1 (257, 513, 1025, ...)
     const f32* heights = nullptr; // resolution * resolution, rows along +z, in [0, 1] (times heightScale)
@@ -43,10 +45,11 @@ struct TerrainDesc {
     f32 rockSlopeStart = 0.22f; // 1 - normal.y
     f32 rockSlopeEnd = 0.4f;
     bool castShadows = true;
-    // Painted material layers (terrain::SplatMap::packRgba): resolution^2 RGBA8 weights of the four layers below.
-    // Null: the slope/height blend of grass, rock and snow above.
+    // Painted material layers (terrain::SplatMap::packRgba): resolution^2 RGBA8 weights of the first four layers below, and
+    // of the others. Null: the slope/height blend of grass, rock and snow above.
     const u8* splat = nullptr;
-    TerrainMaterial layers[4] = {{{0.18f, 0.27f, 0.08f, 1}, 0.9f}, {{0.32f, 0.29f, 0.26f, 1}, 0.8f}, {{0.85f, 0.87f, 0.9f, 1}, 0.5f}, {{0.4f, 0.3f, 0.2f, 1}, 0.9f}};
+    const u8* moreSplat = nullptr;
+    TerrainMaterial layers[kTerrainLayers] = {{{0.18f, 0.27f, 0.08f, 1}, 0.9f}, {{0.32f, 0.29f, 0.26f, 1}, 0.8f}, {{0.85f, 0.87f, 0.9f, 1}, 0.5f}, {{0.4f, 0.3f, 0.2f, 1}, 0.9f}};
     // Holes: (resolution - 1)^2 cells, nonzero cells are not drawn (caves, tunnels). Null: none.
     const u8* holes = nullptr;
 };
@@ -60,10 +63,10 @@ public:
     bool setTerrain(const TerrainDesc& desc);
     // Rewrites a rectangle of heights (sculpting): `heights` is width * depth samples.
     void updateHeights(u32 x, u32 z, u32 width, u32 depth, const f32* heights);
-    // Replaces the splat weights (resolution^2 RGBA8; null returns to the automatic blend).
-    void setSplat(const u8* rgba);
-    // Changes how the four painted layers look.
-    void setLayers(const TerrainMaterial (&layers)[4]);
+    // Replaces the splat weights (resolution^2 RGBA8; null returns to the automatic blend), `more` for layers from the fifth on.
+    void setSplat(const u8* rgba, const u8* more = nullptr);
+    // Changes how the painted layers look.
+    void setLayers(const TerrainMaterial (&layers)[kTerrainLayers]);
     // Replaces the holes ((resolution - 1)^2 cells; null removes them).
     void setHoles(const u8* holes);
     // The terrain height (world units) at world x, z (bilinear), and the surface normal.
@@ -104,7 +107,7 @@ private:
     rhi::Texture* m_heightmap = nullptr;
     rhi::Texture* m_splat = nullptr;
     rhi::Texture* m_holes = nullptr;
-    bool m_hasSplat = false;
+    bool m_hasSplat = false, m_hasMore = false;
     bool m_hasHoles = false;
 
     TerrainDesc m_desc;

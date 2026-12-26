@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "OreGold/Color.jpg",
+  "metalRoughTexture": "OreGold/ORM.jpg",
+  "normalTexture": "OreGold/Normal.jpg",
+  "uvScale": 0.5
+}

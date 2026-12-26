@@ -3,7 +3,8 @@
 nothonicsFeatures.push((env) => {
     const cancelledFetches = new Set();
     const requests = new Map(); // HttpRequest -> AbortController
-    const baseUrl = () => (typeof document !== 'undefined' ? document.baseURI : globalThis.location?.href);
+    // The option `files`: where packages are, if not beside the page
+    const baseUrl = () => env.options.files ?? (typeof document !== 'undefined' ? document.baseURI : globalThis.location?.href);
 
     // --- Persistent storage --------------------------------------------------------------------
     const OPFS = 1;

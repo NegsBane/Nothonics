@@ -3,10 +3,51 @@
 #include <Nothonics/Math/Intersection.h>
 #include <Nothonics/Math/Projection.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Render/ShadowVolume.h>
 
 namespace nt::render {
 
 using namespace rhi;
+
+// The part, pushed towards the light without end. Its sides are the sides of the part that look away from the light,
+// and a plane along the light through each edge where such a side meets one that looks at the light.
+ShadowVolume shadowVolume(const Vec3 corners[8], Vec3 towardsLight, f32 margin) {
+    ShadowVolume volume;
+    for (Vec4& plane : volume.planes) plane = Vec4{0, 0, 0, 1};
+    Vec3 middle{};
+    for (u32 c = 0; c < 8; ++c) middle += corners[c] / 8.0f;
+    u32 count = 0;
+    const auto add = [&](Vec3 inward, Vec3 point) {
+        if (count < kShadowVolumePlanes) volume.planes[count++] = Vec4{inward, margin - dot(inward, point)};
+    };
+    // Side `s` of direction `b`: the four corners whose bit b is s.
+    bool away[3][2];
+    for (u32 b = 0; b < 3; ++b) {
+        const u32 u = 1u << ((b + 1) % 3), v = 1u << ((b + 2) % 3);
+        for (u32 s = 0; s < 2; ++s) {
+            const u32 first = s << b;
+            Vec3 normal = cross(corners[first | u] - corners[first], corners[first | v] - corners[first]);
+            if (lengthSquared(normal) < 1e-12f) normal = cross(corners[first | u | v] - corners[first | u], corners[first | u | v] - corners[first | v]); // a tip
+            normal = normalize(normal);
+            if (dot(normal, middle - corners[first]) > 0.0f) normal = -normal; // outwards
+            away[b][s] = dot(normal, towardsLight) <= 0.0f;
+            if (away[b][s]) add(-normal, corners[first]);
+        }
+    }
+    for (u32 a = 0; a < 3; ++a) {
+        const u32 b1 = (a + 1) % 3, b2 = (a + 2) % 3;
+        for (u32 c = 0; c < 8; ++c) {
+            if (c & (1u << a)) continue;
+            if (away[b1][(c >> b1) & 1] == away[b2][(c >> b2) & 1]) continue;
+            Vec3 normal = cross(corners[c | (1u << a)] - corners[c], towardsLight);
+            if (lengthSquared(normal) < 1e-12f) continue; // the edge points at the light
+            normal = normalize(normal);
+            if (dot(normal, middle - corners[c]) < 0.0f) normal = -normal;
+            add(normal, corners[c]);
+        }
+    }
+    return volume;
+}
 
 namespace {
 
@@ -91,6 +132,16 @@ void setupCascades(FrameContext& f, const Camera& camera) {
         f.shadowViews.push(m);
         f.shadowLayers.push(i);
         f.shadowFractions.push(1.0f);
+        // Who can throw a shadow where this cascade is looked up: a little before its part begins, the one before fades
+        // into it; the filter and the offset along the normal reach a few texels to the side.
+        const f32 from = i == 0 ? nearPlane : previous * 0.9f;
+        for (u32 c = 0; c < 8; ++c) {
+            const f32 z = perspective ? ((c & 4) ? split : from) : 1.0f;
+            corners[c] = camera.position + camera.right() * (((c & 1) ? 1.02f : -1.02f) * halfWidth * z) + camera.up() * (((c & 2) ? 1.02f : -1.02f) * halfHeight * z) +
+                         camera.forward() * ((c & 4) ? split : from);
+        }
+        const f32 reach = f.settings.shadowSoftness > 0.0f ? max(24.0f, f.settings.shadowSoftness * 16.0f) : f.settings.shadowFilterRadius;
+        if (f.settings.shadowVolumes) f.cascadeVolumes[i] = shadowVolume(corners, sunDir, (reach * 1.25f + f.settings.shadowNormalBias + 2.0f) * texel);
         previous = split;
     }
     f.constants.shadow = Vec4{static_cast<f32>(count), f.settings.shadowFilterRadius, f.settings.shadowSoftness, f.settings.shadowNormalBias};

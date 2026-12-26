@@ -133,7 +133,7 @@ gpu::GpuMaterial Scene::toGpu(const MaterialDesc& d) const {
     m.metalRoughTexture = m_textures.gpuIndex(d.metalRoughTexture);
     m.emissiveTexture = m_textures.gpuIndex(d.emissiveTexture);
     m.flags = (d.alphaTest ? gpu::kMaterialAlphaTest : 0) | (d.transparent ? gpu::kMaterialTransparent : 0) | (d.unlit ? gpu::kMaterialUnlit : 0) |
-              (d.doubleSided ? gpu::kMaterialDoubleSided : 0);
+              (d.doubleSided ? gpu::kMaterialDoubleSided : 0) | (d.leaf ? gpu::kMaterialLeaf : 0);
     m.uvScale = d.uvScale;
     for (u32 i = 0; i < 2; ++i) {
         m.customTextures[i] = m_textures.gpuIndex(d.customTextures[i]);

@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Rocks_Grass/Color.jpg",
+  "metalRoughTexture": "Rocks_Grass/ORM.jpg",
+  "normalTexture": "Rocks_Grass/Normal.jpg",
+  "uvScale": 0.625
+}

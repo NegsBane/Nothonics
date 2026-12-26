@@ -36,6 +36,7 @@ struct CreatureLook {
     u32 heads = 1, tails = 1;
     bool glowingEyes = false, glows = false, squat = false, longNeck = false, sabres = false, flies = false;
     f32 detail = 1.0f; // see Sculptor
+    Name model;        // where bodies come from models: this one, "Phoenix", whatever the other words say
 };
 // As readFolk().
 void readCreature(const JsonValue& json, CreatureLook& look);
@@ -86,6 +87,7 @@ struct CreatureKit {
     CreatureRig rig;
     CreatureLook look;
 };
+void makeCreatureRig(const CreatureLook& look, CreatureKit& kit);  // only skeleton and rig, for a body that comes from somewhere else
 void makeCreatureMesh(const CreatureLook& look, CreatureKit& kit); // skeleton, rig and mesh
 void makeCreature(runtime::Engine& engine, const CreatureLook& look, CreatureKit& kit);
 
@@ -110,9 +112,13 @@ public:
 
     // Each frame
     void update(f32 dt);
+    // An attack is shown as its body would do it: a wolf lunges and snaps, a bear rears and swipes, a spider stabs with its
+    // front legs, a snake cracks like a whip, a bird dives with its claws first, a swarm pours forward. It gathers itself,
+    // lands at `untilStrike() == 0` and comes back. Large bodies take longer for all of it.
     bool act(Act what, f32 pace = 1.0f); // true when it begins
     bool strikes();                      // once per attack: now it hurts what is in front of it
     Act favorite(u32 which) const;       // attacks that suit its body
+    Vec3 striker() const;                // what the attack that runs, or ran last, strikes with, in the world: a mouth, a paw, the end of a tail
     void hurt(Vec3 push, bool flinches);
     void die();
     f32 deadFor() const { return m_act == Act::Dead ? m_clock : 0.0f; }
@@ -150,6 +156,8 @@ private:
     f32 m_size = 1.0f, m_radius = 0.3f, m_halfHeight = 0.1f;
     Act m_act = Act::Ready;
     f32 m_clock = 0.0f, m_pace = 1.0f, m_time = 0.0f, m_phase = 0.0f, m_looks = 0.0f, m_looking = 0.0f, m_flinch = 0.0f, m_speed = 0.0f, m_turned = 0.0f, m_shownYaw = 0.0f;
+    f32 m_strikeAt = 0.0f, m_ends = 0.0f, m_lunge = 0.0f; // of the act: seconds at pace 1, m/s
+    u8 m_manner = 0;
     bool m_struck = false, m_other = false;
     Vec3 m_velocity{}, m_push{}, m_look{}, m_lookLocal{0, 0, -1};
     u32 m_steps = 0;

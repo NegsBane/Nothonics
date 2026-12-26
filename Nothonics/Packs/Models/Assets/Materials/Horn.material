@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Horn/Color.jpg",
+  "metalRoughTexture": "Horn/ORM.jpg",
+  "normalTexture": "Horn/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

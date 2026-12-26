@@ -2,6 +2,7 @@
 
 #include <Nothonics/Packs/Basics/Effects.h>
 #include <Nothonics/Packs/Basics/Sounds.h>
+#include <Nothonics/Packs/Basics/Spells.h>
 #include <Nothonics/Packs/Basics/Surfaces.h>
 #include <Nothonics/Test/Test.h>
 
@@ -53,5 +54,69 @@ NT_TEST(Basics, EffectsThatLoopSaySo) {
         for (const render::EffectEmitter& emitter : effect.emitters) {
             for (const auto& sub : emitter.sub) NT_EXPECT(sub.emitter < effect.emitters.size());
         }
+    }
+}
+
+// Every kind of spell has every part; none of them runs away with the particles, and all of them end.
+NT_TEST(Basics, SpellsOfEveryKindAreBoundedAndEnd) {
+    using namespace render;
+    const auto plays = [](const EffectDesc& desc, f32 seconds, bool stops, u32& most) { // true: it is over after that long
+        ParticleEffects effects;
+        const EffectId id = effects.play(desc, Vec3{0, 1, 0});
+        for (f32 time = 0.0f; time < seconds; time += 1.0f / 60.0f) {
+            if (stops && time > 1.5f) effects.stop(id);
+            effects.move(id, Mat4::translation({time * 18.0f, 1, 0})); // as if it flew
+            effects.update(1.0f / 60.0f);
+            most = max(most, effects.particleCount());
+        }
+        return !effects.alive(id);
+    };
+    for (u32 k = 0; k < static_cast<u32>(SpellKind::Count); ++k) {
+        const SpellKind kind = static_cast<SpellKind>(k);
+        NT_EXPECT(spellKindNamed(nameOf(kind)) == kind);
+        const SpellLook look{kind, colorFromHex(0x9ADCFF)};
+        const EffectDesc loops[] = {makeSpellCharge(look), makeSpellFlight(look)};
+        for (const EffectDesc& effect : loops) {
+            u32 most = 0;
+            NT_EXPECT(effect.loops && !effect.emitters.empty());
+            NT_EXPECT(plays(effect, 12.0f, true, most)); // the ribbon of a flight is cut by the game; left alone it lasts 8 seconds
+            NT_EXPECT(most > 0u && most <= 260u);
+        }
+        NT_EXPECT(makeSpellFlight(look).emitters[0].draw == EffectDraw::Trails);
+        const EffectDesc once[] = {makeSpellImpact(look), makeSpellImpact(look, 6.0f), makeSpellAura(look), makeSpellWave(look, 9.0f), makeSpellBreath(look, 15.0f)};
+        for (const EffectDesc& effect : once) {
+            u32 most = 0;
+            NT_EXPECT(!effect.loops && !effect.emitters.empty());
+            NT_EXPECT(plays(effect, 9.0f, false, most));
+            NT_EXPECT(most > 0u && most <= 520u);
+            for (const EffectEmitter& emitter : effect.emitters) {
+                for (const auto& sub : emitter.sub) NT_EXPECT(sub.emitter < effect.emitters.size());
+            }
+        }
+    }
+    NT_EXPECT(spellKindNamed("no such thing") == SpellKind::Plain);
+    // The ribbons of a boon wind upwards around whoever gets it
+    {
+        ParticleEffects effects;
+        const EffectId boon = effects.play(makeSpellAura({SpellKind::Boon}), Vec3{});
+        for (u32 i = 0; i < 36; ++i) effects.update(1.0f / 60.0f);
+        f32 highest = 0.0f;
+        for (const EffectParticle& p : effects.particles(boon, 1)) highest = max(highest, p.position.y);
+        NT_EXPECT(effects.particles(boon, 1).size() >= 9u);
+        NT_EXPECT(highest > 0.5f && highest < 2.5f);
+    }
+    // A beam is as many pieces as it is given, and gone in half a second
+    ParticleEffects effects;
+    const EffectId beam = effects.play(makeSpellBeam({SpellKind::Lightning}), Vec3{});
+    addSpellBeam(effects, beam, {0, 1, 0}, {0, 1, 40}, 3);
+    NT_EXPECT(effects.particleCount() > 30u && effects.particleCount() <= 280u);
+    for (u32 i = 0; i < 30; ++i) effects.update(1.0f / 60.0f);
+    NT_EXPECT(!effects.alive(beam));
+    // The pictures are white, with something in them
+    const asset::Image pictures[] = {makeRingPicture(32), makeStarPicture(32), makeShardPicture(32), makePuffPicture(32), makeStreakPicture(32), makeBandPicture(32)};
+    for (const asset::Image& image : pictures) {
+        u32 seen = 0;
+        for (u32 i = 0; i < 32 * 32; ++i) seen += image.pixels[i * 4 + 3] > 100;
+        NT_EXPECT(image.width == 32u && seen > 20u && seen < 32u * 32u * 3u / 4u && image.pixels[3] < 30);
     }
 }

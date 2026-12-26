@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Rocks_SnowRock1/Color.jpg",
+  "metalRoughTexture": "Rocks_SnowRock1/ORM.jpg",
+  "normalTexture": "Rocks_SnowRock1/Normal.jpg"
+}

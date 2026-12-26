@@ -440,7 +440,7 @@ void Engine::update(f64 deltaSeconds) {
     m_vehicleSync->show();
     m_shots.show(static_cast<f32>(m_timestep.alpha()));
     m_softSync->show(static_cast<f32>(m_timestep.alpha()));
-    m_waterSync->show(static_cast<f32>(m_timestep.alpha()), static_cast<f32>(m_time.fixedStep));
+    m_waterSync->show(static_cast<f32>(m_timestep.alpha()), static_cast<f32>(m_time.fixedStep), m_vesselSync->dry());
     ecs::propagateTransforms(*m_world);
     if (lateSystems.systemCount() > 0 || m_scripts->hasLate()) {
         m_scripts->lateUpdate(delta);
@@ -575,7 +575,8 @@ gameplay::CameraHit Engine::cameraTouches(Vec3 from, Vec3 to, f32 radius, Entity
 }
 f32 Engine::cameraBlocked(Vec3 from, Vec3 to, f32 radius, Entity ignore, Span<const Entity> ignoreAlso) const {
     physics::QueryFilter filter;
-    filter.dynamics = false, filter.layers = ~unseenLayers;
+    // Things that move do not hold it up, except for the walls of a ship around somebody inside of it.
+    filter.dynamics = m_physicsSync->fields().dryAt(from), filter.layers = ~unseenLayers;
     if (!ignore.isNull()) filter.ignore = bodyOf(ignore);
     Array<physics::BodyId> others;
     for (const Entity& entity : ignoreAlso) others.push(bodyOf(entity));

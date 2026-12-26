@@ -1,0 +1,1299 @@
+{
+"ApronF_1": {
+"hides": [
+"BodyTorso"
+],
+"long": false,
+"sleeves": "elbow"
+},
+"ApronF_2": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"ApronF_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"ApronF_4": {
+"hides": [
+"BodyTorso"
+],
+"long": false,
+"sleeves": "elbow"
+},
+"ApronM_1": {
+"hides": [
+"BodyTorso"
+],
+"long": false,
+"sleeves": "elbow"
+},
+"ApronM_2": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": false,
+"sleeves": "wide"
+},
+"ApronM_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": false,
+"sleeves": "wide"
+},
+"ApronM_4": {
+"hides": [
+"BodyTorso"
+],
+"long": false,
+"sleeves": "elbow"
+},
+"ArmorF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"stiff": true,
+"sleeves": "long"
+},
+"ArmorF_2": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"stiff": true,
+"sleeves": "long"
+},
+"ArmorF_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"stiff": true,
+"sleeves": "long"
+},
+"ArmorF_4": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"stiff": true,
+"sleeves": "long"
+},
+"ArmorM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"stiff": true,
+"sleeves": "long"
+},
+"ArmorM_2": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"stiff": true,
+"sleeves": "long"
+},
+"ArmorM_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"stiff": true,
+"sleeves": "long"
+},
+"ArmorM_4": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"stiff": true,
+"sleeves": "long"
+},
+"Backpack_1": {
+"hides": []
+},
+"Backpack_2": {
+"hides": []
+},
+"Backpack_3": {
+"hides": []
+},
+"Backpack_4": {
+"hides": []
+},
+"BeltBottles_1": {
+"hides": []
+},
+"BeltBottles_2": {
+"hides": []
+},
+"BeltBottles_3": {
+"hides": []
+},
+"Boots_1": {
+"hides": [
+"BodyFeet"
+]
+},
+"Boots_2": {
+"hides": [
+"BodyFeet"
+]
+},
+"Boots_3": {
+"hides": [
+"BodyFeet"
+]
+},
+"Boots_4": {
+"hides": [
+"BodyFeet"
+]
+},
+"Boots_5": {
+"hides": [
+"BodyFeet"
+]
+},
+"Bracers_1": {
+"hides": []
+},
+"Bracers_2": {
+"hides": []
+},
+"Bracers_3": {
+"hides": []
+},
+"Bracers_4": {
+"hides": []
+},
+"Cap_1": {
+"hair": "hide",
+"hides": []
+},
+"Cap_2": {
+"hair": "keep",
+"hides": []
+},
+"Cap_3": {
+"hair": "keep",
+"hides": []
+},
+"Circlet_1": {
+"hair": "keep",
+"hides": []
+},
+"Circlet_2": {
+"hair": "keep",
+"hides": []
+},
+"Circlet_3": {
+"hair": "keep",
+"hides": []
+},
+"Clasp_1": {
+"hides": []
+},
+"Clasp_2": {
+"hides": []
+},
+"Clasp_3": {
+"hides": []
+},
+"CoatF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"CoatF_2": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"CoatF_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": false,
+"sleeves": "wide"
+},
+"CoatF_4": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"CoatM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"CoatM_2": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"CoatM_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": false,
+"sleeves": "wide"
+},
+"CoatM_4": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"CrestedHelm_1": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"CrestedHelm_2": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"CrestedHelm_3": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"CrestedHelm_4": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"Cuisses_1": {
+"hides": []
+},
+"Cuisses_2": {
+"hides": []
+},
+"Cuisses_3": {
+"hides": []
+},
+"DressF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "long"
+},
+"DressF_2": {
+"hides": [
+"BodyTorso"
+],
+"long": true,
+"sleeves": "none"
+},
+"DressF_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "long"
+},
+"DressF_4": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"EarsFin_1": {
+"hides": []
+},
+"EarsFin_2": {
+"hides": []
+},
+"EarsFin_3": {
+"hides": []
+},
+"EarsLong_1": {
+"hides": []
+},
+"EarsLong_2": {
+"hides": []
+},
+"EarsLong_3": {
+"hides": []
+},
+"EarsPointed_1": {
+"hides": []
+},
+"EarsPointed_2": {
+"hides": []
+},
+"EarsPointed_3": {
+"hides": []
+},
+"EarsRound_1": {
+"hides": []
+},
+"EarsRound_2": {
+"hides": []
+},
+"EarsRound_3": {
+"hides": []
+},
+"Fangs_1": {
+"hides": []
+},
+"Fangs_2": {
+"hides": []
+},
+"Fangs_3": {
+"hides": []
+},
+"FlatCap_1": {
+"hair": "keep",
+"hides": []
+},
+"FlatCap_2": {
+"hair": "keep",
+"hides": []
+},
+"FlatCap_3": {
+"hair": "keep",
+"hides": []
+},
+"FursF_1": {
+"hides": [
+"BodyTorso"
+],
+"bare": true,
+"sleeves": "none"
+},
+"FursF_2": {
+"hides": [
+"BodyTorso"
+],
+"bare": true,
+"sleeves": "none"
+},
+"FursF_3": {
+"hides": [
+"BodyTorso"
+],
+"bare": true,
+"sleeves": "none"
+},
+"FursF_4": {
+"hides": [
+"BodyTorso"
+],
+"bare": true,
+"sleeves": "none"
+},
+"FursM_1": {
+"hides": [
+"BodyTorso"
+],
+"bare": true,
+"sleeves": "none"
+},
+"FursM_2": {
+"hides": [
+"BodyTorso"
+],
+"bare": true,
+"sleeves": "none"
+},
+"FursM_3": {
+"hides": [
+"BodyTorso"
+],
+"bare": true,
+"sleeves": "none"
+},
+"FursM_4": {
+"hides": [
+"BodyTorso"
+],
+"bare": true,
+"sleeves": "none"
+},
+"Gauntlets_1": {
+"hides": [
+"BodyHands"
+],
+"poses": [
+"GauntletsFist",
+"GauntletsOpen"
+]
+},
+"Gauntlets_2": {
+"hides": [
+"BodyHands"
+],
+"poses": [
+"GauntletsFist",
+"GauntletsOpen"
+]
+},
+"Gauntlets_3": {
+"hides": [
+"BodyHands"
+],
+"poses": [
+"GauntletsFist",
+"GauntletsOpen"
+]
+},
+"Gloves_1": {
+"hides": [
+"BodyHands"
+],
+"poses": [
+"GlovesFist",
+"GlovesOpen"
+]
+},
+"Gloves_2": {
+"hides": [
+"BodyHands"
+],
+"poses": [
+"GlovesFist",
+"GlovesOpen"
+]
+},
+"Gloves_3": {
+"hides": [
+"BodyHands"
+],
+"poses": [
+"GlovesFist",
+"GlovesOpen"
+]
+},
+"GreatHelm_1": {
+"hair": "hide",
+"ears": "hide",
+"hides": [],
+"hidesFace": true
+},
+"GreatHelm_2": {
+"hair": "hide",
+"ears": "hide",
+"hides": [],
+"hidesFace": true
+},
+"GreatHelm_3": {
+"hair": "hide",
+"ears": "hide",
+"hides": [],
+"hidesFace": true
+},
+"Greaves_1": {
+"hides": []
+},
+"Greaves_2": {
+"hides": []
+},
+"Greaves_3": {
+"hides": []
+},
+"HeadApe_1": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadApe_2": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadBat_1": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadBat_2": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadBeak_1": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadBeak_2": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadBlank_1": {
+"hides": [],
+"hair": true,
+"ears": true
+},
+"HeadBlank_2": {
+"hides": [],
+"hair": true,
+"ears": true
+},
+"HeadBull_1": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadBull_2": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadCat_1": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadCat_2": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadDog_1": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadDog_2": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadDragonfolk_1": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadDragonfolk_2": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadDragonfolk_3": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadDragonfolk_4": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadFish_1": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadFish_2": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadHorse_1": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadHorse_2": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadLizard_1": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadLizard_2": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadSack_1": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadSack_2": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadSkull_1": {
+"hides": [
+"BodyTorso"
+],
+"hair": true,
+"ears": false,
+"bones": true
+},
+"HeadSkull_2": {
+"hides": [
+"BodyTorso"
+],
+"hair": true,
+"ears": false,
+"bones": true
+},
+"HeadSkull_3": {
+"hides": [
+"BodyTorso"
+],
+"hair": true,
+"ears": false,
+"bones": true
+},
+"HeadStone_1": {
+"hides": [],
+"hair": false,
+"ears": true
+},
+"HeadStone_2": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadStone_3": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadWraps_1": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"HeadWraps_2": {
+"hides": [],
+"hair": false,
+"ears": false
+},
+"Headband_1": {
+"hair": "keep",
+"hides": []
+},
+"Headband_2": {
+"hair": "keep",
+"hides": []
+},
+"Headband_3": {
+"hair": "keep",
+"hides": []
+},
+"Helmet_1": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"Helmet_2": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"Helmet_3": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"Helmet_4": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"Hood_1": {
+"hair": "hide",
+"hides": []
+},
+"Hood_2": {
+"hair": "hide",
+"hides": []
+},
+"Hood_3": {
+"hair": "hide",
+"hides": []
+},
+"HornsBull_1": {
+"hides": []
+},
+"HornsBull_2": {
+"hides": []
+},
+"HornsBull_3": {
+"hides": []
+},
+"HornsSingle_1": {
+"hides": []
+},
+"HornsSingle_2": {
+"hides": []
+},
+"HornsSingle_3": {
+"hides": []
+},
+"HornsSwept_1": {
+"hides": []
+},
+"HornsSwept_2": {
+"hides": []
+},
+"HornsSwept_3": {
+"hides": []
+},
+"Jewelry_1": {
+"hides": [],
+"nodes": [
+"Necklace",
+"Earrings"
+]
+},
+"Jewelry_2": {
+"hides": [],
+"nodes": [
+"Necklace",
+"Earrings"
+]
+},
+"Jewelry_3": {
+"hides": [],
+"nodes": [
+"Necklace",
+"Earrings"
+]
+},
+"KettleHat_1": {
+"hair": "flat",
+"ears": "keep",
+"hides": []
+},
+"KettleHat_2": {
+"hair": "flat",
+"ears": "keep",
+"hides": []
+},
+"KettleHat_3": {
+"hair": "flat",
+"ears": "keep",
+"hides": []
+},
+"LeafCrown_1": {
+"hair": "keep",
+"hides": []
+},
+"LeafCrown_2": {
+"hair": "keep",
+"hides": []
+},
+"LeafCrown_3": {
+"hair": "keep",
+"hides": []
+},
+"Poleyns_1": {
+"hides": []
+},
+"Poleyns_2": {
+"hides": []
+},
+"Poleyns_3": {
+"hides": []
+},
+"Pouches_1": {
+"hides": []
+},
+"Pouches_2": {
+"hides": []
+},
+"Pouches_3": {
+"hides": []
+},
+"RobeF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"RobeF_2": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"RobeF_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"RobeF_4": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"RobeM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"RobeM_2": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"RobeM_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"RobeM_4": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"sleeves": "wide"
+},
+"Sabatons_1": {
+"hides": [
+"BodyFeet"
+]
+},
+"Sabatons_2": {
+"hides": [
+"BodyFeet"
+]
+},
+"Sabatons_3": {
+"hides": [
+"BodyFeet"
+]
+},
+"Sallet_1": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"Sallet_2": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"Sallet_3": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"Sallet_4": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"Sallet_5": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"Sandals_1": {
+"hides": []
+},
+"Sandals_2": {
+"hides": []
+},
+"Scarf_1": {
+"hair": "hide",
+"hides": []
+},
+"Scarf_2": {
+"hair": "hide",
+"hides": []
+},
+"Scarf_3": {
+"hair": "hide",
+"hides": []
+},
+"Shell_1": {
+"hides": []
+},
+"Shell_2": {
+"hides": []
+},
+"ShoulderPlates_1": {
+"hides": []
+},
+"ShoulderPlates_2": {
+"hides": []
+},
+"ShoulderPlates_3": {
+"hides": []
+},
+"ShoulderPlates_4": {
+"hides": []
+},
+"ShroudF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"floating": true,
+"sleeves": "wide"
+},
+"ShroudF_2": {
+"hides": [
+"BodyTorso"
+],
+"long": true,
+"floating": true,
+"sleeves": "elbow"
+},
+"ShroudF_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"floating": true,
+"sleeves": "wide"
+},
+"ShroudF_4": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"floating": true,
+"sleeves": "wide"
+},
+"ShroudM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"floating": true,
+"sleeves": "wide"
+},
+"ShroudM_2": {
+"hides": [
+"BodyTorso"
+],
+"long": true,
+"floating": true,
+"sleeves": "elbow"
+},
+"ShroudM_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"floating": true,
+"sleeves": "wide"
+},
+"ShroudM_4": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"long": true,
+"floating": true,
+"sleeves": "wide"
+},
+"SkullCap_1": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"SkullCap_2": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"SkullCap_3": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"SkullCap_4": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"Slippers_1": {
+"hides": []
+},
+"Slippers_2": {
+"hides": []
+},
+"Slippers_3": {
+"hides": []
+},
+"Straw_1": {
+"hair": "keep",
+"hides": []
+},
+"Straw_2": {
+"hair": "keep",
+"hides": []
+},
+"Straw_3": {
+"hair": "keep",
+"hides": []
+},
+"Tail_1": {
+"hides": []
+},
+"Tail_2": {
+"hides": []
+},
+"Tail_3": {
+"hides": []
+},
+"Tail_4": {
+"hides": []
+},
+"TallHat_1": {
+"hair": "keep",
+"hides": []
+},
+"TallHat_2": {
+"hair": "keep",
+"hides": []
+},
+"TallHat_3": {
+"hair": "keep",
+"hides": []
+},
+"TrousersF_1": {
+"hides": [
+"BodyLegs"
+]
+},
+"TrousersF_2": {
+"hides": [
+"BodyLegs"
+]
+},
+"TrousersF_3": {
+"hides": [
+"BodyLegs"
+]
+},
+"TrousersM_1": {
+"hides": [
+"BodyLegs"
+]
+},
+"TrousersM_2": {
+"hides": [
+"BodyLegs"
+]
+},
+"TrousersM_3": {
+"hides": [
+"BodyLegs"
+]
+},
+"TunicF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long"
+},
+"TunicF_2": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide"
+},
+"TunicF_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide"
+},
+"TunicF_4": {
+"hides": [
+"BodyTorso"
+],
+"sleeves": "elbow"
+},
+"TunicM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long"
+},
+"TunicM_2": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide"
+},
+"TunicM_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide"
+},
+"TunicM_4": {
+"hides": [
+"BodyTorso"
+],
+"sleeves": "elbow"
+},
+"Tusks_1": {
+"hides": []
+},
+"Tusks_2": {
+"hides": []
+},
+"Tusks_3": {
+"hides": []
+},
+"VestF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide"
+},
+"VestF_2": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide"
+},
+"VestF_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide"
+},
+"VestF_4": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide"
+},
+"VestM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide"
+},
+"VestM_2": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide"
+},
+"VestM_3": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide"
+},
+"VestM_4": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide"
+},
+"WingsBat_1": {
+"hides": []
+},
+"WingsBat_2": {
+"hides": []
+},
+"WingsFeathered_1": {
+"hides": []
+},
+"WingsFeathered_2": {
+"hides": []
+},
+"WizardHat_1": {
+"hair": "keep",
+"hides": []
+},
+"WizardHat_2": {
+"hair": "keep",
+"hides": []
+},
+"WizardHat_3": {
+"hair": "keep",
+"hides": []
+}
+}

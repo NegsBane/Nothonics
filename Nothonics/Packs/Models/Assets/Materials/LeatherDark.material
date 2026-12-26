@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "LeatherDark/Color.jpg",
+  "metalRoughTexture": "LeatherDark/ORM.jpg",
+  "normalTexture": "LeatherDark/Normal.jpg",
+  "uvScale": 2
+}

@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Wicker/Color.jpg",
+  "metalRoughTexture": "Wicker/ORM.jpg",
+  "normalTexture": "Wicker/Normal.jpg",
+  "uvScale": 2
+}

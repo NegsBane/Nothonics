@@ -1,11 +1,15 @@
 #include <Nothonics/Packs/Seafaring/Ship.h>
 
+#include "ShipShape.h"
+
+#include <Nothonics/Core/Log.h>
 #include <Nothonics/Geometry/ModelFile.h>
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Packs/Basics/Effects.h>
 #include <Nothonics/Packs/Basics/Sounds.h>
 #include <Nothonics/Packs/Basics/Surfaces.h>
+#include <Nothonics/Runtime/Flicker.h>
 
 namespace nt::packs::seafaring {
 
@@ -34,17 +38,35 @@ asset::Image pieced(const asset::Image& from, u32 width, u32 height, Vec2 repeat
     return image;
 }
 
+// The average colors of the library's surfaces: what is painted on them is meant against these
+struct Average {
+    const char* surface;
+    LinearColor color;
+};
+constexpr Average kAverages[] = {
+    {"WoodOak", {0.197f, 0.101f, 0.041f, 1}}, {"WoodDark", {0.05f, 0.024f, 0.014f, 1}}, {"WoodOld", {0.152f, 0.136f, 0.109f, 1}}, {"WoodPale", {0.489f, 0.303f, 0.137f, 1}},
+    {"WoodRed", {0.179f, 0.068f, 0.035f, 1}}, {"WoodPainted", {0.672f, 0.661f, 0.643f, 1}}, {"Brass", {0.504f, 0.314f, 0.088f, 1}}, {"Gold", {0.723f, 0.423f, 0.086f, 1}},
+    {"BronzeGreen", {0.139f, 0.177f, 0.118f, 1}}, {"Cloth", {0.732f, 0.732f, 0.732f, 1}}, {"Carpet", {0.732f, 0.732f, 0.732f, 1}},
+};
+LinearColor against(StringView surface, u32 hex, f32 much) {
+    for (const Average& known : kAverages) {
+        if (surface != known.surface) continue;
+        const LinearColor c = colorFromHex(hex), &a = known.color;
+        const auto one = [&](f32 wanted, f32 is) { return lerp(1.0f, min(wanted / is, 5.0f), much); };
+        return {one(c.r, a.r), one(c.g, a.g), one(c.b, a.b), 1};
+    }
+    return {1, 1, 1, 1};
+}
+
 constexpr Vec2 kSailSize{8.4f, 4.5f}; // meters that the picture of a sail covers
 
 } // namespace
 
 // --- The kit ------------------------------------------------------------------------------------------------------------------------
 
-bool ShipKit::make(Engine& engine) {
-    m_engine = &engine;
-    ShipParts parts;
-    buildShip(parts, plan);
-    describeVessel(plan, vessel);
+bool ShipKit::make(Engine& engine, models::ModelLibrary* library, u32 version) {
+    m_engine = &engine, m_library = library, m_version = clamp(version, 1u, kShipVersions), m_ready = false;
+    m_shape.reset(), m_surfaces.clear(), extras.clear();
     render::Scene* const scene = engine.headless() ? nullptr : &engine.scene();
     if (scene) {
         const auto textures = [&](const basics::SurfaceTextures& surface, render::MaterialDesc& desc) {
@@ -69,19 +91,7 @@ bool ShipKit::make(Engine& engine) {
         base.sail.doubleSided = true;
         m_figures.clear(), m_patches.clear();
         for (u32 i = 0; i < figureNames().size(); ++i) m_figures.push(render::kInvalidMesh);
-        for (u32 i = 0; i < plan.repairs.size(); ++i) m_patches.push(render::kInvalidMesh);
-        hammer = scene->addMesh(buildHammer(), "Hammer");
-        for (u32 i = 0; i < kSails; ++i) {
-            const ShipPlan::SailSpot& spot = plan.sails[i];
-            yards[i] = spot.square ? scene->addMesh(buildYard(spot.yard), "Yard") : i == 4 ? scene->addMesh(buildSpars(spot), "Spars") : render::kInvalidMesh;
-            bundles[i] = spot.square ? scene->addMesh(buildBundle(spot.yard), "Furled sail") : render::kInvalidMesh;
-        }
-        geometry::Mesh ropes;
-        for (u32 m = 0; m < kMasts; ++m) {
-            buildRigging(plan, m, ropes);
-            rigging[m] = scene->addMesh(ropes, "Rigging");
-        }
-        barrel = scene->addMesh(buildBarrel(), "Cannon"), wheel = scene->addMesh(buildWheel(), "Wheel"), rudder = scene->addMesh(buildRudder(), "Rudder");
+        hammer = scene->addMesh(buildHammer(), "Hammer"), barrel = scene->addMesh(buildBarrel(), "Cannon");
         ball = scene->addMesh(geometry::makeIcoSphere(0.1f, 2).toMesh(), "Cannonball");
     }
     for (u32 i = 0; i < 3; ++i) {
@@ -97,9 +107,144 @@ bool ShipKit::make(Engine& engine) {
     basics::addDust(splinters, kWood, 12, 1.5f, 0.35f, 1.4f, 0.4f, 6000.0f);
     sand = basics::makeSplinters(kSand, 50, 0.03f, 8.0f, 9000.0f);
     basics::addDust(sand, kSand, 14, 2.2f, 0.5f, 1.8f, 0.45f, 9000.0f);
+    if (!library) return makeOwn();
+    if (!engine.assets().hasLoader<ShipShape>()) engine.assets().registerLoader<ShipShape>({
+        .load =
+            [](ShipShape& shape, asset::LoadContext& context) {
+                // Models/Ship/SideLeft_2.glb, and with it all others of version 2
+                const StringView path = context.path();
+                const usize end = path.find(".glb");
+                if (end == StringView::kNotFound || end == 0) return context.fail("a ship is made from its SideLeft");
+                const char number = path[static_cast<u32>(end) - 1];
+                const auto file = [&](StringView name, Array<u8>& out) {
+                    Span<const u8> bytes;
+                    if (!context.file(name, bytes)) return false;
+                    out.reserve(static_cast<u32>(bytes.size()));
+                    for (const u8 b : bytes) out.push(b);
+                    return true;
+                };
+                String error;
+                bool read = true;
+                Array<geometry::ModelData> files;
+                for (const char* const name : kShipFiles) read = geometry::loadModel(String::format("%s_%c.glb", name, number).view(), file, files.emplace(), &error) && read;
+                if (context.waiting()) return false;
+                if (!read) return context.fail("%s", error.cStr());
+                return readShip(files.span(), shape) ? true : context.fail("the parts do not make a ship");
+            },
+        .finish =
+            [](ShipShape& shape, void* user) {
+                Engine& e = *static_cast<Engine*>(user);
+                shape.model.show(e.headless() ? nullptr : &e.scene(), {});
+                return true;
+            },
+        .user = &engine,
+    });
+    m_shape = engine.assets().load<ShipShape>(String::format("Models/Ship/%s_%u.glb", kShipFiles[0], m_version).view());
+    return true;
+}
+
+// Of the program's own shapes
+bool ShipKit::makeOwn() {
+    ShipParts parts;
+    buildShip(parts, plan);
+    describeVessel(plan, vessel);
+    render::Scene* const scene = m_engine->headless() ? nullptr : &m_engine->scene();
     Array<render::MaterialId> usual;
-    if (scene) usual.push(scene->addMaterial({}));
-    return model.build(scene, parts.parts, {}, 0.03f, usual.span());
+    if (scene) {
+        for (u32 i = 0; i < plan.repairs.size(); ++i) m_patches.push(render::kInvalidMesh);
+        for (u32 i = 0; i < kSails; ++i) {
+            const ShipPlan::SailSpot& spot = plan.sails[i];
+            yards[i] = spot.square ? scene->addMesh(buildYard(spot.yard), "Yard") : i == 4 ? scene->addMesh(buildSpars(spot), "Spars") : render::kInvalidMesh;
+            bundles[i] = spot.square ? scene->addMesh(buildBundle(spot.yard), "Furled sail") : render::kInvalidMesh;
+        }
+        geometry::Mesh ropes;
+        for (u32 m = 0; m < kMasts; ++m) {
+            buildRigging(plan, m, ropes);
+            rigging[m] = scene->addMesh(ropes, "Rigging");
+        }
+        wheel = scene->addMesh(buildWheel(), "Wheel"), rudder = scene->addMesh(buildRudder(), "Rudder");
+        for (u32 d = 0; d < 2; ++d) doors[d] = scene->addMesh(buildDoor(plan.doors[d].side), "Door");
+        usual.push(scene->addMaterial({}));
+    }
+    return m_ready = model.build(scene, parts.parts, {}, 0.03f, usual.span());
+}
+
+bool ShipKit::update() {
+    if (m_ready || !m_library) return m_ready;
+    if (m_shape.state() == asset::AssetState::Failed) {
+        NT_LOG_WARNING("Ship", "The models of the ship are not there: a simpler one takes its place");
+        m_shape.reset(), m_library = nullptr;
+        return makeOwn();
+    }
+    const ShipShape* const shape = m_shape.get();
+    if (!shape) return false;
+    if (m_engine->headless()) {
+        take(*shape);
+        return m_ready = true;
+    }
+    if (m_surfaces.empty()) {
+        const auto want = [&](StringView name) {
+            if (name.empty()) return;
+            for (const Surface& known : m_surfaces) {
+                if (known.name.view() == name) return;
+            }
+            Surface& one = m_surfaces.emplace();
+            one.name = String(name), one.file = m_engine->assets().load<RenderMaterial>(String::format("Materials/%s.material", one.name.cStr()).view());
+        };
+        for (const ShipShape::Look& look : shape->looks) want(look.surface.view());
+        want("Gold"), want("WoodPainted"); // figures
+    }
+    for (const Surface& surface : m_surfaces) {
+        if (!surface.file.get() && surface.file.state() != asset::AssetState::Failed) return false;
+    }
+    take(*shape);
+    return m_ready = true;
+}
+
+void ShipKit::take(const ShipShape& shape) {
+    plan = shape.plan;
+    describeVessel(plan, vessel);
+    if (m_engine->headless()) return;
+    render::Scene& scene = m_engine->scene();
+    for (u32 i = 0; i < plan.repairs.size(); ++i) m_patches.push(render::kInvalidMesh);
+    for (u32 i = 0; i < kSails; ++i) yards[i] = bundles[i] = render::kInvalidMesh;
+    for (const ShipShape::Piece& piece : shape.pieces) {
+        const StringView name = piece.name.view();
+        if (name == "patch") continue; // cut for each place
+        const render::MeshId mesh = scene.addMesh(piece.mesh, "Ship", piece.lods.span());
+        const u32 last = static_cast<u32>(name[name.size() - 1] - '0');
+        if (name == "wheel") wheel = mesh;
+        else if (name == "rudder") rudder = mesh;
+        else if (name.startsWith("yard") && last < kSails) yards[last] = mesh;
+        else if (name.startsWith("spars") && last < kSails) yards[last] = mesh;
+        else if (name.startsWith("bundle") && last < kSails) bundles[last] = mesh;
+        else if (name.startsWith("rigging") && last < kMasts) rigging[last] = mesh;
+        else if (name.startsWith("door") && last < 2) doors[last] = mesh;
+        else if (name.startsWith("on")) {
+            u32 part = 0;
+            for (u32 i = 2; i < name.size() && name[i] >= '0' && name[i] <= '9'; ++i) part = part * 10 + static_cast<u32>(name[i] - '0');
+            if (part < plan.repairs.size()) extras.push(Extra{mesh, part});
+        }
+    }
+}
+
+const BreakableModel& ShipKit::hull() const { return shape() ? shape()->model : model; }
+
+bool ShipKit::surface(StringView name, const LinearColor& tint, render::MaterialDesc& out) const {
+    for (const Surface& known : m_surfaces) {
+        if (known.name.view() != name || !known.file.get()) continue;
+        out = known.file.get()->desc;
+        out.baseColor = {out.baseColor.r * tint.r, out.baseColor.g * tint.g, out.baseColor.b * tint.b, out.baseColor.a};
+        return true;
+    }
+    return false;
+}
+
+asset::AssetHandle<Model> ShipKit::figureModel(Figure which) const {
+    static constexpr const char* kFiles[] = {"Eagle", "Dragon", "Lion", "Horse", "Serpent", "Swan", "Skull", "SeaKing", "Spirit"};
+    if (!m_library || !shape() || which >= Figure::None) return {};
+    const u32 kind = models::findKind(String::format("Ship/Figure%s", kFiles[static_cast<u32>(which)]).view());
+    return m_library->load(kind, models::versionBy(kind, m_version));
 }
 
 render::MeshId ShipKit::figure(Figure which) const {
@@ -115,6 +260,17 @@ render::MeshId ShipKit::figure(Figure which) const {
 
 render::MeshId ShipKit::patch(u32 part) const {
     if (part >= m_patches.size() || plan.repairs[part].how != ShipPlan::Mending::Boards) return render::kInvalidMesh;
+    if (m_patches[part] == render::kInvalidMesh && shape()) {
+        for (const ShipShape::Piece& piece : shape()->pieces) {
+            if (!(piece.name == "patch")) continue;
+            const ShipPlan::Repair& repair = plan.repairs[part];
+            const Vec3 size{2.0f * repair.size.x / 1.2f, 2.0f * (repair.size.y + 0.09f) / 0.56f, 1.0f};
+            geometry::Mesh boards;
+            boards.append(piece.mesh, repair.patch.toMat4() * Transform{{}, {}, size}.toMat4());
+            if (repair.inside) boards.append(piece.mesh, repair.patch.toMat4() * Transform{{0, 0, -0.09f}, about({1, 0, 0}, kPi), size}.toMat4());
+            return m_patches[part] = m_engine->scene().addMesh(boards, "Patch");
+        }
+    }
     if (m_patches[part] == render::kInvalidMesh) m_patches[part] = m_engine->scene().addMesh(buildPatch(plan, part), "Patch");
     return m_patches[part];
 }
@@ -147,6 +303,7 @@ void ShipKit::show(const ShotEvent& event) const {
 
 void Ship::dress(const ShipLook& look) {
     if (!m_engine) return;
+    const ShipShape* const shape = m_kit->shape();
     const ShipLook before = m_look;
     m_look = look;
     if (m_engine->headless()) return;
@@ -157,6 +314,7 @@ void Ship::dress(const ShipLook& look) {
         m_materials.clear();
         for (u32 i = 0; i < kStuffs; ++i) m_materials.push(scene.addMaterial({}));
         m_plain = scene.addMaterial({}), m_emblem = scene.addMaterial({}), m_bundle = scene.addMaterial({}), m_flag = scene.addMaterial({});
+        for (u32 i = kStuffs; shape && i < shape->looks.size(); ++i) m_materials.push(shape->looks[i].sail ? m_bundle : scene.addMaterial({}));
         for (render::TextureId& picture : m_pictures) picture = render::kNoTexture;
     }
     const WoodKind& kind = woodKinds()[look.wood % woodKinds().size()];
@@ -184,6 +342,22 @@ void Ship::dress(const ShipLook& look) {
     render::MaterialDesc glass;
     glass.baseColor = {0.5f, 0.32f, 0.1f, 1}, glass.roughness = 0.12f, glass.emissive = {1.0f, 0.55f, 0.18f, 1}, glass.emissiveIntensity = 1400.0f;
     scene.setMaterial(m_materials[kGlass], glass);
+    if (shape) {
+        // The same colors on the surfaces of the library. Guns, glass and the band keep the program's own.
+        const u32 colors[] = {kind.hull, kind.bottom, 0, kind.deck, kind.timber, kind.dark, paint.metal, 0, 0, 0xB88A55, 0, paint.ground, 0, 0, 0, finish.color, kind.patch};
+        static_assert(sizeof(colors) / sizeof(colors[0]) == kStuffs);
+        for (u32 i = 0; i < shape->looks.size(); ++i) {
+            const ShipShape::Look& piece = shape->looks[i];
+            const u32 stuff = piece.stuff;
+            if (piece.sail || stuff == kBand || stuff == kGlass || stuff == kCarriage || stuff == kGun || stuff == kGunTrim) continue;
+            const StringView surface = stuff == kFigure ? StringView(finish.metallic > 0.5f ? "Gold" : "WoodPainted") : piece.surface.view();
+            LinearColor tint{1, 1, 1, 1};
+            if (piece.cloth) tint = against(surface, paint.ground, 0.85f);
+            else if (stuff < kStuffs && colors[stuff]) tint = against(surface, colors[stuff], stuff == kPaint || stuff == kFigure ? 1.0f : 0.8f);
+            render::MaterialDesc desc;
+            if (m_kit->surface(surface, tint, desc)) scene.setMaterial(m_materials[i], desc);
+        }
+    }
 
     // What is painted takes a moment, so only what is new
     const auto picture = [&](u32 slot, render::MaterialId material, render::MaterialDesc desc, const asset::Image& image) {
@@ -207,10 +381,21 @@ void Ship::dress(const ShipLook& look) {
         picture(3, m_flag, desc, paintSail(banner, m_kit->base.canvas, 384, 256, 1.5f, true));
     }
     if (m_figureShown < m_hung.size() && m_engine->world().alive(m_hung[m_figureShown].entity)) {
-        MeshRenderer* const shown = m_engine->world().getMut<MeshRenderer>(m_hung[m_figureShown].entity);
-        shown->mesh = m_kit->figure(static_cast<Figure>(look.figure % figureNames().size()));
-        shown->visible = shown->mesh != render::kInvalidMesh;
+        if (shape) {
+            if (before.figure != look.figure) showFigure();
+        } else {
+            MeshRenderer* const shown = m_engine->world().getMut<MeshRenderer>(m_hung[m_figureShown].entity);
+            shown->mesh = m_kit->figure(static_cast<Figure>(look.figure % figureNames().size()));
+            shown->visible = shown->mesh != render::kInvalidMesh;
+        }
     }
+}
+
+// One of the library, all of it of kFigure
+void Ship::showFigure() {
+    ModelAsset model(m_kit->figureModel(static_cast<Figure>(m_look.figure % figureNames().size())));
+    for (u32 i = 0; i < 4; ++i) model.looks.push(m_materials[kFigure]);
+    m_engine->world().add(m_hung[m_figureShown].entity, move(model));
 }
 
 u32 Ship::hang(render::MeshId mesh, u32 part, Transform place, Entity parent) {
@@ -231,7 +416,7 @@ void Ship::create(Engine& engine, const ShipKit& kit, Vec3 at, f32 facing, const
     m_hung.clear();
     dress(look);
     orders = {};
-    m_wheel = m_set = m_brace = m_swing = 0.0f, m_lost = 0, m_velocity = {}, m_spin = 0.0f;
+    m_wheel = m_set = m_brace = m_swing = m_door = 0.0f, m_lost = 0, m_velocity = {}, m_spin = 0.0f;
     for (f32& a : m_angles) a = 0.0f;
     for (Gun& gun : guns) gun = {};
     m_place = m_next = Transform{at, about(kUp, facing), Vec3{1.0f}};
@@ -240,25 +425,31 @@ void Ship::create(Engine& engine, const ShipKit& kit, Vec3 at, f32 facing, const
     m_damaged.clear();
 
     Breakable breakable;
-    breakable.model = &kit.model;
+    breakable.model = &kit.hull();
     breakable.materials = m_materials;
     breakable.desc.density = 520.0f;
     breakable.desc.toughness = 9000.0f;
     breakable.desc.crackRadius = 1.0f;
     breakable.desc.material.friction = 0.7f;
     breakable.desc.material.restitution = 0.05f;
+    static u32 ships = 0;
+    m_group = 0x5EA00000u + ++ships % 0xFFFFFu;
+    breakable.desc.filter.mask = ~ShipKit::kDoorLayer;
+    breakable.desc.filter.group = m_group;
     breakable.desc.debrisMass = 90.0f;
     breakable.desc.debrisFilter.layers = ShipKit::kDebrisLayer;
     ecs::World& world = engine.world();
-    entity = world.create(LocalTransform{m_place}, move(breakable), SailingVessel{.desc = &kit.vessel, .skin = &kit.plan.skin});
+    entity = world.create(LocalTransform{m_place}, move(breakable), SailingVessel{.desc = &kit.vessel, .skin = &kit.plan.skin, .dry = &kit.plan.dry});
 
     const ShipPlan& plan = kit.plan;
     for (u32 i = 0; i < kSails; ++i) {
         const ShipPlan::SailSpot& spot = plan.sails[i];
         m_yards[i] = hang(kit.yards[i], spot.part, Transform::fromTranslation(spot.pivot));
         m_bundles[i] = hang(kit.bundles[i], spot.part, Transform{}, m_hung[m_yards[i]].entity);
-        world.getMut<MeshRenderer>(m_hung[m_bundles[i]].entity)->materials.clear();
-        world.getMut<MeshRenderer>(m_hung[m_bundles[i]].entity)->materials.push(m_bundle);
+        if (!kit.shape()) {
+            world.getMut<MeshRenderer>(m_hung[m_bundles[i]].entity)->materials.clear();
+            world.getMut<MeshRenderer>(m_hung[m_bundles[i]].entity)->materials.push(m_bundle);
+        }
         m_sails[i] = makeUnique<Cloth>();
         // The picture on two of them, in the middle; the others show only its cloth
         const f32 wide = 2.0f * max(spot.corners[3].x, spot.corners[1].x) / kSailSize.x;
@@ -270,10 +461,22 @@ void Ship::create(Engine& engine, const ShipKit& kit, Vec3 at, f32 facing, const
     for (u32 g = 0; g < kGuns; ++g) m_barrels[g] = hang(kit.barrel, plan.guns[g].part, Transform::fromTranslation(plan.guns[g].at));
     m_wheelShown = hang(kit.wheel, plan.helmPart, Transform::fromTranslation(plan.helm));
     m_rudderShown = hang(kit.rudder, plan.rudderPart, Transform::fromTranslation(plan.rudder));
-    m_figureShown = hang(kit.figure(static_cast<Figure>(look.figure % figureNames().size())), plan.figurePart, Transform{plan.figure, {}, Vec3{1.25f}});
+    for (u32 d = 0; d < 2; ++d) m_doorsShown[d] = hang(kit.doors[d], plan.doors[d].part, Transform::fromTranslation(plan.doors[d].hinge));
+    for (const ShipKit::Extra& extra : kit.extras) hang(extra.mesh, extra.part, Transform{});
+    if (const ShipShape* const shape = kit.shape()) {
+        // Lanterns in the cabin and below the deck
+        for (u32 i = 0; i < shape->lights.size(); ++i) {
+            LightSource glow;
+            glow.light.color = {1, 0.76f, 0.46f, 1}, glow.light.range = 6.5f, glow.light.intensity = 110.0f, glow.light.castShadows = false;
+            const Entity lamp = world.create(LocalTransform{Transform::fromTranslation(shape->lights[i])}, glow, LightFlicker{.intensity = 110.0f, .amount = 0.4f, .phase = static_cast<f32>(i) * 17.0f});
+            ecs::setParent(world, lamp, entity);
+        }
+    }
+    m_figureShown = hang(kit.shape() ? render::kInvalidMesh : kit.figure(static_cast<Figure>(look.figure % figureNames().size())), plan.figurePart, Transform{plan.figure, {}, Vec3{1.25f}});
     if (!m_materials.empty()) {
         Array<render::MaterialId>& materials = world.getMut<MeshRenderer>(m_hung[m_figureShown].entity)->materials;
         materials.clear(), materials.push(m_materials[kFigure]);
+        if (kit.shape()) showFigure();
     }
     for (u32 f = 0; f < 2; ++f) {
         m_flags[f] = makeUnique<Cloth>();
@@ -301,6 +504,11 @@ void Ship::destroy() {
         if (world.alive(hung.entity)) world.destroyRecursive(hung.entity);
     }
     m_hung.clear();
+    carryPeople(false);
+    for (physics::BodyId& leaf : m_leaves) {
+        if (m_engine->physics().alive(leaf)) m_engine->physics().destroyBody(leaf);
+        leaf = {};
+    }
     if (world.alive(entity)) world.destroyRecursive(entity);
     m_engine = nullptr;
 }
@@ -458,6 +666,8 @@ void Ship::step(f32 dt) {
         m_swing = towards(m_swing, clamp(felt.x * 0.12f, -0.42f, 0.42f), 0.5f * dt); // away from the wind
         ship->rudder = m_wheel;
     }
+    turnDoors(dt);
+    carryPeople();
     for (u32 i = 0; i < kSails; ++i) sail(i, dt);
     for (u32 f = 0; f < 2; ++f) {
         Cloth& flag = *m_flags[f];
@@ -506,6 +716,62 @@ void Ship::step(f32 dt) {
     }
 }
 
+// The middle of a leaf. Open, it stands along the ship, inside.
+Transform Ship::leaf(u32 door) const {
+    const ShipPlan::Door& spot = m_kit->plan.doors[door];
+    const Quat turned = about(kUp, spot.side * 1.65f * smoothstep(0.0f, 1.0f, m_door));
+    return Transform{spot.hinge + turned.rotate({-spot.side * kDoorWide * 0.5f, kDoorHigh * 0.5f, 0}), turned, Vec3{1.0f}};
+}
+
+void Ship::turnDoors(f32 dt) {
+    m_door = towards(m_door, orders.door ? 1.0f : 0.0f, 1.2f * dt);
+    physics::World& physics = m_engine->physics();
+    for (u32 d = 0; d < 2; ++d) {
+        const bool there = physics.alive(m_leaves[d]);
+        if (!holds(m_kit->plan.doors[d].part)) { // it has gone with the wall
+            if (there) physics.destroyBody(m_leaves[d]);
+            continue;
+        }
+        if (!there) {
+            physics::BodyDesc body;
+            body.type = physics::BodyType::Kinematic;
+            body.shape = physics::Shape::makeBox({kDoorWide * 0.5f - 0.01f, kDoorHigh * 0.5f - 0.01f, 0.03f});
+            body.filter.layers = ShipKit::kDoorLayer;
+            const Transform now = m_place * leaf(d);
+            body.position = now.translation, body.rotation = now.rotation;
+            body.userData = entity.bits();
+            m_leaves[d] = physics.createBody(body);
+        }
+        const Transform at = m_next * leaf(d);
+        physics.moveKinematic(m_leaves[d], physics::Pose{at.translation, at.rotation}, dt);
+    }
+}
+
+// Characters are capsules that nothing can push away. They find their way around the parts of the ship by themselves and rest
+// on it with their weight; but where they touch it nevertheless, because it rolls, they would tip it over and break it.
+void Ship::carryPeople(bool exists) {
+    physics::World& physics = m_engine->physics();
+    m_engine->world().each<const Character>([&](Entity who, const Character& character) {
+        const physics::CharacterController* const controller = m_engine->characterOf(who);
+        if (!controller || !physics.alive(controller->body())) return;
+        const physics::BodyId id = controller->body();
+        physics::CollisionFilter filter = physics.body(id).filter;
+        const Vec3 at = physics.body(id).position, p = toShip(at);
+        const bool near = exists && abs(p.x) < 7.0f && abs(p.y) < 18.0f && abs(p.z) < 16.0f;
+        u32 group = filter.group;
+        if (near && (group == character.desc.filter.group || aboard(at))) group = m_group; // or it belongs to the ship beside this one
+        else if (!near && group == m_group) group = character.desc.filter.group;
+        if (group == filter.group) return;
+        filter.group = group;
+        physics.setFilter(id, filter);
+    });
+}
+
+bool Ship::nearDoor(Vec3 feet, f32 reach) const {
+    const Vec3 p = toShip(feet), hinge = m_kit->plan.doors[0].hinge;
+    return length(p - Vec3{0, hinge.y, hinge.z}) < reach && (holds(m_kit->plan.doors[0].part) || holds(m_kit->plan.doors[1].part));
+}
+
 void Ship::update(f32) {
     if (!m_engine) return;
     ecs::World& world = m_engine->world();
@@ -523,6 +789,7 @@ void Ship::update(f32) {
     }
     place(m_wheelShown, about({0, 0, 1}, m_wheel * 4.2f));
     place(m_rudderShown, about(kUp, m_wheel * 0.6f));
+    for (u32 d = 0; d < 2; ++d) place(m_doorsShown[d], leaf(d).rotation);
     for (u32 g = 0; g < kGuns; ++g) {
         const f32 side = m_kit->plan.guns[g].side;
         const Quat turned = about(kUp, -side * kHalfPi + guns[g].turn) * about({1, 0, 0}, guns[g].elevation);
@@ -563,13 +830,13 @@ Ship::Damage Ship::damage(Vec3 feet) const {
     const physics::Destructible* const thing = m_engine->destructibleOf(entity);
     if (!thing) return best;
     f32 nearest = 1.3f;
-    // Below the deck they reach whatever is at their side of the ship
-    const bool edge = hullWidth(max(p.y, kDeckHeight), p.z) - abs(p.x) < 1.5f;
+    // Below their feet they reach whatever is at their side of the ship
+    const bool lower = p.y < kDeckHeight - 1.0f, edge = hullWidth(lower ? p.y + 0.5f : max(p.y, kDeckHeight), p.z) - abs(p.x) < 1.5f;
     for (const u32 part : m_damaged) {
         const ShipPlan::Repair& repair = m_kit->plan.repairs[part];
         const Aabb& box = repair.box;
         const Vec3 middle = (box.min + box.max) * 0.5f;
-        const bool below = box.max.y < p.y + 0.1f && middle.y < kDeckHeight - 0.05f, leaks = m_kit->plan.skin[part] > 0.0f;
+        const bool below = box.max.y < p.y + 0.1f && middle.y < (lower ? kLowerDeck : kDeckHeight) - 0.05f, leaks = m_kit->plan.skin[part] > 0.0f;
         Vec3 off = p + Vec3{0, 0.5f, 0};
         off -= clamp(off, box.min, box.max);
         if (below) {
@@ -645,7 +912,9 @@ bool Ship::mastStands(u32 mast) const { return holds(m_kit->plan.masts[mast].low
 
 bool Ship::aboard(Vec3 at) const {
     const Vec3 p = toShip(at);
-    return p.z > -11.5f && p.z < 10.8f && p.y > kDeckHeight - 0.6f && p.y < 16.0f && abs(p.x) < hullWidth(clamp(p.y, kDeckHeight, 3.9f), p.z) + 0.3f;
+    // Below the deck only who is within the planks: others swim beside them.
+    if (p.y < kDeckHeight - 0.6f) return p.z > -9.5f && p.z < 9.0f && abs(p.x) < hullWidth(p.y, p.z);
+    return p.z > -11.5f && p.z < 10.8f && p.y < 16.0f && abs(p.x) < hullWidth(clamp(p.y, kDeckHeight, kQuarterdeck + 0.9f), p.z) + 0.3f;
 }
 
 Ship::Station Ship::station(Vec3 feet, f32 reach) const {

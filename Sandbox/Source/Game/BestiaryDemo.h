@@ -33,7 +33,7 @@ private:
     };
     nt::Array<nt::UniquePtr<Shown>> m_shown;
     nt::u32 m_page = 0, m_acts = 0;
-    nt::f32 m_clock = 0.0f, m_grew = 0.0f;
+    nt::f32 m_clock = 0.0f, m_grew = 0.0f, m_next = 0.0f;
     bool m_walks = false, m_fights = false;
 };
 

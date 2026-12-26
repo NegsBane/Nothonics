@@ -304,6 +304,31 @@ NT_TEST(Jpeg, FilesFromAnotherEncoder) {
     NT_EXPECT(worst <= 3);
 }
 
+NT_TEST(Jpeg, WhatIsWrittenCanBeRead) {
+    for (u32 round = 0; round < 6; ++round) {
+        Image image, again;
+        image.width = 37 + round * 16, image.height = 50, image.channels = round % 3 == 2 ? 1 : 3 + round % 2; // not whole blocks
+        image.pixels.resize(image.width * image.height * image.channels);
+        for (u32 y = 0; y < image.height; ++y) {
+            for (u32 x = 0; x < image.width; ++x) {
+                for (u32 c = 0; c < image.channels; ++c) image.at(x, y)[c] = static_cast<u8>(c == 0 ? x * 255 / image.width : c == 1 ? y * 5 : 200 - x);
+            }
+        }
+        Array<u8> small, large;
+        encodeJpeg(image, 60, true, small), encodeJpeg(image, 95, round < 3, large);
+        NT_EXPECT(small.size() < large.size() && large.size() < image.pixels.size());
+        NT_REQUIRE(decodeJpeg(small.span(), again) && decodeJpeg(large.span(), again));
+        NT_REQUIRE(again.width == image.width && again.height == image.height && again.channels == min(image.channels, 3u));
+        u32 worst = 0;
+        for (u32 y = 0; y < image.height; ++y) {
+            for (u32 x = 0; x < image.width; ++x) {
+                for (u32 c = 0; c < again.channels; ++c) worst = max(worst, static_cast<u32>(abs(static_cast<i32>(again.at(x, y)[c]) - static_cast<i32>(image.at(x, y)[c]))));
+            }
+        }
+        NT_EXPECT(worst < 14);
+    }
+}
+
 NT_TEST(Jpeg, ProgressiveMatchesBaseline) {
     JpegWriter writer;
     Image baseline;

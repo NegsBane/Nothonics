@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Rocks_Boulder4/Color.jpg",
+  "metalRoughTexture": "Rocks_Boulder4/ORM.jpg",
+  "normalTexture": "Rocks_Boulder4/Normal.jpg"
+}

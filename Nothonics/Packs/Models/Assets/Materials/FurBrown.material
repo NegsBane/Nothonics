@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "FurBrown/Color.jpg",
+  "metalRoughTexture": "FurBrown/ORM.jpg",
+  "normalTexture": "FurBrown/Normal.jpg",
+  "uvScale": 2
+}

@@ -24,9 +24,20 @@ struct GameDesc {
     const char* assetFolder = nullptr;
     bool shaderReload = true; // shaders that are saved while the game runs change at once (development builds)
     // For tests
+    bool integratedGpu = false; // on the small graphics chip of a computer that has two, if it can draw this at all
     u64 frames = 0;      // quits after this many
     bool hidden = false; // without a visible window
     const char* picture = nullptr; // with `frames`: the last one is saved here, as a PNG. Not on the Web
+    // A film: with `picture`, every frame from this one on is saved too, as <picture>_0001.png and so on. 0: none
+    u64 filmFrom = 0;
+    f64 step = 0.0;      // seconds that every frame takes for the game, whatever the clock says: a film has an even pace. 0: the clock's
+    // With `frames`: the log gets what a frame of the second half of them took on average: the whole of it, the
+    // parts of the CPU by zone of the profiler (Core/Profiler.h), and those of the GPU by pass of the renderer.
+    bool timings = false;
+    // With `timings`: savings of the renderer to leave out, to see what each is worth: "volumes" (RenderSettings::
+    // shadowVolumes), "bounds" (drawBounds), "counts" (gpuDrawCounts: draws one by one, as browsers must), with
+    // commas between.
+    const char* without = nullptr;
     EngineDesc engine;
 };
 

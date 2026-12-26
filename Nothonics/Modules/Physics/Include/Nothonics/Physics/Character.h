@@ -40,7 +40,8 @@ public:
     void moveWithGravity(Vec3 horizontalVelocity, f32 dt);
     void jump(f32 speed); // only from the ground
     // Instead of moveWithGravity: without weight, and the vertical speed goes smoothly to what is wanted.
-    void swim(Vec3 velocity, f32 dt);
+    // `response`: how fast it does, per second.
+    void swim(Vec3 velocity, f32 dt, f32 response = 4.0f);
     void teleport(Vec3 position);
 
     Vec3 position() const { return m_position; }

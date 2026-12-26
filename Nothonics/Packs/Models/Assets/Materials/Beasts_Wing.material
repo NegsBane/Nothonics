@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Beasts_Wing/Color.jpg",
+  "metalRoughTexture": "Beasts_Wing/ORM.jpg",
+  "normalTexture": "Beasts_Wing/Normal.jpg",
+  "doubleSided": true,
+  "_tintable": true
+}

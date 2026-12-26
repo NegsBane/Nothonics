@@ -81,6 +81,48 @@ NT_TEST(Renderer, DeferredPathMatchesForward) {
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
 }
 
+// Browsers cannot count on the GPU how many draws culling leaves: each instance gets a draw, empty if it was culled. The
+// CPU knows most of the empty ones, and leaves them out.
+NT_TEST(Renderer, DrawsOneByOneOnlyWhatMayBeSeen) {
+    Gpu gpu;
+    if (!gpu) return;
+    Image counted, all, bounded;
+    RenderStats stats, allStats, boundedStats;
+    // Many things behind the camera and far to the side: in no view's way.
+    const auto crowd = [](TestScene& t) {
+        MaterialDesc gray;
+        const MaterialId material = t.scene.addMaterial(gray);
+        for (u32 i = 0; i < 300; ++i) {
+            const f32 angle = static_cast<f32>(i) * 0.7f;
+            t.scene.addInstance(t.cube, material, trs({cos(angle) * 30.0f, 0.5f, 400.0f + static_cast<f32>(i)}));
+        }
+    };
+    NT_REQUIRE(renderTestScene(gpu, "draws_counted", counted, stats, [&](Renderer&, TestScene& t) { crowd(t); }));
+    NT_REQUIRE(renderTestScene(gpu, "draws_all", all, allStats, [&](Renderer& r, TestScene& t) {
+        crowd(t);
+        r.settings.gpuDrawCounts = false, r.settings.drawBounds = false;
+    }));
+    NT_REQUIRE(renderTestScene(gpu, "draws_bounded", bounded, boundedStats, [&](Renderer& r, TestScene& t) {
+        crowd(t);
+        r.settings.gpuDrawCounts = false;
+    }));
+    NT_EXPECT_EQ(stats.draws, 0u);
+    NT_EXPECT(allStats.draws > 300u * 4u); // in the camera's passes and the cascades
+    NT_EXPECT_EQ(allStats.drawsSaved, 0u);
+    NT_EXPECT(boundedStats.draws * 4u < allStats.draws);
+    NT_EXPECT_EQ(boundedStats.draws + boundedStats.drawsSaved, allStats.draws);
+    // The same picture, to the last bit that noise leaves alone.
+    u32 different = 0;
+    for (u32 y = 0; y < counted.height; ++y) {
+        for (u32 x = 0; x < counted.width; ++x) {
+            different += abs(brightness(counted, x, y) - brightness(bounded, x, y)) > 0.02f;
+            different += abs(brightness(all, x, y) - brightness(bounded, x, y)) > 0.02f;
+        }
+    }
+    NT_EXPECT(different < 20u);
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
+}
+
 NT_TEST(Renderer, TiledDeferredPathUsesLocalRead) {
     Gpu gpu;
     if (!gpu) return;
@@ -506,7 +548,7 @@ NT_TEST(RenderMesh, PackVertices) {
     NT_EXPECT(vertices.size() > 24u && vertices.size() == mesh.vertexCount());
     for (const nt::render::Vertex& v : vertices) {
         NT_EXPECT(abs(length(v.normal) - 1.0f) < 1e-3f);
-        NT_EXPECT(abs(v.tangentSign) == 1.0f && v.tangent != 0);
+        NT_EXPECT((v.tint & 0x7FFFFFFF) == 0 && v.tangent != 0);
     }
 }
 

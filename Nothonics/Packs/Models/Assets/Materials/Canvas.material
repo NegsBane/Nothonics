@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Canvas/Color.jpg",
+  "metalRoughTexture": "Canvas/ORM.jpg",
+  "normalTexture": "Canvas/Normal.jpg",
+  "uvScale": 2
+}

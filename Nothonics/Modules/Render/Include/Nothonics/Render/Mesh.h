@@ -21,11 +21,14 @@ struct alignas(16) Vertex {
     Vec3 normal;
     f32 v;
     u32 tangent; // two 16-bit octahedral coordinates
-    f32 tangentSign; // handedness of the bitangent
+    // The highest bit: the bitangent is turned around. Below it, ten bits each for red, green and blue: what the color of the
+    // vertex takes away, 1 - sqrt(color). 0: white
+    u32 tint;
     Vec2 lightmapUv;
 };
-static_assert(sizeof(Vertex) == 48, "Must match Vertex in SceneData.slang");
+static_assert(sizeof(Vertex) == 48, "Must match Vertex in Common.slang");
 
+u32 packTint(Vec3 color, bool turned);
 // The vertices of a mesh in this layout (smooth normals and tangents are generated when missing).
 void packVertices(const geometry::Mesh& mesh, Array<Vertex>& out);
 
@@ -96,6 +99,10 @@ public:
     }
     u32 deformations(MeshId id) const { return m_slots[id].deformations; }
     u32 meshCapacity() const { return m_desc.maxMeshes; }
+    struct Usage {
+        u32 vertices, indices, meshes;
+    };
+    Usage used() const;
 
     rhi::Buffer* vertexBuffer() const { return m_vertexBuffer; }
     rhi::Buffer* indexBuffer() const { return m_indexBuffer; }

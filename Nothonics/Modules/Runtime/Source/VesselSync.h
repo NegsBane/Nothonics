@@ -17,6 +17,8 @@ public:
     void step(f32 dt); // before the bodies'
     void afterStep();  // holes where planks are gone
     physics::Vessel* find(Entity entity);
+    // Where the insides of the ships are now (or are shown, while that is so).
+    Span<const DryPlace> dry();
 
 private:
     struct Record {
@@ -32,6 +34,7 @@ private:
     PhysicsSync& m_bodies;
     BreakableSync& m_breakables;
     EntityTable<Record> m_records;
+    Array<DryPlace> m_dry;
     ecs::Query m_all;
 };
 

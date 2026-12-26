@@ -517,3 +517,29 @@ NT_TEST(Character, WalksFromWhereItTouchesTheGround) {
     NT_EXPECT(c.grounded());
     NT_EXPECT_NEAR(c.position().x, 60 * 2 * kDt, 0.01f);
 }
+
+NT_TEST(ForceFields, NothingSwimsInsideOfAHull) {
+    World world;
+    ForceFields fields;
+    fields.add(ForceField::water(0.0f));
+    DryPlace place;
+    place.space.setHeights(-8.0f, 2.0f), place.space.front = -3.0f, place.space.back = 3.0f;
+    for (auto& row : place.space.half) {
+        for (f32& half : row) half = 2.0f;
+    }
+    fields.setDry({&place, 1});
+    const BodyId inside = addBody(world, BodyType::Dynamic, Shape::makeSphere(0.3f), Vec3{0, 0, 0}, 30.0f);
+    const BodyId outside = addBody(world, BodyType::Dynamic, Shape::makeSphere(0.3f), Vec3{5, 0, 0}, 30.0f);
+    for (u32 i = 0; i < 60; ++i) {
+        fields.apply(world, kDt);
+        world.step(kDt);
+    }
+    NT_EXPECT_NEAR(world.position(inside).y, -4.9f, 0.2f); // falls as in air
+    NT_EXPECT(abs(world.position(outside).y) < 0.3f);
+    // The hull itself still finds the sea there
+    f32 surface;
+    NT_EXPECT(fields.dryAt({0, -1, 0}) && fields.fluidAt({0, -1, 0}, surface));
+    NT_EXPECT(!fields.dryAt({5, -1, 0}));
+    fields.shiftOrigin({100, 0, 0});
+    NT_EXPECT(fields.dryAt({-100, -1, 0}) && !fields.dryAt({0, -1, 0}));
+}

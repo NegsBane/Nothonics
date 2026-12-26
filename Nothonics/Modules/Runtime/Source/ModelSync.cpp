@@ -59,6 +59,11 @@ void ModelSync::applyMaterials(Record& record, const ModelAsset& asset, bool spa
         while (wanted.size() <= i) wanted.push(render::kInvalidId);
         wanted[i] = idOf(file);
     }
+    for (u32 i = 0; i < asset.looks.size(); ++i) {
+        if (asset.looks[i] == render::kInvalidId) continue;
+        while (wanted.size() <= i) wanted.push(render::kInvalidId);
+        wanted[i] = asset.looks[i];
+    }
     bool same = !spawned && wanted.size() == record.materials.size();
     for (u32 i = 0; same && i < wanted.size(); ++i) same = wanted[i] == record.materials[i];
     if (same || (spawned && wanted.empty())) return;
@@ -93,6 +98,13 @@ void ModelSync::update() {
             record.model = model;
             record.root = model->spawn(*m_world);
             ecs::setParent(*m_world, record.root, entity);
+            if (!asset.castShadows) {
+                const Array<Entity> nodes = m_world->get<ModelInstance>(record.root)->nodes;
+                for (const Entity node : nodes) {
+                    if (m_world->has<MeshRenderer>(node)) m_world->getMut<MeshRenderer>(node)->castShadows = false;
+                    if (m_world->has<SkinnedMeshRenderer>(node)) m_world->getMut<SkinnedMeshRenderer>(node)->castShadows = false;
+                }
+            }
         }
         applyMaterials(record, asset, spawns);
         if (!spawns && record.animation == asset.animation && record.loops == asset.loops && record.speed == asset.speed) continue;

@@ -25,6 +25,8 @@ public:
     bool nearHelm(const characters::FrayMember& who) const;
     void takeHelm(characters::FrayMember& who);
     void leaveHelm() { m_helmsman = 0; }
+    bool nearDoor(const characters::FrayMember& who) const; // of the cabin: ship.orders.door opens it
+    bool below(const characters::FrayMember& who) const;    // in the cabin or on the lower deck
     bool inWater(const characters::FrayMember& who) const;
     bool reachable(const characters::FrayMember& who) const; // from the water
     bool climb(characters::FrayMember& who);
@@ -35,7 +37,7 @@ public:
 private:
     struct Hand {
         u32 id = 0;
-        f32 wet = 0.0f; // seconds
+        f32 wet = 0.0f, away = 0.0f; // seconds in the water, and off their post
     };
     runtime::Engine* m_engine = nullptr;
     characters::Fray* m_fray = nullptr;

@@ -263,6 +263,7 @@ void Fighter::create(Engine& engine, const PersonKit& kit, const Arms& arms, Vec
     m_contact = {};
     m_since = 1.0f, m_clock = 0.0f, m_rest = 0.0f, m_guard = 0.0f, spent = 0.0f, m_limp = 0.0f, m_raised = 1.0f;
     m_push = m_shake = m_shakeSpeed = m_avoid = m_move = {};
+    m_stop = m_asked = m_askedDodge = m_lunge = m_stride = m_strideTime = 0.0f, m_parried = 9.0f, m_reels = false;
     m_opponent = feet + person.facing() * 3.0f;
     m_gaze = m_opponent + Vec3{0, 1.45f, 0};
     m_attention = 0.0f;
@@ -309,7 +310,27 @@ bool Fighter::released() {
     return m_released = true;
 }
 
+// With recorded motion the whole body shows what happens to it
+void Fighter::show(Act next) {
+    if (!person.walks()) return;
+    const MotionSet& set = *person.kit().motions;
+    const auto play = [&](const char* name, f32 seconds, f32 in, f32 out) {
+        if (const u32 clip = set.find(name); clip != MotionSet::kNone) person.motion.act(clip, in, out, set.seconds(clip) / seconds);
+    };
+    switch (next) {
+    case Act::Dodge: play("Roll", 0.9f, 0.05f, 0.2f); break;
+    case Act::Hurt:
+        if (m_reels) play("Idle_Shield_Break", 0.66f, 0.04f, 0.2f); // back on their heels, arms wide
+        else play(m_hitHigh ? "Hit_Head" : "Hit_Chest", 0.45f, 0.03f, 0.2f);
+        break;
+    // Thrown off balance, but still standing: the clip in which somebody is knocked back ends on the ground
+    case Act::Stagger: play("Idle_Shield_Break", 1.05f, 0.05f, 0.3f); break;
+    default: break;
+    }
+}
+
 void Fighter::begin(Act next) {
+    show(next);
     m_act = next;
     m_clock = 0.0f;
     m_since = 0.0f;
@@ -324,6 +345,10 @@ void Fighter::beginAttack(Attack next) {
     m_rest = 0.0f;
     m_attack = next;
     ++m_attacks;
+    m_asked = 0.0f;
+    // One step into it; a longer one if that is what it takes to reach them
+    m_lunge = moveOf(next).lunge * person.size();
+    if (const Vec3 to = m_opponent - person.feet(); m_opponentStands && abs(to.y) < 1.5f) m_lunge = clamp(length(Vec3{to.x, 0, to.z}) - strikesFrom(), m_lunge, m_lunge + 0.9f * person.size());
     landed = m_queued = false;
     m_met.clear();
     m_setsOut = true;
@@ -353,6 +378,7 @@ void Fighter::defends(f32 force, bool parry) {
     m_shakeSpeed += Vec3{parry ? 1.0f : -2.5f, 0.0f, 0.0f};
     if (parry) {
         stamina = min(stamina + 12.0f, 100.0f);
+        m_parried = 0.0f;
         return;
     }
     m_rest = 0.0f;
@@ -366,10 +392,13 @@ void Fighter::defends(f32 force, bool parry) {
 }
 
 void Fighter::hurt(BodyPart part, f32 damage, Vec3 at, Vec3 push) {
+    m_hitHigh = part == BodyPart::Head || part == BodyPart::Neck;
     health = max(health - damage, 0.0f);
     if (Health* const shown = m_engine->world().getMut<Health>(person.entity)) shown->now = health;
     struck[static_cast<u32>(part)] = 0.0f;
-    m_push += push * (0.35f + damage * 0.03f);
+    // A heavy blow drives them back, and it takes longer to find their feet again
+    const bool heavy = length(push) > 2.5f || damage > 34.0f;
+    m_push += push * ((heavy ? 0.95f : 0.7f) + damage * 0.03f);
     // The torso gives way, more so the higher it is hit
     const Vec3 local = about(kY, -person.yaw).rotate(push);
     const f32 lever = clamp((at.y - person.feet().y - 0.9f) * 2.2f, -0.5f, 1.2f), strength = 3.0f + damage * 0.2f;
@@ -377,6 +406,7 @@ void Fighter::hurt(BodyPart part, f32 damage, Vec3 at, Vec3 push) {
     if (part >= BodyPart::ThighL) m_limp = 1.6f;
     if (m_act == Act::Stagger && m_clock < 0.5f) return; // is out of it already
     m_blend = 0.14f;
+    m_reels = heavy;
     begin(Act::Hurt);
 }
 
@@ -384,7 +414,10 @@ void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponen
     if (Health* const shown = m_engine->world().getMut<Health>(person.entity)) shown->now = health;
     m_opponent = opponent;
     m_opponentStands = opponentStands;
-    m_clock += dt * pace(), m_since += dt, m_raised += dt, m_rest += dt;
+    // A blade that bites holds for a moment, and so does whoever it bites
+    const f32 flow = m_stop > 0.0f ? 0.05f : 1.0f;
+    m_stop = max(m_stop - dt, 0.0f);
+    m_clock += dt * pace() * flow, m_since += dt * flow, m_raised += dt, m_rest += dt, m_parried += dt;
     m_limp = max(m_limp - dt, 0.0f), spent = max(spent - dt, 0.0f);
     for (f32& since : struck) since += dt;
     shownHealth += (health - shownHealth) * (1.0f - exp(-(shownHealth - health < 1.0f ? 9.0f : 3.0f) * dt));
@@ -401,12 +434,22 @@ void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponen
     m_sprint = m_run && command.sprint;
     if (const f32 cost = m_sprint ? speeds.sprintCost : speeds.runCost; m_run && cost > 0.0f && m_act == Act::Ready) stamina = max(stamina - cost * dt, 0.0f), m_rest = 0.4f;
 
+    // What is asked for a moment too early is remembered, and done as soon as it can be
+    constexpr f32 kRemembers = 0.35f;
+    if (command.attack || command.thrust || command.heavy) m_asked = kRemembers, m_askedThrust = command.thrust, m_askedHeavy = command.heavy && !command.thrust;
+    else m_asked = max(m_asked - dt, 0.0f);
+    if (command.dodge) m_askedDodge = kRemembers, m_askedWay = command.move;
+    else m_askedDodge = max(m_askedDodge - dt, 0.0f);
+    const bool asksThrust = m_asked > 0.0f && m_askedThrust, asksHeavy = m_asked > 0.0f && m_askedHeavy, asksAttack = m_asked > 0.0f && !m_askedThrust && !m_askedHeavy, asksDodge = m_askedDodge > 0.0f;
+
     const auto dodge = [&] {
         if (stamina < 12.0f) return false;
         stamina -= 19.0f;
         stamina = max(stamina, 0.0f);
         m_rest = 0.0f;
-        m_dodge = length(command.move) > 0.2f ? unit(command.move) : -facing();
+        m_asked = m_askedDodge = 0.0f;
+        const Vec3 way = length(command.move) > 0.2f ? command.move : m_askedWay;
+        m_dodge = length(way) > 0.2f ? unit(way) : -facing();
         m_blend = 0.12f;
         person.gait.leap(0.3f, 0.07f);
         begin(Act::Dodge);
@@ -415,24 +458,31 @@ void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponen
     const Move& move = moveOf(m_attack);
     switch (m_act) {
     case Act::Ready:
-        if (command.dodge && dodge()) break;
-        if (command.thrust) beginAttack(Attack::Thrust);
-        else if (command.heavy) beginAttack(Attack::Overhead);
-        else if (command.attack) beginAttack(m_arms.thrusts ? Attack::Thrust : m_run ? Attack::Overhead : Attack::Slash);
+        if (asksDodge && dodge()) break;
+        if (asksThrust) beginAttack(Attack::Thrust);
+        else if (asksHeavy) beginAttack(Attack::Overhead);
+        else if (asksAttack) beginAttack(m_arms.thrusts ? Attack::Thrust : m_run ? Attack::Overhead : Attack::Slash);
         break;
     case Act::Attack:
         if (m_clock < move.from) m_aim += (command.aim - m_aim) * (1.0f - exp(-14.0f * dt));
-        if ((command.attack || command.thrust || command.heavy) && m_clock > move.from * 0.6f) {
-            m_queued = true;
-            m_next = command.thrust || (m_arms.thrusts && !command.heavy) ? Attack::Thrust : command.heavy ? Attack::Overhead : after(m_attack);
+        // Thinks better of it while the arm still goes back: the guard comes up instead, and half of the breath is back
+        if (m_block && m_raised <= 0.0f && m_clock < move.from * 0.8f) {
+            stamina = min(stamina + move.stamina * 0.5f, 100.0f);
+            m_blend = 0.16f, m_queued = false, m_asked = 0.0f;
+            begin(Act::Ready);
+            break;
         }
-        if (command.dodge && (m_clock < move.from * 0.7f || m_clock > move.to) && dodge()) break; // not in the middle of it
+        if ((asksAttack || asksThrust || asksHeavy) && m_clock > move.from * 0.6f) {
+            m_queued = true;
+            m_next = asksThrust || (m_arms.thrusts && !asksHeavy) ? Attack::Thrust : asksHeavy ? Attack::Overhead : after(m_attack);
+        }
+        if (asksDodge && (m_clock < move.from * 0.7f || m_clock > move.to) && dodge()) break; // not in the middle of it
         if (m_queued && m_clock >= move.chain) beginAttack(m_next);
         else if (m_clock >= move.keys.back().time || (m_block && m_clock > move.to + 0.08f)) m_blend = 0.25f, begin(Act::Ready);
         break;
     case Act::Rebound:
-        if (command.dodge && m_clock > 0.18f && dodge()) break;
-        if (command.attack || command.thrust || command.heavy) m_queued = true, m_next = command.thrust ? Attack::Thrust : command.heavy ? Attack::Overhead : after(m_attack);
+        if (asksDodge && m_clock > 0.18f && dodge()) break;
+        if (asksAttack || asksThrust || asksHeavy) m_queued = true, m_next = asksThrust ? Attack::Thrust : asksHeavy ? Attack::Overhead : after(m_attack);
         if (m_queued && m_clock > 0.24f) {
             const u32 count = m_attacks;
             beginAttack(m_next);
@@ -446,23 +496,57 @@ void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponen
         }
         break;
     case Act::Dodge:
-        if (m_clock > 0.44f) m_blend = 0.22f, begin(Act::Ready);
-        else if (command.attack && m_clock > 0.3f) beginAttack(Attack::Slash);
-        else if (command.thrust && m_clock > 0.3f) beginAttack(Attack::Thrust);
+        if (m_clock > dodgeTime()) m_blend = 0.22f, begin(Act::Ready);
+        else if (asksAttack && m_clock > 0.68f * dodgeTime()) beginAttack(Attack::Slash);
+        else if (asksThrust && m_clock > 0.68f * dodgeTime()) beginAttack(Attack::Thrust);
         break;
     case Act::Hurt:
-        if (command.dodge && m_clock > 0.18f && dodge()) break;
-        if (m_clock > 0.36f) m_blend = 0.25f, begin(Act::Ready);
+        if (asksDodge && m_clock > (m_reels ? 0.34f : 0.18f) && dodge()) break;
+        if (m_clock > (m_reels ? 0.62f : 0.36f)) m_blend = 0.25f, begin(Act::Ready);
         break;
     case Act::Stagger:
         if (m_clock > 1.05f) m_blend = 0.35f, begin(Act::Ready);
         break;
     case Act::Cast:
-        if (command.dodge && m_clock < 0.3f && dodge()) break;
+        if (asksDodge && m_clock < 0.3f && dodge()) break;
         if (m_clock > 0.8f) m_blend = 0.3f, begin(Act::Ready);
         break;
     case Act::Fallen: break;
     }
+    stride(dt);
+}
+
+// Where the middle of the blade meets somebody, from their middle to the own one
+f32 Fighter::strikesFrom() const { return (0.5f + m_arms.from + 0.7f * m_arms.reach) * person.size() + opponentRadius; }
+
+// With recorded motion the legs and the hips take part in a blow: back, a long step into it, low, and up again. The clip
+// goes at the pace of the blow, so both stop together where a blade bites.
+void Fighter::stride(f32 dt) {
+    if (!person.walks()) return;
+    const MotionSet& set = *person.kit().motions;
+    if (m_strideClip == 0xFFFFFFFEu) m_strideClip = set.find("Sword_Attack");
+    if (m_strideClip == MotionSet::kNone) return;
+    struct Beat {
+        f32 clock, time;
+    };
+    // When in the blow the clip is where: it draws back until 0.3 s, is down at 0.5 s and up again at 1.2 s
+    static constexpr Beat kSlashBeats[] = {{0.0f, 0.0f}, {0.26f, 0.3f}, {0.5f, 0.5f}, {0.66f, 0.78f}, {1.0f, 1.2f}};
+    static constexpr Beat kBackhandBeats[] = {{0.0f, 0.56f}, {0.45f, 0.8f}, {0.88f, 1.2f}}; // stays down from the blow before
+    static constexpr Beat kOverheadBeats[] = {{0.0f, 0.0f}, {0.34f, 0.3f}, {0.58f, 0.5f}, {0.8f, 0.8f}, {1.15f, 1.2f}};
+    static constexpr Beat kThrustBeats[] = {{0.0f, 0.0f}, {0.28f, 0.3f}, {0.46f, 0.5f}, {0.62f, 0.76f}, {1.0f, 1.2f}};
+    static constexpr Span<const Beat> kBeats[] = {kSlashBeats, kBackhandBeats, kOverheadBeats, kThrustBeats};
+    static constexpr f32 kWeights[] = {0.42f, 0.42f, 0.36f, 0.44f}; // all of it would be a lunge down to the knee
+    f32 weight = 0.0f;
+    if (m_act == Act::Attack) {
+        const Span<const Beat> beats = kBeats[static_cast<u32>(m_attack)];
+        u32 k = 0;
+        while (k + 2 < beats.size() && beats[k + 1].clock <= m_clock) ++k;
+        m_strideTime = nt::lerp(beats[k].time, beats[k + 1].time, saturate((m_clock - beats[k].clock) / (beats[k + 1].clock - beats[k].clock)));
+        // A blow at a wall or a box needs no long step
+        weight = kWeights[static_cast<u32>(m_attack)] * (m_opponentStands ? 1.0f : 0.6f);
+    } else m_strideTime += dt; // goes on to its end while the legs come back
+    m_stride += (weight - m_stride) * (1.0f - exp(-(weight > m_stride ? 18.0f : 8.0f) * dt));
+    person.motion.hold(m_strideClip, m_strideTime, m_stride, 0.3f);
 }
 
 void Fighter::step(f32 dt) {
@@ -484,17 +568,19 @@ void Fighter::step(f32 dt) {
         break;
     }
     case Act::Attack: {
-        // The step goes with the swing, but not into somebody
+        // The step comes before the swing: the foot is down when the blade is half way. Not into somebody
         const Move& move = moveOf(m_attack);
-        const f32 t = saturate((m_clock - move.from * 0.55f) / (move.to - move.from * 0.55f)), bump = sin(kPi * t);
+        const f32 begins = move.from * 0.5f, lasts = move.from + (move.to - move.from) * 0.5f - begins;
+        const f32 t = saturate((m_clock - begins) / lasts), bump = sin(kPi * t);
         const f32 room = m_opponentStands ? saturate((distance - apart() - 0.1f) / 0.3f) : 1.0f;
-        wanted = ahead * (move.lunge * person.size() * m_arms.pace * 0.5f * kPi / (move.to - move.from * 0.55f) * bump * room) + m_move * (0.6f * (1.0f - bump));
-        agility = 30.0f;
-        turn = m_clock < move.from ? 7.0f : 1.2f;
+        wanted = ahead * (m_lunge * m_arms.pace * 0.5f * kPi / lasts * bump * room) + m_move * (0.6f * (1.0f - bump));
+        agility = m_lunge > 0.8f * person.size() ? 70.0f : 30.0f;
+        // Toward them while the arm goes back; a blade on its way goes where it goes
+        turn = m_clock < move.from * 0.7f ? 13.0f : m_clock < move.from ? 6.0f : 1.2f;
         break;
     }
     case Act::Dodge: {
-        const f32 t = saturate(m_clock / 0.44f);
+        const f32 t = saturate(m_clock / dodgeTime());
         wanted = m_dodge * (5.6f * sqrt(sin(kPi * min(0.12f + t * 0.88f, 1.0f))));
         agility = 75.0f;
         break;
@@ -506,8 +592,8 @@ void Fighter::step(f32 dt) {
     case Act::Fallen: break;
     }
     // Pushed by blows, and never closer to each other than bodies can be
-    wanted += m_push;
-    m_push *= exp(-6.0f * dt);
+    if (m_stop > 0.0f) wanted *= 0.1f; // held for a moment: the push comes after it
+    else wanted += m_push, m_push *= exp(-6.0f * dt);
     if (length(m_push) > 0.3f) agility = max(agility, 40.0f);
     if (m_opponentStands && distance < apart() && distance > 0.01f && abs(to.y) < 1.5f) {
         const Vec3 away = -Vec3{to.x, 0, to.z} * (1.0f / distance);
@@ -518,7 +604,8 @@ void Fighter::step(f32 dt) {
     }
     // Eyes on the other, unless running somewhere else
     const bool turns = !m_run || dot(m_move, to) > 0.0f;
-    if (m_opponentStands && distance < 9.0f && turns) person.turn(atan2(-to.x, -to.z), turn, dt);
+    if (m_act == Act::Dodge && person.walks() && length(m_dodge) > 0.1f) person.turn(atan2(-m_dodge.x, -m_dodge.z), 22.0f, dt); // rolls head first
+    else if (m_opponentStands && distance < 9.0f && turns) person.turn(atan2(-to.x, -to.z), turn, dt);
     else if (m_act == Act::Attack && length(m_face) > 0.1f) person.turn(atan2(-m_face.x, -m_face.z), m_clock < moveOf(m_attack).from ? 11.0f : 1.2f, dt);
     else if (length(m_move) > 0.2f) person.turn(atan2(-m_move.x, -m_move.z), turn, dt);
     person.agility = agility;
@@ -556,6 +643,13 @@ Stance Fighter::wanted() const {
             stance.shield = nt::lerp(stance.shield, Vec3{clamp(across.x, -0.42f, 0.24f), clamp(across.y, -0.45f, 0.38f), min(across.z, -0.28f)}, m_threatPart * m_guard);
             stance.normal = nt::lerp(stance.normal, to + Vec3{0, 0, -0.35f}, m_threatPart * m_guard);
         }
+        // A blade that was caught in time is thrown aside: the shield goes out to meet it, or the own blade does
+        if (m_parried < 0.34f) {
+            const f32 shove = sin(kPi * sqrt(m_parried / 0.34f));
+            if (m_arms.shield) stance.shield += Vec3{0.1f, 0.07f, -0.2f} * shove, stance.normal = nt::lerp(stance.normal, Vec3{0.45f, 0.1f, -1}, shove * 0.7f);
+            else stance.hand += Vec3{-0.1f, 0.1f, -0.16f} * shove;
+            stance.twist -= 0.3f * shove, stance.bend += 0.08f * shove;
+        }
         return stance;
     }
     case Act::Cast: return m_arms.bow ? sample(kLoose, m_clock) : sample(kCast, m_clock);
@@ -584,6 +678,11 @@ void Fighter::solve(animation::Pose& pose, Span<Transform> model, f32 dt) {
     m_gaze = m_gaze + (m_opponent + Vec3{0, 1.45f, 0} - m_gaze) * (1.0f - exp(-10.0f * dt));
     m_attention += ((!m_opponentStands ? 0.0f : m_act == Act::Stagger ? 0.3f : 0.9f) - m_attention) * (1.0f - exp(-7.0f * dt));
 
+    // With nobody to fight the arms swing as the motion has them, and so does all of the body while it rolls or reels
+    const bool whole = person.walks() && person.motion.acts() && (m_act == Act::Dodge || m_act == Act::Hurt || m_act == Act::Stagger);
+    m_calm = m_opponentStands || m_act != Act::Ready || m_block ? 0.0f : m_calm + dt;
+    const bool calm = person.walks() && !m_arms.twoHanded && m_calm > 1.2f;
+    m_loose += ((whole || calm ? 1.0f : 0.0f) - m_loose) * (1.0f - exp(-(whole ? 22.0f : 5.0f) * dt));
     m_base = pose;
     compose(pose, model);
     if (striking() && !landed && m_rival && !m_fresh && dt > 0.0f) {
@@ -696,14 +795,17 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
     const animation::Skeleton& skeleton = m_kit->skeleton;
     const Stance& s = m_shown;
     const f32 speed = length(person.velocity()), breath = sin(m_engine->time().elapsed > 0.0 ? static_cast<f32>(m_engine->time().elapsed) * 2.1f + person.yaw : 0.0f) * 0.008f;
-    person.gait.settings.crouch = max(s.sink, 0.0f);
+    const f32 firm = 1.0f - m_loose;
+    person.gait.settings.crouch = max(s.sink, 0.0f) * firm * (1.0f - m_stride); // the step of a blow takes the hips down already
     person.gait.settings.stagger = 0.3f * (1.0f - saturate((speed - 2.6f) / 1.5f));
-    const f32 twist = s.twist + m_shake.y, bend = s.bend + m_shake.x * -1.0f, side = s.side + m_shake.z;
+    // Where recorded motion turns the hips into a blow, less of the own turn is left to do
+    // A blow shakes the torso whatever else it does, also over a recorded flinch
+    const f32 twist = s.twist * (1.0f - 0.45f * m_stride) * firm + m_shake.y, bend = s.bend * (1.0f - 0.5f * m_stride) * firm - m_shake.x, side = s.side * firm + m_shake.z;
     pose.joints[kHips].rotation = about(kY, twist * 0.28f) * pose.joints[kHips].rotation;
     pose.joints[kSpine].rotation = about(kY, twist * 0.34f) * about(kX, -bend * 0.5f) * about(kZ, -side * 0.5f) * pose.joints[kSpine].rotation;
     pose.joints[kChest].rotation = about(kY, twist * 0.38f) * about(kX, -bend * 0.5f) * about(kZ, -side * 0.5f) * pose.joints[kChest].rotation;
     animation::localToModel(skeleton, pose.joints.span(), model);
-    person.gait.poseLegs(skeleton, pose, model);
+    person.poseLegs(skeleton, pose, model);
 
     const Transform place = person.shownPlace();
     const Quat toModel = conjugate(place.rotation);
@@ -756,6 +858,17 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
         const Vec3 points = m_arms.bow ? (m_act == Act::Cast ? kY : unit(Vec3{0.35f, 0.9f, -0.25f})) : m_arms.other != render::kInvalidMesh ? unit(Vec3{0.25f, 0.6f, -0.7f}) : unit(Vec3{0.5f, 0.75f, -0.3f});
         arm(kShoulderL, kElbowL, kWristL, fist + Vec3{0, breath * 0.7f, 0}, points, {}, model[kShoulderL].translation + Vec3{-0.6f, -0.7f, 0.3f}, 0.8f);
     } else arm(kShoulderL, kElbowL, kWristL, middle - normal * 0.062f, up, {}, model[kShoulderL].translation + Vec3{-0.6f, -0.7f, 0.3f}, 0.8f);
+    if (m_loose > 0.001f) { // back to the arms that the motion has
+        static constexpr u32 kArms[] = {kShoulderL, kElbowL, kWristL, kShoulderR, kElbowR, kWristR};
+        // An arm that carries something swings less at the elbow: a blade stays low, and does not wave about
+        const bool whole = person.motion.acts();
+        for (const u32 joint : kArms) {
+            const bool carries = !whole && (joint == kElbowR ? m_arms.weapon != render::kInvalidMesh : joint == kElbowL && m_arms.other != render::kInvalidMesh);
+            const Quat free = carries ? nlerp(Quat{}, m_base.joints[joint].rotation, 0.4f) : m_base.joints[joint].rotation;
+            pose.joints[joint].rotation = nlerp(pose.joints[joint].rotation, free, m_loose);
+        }
+        animation::localToModel(skeleton, pose.joints.span(), model);
+    }
     for (u32 i = 0; i < kJointCount; ++i) m_model[i] = model[i];
     // What is held goes with the hands
     ecs::World& world = m_engine->world();
@@ -763,7 +876,9 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
     world.getMut<LocalTransform>(sword)->value = Transform{place.transformPoint(hand.translation + hand.rotation.rotate(kGrip)), place.rotation * hand.rotation, Vec3{person.size()}};
     const Transform left = m_model[kWristL];
     const Vec3 fist = left.translation + left.rotation.rotate(kGrip);
-    if (m_arms.shield) world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist + normal * 0.062f), place.rotation * Quat::lookRotation(normal, up), Vec3{person.size()}};
+    // A shield on an arm that hangs faces away from the body
+    const Vec3 faces = unit(nt::lerp(normal, left.rotation.rotate({-1, 0, 0}), m_loose), normal), top = unit(nt::lerp(up, left.rotation.rotate({0, 0, -1}), m_loose), up);
+    if (m_arms.shield) world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist + faces * 0.062f), place.rotation * Quat::lookRotation(faces, unit(top - faces * dot(top, faces), up)), Vec3{person.size()}};
     else world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist), place.rotation * left.rotation, Vec3{person.size()}};
 }
 

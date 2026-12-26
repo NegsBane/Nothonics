@@ -44,17 +44,19 @@ void readFolk(const JsonValue& json, FolkLook& look) {
     static constexpr const char* kHorns[] = {"none", "swept", "bull", "single"};
     static constexpr const char* kSnouts[] = {"none", "dog", "lizard", "bull", "fish", "ape", "beak", "horse", "cat", "bat"};
     static constexpr const char* kFaces[] = {"human", "skull", "wraps", "helm", "sack", "stitches", "stone", "cyclops", "blank", "manyEyes"};
-    static constexpr const char* kGarments[] = {"none", "tunic", "robe", "armor", "furs", "shroud"};
+    static constexpr const char* kGarments[] = {"none", "tunic", "robe", "armor", "furs", "shroud", "dress", "apron", "vest", "coat"};
+    static constexpr const char* kKin[] = {"any", "human", "elf", "dwarf", "halfling", "orc", "goblin", "giantkin", "dragonfolk"};
     static constexpr const char* kHeadgear[] = {"none", "circlet", "wizardHat", "hood", "cap", "headband", "leafCrown", "helmet", "tallHat", "straw", "scarf", "flatCap", "greatHelm", "kettleHat"};
     static constexpr const char* kFootwear[] = {"boots", "sabatons", "slippers", "bare"};
     static constexpr const char* kLegPlates[] = {"none", "greaves", "cuisses", "poleyns"};
     static constexpr const char* kHandwear[] = {"none", "gauntlets", "gloves", "bracers"};
+    word(json, "kin", kKin, look.kin);
     word(json, "ears", kEars, look.ears), word(json, "hair", kHair, look.hair), word(json, "beard", kBeards, look.beard);
     word(json, "horns", kHorns, look.horns), word(json, "snout", kSnouts, look.snout), word(json, "face", kFaces, look.face);
     word(json, "garment", kGarments, look.garment), word(json, "headgear", kHeadgear, look.headgear), word(json, "footwear", kFootwear, look.footwear);
     word(json, "legPlates", kLegPlates, look.legPlates), word(json, "handwear", kHandwear, look.handwear);
     flag(json, "female", look.female), flag(json, "fists", look.fists), flag(json, "glowing", look.glowing), flag(json, "bigEyes", look.bigEyes), flag(json, "tusks", look.tusks);
-    flag(json, "fangs", look.fangs), flag(json, "brow", look.brow), flag(json, "headless", look.headless), flag(json, "noLegs", look.noLegs);
+    flag(json, "fangs", look.fangs), flag(json, "brow", look.brow), flag(json, "headless", look.headless), flag(json, "feathered", look.feathered), flag(json, "noLegs", look.noLegs);
     number(json, "height", look.height), number(json, "width", look.width), number(json, "belly", look.belly), number(json, "detail", look.detail);
     color(json, "skin", look.skin), color(json, "eyes", look.eyes), color(json, "hairColor", look.hairColor), color(json, "beardColor", look.beardColor), color(json, "hornColor", look.hornColor);
     color(json, "faceColor", look.faceColor), color(json, "scales", look.scales), color(json, "main", look.main), color(json, "trim", look.trim), color(json, "belt", look.belt);
@@ -581,7 +583,10 @@ struct Tailor {
 
 } // namespace
 
-void makeFolkMesh(const animation::Skeleton& skeleton, const FolkLook& look, geometry::Mesh& mesh) {
+void makeFolkMesh(const animation::Skeleton& skeleton, const FolkLook& wanted, geometry::Mesh& mesh) {
+    FolkLook look = wanted; // grown clothes are simpler
+    if (look.garment == FolkLook::Garment::Dress) look.garment = FolkLook::Garment::Robe;
+    else if (look.garment >= FolkLook::Garment::Apron) look.garment = FolkLook::Garment::Tunic;
     Sculptor sculptor(skeleton, &weighBody, &skeleton);
     sculptor.detail = look.detail;
     Tailor tailor{look, sculptor, look.width, look.face == FolkLook::Face::Skull};
@@ -592,14 +597,18 @@ void makeFolkMesh(const animation::Skeleton& skeleton, const FolkLook& look, geo
     sculptor.grow(mesh);
 }
 
-void makeFolk(Engine& engine, const FolkLook& look, PersonKit& kit) {
+void makeFolkBones(const FolkLook& look, PersonKit& kit) {
     kit.look = {};
     kit.look.armor = look.garment == FolkLook::Garment::Armor, kit.look.coat = look.garment == FolkLook::Garment::Robe, kit.look.build = look.width, kit.look.fists = look.fists;
     kit.skeleton = makeHumanSkeleton();
-    makeFolkMesh(kit.skeleton, look, kit.mesh);
     Array<u32> joints;
     makeHumanBones(kit.skeleton, kit.bones, kit.restBones, joints);
     kit.binding.setup(kit.skeleton, joints.span(), kit.restBones.span());
+}
+
+void makeFolk(Engine& engine, const FolkLook& look, PersonKit& kit) {
+    makeFolkBones(look, kit);
+    makeFolkMesh(kit.skeleton, look, kit.mesh);
     kit.materials.clear();
     if (engine.headless()) return;
     const bool metal = look.garment == FolkLook::Garment::Armor;

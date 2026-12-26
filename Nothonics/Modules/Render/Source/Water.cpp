@@ -29,6 +29,12 @@ struct alignas(16) WaterParams { // must match Water.slang
     Vec4 foamBox;
     Vec4 foamCount;
     Vec4 foam[kMaxFoam * 2];
+    Vec4 dryCount;
+    struct Dry {
+        Vec4 place, turn, along;
+        Vec4 heights[(DrySpace::kUp + 3) / 4];
+        Vec4 half[DrySpace::kUp * DrySpace::kAlong / 4];
+    } dry[kMaxDry];
 };
 } // namespace
 
@@ -119,7 +125,13 @@ f32 WaterRenderer::heightAt(u32 index, f32 x, f32 z) const {
     return w.center.y + WaveField(w.waves, m_time, m_origin[0], m_origin[1]).heightAt({x, z});
 }
 
+void WaterRenderer::setDry(Span<const DryPlace> places) {
+    m_dry.clear();
+    for (const DryPlace& place : places) m_dry.push(place);
+}
+
 void WaterRenderer::shiftOrigin(Vec3 offset) {
+    for (DryPlace& place : m_dry) place.position -= offset, place.level -= offset.y;
     m_origin[0] += static_cast<f64>(offset.x);
     m_origin[1] += static_cast<f64>(offset.z);
     for (WaterDesc& w : m_bodies) w.center -= offset;
@@ -163,6 +175,30 @@ void WaterRenderer::draw(FeatureContext& context, Pipeline* pipeline, u32 index,
         const WaterFoam& f = m_foam[i];
         p.foam[i * 2] = Vec4{f.a.x, f.a.y, f.b.x, f.b.y};
         p.foam[i * 2 + 1] = Vec4{f.widthA, f.widthB, f.strengthA, f.strengthB};
+    }
+    // The nearest insides of hulls
+    const Vec3 eye = context.constants->cameraPosition.xyz();
+    u32 nearest[kMaxDry];
+    u32 count = 0;
+    for (u32 i = 0; i < m_dry.size(); ++i) {
+        const auto far = [&](u32 k) { return lengthSquared(m_dry[k].position - eye); };
+        u32 at = count;
+        while (at > 0 && far(i) < far(nearest[at - 1])) --at;
+        if (at >= kMaxDry) continue;
+        count = min(count + 1, kMaxDry);
+        for (u32 k = count - 1; k > at; --k) nearest[k] = nearest[k - 1];
+        nearest[at] = i;
+    }
+    p.dryCount = Vec4{static_cast<f32>(count), 0, 0, 0};
+    for (u32 i = 0; i < count; ++i) {
+        const DryPlace& place = m_dry[nearest[i]];
+        const DrySpace& space = place.space;
+        p.dry[i].place = Vec4{place.position, place.level};
+        p.dry[i].turn = Vec4{place.rotation.x, place.rotation.y, place.rotation.z, place.rotation.w};
+        p.dry[i].along = Vec4{space.front, space.back, 0, 0};
+        __builtin_memcpy(p.dry[i].heights, space.heights, sizeof(space.heights));
+        static_assert(sizeof(p.dry[i].half) == sizeof(space.half));
+        __builtin_memcpy(p.dry[i].half, space.half, sizeof(space.half));
     }
     const TransientAllocation params = allocateTransient(m_device, sizeof(p), 256);
     if (!params.cpu) return;

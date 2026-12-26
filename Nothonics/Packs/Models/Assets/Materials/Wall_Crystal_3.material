@@ -1,0 +1,14 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Wall_Crystal_3/Color.jpg",
+  "metalRoughTexture": "Wall_Crystal_3/ORM.jpg",
+  "normalTexture": "Wall_Crystal_3/Normal.jpg",
+  "uvScale": 0.5,
+  "emissive": [
+    0.02,
+    0.03,
+    0.035
+  ],
+  "emissiveIntensity": 1000
+}

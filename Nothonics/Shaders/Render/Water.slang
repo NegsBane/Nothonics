@@ -7,6 +7,18 @@
 static const uint kMaxWaves = 16; // Waves.h
 static const uint kMaxFoam = 112; // Water.h
 
+static const uint kMaxDry = 4;    // Water.h
+static const uint kDryUp = 6;     // DrySpace.h
+static const uint kDryAlong = 16;
+
+struct WaterDry { // the inside of a hull
+    float4 place; // position, level of the water that has come in
+    float4 turn;  // quaternion
+    float4 along; // front, back
+    float4 heights[(kDryUp + 3) / 4]; // of the rows, four in each
+    float4 widths[kDryUp * kDryAlong / 4]; // half of them, four in each
+};
+
 struct WaterParams {
     float4 area;                // center x, z, size, surface height
     float4 waves[kMaxWaves];    // direction xy (unit), radians per meter, height
@@ -19,6 +31,8 @@ struct WaterParams {
     float4 foamBox;             // around all foam: low and high xz
     float4 foamCount;
     float4 foam[kMaxFoam * 2];  // both ends; how wide and how strong it is there
+    float4 dryCount;
+    WaterDry dry[kMaxDry];
 };
 [[vk::binding(0, 2)]] ConstantBuffer<WaterParams> gWater;
 [[vk::binding(1, 2)]] Texture2D<float4> gSceneColor;
@@ -109,6 +123,31 @@ float foamAt(float2 xz) {
     return most;
 }
 
+float dryHeight(uint d, uint row) { return gWater.dry[d].heights[row / 4][row % 4]; }
+// Whether a point is inside of a hull, where there is no water (as DryPlace::contains).
+bool isDry(float3 p) {
+    const uint count = uint(gWater.dryCount.x);
+    for (uint d = 0; d < count; ++d) {
+        const float3 away = p - gWater.dry[d].place.xyz;
+        const float4 turn = gWater.dry[d].turn;
+        const float2 ends = gWater.dry[d].along.xy;
+        const float3 q = -turn.xyz; // back into the space of the hull
+        const float3 at = away + 2.0 * cross(q, cross(q, away) + turn.w * away);
+        if (p.y <= gWater.dry[d].place.w || at.y < dryHeight(d, 0) || at.y > dryHeight(d, kDryUp - 1) || at.z < ends.x || at.z > ends.y) continue;
+        uint row = 0;
+        while (row < kDryUp - 2 && at.y >= dryHeight(d, row + 1)) ++row;
+        const float v = (at.y - dryHeight(d, row)) / max(dryHeight(d, row + 1) - dryHeight(d, row), 1e-6);
+        const float u = (at.z - ends.x) / (ends.y - ends.x) * float(kDryAlong - 1);
+        const uint i = min(uint(u), kDryAlong - 2);
+        const uint low = row * kDryAlong + i, high = low + kDryAlong;
+        const float2 below = float2(gWater.dry[d].widths[low / 4][low % 4], gWater.dry[d].widths[(low + 1) / 4][(low + 1) % 4]);
+        const float2 above = float2(gWater.dry[d].widths[high / 4][high % 4], gWater.dry[d].widths[(high + 1) / 4][(high + 1) % 4]);
+        const float2 across = lerp(below, above, v);
+        if (abs(at.x) < lerp(across.x, across.y, u - float(i))) return true;
+    }
+    return false;
+}
+
 struct WaterOut {
     float4 position : SV_Position;
     float3 world : WORLD;
@@ -157,6 +196,7 @@ float3 throughWater(float distance) { return exp(-gWater.deep.rgb * gWater.rippl
 WaterTargets waterFragment(WaterOut input) {
     const float2 across = max(abs(ddx(input.flat)), abs(ddy(input.flat)));
     const float pixel = max(max(across.x, across.y), 1e-4);
+    if (isDry(input.world)) discard;
     float lost;
     float3 normal = waveNormal(input.flat, pixel, lost);
     const float2 ripple = rippleSlope(input.flat, pixel, lost);
@@ -274,7 +314,7 @@ float4 veilFragment(VeilOut input) : SV_Target0 {
     const float3 lens = reconstructPosition(uv, 0.999, gFrame.inverseViewProjection);
     float2 rest = lens.xz;
     for (uint i = 0; i < 2; ++i) rest = lens.xz - waveOffset(rest, 0.01).xz;
-    if (lens.y > gWater.area.w + waveOffset(rest, 0.01).y) discard;
+    if (lens.y > gWater.area.w + waveOffset(rest, 0.01).y || isDry(lens)) discard;
 
     const float depth = gSceneDepth.Load(int3(int2(input.position.xy), 0));
     const float3 eye = gFrame.cameraPosition.xyz, there = reconstructPosition(uv, max(depth, 1e-5), gFrame.inverseViewProjection);

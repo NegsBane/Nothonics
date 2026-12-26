@@ -39,6 +39,7 @@ public:
 
     gameplay::FollowCamera camera;
     gameplay::CameraShake shake;
+    f32 kick = 1.0f;                // how far the camera goes along with a blow that the one who is led lands or takes. 0: not at all
     f32 room = 3.4f;                // of the camera behind somebody on foot
     FrayMember* meant() const { return m_fray ? m_fray->find(m_meant) : nullptr; } // the enemy who would be struck
     Vec3 aim() const;               // where a shot would go, from the middle of the picture
@@ -53,6 +54,7 @@ private:
     u32 m_led = 0, m_meant = 0;
     f32 m_glide = 0.0f, m_fight = 0.0f;
     Vec3 m_from{}, m_wanted{};
+    Vec3 m_kick{}, m_kickSpeed{};   // of the camera, by blows: a spring
     bool m_gallops = false, m_jumps = false;
 };
 

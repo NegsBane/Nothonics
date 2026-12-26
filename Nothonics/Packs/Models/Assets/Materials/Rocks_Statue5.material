@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Rocks_Statue5/Color.jpg",
+  "metalRoughTexture": "Rocks_Statue5/ORM.jpg",
+  "normalTexture": "Rocks_Statue5/Normal.jpg"
+}

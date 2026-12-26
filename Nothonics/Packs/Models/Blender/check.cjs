@@ -1,0 +1,10 @@
+// Looks through finished models for what the rules forbid: node check.cjs [Furniture …]
+const fs=require('fs'),path=require('path');const root=path.join(__dirname,'../Assets/Models'),lib=path.join(__dirname,'../Assets/Materials');const only=process.argv.slice(2);let bad=0,files=0,bytes=0,tris=0;const missing=new Map();
+const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(d,e.name)):e.name.endsWith('.glb')?[path.join(d,e.name)]:[]);
+const kinds=new Map();
+for(const f of walk(root)){const n=path.relative(root,f).replace(/\\/g,'/').slice(0,-4);if(only.length&&!only.some(o=>n.startsWith(o)))continue;const b=fs.readFileSync(f),j=JSON.parse(b.subarray(20,20+b.readUInt32LE(12)));files++;bytes+=b.length;const say=t=>{bad++;console.log(`${n}: ${t}`)};
+ if(!/^[A-Z]\w*(\/[A-Z]\w*)*_(\d+|far|\d+_(far|inside|solid|shards))$/.test(n))say('the name should end in _1, _2 …');const kind=n.replace(/_\d+(_far|_inside|_solid|_shards)?$/,'');kinds.set(kind,(kinds.get(kind)||0)+(/_(far|inside|solid|shards)$/.test(n)?0:1));if(n.endsWith('_solid'))continue; // rooms.cjs looks at those
+ if((j.images||[]).length)say('has textures inside');let t=0;for(const m of j.meshes||[])for(const p of m.primitives){t+=j.accessors[p.indices??p.attributes.POSITION].count/3;if(p.attributes.TEXCOORD_0===undefined)say('no texture coordinates');if(p.attributes.NORMAL===undefined)say('no normals');if(p.material===undefined)say('a part without a material');}
+ tris+=t;if(b.length>3e6)say(`${(b.length/1e6).toFixed(1)} MB is too large`);if(t>30000)say(`${t} triangles are too many`);for(const m of j.materials||[]){const q=m.name.split('@')[0];if(/\.\d+$/.test(m.name))say(`material ${m.name} is a copy`);if(!fs.existsSync(path.join(lib,q,'material.json')))missing.set(q,(missing.get(q)||0)+1)}}
+for(const[k,c]of kinds)if(c<2){bad++;console.log(`${k}: only one version`)}
+if(missing.size)console.log('not in the library yet:',[...missing].map(([k,c])=>`${k} (${c})`).join(', '));console.log(`${files} models of ${kinds.size} kinds, ${(bytes/1e6).toFixed(1)} MB, ${Math.round(tris)} triangles, ${bad} problems`);process.exitCode=bad?1:0;

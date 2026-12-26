@@ -297,6 +297,12 @@ void AssetGraph::connectText(u32 index, Array<String>& problems) {
     noteMember(root["metalRoughTexture"], TextureUse::Data);
     noteMember(root["baseColorTexture"], TextureUse::Color);
     noteMember(root["emissiveTexture"], TextureUse::Color);
+    constexpr const char* kPictures[] = {"normalTexture", "metalRoughTexture", "baseColorTexture", "emissiveTexture"};
+    for (const char* const picture : kPictures) {
+        if (!root["_atlas"].asBool() || !root[picture].isString()) continue;
+        const StringView path = assetReference(root[picture]);
+        if (SourceFile* const found = at(path.empty() ? platform::pathJoin(folder, root[picture].asString()).view() : path)) found->atlas = true;
+    }
     for (const JsonValue& item : root["customTextures"].items()) {
         if (item.isObject()) noteMember(item["texture"], item["data"].asBool() ? TextureUse::Data : TextureUse::Color);
         else noteMember(item, TextureUse::Color);

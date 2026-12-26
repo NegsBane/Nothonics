@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "People_Leaves/Color.jpg",
+  "metalRoughTexture": "People_Leaves/ORM.jpg",
+  "normalTexture": "People_Leaves/Normal.jpg",
+  "uvScale": 8.33333
+}

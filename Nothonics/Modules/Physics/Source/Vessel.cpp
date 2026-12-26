@@ -123,6 +123,14 @@ f32 Vessel::flooded() const {
 }
 
 // How high so much water stands in a hold, as the ship lies now.
+f32 Vessel::level() const {
+    f32 highest = -1e9f;
+    for (const Hold& hold : m_holds) {
+        if (hold.water > 0.0f) highest = max(highest, hold.level);
+    }
+    return highest;
+}
+
 f32 Vessel::levelFor(u32 hold, f32 water) const {
     f32 low = 1e9f, high = -1e9f;
     for (u32 i = 0; i < m_columns.size(); ++i) {

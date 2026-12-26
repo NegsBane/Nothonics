@@ -1,10 +1,13 @@
 // Models on the command line. NtCook converts those of games; this is for looking into files, for other programs, and for models
 // that come with far more triangles than a game can use, as those of CAD programs do.
 
+#include <Nothonics/Characters/Creature.h>
 #include <Nothonics/Characters/Figure.h>
+#include <Nothonics/Characters/Folk.h>
 #include <Nothonics/Core/CommandLine.h>
 #include <Nothonics/Core/Console.h>
 #include <Nothonics/Core/HashMap.h>
+#include <Nothonics/Core/Json.h>
 #include <Nothonics/Core/Number.h>
 #include <Nothonics/Core/Utility.h>
 #include <Nothonics/Geometry/Formats.h>
@@ -167,6 +170,60 @@ bool convert(const CommandLine& arguments) {
     return true;
 }
 
+// The bodies that the engine grows, in the pose that their skeletons are bound in: to model better ones around the same bones
+bool grow(const CommandLine& arguments) {
+    const StringView to = arguments.positional()[0];
+    const bool folk = arguments.has("folk");
+    String words(arguments.valueOr(folk ? "folk" : "creature", ""));
+    Array<u8> text;
+    if (!words.view().startsWith("{")) {
+        if (platform::readFile(words.cStr(), text) != platform::FileError::None) return failed(words, "cannot be read");
+        words = String(StringView{reinterpret_cast<const char*>(text.data()), text.size()});
+    }
+    JsonDocument document;
+    if (!document.parse(words)) return failed(to, "the words are not JSON");
+    const JsonValue& json = document.root();
+    ModelData model;
+    animation::Skeleton skeleton;
+    Mesh& mesh = model.meshes.emplace();
+    constexpr const char* kFolk[] = {"Skin", "Hair", "Beard", "Eyes", "EyeWhites", "Cloth", "Trim", "Belt", "Boots", "Legs", "Plates", "Hands", "Hat", "HatTrim", "Horns", "Scales", "Face", "Wings", "Tail", "Shell", "Bone"};
+    constexpr const char* kCreature[] = {"Coat", "Light", "Accent", "Eyes", "Claws", "Mouth", "Mane", "Wings", "Horns", "Shell", "Leather", "Glow", "Dark"};
+    static_assert(sizeof(kFolk) / sizeof(kFolk[0]) == static_cast<u32>(characters::FolkPart::Count) && sizeof(kCreature) / sizeof(kCreature[0]) == static_cast<u32>(characters::CreaturePart::Count));
+    if (folk) {
+        characters::FolkLook look;
+        characters::readFolk(json, look);
+        skeleton = characters::makeHumanSkeleton();
+        characters::makeFolkMesh(skeleton, look, mesh);
+        for (const char* const name : kFolk) model.materials.emplace().name = name;
+    } else {
+        characters::CreatureLook look;
+        characters::readCreature(json, look);
+        characters::CreatureKit kit;
+        characters::makeCreatureMesh(look, kit);
+        skeleton = move(kit.skeleton), mesh = move(kit.mesh);
+        for (const char* const name : kCreature) model.materials.emplace().name = name;
+    }
+    SkinInfo skin;
+    skin.name = "bones", skin.skeleton = 0;
+    for (u32 i = 0; i < skeleton.jointCount(); ++i) {
+        NodeInfo& node = model.nodes.emplace();
+        node.name = String(skeleton.names[i].view()), node.parent = skeleton.parents[i];
+        const Mat4 bind = inverse(skeleton.inverseBind[i]);
+        node.local = node.parent < 0 ? bind : skeleton.inverseBind[static_cast<u32>(node.parent)] * bind;
+        if (node.parent < 0) model.roots.push(static_cast<i32>(i));
+        else model.nodes[static_cast<u32>(node.parent)].children.push(static_cast<i32>(i));
+        skin.joints.push(static_cast<i32>(i)), skin.inverseBindMatrices.push(skeleton.inverseBind[i]);
+    }
+    model.skins.push(move(skin));
+    model.roots.push(static_cast<i32>(model.nodes.size()));
+    NodeInfo& body = model.nodes.emplace();
+    body.name = "body", body.mesh = 0, body.skin = 0;
+    Array<u8> file;
+    if (!to.endsWith(".glb") || !exportGltf(model, GltfFormat::Binary, file) || platform::writeFile(String(to).cStr(), file.data(), file.size()) != platform::FileError::None) return failed(to, "cannot be written");
+    describe(to, model);
+    return true;
+}
+
 int run(int argc, const char* const* argv);
 
 int selfTest() {
@@ -214,6 +271,13 @@ int selfTest() {
     expect(1, {a.cStr(), d.cStr(), withBad.cStr()});
     ModelData figure;
     if (!load(d, figure) || figure.skins.size() != 1 || figure.meshes.size() != 1 || figure.meshes[0].joints.size() != figure.meshes[0].positions.size()) ++failures;
+    // Bodies from words, with their bones
+    const String e = at("e.glb"), g = at("g.glb");
+    expect(0, {e.cStr(), "--folk={\"hair\":\"long\",\"detail\":4}"});
+    expect(0, {g.cStr(), "--creature={\"plan\":\"beast\",\"head\":\"horse\",\"detail\":4}"});
+    expect(1, {e.cStr(), "--folk={nonsense"});
+    ModelData grown;
+    if (!load(e, grown) || grown.skins.size() != 1 || grown.skins[0].joints.size() != characters::kJointCount) ++failures;
     platform::deleteDirectory(folder.cStr(), true);
     consolePrint(ConsoleStream::Output, failures == 0 ? "The tool works.\n" : "The tool does not work.\n");
     return failures == 0 ? 0 : 1;
@@ -223,12 +287,13 @@ int run(int argc, const char* const* argv) {
     const CommandLine arguments(argc, argv);
     const u32 count = arguments.positional().size();
     bool good = count > 0;
-    constexpr StringView kKnown[] = {"simplify", "crease", "rig", "info"};
+    constexpr StringView kKnown[] = {"simplify", "crease", "rig", "info", "folk", "creature"};
     for (const CommandLine::Option& option : arguments.options()) {
         bool known = false;
         for (const StringView name : kKnown) known |= option.name == name;
         good &= known;
     }
+    if (good && count == 1 && (arguments.has("folk") || arguments.has("creature"))) return grow(arguments) ? 0 : 1;
     if (good && count == 2 && !arguments.has("info")) return convert(arguments) ? 0 : 1;
     if (good && (count == 1 || arguments.has("info"))) {
         for (const StringView path : arguments.positional()) {
@@ -247,7 +312,9 @@ int run(int argc, const char* const* argv) {
                   "moves each part, a line each: how its name begins, limb, skirt, piece, plain or head, the joints, and by how much coarser than\n"
                   "the others it may be simplified, as in\n"
                   "  sleeve_left limb chest,shoulder.l,elbow.l\n"
-                  "  face head head 0.3\n");
+                  "  face head head 0.3\n\n"
+                  "NtModel <to.glb> --folk=<words> or --creature=<words>\n"
+                  "Writes a body that the engine grows from words (Characters/Folk.h, Creature.h), with its bones: {\"hair\":\"long\"}, or a file.\n");
     return 2;
 }
 

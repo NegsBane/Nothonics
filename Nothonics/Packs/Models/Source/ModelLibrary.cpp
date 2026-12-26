@@ -1,0 +1,438 @@
+#include <Nothonics/Packs/Models/ModelLibrary.h>
+
+#include <Nothonics/Core/Log.h>
+#include <Nothonics/Geometry/ModelFile.h>
+#include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Packs/Basics/Effects.h>
+#include <Nothonics/Platform/Path.h>
+#include <Nothonics/Runtime/Flicker.h>
+#include <Nothonics/Runtime/Game.h>
+#include <Nothonics/Runtime/Smashing.h>
+
+#include "Shatter.h"
+
+namespace nt::packs::models {
+
+using namespace runtime;
+using ecs::Entity;
+
+namespace {
+
+struct KindRow {
+    const char* name;
+    u32 versions, first;
+};
+#include "Index.inl"
+constexpr u32 kKindCount = sizeof(kKinds) / sizeof(kKinds[0]);
+
+// Colors that people had: dyes of plants and earth, limewash and earth paints, glass with metals in it
+constexpr u32 kDyes[] = {0xA8443A, 0x7C2F33, 0xC98A3A, 0xD2B45A, 0x6F7F42, 0x3F6A52, 0x3E6480, 0x34456E, 0x6A4A72, 0xB98A62, 0xD8C8A4, 0x8A6B52, 0x9FA9A0, 0x55606A};
+constexpr u32 kPaints[] = {0xA64B36, 0x3F6F7C, 0x5D7A4A, 0xC79A3E, 0x7F3B34, 0x46597F, 0xD6C7A2, 0x6B5A48, 0x86A09A, 0xB56A3C};
+constexpr u32 kLeathers[] = {0xB98455, 0x9A6238, 0x7A4A2C, 0xC9A06C, 0x8A3F2E, 0x5F4A38};
+constexpr u32 kGlasses[] = {0x9CD0C0, 0x6FA66A, 0xC98A3A, 0x7FA8D8, 0xB65A5A, 0xD8E4DC, 0x9A78C0};
+constexpr u32 kBlossoms[] = {0xF2F0E6, 0xE8C84A, 0xD86A8A, 0x9A78D0, 0xE0703A, 0xC03A3A, 0x7F9AE0, 0xF0B8C8};
+constexpr u32 kCaps[] = {0xB05A3A, 0xC9A06C, 0x9A4A3A, 0xD8C8A4, 0x8A6B8A, 0xC0822E};
+constexpr u32 kFurs[] = {0xC8A880, 0x9A7654, 0xB8AC9C, 0x7E6450};
+
+StringView baseOf(StringView named) {
+    const usize at = named.find("@");
+    return at == StringView::kNotFound ? named : named.substr(0, static_cast<u32>(at));
+}
+StringView slotOf(StringView named) {
+    const usize at = named.find("@");
+    return at == StringView::kNotFound ? StringView() : named.substr(static_cast<u32>(at) + 1);
+}
+u32 hashOf(StringView text) {
+    u32 h = 2166136261u;
+    for (const char c : text) h = (h ^ static_cast<u8>(c)) * 16777619u;
+    return h;
+}
+
+// What chance makes of a slot that nobody chose a color for
+u32 colorFor(StringView base, StringView slot, u32 luck) {
+    const u32 chance = mixLuck(luck, hashOf(slot));
+    const auto of = [&](Span<const u32> colors) { return colors[chance % static_cast<u32>(colors.size())]; };
+    if (base == "Glow") return 0xFFC98A;
+    if (base == "Glass" || base == "CrystalClear") return slot == "glass" || slot == "light" ? 0xDDE8E0 : of(kGlasses);
+    if (base == "Plants_Bloom" || base == "Plants_Blossom") return slot == "fruit" ? 0xC8402E : of(kBlossoms);
+    if (base == "Plants_Mushroom") return of(kCaps);
+    if (slot == "light") return 0xE8DCC0;
+    if (base == "Cloth" || base == "Wool" || base == "Velvet" || base == "Carpet" || base == "Tartan") return of(kDyes);
+    if (base == "WoodPainted" || base == "Glaze") return of(kPaints);
+    if (base == "LeatherPale") return of(kLeathers);
+    if (slot == "leaf" || slot == "needles" || slot == "grass") { // no two are quite the same green
+        constexpr u32 kGreens[] = {0xFFFFFF, 0xF4FFD8, 0xFFF4CC, 0xE4F2E0};
+        return of(kGreens);
+    }
+    if (base.startsWith("Fur") || base == "Horn" || base == "Feathers" || base == "Scales") return of(kFurs);
+    return 0xFFFFFF;
+}
+
+LinearColor times(const LinearColor& a, const LinearColor& b) { return {a.r * b.r, a.g * b.g, a.b * b.b, a.a * b.a}; }
+
+bool startsWithAny(StringView text, Span<const char* const> words) {
+    for (const char* const word : words) {
+        if (text.startsWith(word)) return true;
+    }
+    return false;
+}
+
+// Where furniture is that rooms ask for by its kind alone
+constexpr const char* kGroups[] = {"Breakables/", "Furniture/", "Works/", "Plants/", "Rocks/", "Trees/", "Buildings/", "Landmarks/", "Harbor/", "Boats/", "Ship/"};
+
+} // namespace
+
+u32 kinds() { return kKindCount; }
+u32 findKind(StringView name) {
+    const auto exactly = [](StringView whole) {
+        u32 low = 0, high = kKindCount; // sorted within each group, not over all
+        for (; low < high; ++low) {
+            if (whole == kKinds[low].name) return low;
+        }
+        return kNoKind;
+    };
+    if (name.find("/") != StringView::kNotFound) return exactly(name);
+    for (const char* const group : kGroups) {
+        String whole(group);
+        whole.append(name);
+        if (const u32 kind = exactly(whole.view()); kind != kNoKind) return kind;
+    }
+    return kNoKind;
+}
+StringView kindName(u32 kind) { return kind < kKindCount ? StringView(kKinds[kind].name) : StringView(); }
+u32 versionsOf(u32 kind) { return kind < kKindCount ? kKinds[kind].versions : 0u; }
+Aabb boundsOf(u32 kind, u32 version) {
+    if (kind >= kKindCount || version == 0 || version > kKinds[kind].versions) return {};
+    const i16* const b = kBoxes[kKinds[kind].first + version - 1];
+    return {Vec3{static_cast<f32>(b[0]), static_cast<f32>(b[1]), static_cast<f32>(b[2])} * 0.01f, Vec3{static_cast<f32>(b[3]), static_cast<f32>(b[4]), static_cast<f32>(b[5])} * 0.01f};
+}
+bool hasExtra(u32 kind, u32 version, Extra extra) { return kind < kKindCount && version - 1 < kKinds[kind].versions && (static_cast<u32>(kBoxes[kKinds[kind].first + version - 1][6]) & extra) != 0; }
+u32 mixLuck(u32 luck, u32 more) {
+    u32 h = luck * 73856093u ^ more * 19349663u;
+    h ^= h >> 13, h *= 0x5BD1E995u, h ^= h >> 15, h *= 0x2C1B3C6Du, h ^= h >> 12;
+    return h;
+}
+u32 versionBy(u32 kind, u32 luck) { return kind < kKindCount ? 1u + mixLuck(luck, 0x5EED) % kKinds[kind].versions : 0u; }
+
+// --- Materials ----------------------------------------------------------------------------------------------------------
+
+render::MaterialId ModelLibrary::material(StringView name, u32 color) {
+    if (!m_engine || m_engine->headless()) return {};
+    for (const Paint& paint : m_paints) {
+        if (paint.color == color && paint.name.view() == name) return paint.id;
+    }
+    Paint& paint = m_paints.emplace();
+    paint.name = String(name), paint.color = color;
+    render::MaterialDesc plain; // until the pictures are there
+    plain.baseColor = times(colorFromHex(color), {0.4f, 0.38f, 0.35f, 1}), plain.roughness = 0.9f;
+    paint.id = m_engine->scene().addMaterial(plain);
+    paint.file = m_engine->assets().load<RenderMaterial>(String::format("Materials/%s.material", paint.name.cStr()).view());
+    return paint.id;
+}
+
+render::MaterialId ModelLibrary::materialFor(StringView named, u32 luck, Span<const Tint> tints) {
+    const StringView base = baseOf(named), slot = slotOf(named);
+    if (slot.empty()) return material(base);
+    for (const Tint& tint : tints) {
+        if (tint.slot.view() == slot) return material(base, tint.color);
+    }
+    return material(base, colorFor(base, slot, luck));
+}
+
+void ModelLibrary::paint(const Paint& paint) {
+    render::MaterialDesc desc = paint.file.get()->desc;
+    LinearColor tint = colorFromHex(paint.color);
+    if (m_frost > 0.0f && desc.leaf) tint = {lerp(tint.r, 3.4f, m_frost), lerp(tint.g, 2.6f, m_frost), lerp(tint.b, 5.0f, m_frost), 1}; // green becomes white
+    desc.baseColor = times(desc.baseColor, tint), desc.emissive = times(desc.emissive, tint);
+    for (const Shine& shine : m_shines) {
+        if (shine.name == paint.name) desc.emissive = {desc.emissive.r * shine.much, desc.emissive.g * shine.much, desc.emissive.b * shine.much, desc.emissive.a};
+    }
+    m_engine->scene().setMaterial(paint.id, desc);
+}
+
+void ModelLibrary::frost(f32 much) {
+    much *= 0.8f;
+    if (abs(much - m_frost) < 0.004f) return;
+    m_frost = much;
+    for (const Paint& paint : m_paints) {
+        if (paint.ready && paint.file.get() && paint.file.get()->desc.leaf) this->paint(paint);
+    }
+}
+
+void ModelLibrary::shine(StringView material, f32 much) {
+    Shine* known = nullptr;
+    for (Shine& shine : m_shines) {
+        if (shine.name.view() == material) known = &shine;
+    }
+    if (known && abs(known->much - much) < 0.004f) return;
+    if (!known) known = &m_shines.emplace(), known->name = String(material);
+    known->much = much;
+    for (const Paint& paint : m_paints) {
+        if (paint.ready && paint.file.get() && paint.name.view() == material) this->paint(paint);
+    }
+}
+
+Array<render::MaterialId> ModelLibrary::looksOf(const Model& model, u32 luck, Span<const Tint> tints) {
+    Array<render::MaterialId> looks;
+    if (!m_engine || m_engine->headless()) return looks;
+    for (u32 i = 0; i < model.materialCount(); ++i) looks.push(model.materialName(i).empty() ? render::kInvalidId : materialFor(model.materialName(i), luck, tints));
+    return looks;
+}
+
+// --- Beginning and end --------------------------------------------------------------------------------------------------
+
+bool ModelLibrary::create(Engine& engine) {
+    clear();
+    m_engine = &engine;
+    if (!engine.assets().hasLoader<BreakableShape>()) engine.assets().registerLoader<BreakableShape>({
+        .load =
+            [](BreakableShape& shape, asset::LoadContext& context) {
+                geometry::ModelData data, whole;
+                String error;
+                const auto file = [&](StringView path, Array<u8>& out) {
+                    Span<const u8> bytes;
+                    if (!context.file(path, bytes)) return false;
+                    for (const u8 b : bytes) out.push(b);
+                    return true;
+                };
+                // Pottery has its shards in a second file
+                const usize end = context.path().find("_shards.glb");
+                const bool shards = end != StringView::kNotFound;
+                const String name = String::format("%s.glb", String(platform::pathFileName(context.path().substr(0, shards ? static_cast<u32>(end) : 0))).cStr());
+                const bool read = (!shards || geometry::loadModel(name.view(), file, whole, &error)) &&
+                                  geometry::readModel(context.path(), context.data(), file, data, &error);
+                if (context.waiting()) return false;
+                return read && shatter(shards ? whole : data, shards ? &data : nullptr, shape, &error) ? true : context.fail("%s", error.cStr());
+            },
+        .finish =
+            [](BreakableShape& shape, void* user) {
+                Engine& e = *static_cast<Engine*>(user);
+                shape.model.show(e.headless() ? nullptr : &e.scene(), {});
+                return true;
+            },
+        .user = &engine,
+    });
+    m_fire = basics::makeCampfire(), m_candle = basics::makeCandle();
+    m_flame = basics::makeFlames({.wide = 0.12f, .high = 0.42f});
+    m_smoke = {};
+    m_smoke.loops = true;
+    render::EffectEmitter& smoke = m_smoke.emitters.emplace();
+    smoke.rate = 5.0f, smoke.duration = 4.0f, smoke.capacity = 48, smoke.extent = {0.15f, 0, 0}, smoke.spread = 0.15f, smoke.lifetime = {4.0f, 7.0f}, smoke.speed = {0.7f, 1.2f};
+    smoke.size = {0.5f, 2.6f}, smoke.additive = false, smoke.lit = true, smoke.gravity = {0.12f, 0.12f, 0}, smoke.turbulence = 0.4f;
+    const render::LifeCurve<LinearColor>::Key gray[] = {{0, {0.4f, 0.4f, 0.42f, 0}}, {0.15f, {0.42f, 0.42f, 0.44f, 0.28f}}, {1, {0.6f, 0.6f, 0.62f, 0}}};
+    smoke.color.set(gray);
+#ifdef NT_PACK_FOLDER
+    return mountGameAssets(engine.assets(), NT_PACK_FILE, NT_PACK_FOLDER);
+#else
+    return mountGameAssets(engine.assets(), NT_PACK_FILE);
+#endif
+}
+
+void ModelLibrary::clear() {
+    if (!m_engine) return;
+    ecs::World& world = m_engine->world();
+    for (const Placed& p : m_placed) {
+        if (world.alive(p.entity)) world.destroyRecursive(p.entity);
+    }
+    m_placed.clear(), m_breaking.clear(), m_waiting = 0;
+    // What is drawn still shows them until the next frame
+    for (const Paint& paint : m_paints) m_retired.push(Retired{paint.id, 0});
+    m_paints.clear();
+}
+
+void ModelLibrary::update(Vec3 seen) {
+    if (!m_engine) return;
+    m_seen = seen, m_turn = (m_turn + 1) % 16;
+    ecs::World& world = m_engine->world();
+    for (u32 i = m_retired.size(); i-- > 0;) {
+        if (++m_retired[i].updates < 4) continue;
+        m_engine->scene().removeMaterial(m_retired[i].material);
+        m_retired[i] = m_retired.back(), m_retired.pop();
+    }
+    for (Paint& paint : m_paints) {
+        if (paint.ready) continue;
+        if (!paint.file.get()) continue;
+        this->paint(paint);
+        paint.ready = true;
+    }
+    m_waiting = 0;
+    for (u32 i = m_breaking.size(); i-- > 0;) {
+        Breaking& b = m_breaking[i];
+        const bool gone = !world.alive(b.entity) || b.shape.state() == asset::AssetState::Failed;
+        if (!gone && !b.shape.get()) {
+            ++m_waiting;
+            continue;
+        }
+        if (!gone) {
+            const BreakableShape& shape = *b.shape.get();
+            Breakable breakable{&shape.model, b.how};
+            if (!m_engine->headless()) {
+                for (const String& name : shape.materials) breakable.materials.push(name.empty() ? render::kInvalidId : materialFor(name.view(), b.luck, b.tints.span()));
+            }
+            world.add(b.entity, move(breakable));
+            const Smashable* const thing = world.get<Smashable>(b.entity);
+            if (LocalTransform* const fire = thing && shape.fires.size() == 1 && world.alive(thing->light) ? world.getMut<LocalTransform>(thing->light) : nullptr) fire->value.translation = shape.fires[0];
+        }
+        m_breaking[i] = move(m_breaking.back()), m_breaking.pop();
+    }
+    // (Rooms and furniture are placed on the way: new ones come at the end)
+    for (u32 i = 0; i < m_placed.size(); ++i) {
+        if (!world.alive(m_placed[i].entity)) { // somebody took it away
+            m_placed[i] = move(m_placed.back()), m_placed.pop(), --i;
+            continue;
+        }
+        if (m_placed[i].model) {
+            if (m_placed[i].model.get()) {
+                Placed one = move(m_placed[i]);
+                m_placed[i] = Placed{}, m_placed[i].entity = one.entity;
+                arrive(one);
+                m_placed[i] = move(one);
+            } else if (m_placed[i].model.state() == asset::AssetState::Failed) m_placed[i].model.reset();
+            else ++m_waiting;
+        }
+        if (!m_placed[i].rooms && (!m_placed[i].distant || i % 16 != m_turn)) continue;
+        const Placed& p = m_placed[i];
+        const WorldTransform* const at = world.get<WorldTransform>(p.entity);
+        const f32 far = at ? distance(at->matrix.transformPoint({}), seen) - p.reach : 1e9f;
+        if (p.distant && at && (p.isFar ? far < farFrom : far > farFrom * 1.12f) && !p.model) {
+            m_placed[i].isFar = !p.isFar;
+            m_placed[i].model = load(p.kind, p.version, p.isFar ? StringView("_far") : StringView());
+        }
+        if (!p.rooms) continue;
+        if (p.inside.isNull() && far < roomsNear) {
+            const u32 kind = p.kind, version = p.version, luck = p.luck;
+            const Entity inside = world.create(LocalTransform{}), house = p.entity;
+            ecs::setParent(world, inside, house);
+            Placed rooms;
+            rooms.entity = inside, rooms.kind = kind, rooms.version = version, rooms.luck = luck, rooms.tints = p.tints, rooms.furnishes = true;
+            rooms.model = load(kind, version, "_inside");
+            m_placed[i].inside = inside;
+            m_placed.push(move(rooms));
+        } else if (!p.inside.isNull() && far > roomsFar) {
+            if (world.alive(p.inside)) world.destroyRecursive(p.inside);
+            m_placed[i].inside = {};
+        }
+    }
+}
+
+// --- Things -------------------------------------------------------------------------------------------------------------
+
+asset::AssetHandle<Model> ModelLibrary::load(u32 kind, u32 version, StringView extra) {
+    if (!m_engine || kind >= kKindCount || version == 0) return {};
+    return m_engine->assets().load<Model>(String::format("Models/%s_%u%s.glb", kKinds[kind].name, version, String(extra).cStr()).view());
+}
+
+Entity ModelLibrary::place(u32 kind, u32 luck, const Transform& at, const Wish& wish) {
+    if (!m_engine || kind >= kKindCount) return {};
+    ecs::World& world = m_engine->world();
+    Placed placed;
+    placed.kind = kind, placed.luck = luck, placed.lit = wish.lit, placed.castShadows = wish.castShadows;
+    placed.version = wish.version ? min(wish.version, versionsOf(kind)) : versionBy(kind, luck);
+    placed.rooms = wish.rooms && hasExtra(kind, placed.version, Inside);
+    placed.distant = wish.distant && wish.parent.isNull() && hasExtra(kind, placed.version, Far);
+    for (const Tint& tint : wish.tints) placed.tints.push(tint);
+    placed.entity = world.create(LocalTransform{at});
+    if (!wish.parent.isNull()) ecs::setParent(world, placed.entity, wish.parent);
+    const Aabb box = boundsOf(kind, placed.version);
+    placed.reach = max(box.max.x - box.min.x, box.max.z - box.min.z) * 0.5f * at.scale.x;
+    if (wish.collides) {
+        if (hasExtra(kind, placed.version, Solid)) {
+            ColliderAsset solid;
+            solid.collider = m_engine->assets().load<physics::ShapeData>(String::format("Models/%s_%u.collider", kKinds[kind].name, placed.version).view());
+            world.add(placed.entity, move(solid));
+        } else {
+            const Vec3 half = max(box.halfExtents() * at.scale, Vec3{0.02f}); // (shapes do not scale)
+            const Entity block = world.create(LocalTransform{Transform{box.center(), Quat{}, Vec3{1.0f} / at.scale}}, Collider{physics::Shape::makeBox(half), {}, {}, false});
+            ecs::setParent(world, block, placed.entity);
+        }
+    }
+    placed.isFar = placed.distant && distance(at.translation, m_seen) - placed.reach > farFrom;
+    placed.model = load(kind, placed.version, placed.isFar ? StringView("_far") : StringView());
+    m_placed.push(move(placed));
+    return m_placed.back().entity;
+}
+
+Entity ModelLibrary::placeBreakable(u32 kind, u32 luck, const Transform& at, const physics::DestructibleDesc& how, const Wish& wish) {
+    if (!m_engine || kind >= kKindCount) return {};
+    Breaking& b = m_breaking.emplace();
+    b.entity = m_engine->world().create(LocalTransform{at});
+    if (!wish.parent.isNull()) ecs::setParent(m_engine->world(), b.entity, wish.parent);
+    b.luck = luck, b.how = how;
+    for (const Tint& tint : wish.tints) b.tints.push(tint);
+    const u32 version = wish.version ? min(wish.version, versionsOf(kind)) : versionBy(kind, luck);
+    b.shape = m_engine->assets().load<BreakableShape>(String::format("Models/%s_%u%s.glb", kKinds[kind].name, version, hasExtra(kind, version, Shards) ? "_shards" : "").view());
+    bool known = false;
+    for (const asset::AssetHandle<BreakableShape>& shape : m_shapes) known = known || shape == b.shape;
+    if (!known) m_shapes.push(b.shape);
+    return b.entity;
+}
+
+void ModelLibrary::remove(Entity entity) {
+    for (u32 i = 0; i < m_placed.size(); ++i) {
+        if (m_placed[i].entity != entity) continue;
+        if (m_engine->world().alive(entity)) m_engine->world().destroyRecursive(entity);
+        m_placed[i] = move(m_placed.back()), m_placed.pop();
+        return;
+    }
+}
+
+void ModelLibrary::arrive(Placed& placed) {
+    ecs::World& world = m_engine->world();
+    const Model& model = *placed.model.get();
+    const bool first = !world.has<ModelAsset>(placed.entity);
+    ModelAsset shown(placed.model);
+    shown.looks = looksOf(model, placed.luck, placed.tints);
+    shown.castShadows = placed.castShadows;
+    world.add(placed.entity, move(shown));
+    if (placed.lit && first) light(model, placed);
+    if (placed.furnishes && first) furnish(model, placed.entity, placed.luck);
+    placed.model.reset();
+}
+
+void ModelLibrary::light(const Model& model, const Placed& placed) {
+    ecs::World& world = m_engine->world();
+    const StringView whole = kindName(placed.kind), kind = whole.substr(static_cast<u32>(whole.find("/")) + 1);
+    static constexpr const char* const kOpen[] = {"Campfire", "Hearth", "Forge", "CharcoalPile", "CookSpit", "Camp"};
+    static constexpr const char* const kSmall[] = {"Candle", "Chandelier", "AlchemyTable", "BookPile", "Desk", "Scrolls", "Altar", "Shrine", "Temple"};
+    const bool open = startsWithAny(kind, kOpen), small = startsWithAny(kind, kSmall), rooms = placed.furnishes;
+    u32 burning = 0;
+    model.forEachNode([&](StringView name, const Transform& at) {
+        const bool fire = name.startsWith("fire"), lamp = name.startsWith("light"), smoke = name.startsWith("smoke");
+        if (!fire && !lamp && !smoke) return;
+        const Entity here = world.create(LocalTransform{Transform::fromTranslation(at.translation)});
+        ecs::setParent(world, here, placed.entity);
+        if (smoke) {
+            if (!m_engine->headless()) world.add(here, EffectPlayer{&m_smoke});
+            return;
+        }
+        if (fire && !m_engine->headless()) world.add(here, EffectPlayer{small ? &m_candle : open || rooms ? &m_fire : &m_flame});
+        // One light is enough for all candles of a stand
+        if (small && burning++ > 0) return;
+        const f32 nits = small ? 60.0f : fire && (open || rooms) ? 380.0f : fire ? 240.0f : 130.0f;
+        LightSource glow;
+        glow.light.color = fire ? LinearColor{1, 0.58f, 0.28f, 1} : LinearColor{1, 0.76f, 0.46f, 1};
+        glow.light.range = small ? 5.0f : fire ? 9.0f : 7.0f, glow.light.intensity = nits, glow.light.castShadows = false;
+        world.add(here, glow);
+        if (fire) world.add(here, LightFlicker{.intensity = nits, .amount = small ? 0.4f : 1.0f, .phase = static_cast<f32>(mixLuck(placed.luck, burning) % 100u)});
+    });
+}
+
+// put_Table: a table of any kind stands here
+void ModelLibrary::furnish(const Model& model, Entity parent, u32 luck) {
+    struct Put {
+        u32 kind;
+        Transform at;
+    };
+    Array<Put> puts;
+    model.forEachNode([&](StringView name, const Transform& at) {
+        if (!name.startsWith("put_")) return;
+        StringView kind = name.substr(4);
+        if (const usize dot = kind.find("."); dot != StringView::kNotFound) kind = kind.substr(0, static_cast<u32>(dot));
+        const u32 found = findKind(kind);
+        if (found == kNoKind) return NT_LOG_WARNING("Models", "There is no '%s' to put into a room", String(kind).cStr());
+        puts.push(Put{found, at});
+    });
+    for (u32 i = 0; i < puts.size(); ++i) place(puts[i].kind, mixLuck(luck, i + 1), puts[i].at, {.parent = parent});
+}
+
+} // namespace nt::packs::models

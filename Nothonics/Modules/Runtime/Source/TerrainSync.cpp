@@ -55,7 +55,7 @@ void TerrainSync::rebuild(Record& record, const TerrainSurface& terrain) {
     // Often only the look of the layers is new.
     const TerrainSurface& made = record.made;
     if (terrain.field && terrain.field == made.field && record.surface && record.surface->valid() && terrain.field->columns() == record.columns && terrain.field->rows() == record.rows &&
-        terrain.field->spacing() == record.spacing && terrain.splat == made.splat && terrain.lowest == made.lowest && terrain.highest == made.highest && terrain.look.lodDistance == made.look.lodDistance &&
+        terrain.field->spacing() == record.spacing && terrain.field->origin() == record.origin && terrain.field->dirty().empty() && terrain.splat == made.splat && terrain.lowest == made.lowest && terrain.highest == made.highest && terrain.look.lodDistance == made.look.lodDistance &&
         terrain.look.castShadows == made.look.castShadows && !terrain.collides && !made.collides) {
         record.surface->setLayers(terrain.look.layers);
         record.made = terrain;
@@ -65,6 +65,7 @@ void TerrainSync::rebuild(Record& record, const TerrainSurface& terrain) {
     record.columns = terrain.field ? terrain.field->columns() : 0;
     record.rows = terrain.field ? terrain.field->rows() : 0;
     record.spacing = terrain.field ? terrain.field->spacing() : 0.0f;
+    record.origin = terrain.field ? terrain.field->origin() : Vec3{};
     record.weights = terrain.splat ? terrain.splat->version() : 0;
     if (m_physics.alive(record.body)) m_physics.destroyBody(record.body);
     record.body = {};
@@ -89,8 +90,9 @@ void TerrainSync::rebuild(Record& record, const TerrainSurface& terrain) {
     const f32 range = max(terrain.highest - terrain.lowest, 1e-3f);
     m_heights.resize(field.columns() * field.rows());
     for (u32 i = 0; i < m_heights.size(); ++i) m_heights[i] = clamp((field.heights()[i] - terrain.lowest) / range, 0.0f, 1.0f);
-    Array<u8> weights;
+    Array<u8> weights, more;
     if (terrain.splat) terrain.splat->packRgba(weights);
+    if (terrain.splat && terrain.splat->layers() > 4) terrain.splat->packRgba(more, 4);
     render::TerrainDesc desc = terrain.look;
     desc.resolution = field.columns();
     desc.heights = m_heights.data();
@@ -98,6 +100,7 @@ void TerrainSync::rebuild(Record& record, const TerrainSurface& terrain) {
     desc.size = field.extent().x;
     desc.heightScale = range;
     desc.splat = terrain.splat ? weights.data() : nullptr;
+    desc.moreSplat = more.empty() ? nullptr : more.data();
     desc.holes = field.hasHoles() ? field.holes().data() : nullptr;
     if (!record.surface->setTerrain(desc)) NT_LOG_WARNING("Runtime", "Terrain needs 2^n + 1 samples a side to be drawn (not %u)", field.columns());
 }
@@ -106,9 +109,10 @@ void TerrainSync::rebuild(Record& record, const TerrainSurface& terrain) {
 void TerrainSync::refresh(Record& record, const TerrainSurface& terrain) {
     if (terrain.splat && terrain.splat->version() != record.weights && record.surface && record.surface->valid()) {
         record.weights = terrain.splat->version();
-        Array<u8> weights;
+        Array<u8> weights, more;
         terrain.splat->packRgba(weights);
-        if (weights.size() == static_cast<u64>(record.columns) * record.columns * 4) record.surface->setSplat(weights.data());
+        if (terrain.splat->layers() > 4) terrain.splat->packRgba(more, 4);
+        if (weights.size() == static_cast<u64>(record.columns) * record.columns * 4) record.surface->setSplat(weights.data(), more.empty() ? nullptr : more.data());
     }
     if (!terrain.field || terrain.field->dirty().empty()) return;
     Heightfield& field = *terrain.field;
@@ -135,6 +139,7 @@ void TerrainSync::shiftOrigin(Vec3 offset) {
         terrain.field->setOrigin(terrain.field->origin() - offset);
         shifted.push(terrain.field);
     });
+    for (Record& record : m_records.records()) record.origin -= offset;
 }
 
 void TerrainSync::update() {

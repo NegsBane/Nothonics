@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Hide/Color.jpg",
+  "metalRoughTexture": "Hide/ORM.jpg",
+  "normalTexture": "Hide/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

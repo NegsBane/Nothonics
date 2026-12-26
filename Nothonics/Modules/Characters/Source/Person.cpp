@@ -39,7 +39,7 @@ bool PersonKit::wear(const Model& model, FunctionRef<render::MaterialId(StringVi
         if (model.skeleton(0).names[i] != skeleton.names[i]) return false;
     }
     figure = nullptr;
-    model.forEachSkinnedPart([&](u32 skin, const geometry::Mesh& shape, Span<const render::MaterialId> own) {
+    model.forEachSkinnedPart([&](StringView, u32 skin, const geometry::Mesh& shape, Span<const render::MaterialId> own) {
         if (skin != 0 || figure) return;
         figure = &shape;
         materials.clear();
@@ -73,7 +73,7 @@ void Person::create(Engine& engine, const PersonKit& kit, Vec3 feet, f32 facingY
     m_halfHeight = standing();
     m_crouches = m_sits = m_lies = false;
     m_lying = m_lieSpeed = 0.0f;
-    m_crouch = m_swims = m_stroke = m_ahead = 0.0f;
+    m_crouch = m_swims = m_stroke = m_ahead = m_climbs = m_rung = 0.0f;
     m_velocity = {};
     yaw = facingYaw;
     Character character;
@@ -93,7 +93,7 @@ void Person::create(Engine& engine, const PersonKit& kit, Vec3 feet, f32 facingY
     m_pose = kit.skeleton.restPose();
     m_model.resize(kJointCount);
     animation::localToModel(kit.skeleton, m_pose.joints.span(), m_model.span());
-    gait.reset(feet / m_size, yaw);
+    gait.reset(feet / m_size, yaw), motion.reset(feet / m_size, yaw);
 }
 
 void Person::destroy() {
@@ -115,6 +115,8 @@ void Person::walk(Vec3 wanted, f32 dt) {
 }
 
 void Person::turn(f32 toYaw, f32 radiansPerSecond, f32 dt) {
+    // On a ladder they look at it, wherever they want to go.
+    if (const Character* const on = m_engine->world().get<Character>(entity); on && on->climbing) toYaw = atan2(-on->ladder.x, -on->ladder.z), radiansPerSecond = 10.0f;
     const f32 off = wrapAngle(toYaw - yaw);
     yaw = wrapAngle(yaw + clamp(off * min(1.0f, dt * 14.0f), -radiansPerSecond * dt, radiansPerSecond * dt));
 }
@@ -139,7 +141,7 @@ void Person::teleport(Vec3 feet, f32 facingYaw) {
     yaw = facingYaw;
     m_velocity = {};
     m_engine->world().getMut<LocalTransform>(entity)->value = Transform{feet + Vec3{0, height(), 0}, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}};
-    gait.reset(feet / m_size, yaw);
+    gait.reset(feet / m_size, yaw), motion.reset(feet / m_size, yaw);
 }
 
 void Person::sitOn(ecs::Entity animated, u32 joint, Vec3 seat, f32 theirSize) {
@@ -187,7 +189,7 @@ void Person::lie(bool down, bool forward) {
     Character character;
     character.desc.radius = m_radius, character.desc.halfHeight = m_halfHeight, character.swimsAt = 0.6f;
     world.add(entity, move(character));
-    gait.reset(feet() / m_size, yaw);
+    gait.reset(feet() / m_size, yaw), motion.reset(feet() / m_size, yaw);
 }
 
 // Over like a tree, with a small bounce, and up again
@@ -210,6 +212,11 @@ void Person::lying(f32 dt, const animation::Skeleton& skeleton) {
         put(side ? kThighR : kThighL, turned(side ? 0.06f : 0.3f, out * 0.16f)), put(side ? kKneeR : kKneeL, turned(side ? -0.08f : -0.55f)), put(side ? kAnkleR : kAnkleL, turned(-0.5f));
     }
     animation::localToModel(skeleton, joint.span(), m_model.span());
+}
+
+void Person::poseLegs(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model) const {
+    if (motion.ready()) motion.poseLegs(skeleton, pose, model);
+    else gait.poseLegs(skeleton, pose, model);
 }
 
 Vec3 Person::feet() const { return m_sits ? shownFeet() : m_engine->world().get<LocalTransform>(entity)->value.translation - Vec3{0, height(), 0}; }
@@ -244,6 +251,22 @@ void Person::swimming(f32 dt, bool swims, const animation::Skeleton& skeleton) {
     animation::localToModel(skeleton, m_pose.joints.span(), m_model.span());
 }
 
+// Hand over hand: each hand goes up with the foot of the other side, a rung at a time.
+void Person::climbing(f32 dt, bool climbs, const animation::Skeleton& skeleton) {
+    m_climbs += ((climbs ? 1.0f : 0.0f) - m_climbs) * (1.0f - exp(-9.0f * dt));
+    if (m_climbs < 0.01f) return;
+    if (const Character* const on = m_engine->world().get<Character>(entity); on && climbs) m_rung = modulo(m_rung + on->achieved.y / m_size * dt * (kTwoPi / 0.6f), kTwoPi);
+    const auto turned = [](f32 x, f32 z = 0.0f) { return Quat::fromAxisAngle({0, 0, 1}, z) * Quat::fromAxisAngle({1, 0, 0}, x); };
+    const auto put = [&](u32 joint, Quat rotation) { m_pose.joints[joint].rotation = slerp(m_pose.joints[joint].rotation, rotation, m_climbs); };
+    put(kHips, turned(-0.08f)), put(kSpine, turned(0.02f, 0.05f * sin(m_rung))), put(kChest, turned(0.04f)), put(kNeck, turned(0.1f)), put(kHead, turned(0.18f));
+    for (u32 side = 0; side < 2; ++side) {
+        const f32 out = side ? 1.0f : -1.0f, hand = 0.5f + 0.5f * sin(m_rung + (side ? kPi : 0.0f)), foot = 1.0f - hand;
+        put(side ? kShoulderR : kShoulderL, turned(lerp(1.35f, 2.25f, hand), out * 0.1f)), put(side ? kElbowR : kElbowL, turned(lerp(1.15f, 0.45f, hand)));
+        put(side ? kThighR : kThighL, turned(lerp(0.4f, 1.15f, foot), out * 0.12f)), put(side ? kKneeR : kKneeL, turned(lerp(-0.55f, -1.45f, foot))), put(side ? kAnkleR : kAnkleL, turned(lerp(0.12f, 0.25f, foot)));
+    }
+    animation::localToModel(skeleton, m_pose.joints.span(), m_model.span());
+}
+
 void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton, Span<Transform> local, void* user) {
     Person& person = *static_cast<Person*>(user);
     Engine& engine = *person.m_engine;
@@ -265,7 +288,10 @@ void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton
         const Entity ground = walker->grounded() ? engine.entityOf(walker->groundBody()) : Entity{};
         if (!ground.isNull()) {
             const Transform place = engine.shownTransform(ground);
-            if (ground == person.m_ground) person.gait.carry(person.m_groundPlace, Transform{place.translation / size, place.rotation, place.scale});
+            if (ground == person.m_ground) {
+                const Transform now{place.translation / size, place.rotation, place.scale};
+                person.gait.carry(person.m_groundPlace, now), person.motion.carry(person.m_groundPlace, now);
+            }
             person.m_groundPlace = Transform{place.translation / size, place.rotation, place.scale};
         }
         person.m_ground = ground;
@@ -283,7 +309,12 @@ void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton
         person.m_crouch += ((person.m_crouches ? 0.47f : 0.0f) - person.m_crouch) * (1.0f - exp(-12.0f * dt));
         const f32 crouch = person.gait.settings.crouch;
         person.gait.settings.crouch = crouch + person.m_crouch;
-        person.gait.update(dt, feet / size, shownYaw, (walker->velocity() - Vec3{carried.x, 0, carried.z}) / size, height, walker->grounded());
+        const Vec3 speed = (walker->velocity() - Vec3{carried.x, 0, carried.z}) / size;
+        if (!person.motion.ready() && person.m_kit->motions) person.motion.use(*person.m_kit->motions), person.motion.reset(feet / size, shownYaw);
+        if (person.motion.ready()) {
+            person.motion.settings.sink = crouch, person.motion.settings.crouch = person.m_crouches;
+            person.motion.update(dt, feet / size, shownYaw, speed, height, walker->grounded());
+        } else person.gait.update(dt, feet / size, shownYaw, speed, height, walker->grounded());
         person.gait.settings.crouch = crouch;
     }
     if (person.m_sits) {
@@ -298,8 +329,13 @@ void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton
         }
         animation::localToModel(skeleton, joint.span(), person.m_model.span());
     } else {
-        person.gait.pose(skeleton, person.m_pose, person.m_model.span());
-        if (!person.m_lies) person.swimming(dt, engine.world().get<Character>(person.entity)->swimming, skeleton);
+        if (person.motion.ready()) person.motion.pose(skeleton, person.m_pose, person.m_model.span());
+        else person.gait.pose(skeleton, person.m_pose, person.m_model.span());
+        if (!person.m_lies) {
+            const Character& character = *engine.world().get<Character>(person.entity);
+            person.swimming(dt, character.swimming, skeleton);
+            person.climbing(dt, character.climbing, skeleton);
+        }
     }
     if (person.adjust && !person.m_lies) person.adjust(person, person.m_pose, person.m_model.span(), dt, person.user);
     person.lying(dt, skeleton);

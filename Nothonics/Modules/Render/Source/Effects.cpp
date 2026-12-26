@@ -322,6 +322,7 @@ void ParticleEffects::emit(Effect& effect, u32 index, const Mat4& at, Vec3 veloc
     EffectParticle* p = add(effect, index, position, own + velocity);
     if (!p) return;
     p->position += p->velocity * age;
+    if (!e.attached) p->position -= effect.moved * age; // it was born where the effect was then: no clumps behind what flies
     p->age = age;
     for (const SubEmitter& sub : e.sub) {
         if (sub.when == SubEmitter::When::Birth) {
@@ -422,6 +423,7 @@ void ParticleEffects::simulate(Effect& effect, f32 dt) {
         const Vec3 now = effect.transform.columns[3].xyz(), moved = (now - effect.before) / dt;
         // Faster than anybody carries a fire: it has been put somewhere else
         effect.velocity = lengthSquared(moved) > 30.0f * 30.0f ? Vec3{} : lerp(moved, effect.velocity, exp(-7.0f * dt));
+        effect.moved = lengthSquared(moved) > 120.0f * 120.0f ? Vec3{} : moved;
         effect.before = now;
     }
     f32 from = effect.time;

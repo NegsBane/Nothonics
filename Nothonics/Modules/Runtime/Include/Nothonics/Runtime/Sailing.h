@@ -17,6 +17,8 @@ struct SailingVessel {
     // For Breakables, by the parts of the model (geometry::FracturePiece::part): how thick those are that keep the water out,
     // in meters; 0 for all others. A piece that is lost leaves a hole of its volume by this. Must outlive the entity.
     const Array<f32>* skin = nullptr;
+    // Its cabins and holds, in its space: no water is seen in there and nobody swims, until it comes in. Must outlive the entity.
+    const DrySpace* dry = nullptr;
 };
 
 // Foam behind something that swims, where this entity is: put it on a child at the stern. It lies on WaterSurfaces.

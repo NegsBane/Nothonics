@@ -154,7 +154,7 @@ void resolveSettings(FrameContext& f, RenderPath path) {
     f.path = path;
     f.meshlets = s.meshShaders && r.meshletLayout && f.scene->meshes().hasMeshlets();
     if (f.meshlets) f.path = RenderPath::Forward; // meshlets shade forward
-    f.compact = r.compactDraws;
+    f.compact = r.compactDraws && s.gpuDrawCounts;
     f.samples = s.msaa && !f.capture && f.path == RenderPath::Forward ? kMultisamples : 1;
     f.occlusion = s.occlusionCulling && s.gpuCulling && !f.meshlets;
     f.volumetric = s.volumetricFog && f.scene->fog.enabled;
@@ -278,6 +278,7 @@ void createFrameData(FrameContext& f) {
         matrices[f.shadowLayers[i]] = f.shadowViews[i];
         fractions[f.shadowLayers[i]].x = f.shadowFractions[i];
     }
+    __builtin_memcpy(fractions + kMaxShadowLayers, f.cascadeVolumes, sizeof(f.cascadeVolumes));
 
     buildFrameGroups(f);
     MeshPool& meshes = scene.meshes();
@@ -398,7 +399,7 @@ void Renderer::render(CommandList* commands, Span<const RenderView> views, f64 d
     beginRender(commands, views);
     // Async work is submitted before the frame's command list: it can only start a frame that has nothing recorded
     // yet for the buffers it writes.
-    const bool async = views.size() == 1 && r.captureFrame != frameNumber(r.device);
+    const bool async = views.size() == 1 && r.captureFrame != frameNumber(r.device) && !m_profiler.passes;
     for (usize i = 0; i < views.size(); ++i) {
         const RenderView& view = views[i];
         NT_ASSERT(view.id < r.views.size() && r.views[view.id], "Unknown view");
@@ -479,6 +480,7 @@ void Renderer::renderView(CommandList* commands, const RenderView& view, ViewSta
     }
 
     placeDrawGroups(f);
+    if (!f.compact && !f.meshlets && f.settings.drawBounds) boundDraws(f);
     createFrameData(f);
     zone(f, m_profiler, commands, "Atmosphere", [&] { updateAtmosphere(f, commands); });
     if (s.ibl && f.sceneState->environmentValid && !(c.flags & gpu::kFrameIbl)) {
@@ -513,6 +515,7 @@ void Renderer::renderView(CommandList* commands, const RenderView& view, ViewSta
     addTransparency(f);
     addPostProcessing(f);
     graph.compile();
+    graph.profiler = m_profiler.passes && !capture ? &m_profiler : nullptr;
     zone(f, m_profiler, commands, "Scene", [&] { graph.execute(commands); });
     for (BindGroup* group : f.transientGroups) destroyBindGroup(r.device, group);
     state.denoiseGeometryValid = f.denoised;
@@ -534,6 +537,8 @@ void Renderer::renderView(CommandList* commands, const RenderView& view, ViewSta
     }
     state.stats.path = f.path;
     state.stats.graph = graph.stats();
+    state.stats.draws = f.drawsIssued;
+    state.stats.drawsSaved = f.drawsSaved;
 }
 
 // --- Render targets shown by materials ---------------------------------------------------------------------

@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_Mushroom/Color.jpg",
+  "metalRoughTexture": "Plants_Mushroom/ORM.jpg",
+  "normalTexture": "Plants_Mushroom/Normal.jpg",
+  "_tintable": true
+}

@@ -1,0 +1,16 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_Flame/Color.png",
+  "metalRoughTexture": "Creatures_Flame/ORM.jpg",
+  "normalTexture": "Creatures_Flame/Normal.jpg",
+  "emissive": [
+    1,
+    1,
+    1
+  ],
+  "emissiveIntensity": 1000,
+  "alphaTest": true,
+  "doubleSided": true,
+  "_tintable": true
+}

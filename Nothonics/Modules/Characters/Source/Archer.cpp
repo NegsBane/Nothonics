@@ -244,7 +244,7 @@ void Archer::pose(Pose& pose, Span<Transform> model, f32 dt) {
     turn(skeleton, pose, model, kHips, about(kY, twist * 0.4f));
     turn(skeleton, pose, model, kSpine, about(kY, twist * 0.32f) * slerp(Quat{}, about(right, pitch * 0.4f), raised));
     turn(skeleton, pose, model, kChest, about(kY, twist * 0.28f) * slerp(Quat{}, about(right, pitch * 0.45f), raised));
-    if (abs(twist) > 1e-3f) m_person->gait.poseLegs(skeleton, pose, model);
+    if (abs(twist) > 1e-3f) m_person->poseLegs(skeleton, pose, model);
     if (raised > 0.01f) animation::applyLookAt(skeleton, pose, model, kHead, -kZ, model[kHead].translation + ahead * 10.0f, raised, 1.7f, 1);
 
     if (m_settings.room > 0.0f) {

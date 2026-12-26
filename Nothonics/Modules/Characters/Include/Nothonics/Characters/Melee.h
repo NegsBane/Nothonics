@@ -108,6 +108,7 @@ private:
     Fighter* m_fighter = nullptr;
     ecs::Entity m_aimed;
     u32 m_attack = 0;
+    bool m_strikes = false; // in the last frame
     Array<ecs::Entity> m_struck; // by this attack
     Array<Met> m_met;            // in this frame
     Array<Landed> m_landed;

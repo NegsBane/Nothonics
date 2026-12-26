@@ -124,6 +124,23 @@ NT_TEST(ModelFile, KeepsEverything) {
     if (!NT_EXPECT(small.size() * 2 < smallGlb.size())) NT_LOG_ERROR("GeometryTests", "%u bytes, as .glb %u", small.size(), smallGlb.size());
 }
 
+NT_TEST(ModelFile, SmallForDownloads) {
+    ModelData model = testModel(48), back;
+    optimizeModel(model);
+    Array<u8> file, small;
+    encodeModel(model, file);
+    encodeModel(model, small, {.small = true});
+    NT_EXPECT(small.size() < file.size());
+    NT_REQUIRE(decodeModel(small.span(), back));
+    const Mesh &a = model.meshes[0], &b = back.meshes[0];
+    NT_EXPECT(largestGap(a.positions, b.positions) < 0.001f && largestGap(a.normals, b.normals) < 0.006f && equal(a.indices, b.indices));
+    for (u32 i = 0; i < a.vertexCount(); ++i) {
+        NT_EXPECT(length(a.uvs[i] - b.uvs[i]) < 0.0003f && a.tangents[i].w == b.tangents[i].w && length(a.colors[i] - b.colors[i]) < 0.005f);
+    }
+    const Vec4 w = back.meshes[1].weights[3];
+    NT_EXPECT(abs(w.x + w.y - 1.0f) < 1e-6f);
+}
+
 NT_TEST(ModelFile, PartsThatFitStillDo) {
     // Two pieces of a wall, whose corners are at the same odd places, in models of different size.
     ModelData left, right, back[2];

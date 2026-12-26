@@ -22,6 +22,7 @@ void show(ecs::World& world, const FrayMember& who, bool shown) {
 void Leader::create(runtime::Engine& engine, Fray& fray) {
     m_engine = &engine, m_fray = &fray;
     m_mount = nullptr, m_led = m_meant = 0, m_glide = m_fight = 0.0f;
+    m_kick = m_kickSpeed = {};
     mounts.clear();
     camera.distance = room, camera.pivot = {0, 1.5f, 0}, camera.shoulder = {0.5f, 0.15f, 0}, camera.lag = 0.08f;
     camera.angles.pitch = -0.2f;
@@ -194,7 +195,15 @@ Transform Leader::follow(f32 dt) {
     }
     camera.update(dt, feet, [&](Vec3 from, Vec3 to, f32 radius) { return m_engine->cameraBlocked(from, to, radius, ignore, others.span()); });
     shake.update(dt);
-    const Transform seen = shake.apply(camera.pose()).transform();
+    // A blow that the one who is led lands or takes is felt: the camera goes along with it and comes back
+    for (const Strike& strike : m_fray->landed()) {
+        if (strike.by == m_led && strike.spell < 0) shake.add(strike.heavy ? 0.3f : 0.18f), m_kickSpeed += strike.push * (strike.heavy ? 4.5f : 2.6f);
+        else if (strike.to == m_led) m_kickSpeed += strike.push * (strike.heavy ? 5.5f : 3.0f);
+    }
+    m_kickSpeed += (m_kick * -170.0f - m_kickSpeed * 20.0f) * dt;
+    m_kick += m_kickSpeed * dt;
+    Transform seen = shake.apply(camera.pose()).transform();
+    seen.translation += m_kick * (kick * shake.scale);
     clearView(seen.translation);
     return seen;
 }

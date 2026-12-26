@@ -52,6 +52,9 @@ struct ModelAsset {
     f32 speed = 1.0f;
     // Instead of the materials in the file, by their numbers there. Empty handles leave them.
     Array<asset::AssetHandle<RenderMaterial>> materials;
+    // Instead of both: materials that the program made (Scene::addMaterial) and keeps. kInvalidId leaves what there is.
+    Array<render::MaterialId> looks;
+    bool castShadows = true;
 
     ModelAsset() = default;
     explicit ModelAsset(asset::AssetHandle<Model> handle, Name plays = {}) : model(move(handle)), animation(plays) {}
@@ -219,8 +222,8 @@ struct GroundAsset {
     Array<Plant> plants;                               // as in land.plants
     Array<asset::AssetHandle<RenderMaterial>> paths;   // as in land.paths
 };
-// How the first four layers look: for TerrainSurface::look.
-void groundLayers(const GroundAsset& ground, render::TerrainMaterial (&layers)[4]);
+// How the layers look: for TerrainSurface::look.
+void groundLayers(const GroundAsset& ground, render::TerrainMaterial (&layers)[render::kTerrainLayers]);
 
 // Makes a TerrainSurface and TerrainDetails, with a copy of the terrain that can be changed.
 struct TerrainAsset {

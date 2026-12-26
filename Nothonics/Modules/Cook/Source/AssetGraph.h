@@ -15,6 +15,7 @@ struct SourceFile {
     asset::TextureUse use = asset::TextureUse::Color;
     bool whole = false;     // is not streamed
     bool keepImage = false; // stays a picture without losses
+    bool atlas = false;     // many pictures in one: may be twice as large as others ("_atlas": true in its material)
 
     struct Use {
         u32 file;

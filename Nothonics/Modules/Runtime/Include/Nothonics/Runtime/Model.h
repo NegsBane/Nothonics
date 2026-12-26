@@ -75,8 +75,8 @@ public:
     Aabb bounds() const { return m_bounds; } // of the rest pose
     // Every node with its name and its place in the model, in the rest pose.
     void forEachNode(FunctionRef<void(StringView name, const Transform& place)> each) const;
-    // The meshes that a skin deforms, with their materials by Submesh::material.
-    void forEachSkinnedPart(FunctionRef<void(u32 skin, const geometry::Mesh& mesh, Span<const render::MaterialId> materials)> each) const;
+    // The meshes that a skin deforms, with the names of their nodes, and their materials by Submesh::material.
+    void forEachSkinnedPart(FunctionRef<void(StringView name, u32 skin, const geometry::Mesh& mesh, Span<const render::MaterialId> materials)> each) const;
     // The parts that are not deformed, for showing the model without entities: many times, for example. `place` is where the
     // part stands in the model.
     void forEachRigidPart(FunctionRef<void(render::MeshId mesh, Span<const render::MaterialId> materials, const Mat4& place)> each) const;

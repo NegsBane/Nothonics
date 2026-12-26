@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Paper/Color.jpg",
+  "metalRoughTexture": "Paper/ORM.jpg",
+  "normalTexture": "Paper/Normal.jpg",
+  "uvScale": 2
+}

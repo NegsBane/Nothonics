@@ -1,3 +1,4 @@
+#include <Nothonics/Math/DrySpace.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Math/Waves.h>
 #include <Nothonics/Test/Test.h>
@@ -57,4 +58,40 @@ NT_TEST(Waves, RowsOfLargeWavesComeAndGo) {
     // And smoothly: no jumps from one step to the next
     const WaveField a(waves, 100.0), b(waves, 100.0 + 1.0 / 60.0);
     for (u32 k = 0; k < 50; ++k) NT_EXPECT_NEAR(a.heightAt({static_cast<f32>(k) * 3.0f, 0}), b.heightAt({static_cast<f32>(k) * 3.0f, 0}), 0.08f);
+}
+
+NT_TEST(DrySpace, KnowsWhatIsInside) {
+    DrySpace space;
+    space.setHeights(-1.0f, 2.0f), space.front = -6.0f, space.back = 9.0f;
+    // A wedge: nothing at the bow, 3 m at the stern, and twice as wide at the top
+    for (u32 row = 0; row < DrySpace::kUp; ++row) {
+        for (u32 i = 0; i < DrySpace::kAlong; ++i) space.half[row][i] = (space.along(i) + 6.0f) * 0.1f * (1.0f + static_cast<f32>(row) / 5.0f);
+    }
+    NT_EXPECT_NEAR(space.halfAt(-1.0f, 9.0f), 1.5f, 1e-4f);
+    NT_EXPECT_NEAR(space.halfAt(2.0f, 9.0f), 3.0f, 1e-4f);
+    NT_EXPECT_NEAR(space.halfAt(0.5f, 1.5f), 0.75f * 1.5f, 1e-4f);
+    NT_EXPECT_EQ(space.halfAt(2.1f, 1.5f), 0.0f);
+    NT_EXPECT_EQ(space.halfAt(0.5f, 9.1f), 0.0f);
+    NT_EXPECT(space.contains({1.0f, 0.5f, 1.5f}) && space.contains({-1.0f, 0.5f, 1.5f}));
+    NT_EXPECT(!space.contains({1.2f, 0.5f, 1.5f}));
+    NT_EXPECT(!DrySpace{}.contains({}));
+    // A step: a cabin only at the back, above a deck
+    DrySpace ship;
+    constexpr f32 kHeights[] = {-1.6f, -0.9f, 0.2f, 1.2f, 1.3f, 3.55f};
+    ship.front = -7.5f, ship.back = 7.5f;
+    for (u32 row = 0; row < DrySpace::kUp; ++row) {
+        ship.heights[row] = kHeights[row];
+        for (u32 i = 0; i < DrySpace::kAlong; ++i) ship.half[row][i] = row < 4 || ship.along(i) > 4.0f ? 2.0f : 0.0f;
+    }
+    NT_EXPECT_NEAR(ship.halfAt(0.5f, 0.0f), 2.0f, 1e-4f);
+    NT_EXPECT_NEAR(ship.halfAt(1.19f, 0.0f), 2.0f, 1e-4f);
+    NT_EXPECT_EQ(ship.halfAt(1.31f, 0.0f), 0.0f);
+    NT_EXPECT(ship.contains({1.5f, 3.5f, 6.0f}) && !ship.contains({1.5f, 3.6f, 6.0f}));
+
+    DryPlace place{space, {100, 5, 0}, Quat::fromAxisAngle({0, 1, 0}, kPi * 0.5f)};
+    NT_EXPECT(place.contains(place.position + place.rotation.rotate({1.0f, 0.5f, 1.5f})));
+    NT_EXPECT(!place.contains({1.0f, 0.5f, 1.5f}));
+    place.level = 6.0f; // water has come in
+    NT_EXPECT(!place.contains(place.position + place.rotation.rotate({1.0f, 0.5f, 1.5f})));
+    NT_EXPECT(place.contains(place.position + place.rotation.rotate({1.0f, 1.5f, 1.5f})));
 }

@@ -1,0 +1,15 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Wall_Warped_2/Color.jpg",
+  "metalRoughTexture": "Wall_Warped_2/ORM.jpg",
+  "normalTexture": "Wall_Warped_2/Normal.jpg",
+  "uvScale": 0.5,
+  "emissive": [
+    0.55,
+    0.3,
+    1
+  ],
+  "emissiveTexture": "Wall_Warped_2/Emissive.jpg",
+  "emissiveIntensity": 1000
+}

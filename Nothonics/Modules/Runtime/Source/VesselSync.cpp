@@ -35,6 +35,18 @@ void VesselSync::step(f32 dt) {
         record.vessel->step(m_bodies.fields(), dt);
     });
     m_records.sweep<SailingVessel, LocalTransform>(m_world, m_all, [](Record&) {});
+    m_bodies.fields().setDry(dry());
+}
+
+Span<const DryPlace> VesselSync::dry() {
+    m_dry.clear();
+    for (const Record& record : m_records.records()) {
+        const SailingVessel* const ship = record.vessel && m_world.alive(record.entity) ? m_world.get<SailingVessel>(record.entity) : nullptr;
+        if (!ship || !ship->dry || record.vessel->sunk()) continue;
+        const Transform at = currentWorldTransform(m_world, record.entity);
+        m_dry.push({*ship->dry, at.translation, at.rotation, record.vessel->level()});
+    }
+    return m_dry.span();
 }
 
 void VesselSync::afterStep() {

@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "LinenDirty/Color.jpg",
+  "metalRoughTexture": "LinenDirty/ORM.jpg",
+  "normalTexture": "LinenDirty/Normal.jpg",
+  "uvScale": 2
+}

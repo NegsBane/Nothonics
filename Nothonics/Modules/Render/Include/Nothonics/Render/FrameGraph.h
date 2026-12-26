@@ -20,6 +20,8 @@
 
 namespace nt::render {
 
+class GpuProfiler;
+
 struct FgTexture {
     u32 index = 0xFFFFFFFFu;
     bool valid() const { return index != 0xFFFFFFFFu; }
@@ -108,6 +110,10 @@ public:
     // Passes in execution order with their queue and whether they were culled (for tools/tests).
     void describe(String& out) const;
 
+    // With one, each pass on the frame's command list is a zone of it, by the name it was added with: these must be
+    // literals then, as the profiler asks.
+    GpuProfiler* profiler = nullptr;
+
     // Pooled physical resources unused for this many frames are freed.
     u32 poolRetention = 8;
 
@@ -120,6 +126,7 @@ private:
     };
     struct Pass {
         String name;
+        const char* label = nullptr; // as given
         Execute execute;
         Array<Access> accesses;
         bool async = false;

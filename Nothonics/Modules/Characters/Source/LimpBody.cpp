@@ -31,7 +31,7 @@ void LimpBody::create(Engine& engine, const PersonKit& kit, Span<const physics::
     for (const physics::Pose& bone : bones) m_before.push(bone);
 
     SkinnedMeshRenderer renderer;
-    renderer.mesh = &kit.mesh;
+    renderer.mesh = kit.figure ? kit.figure : &kit.mesh;
     renderer.materials = kit.materials;
     AnimationPlayer player;
     player.skeleton = &kit.skeleton;

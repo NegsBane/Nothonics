@@ -259,10 +259,16 @@ void addPostProcessing(FrameContext& f) {
                 cmdBindPipeline(cmd, ri.histogramPipeline);
                 cmdBindGroup(cmd, 0,
                              postGroup(fc, ctx.view(source), ctx.view(source), ctx.view(fc.h.depth), textureView(ri.dummyStorage2D), textureView(ri.white)));
-                cmdPushConstants(cmd, postPush(w, hgt));
-                cmdDispatch(cmd, (w + 15) / 16, (hgt + 15) / 16);
+                // A large picture is measured by every fourth pixel of every fourth row, others in each frame: all of them
+                // within sixteen frames. Counting every pixel into the same few bins is slow, and says no more.
+                constexpr u32 kTurns[16] = {0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12};
+                const u32 step = w * hgt > 400000u ? 4u : 1u, turn = kTurns[fc.frame % 16];
+                const u32 startX = step > 1 ? turn % 4 : 0, startY = step > 1 ? turn / 4 : 0;
+                const u32 across = (w - startX + step - 1) / step, down = (hgt - startY + step - 1) / step;
+                cmdPushConstants(cmd, postPush(across, down, Vec4{static_cast<f32>(startX), static_cast<f32>(startY), 0, 0}, step));
+                cmdDispatch(cmd, (across + 15) / 16, (down + 15) / 16);
                 cmdBarrier(cmd, BufferBarrier{fc.viewState->histogram, ResourceState::ShaderReadWrite, ResourceState::ShaderReadWrite});
-                PostPush push = postPush(w, hgt, Vec4{fc.settings.exposureCompensation, 1.5f, static_cast<f32>(fc.deltaSeconds), -6.0f});
+                PostPush push = postPush(across, down, Vec4{fc.settings.exposureCompensation, 1.5f, static_cast<f32>(fc.deltaSeconds), -6.0f}); // as many as were counted
                 push.params2 = Vec4{18.0f, 0, 0, 0};
                 cmdBindPipeline(cmd, ri.exposurePipeline);
                 cmdPushConstants(cmd, push);

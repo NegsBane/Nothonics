@@ -28,8 +28,8 @@ struct alignas(16) TerrainParams { // must match Terrain.slang
     Vec4 rock;
     Vec4 snow;
     Vec4 material;
-    Vec4 layers[4];
-    u32 layerTextures[4][4];
+    Vec4 layers[kTerrainLayers];
+    u32 layerTextures[kTerrainLayers][4];
 };
 
 struct TerrainPush {
@@ -169,7 +169,7 @@ bool TerrainRenderer::setTerrain(const TerrainDesc& desc) {
     m_heightmap = createTexture(m_device, t);
     if (!m_heightmap) return false;
     uploadTexture(m_device, m_heightmap, 0, 0, 1, m_heights.data());
-    setSplat(desc.splat);
+    setSplat(desc.splat, desc.moreSplat);
     setHoles(desc.holes);
     m_minMax.clear();
     m_minMax.resize(m_levels);
@@ -186,26 +186,36 @@ void TerrainRenderer::updateHeights(u32 x, u32 z, u32 width, u32 depth, const f3
     buildMinMax(x, z, min(x + width, m_resolution - 1), min(z + depth, m_resolution - 1));
 }
 
-void TerrainRenderer::setSplat(const u8* rgba) {
+// The second four weights are to the right of the first: a texture of their own would be one more to bind.
+void TerrainRenderer::setSplat(const u8* rgba, const u8* more) {
     if (!m_device || m_resolution == 0) return;
-    const u32 size = rgba ? m_resolution : 1;
+    const u32 size = rgba ? m_resolution : 1, across = rgba && more ? 2 * size : size;
+    Array<u8> both;
+    if (across > size) {
+        both.resize(across * size * 4);
+        for (u32 z = 0; z < size; ++z) {
+            __builtin_memcpy(both.data() + z * across * 4, rgba + z * size * 4, size * 4);
+            __builtin_memcpy(both.data() + (z * across + size) * 4, more + z * size * 4, size * 4);
+        }
+        rgba = both.data();
+    }
     const TextureDesc* current = m_splat ? &textureDesc(m_splat) : nullptr;
-    if (!current || current->width != size) {
+    if (!current || current->width != across || current->height != size) {
         if (m_splat) destroyTexture(m_device, m_splat);
         TextureDesc t;
         t.format = Format::RGBA8Unorm;
-        t.width = t.height = size;
+        t.width = across, t.height = size;
         t.usage = TextureUsage::Sampled | TextureUsage::CopyDest;
         t.debugName = "Terrain splat";
         m_splat = createTexture(m_device, t);
     }
     const u8 none[4] = {255, 0, 0, 0};
     uploadTexture(m_device, m_splat, 0, 0, 1, rgba ? rgba : none);
-    m_hasSplat = rgba != nullptr;
+    m_hasSplat = rgba != nullptr, m_hasMore = across > size;
 }
 
-void TerrainRenderer::setLayers(const TerrainMaterial (&layers)[4]) {
-    for (u32 i = 0; i < 4; ++i) m_desc.layers[i] = layers[i];
+void TerrainRenderer::setLayers(const TerrainMaterial (&layers)[kTerrainLayers]) {
+    for (u32 i = 0; i < kTerrainLayers; ++i) m_desc.layers[i] = layers[i];
 }
 
 void TerrainRenderer::setHoles(const u8* holes) {
@@ -353,13 +363,13 @@ void TerrainRenderer::prepare(FeatureContext& context) {
     p.rock = material(m_desc.rock);
     p.snow = material(m_desc.snow);
     p.material = Vec4{m_desc.snowHeight, m_desc.snowBlend, m_desc.rockSlopeStart, m_desc.rockSlopeEnd};
-    p.heightmap.z = m_hasSplat ? 1.0f : 0.0f;
+    p.heightmap.z = m_hasSplat ? m_hasMore ? 2.0f : 1.0f : 0.0f;
     p.heightmap.w = m_hasHoles ? 1.0f : 0.0f;
     // Textures are as fine as the ground below the camera needs them.
     TexturePool& pool = context.scene->textures();
     const f32 above = max(camera.y - heightAt(camera.x, camera.z), 1.5f);
     const f32 pixelsPerMeter = static_cast<f32>(context.height) * 0.5f * abs(context.view->projection.columns[1].y) / above;
-    for (u32 i = 0; i < 4; ++i) {
+    for (u32 i = 0; i < kTerrainLayers; ++i) {
         const TerrainMaterial& layer = m_desc.layers[i];
         const f32 tiling = max(layer.tiling, 0.01f);
         p.layers[i] = material(layer);

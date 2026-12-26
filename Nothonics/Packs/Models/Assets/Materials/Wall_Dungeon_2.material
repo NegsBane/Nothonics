@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Wall_Dungeon_2/Color.jpg",
+  "metalRoughTexture": "Wall_Dungeon_2/ORM.jpg",
+  "normalTexture": "Wall_Dungeon_2/Normal.jpg",
+  "uvScale": 0.5
+}

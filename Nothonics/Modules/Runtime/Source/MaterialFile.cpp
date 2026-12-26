@@ -69,6 +69,7 @@ bool readMaterialFile(Span<const u8> file, MaterialFile& material, String* error
         else if (key == "transparent") ok = readFlag(v, d.transparent);
         else if (key == "unlit") ok = readFlag(v, d.unlit);
         else if (key == "doubleSided") ok = readFlag(v, d.doubleSided);
+        else if (key == "leaf") ok = readFlag(v, d.leaf);
         else if (key == "baseColorTexture") ok = readPath(v, material.baseColor);
         else if (key == "emissiveTexture") ok = readPath(v, material.emissive);
         else if (key == "normalTexture") ok = readPath(v, material.normal);
@@ -130,6 +131,7 @@ void writeMaterialFile(const MaterialFile& material, String& text) {
     flag("transparent", d.transparent);
     flag("unlit", d.unlit);
     flag("doubleSided", d.doubleSided);
+    flag("leaf", d.leaf);
     path("shader", material.shader);
     const auto used = [](const Vec4& v) { return v.x != 0.0f || v.y != 0.0f || v.z != 0.0f || v.w != 0.0f; };
     if (used(d.custom[0]) || used(d.custom[1])) {

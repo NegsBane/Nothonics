@@ -36,6 +36,7 @@ PhysicsSync::PhysicsSync(ecs::World& world, World& physics, World2D& physics2D) 
     m_allCharacters = world.query(QueryDesc().read<Character>().read<LocalTransform>());
     m_addedCharacters = world.query(QueryDesc().added<Character>().read<LocalTransform>());
     m_allZones = world.query(QueryDesc().read<ForceZone>().read<LocalTransform>());
+    m_allLadders = world.query(QueryDesc().read<Ladder>().read<LocalTransform>());
 }
 
 PhysicsSync::~PhysicsSync() {
@@ -443,6 +444,7 @@ void PhysicsSync::beforeStep(f32 dt) {
             record.driven = false;
         }
     }
+    findLadders();
     for (CharacterRecord& record : m_characters.records()) {
         const Transform& local = m_world.get<LocalTransform>(record.entity)->value;
         if (!(local.translation == record.written.translation)) {
@@ -451,20 +453,100 @@ void PhysicsSync::beforeStep(f32 dt) {
             place(record, record.entity, at);
         }
         Character& character = *m_world.getMut<Character>(record.entity);
+        character.climbing = climb(record, character, dt);
         if (character.jumpSpeed > 0.0f) record.controller->jump(character.jumpSpeed);
         character.jumpSpeed = 0.0f;
         f32 surface;
         Vec3 flow{};
         const Vec3 middle = record.controller->position();
         // Out of the water again only when the ground is high enough to stand on
-        const f32 deep = character.swimsAt > 0.0f && m_fields.fluidAt(middle, surface, &flow) ? surface - middle.y : -1e9f;
+        const f32 deep = character.swimsAt > 0.0f && m_fields.fluidAt(middle, surface, &flow) && !m_fields.dryAt(middle) && !character.climbing ? surface - middle.y : -1e9f;
         character.swimming = deep > character.swimsAt + (character.swimming ? -0.3f : 0.1f) && !(character.swimming && record.controller->grounded() && deep < character.swimsAt);
-        if (character.swimming) record.controller->swim(Vec3{character.velocity.x, clamp((deep - character.swimsAt) * 3.0f, -1.5f, 2.2f), character.velocity.z} + flow, dt);
+        if (character.climbing) {} // has moved
+        else if (character.swimming) record.controller->swim(Vec3{character.velocity.x, clamp((deep - character.swimsAt) * 3.0f, -1.5f, 2.2f), character.velocity.z} + flow, dt);
         else record.controller->moveWithGravity(character.velocity, dt);
         character.grounded = record.controller->grounded();
         character.achieved = record.controller->velocity();
         record.turn = character.turned = character.turnsWithGround ? record.controller->groundTurn() : 0.0f;
     }
+}
+
+void PhysicsSync::findLadders() {
+    m_ladders.clear();
+    m_allLadders.each<const Ladder>([&](Entity entity, const Ladder& ladder) {
+        if (!ladder.enabled) return;
+        const Transform at = currentWorldTransform(m_world, entity);
+        const Vec3 foot = at.transformPoint(ladder.foot), top = at.transformPoint(ladder.top);
+        Vec3 ahead{top.x - foot.x, 0, top.z - foot.z};
+        if (lengthSquared(ahead) < 1e-4f) ahead = at.rotation.rotate({0, 0, -1}), ahead.y = 0.0f;
+        m_ladders.push({entity, foot, top, normalize(ahead), ladder.reach});
+    });
+}
+
+bool PhysicsSync::climb(CharacterRecord& record, Character& character, f32 dt) {
+    record.letsGo = max(record.letsGo - dt, 0.0f);
+    physics::CharacterController& walker = *record.controller;
+    const Vec3 feet = walker.position() - Vec3{0, character.desc.halfHeight + character.desc.radius, 0};
+    const Vec3 wish{character.velocity.x, 0, character.velocity.z};
+    const f32 wanted = length(wish);
+    if (character.climbSpeed <= 0.0f || (character.jumpSpeed > 0.0f && !record.ladder.isNull())) {
+        if (!record.ladder.isNull()) record.letsGo = 0.6f;
+        record.ladder = {};
+        return false;
+    }
+    const Climb* on = nullptr;
+    for (const Climb& ladder : m_ladders) {
+        if (ladder.entity == record.ladder) on = &ladder;
+    }
+    if (!on) {
+        record.ladder = {};
+        if (wanted < 0.1f || record.letsGo > 0.0f) return false;
+        for (const Climb& ladder : m_ladders) {
+            const Vec3 off = feet - ladder.foot;
+            const f32 along = dot(off, ladder.ahead), aside = abs(off.x * ladder.ahead.z - off.z * ladder.ahead.x), way = dot(wish, ladder.ahead) / wanted;
+            if (aside > ladder.reach || off.y < -0.4f || feet.y > ladder.top.y + 0.3f) continue;
+            const bool above = feet.y > ladder.top.y - 0.4f;
+            // From above they come backwards, from the edge on
+            if (above ? way < -0.5f && along > -ladder.reach && along < max(ladder.reach, dot(ladder.top - ladder.foot, ladder.ahead) - 0.1f) : way > 0.5f && abs(along) < ladder.reach) {
+                on = &ladder;
+                record.ladder = ladder.entity, record.rung = ladder.foot;
+                break;
+            }
+        }
+        if (!on) return false;
+    }
+    const Vec3 moves = dt > 0.0f ? (on->foot - record.rung) / dt : Vec3{};
+    record.rung = on->foot;
+    character.ladder = on->ahead;
+    const f32 push = wanted > 0.1f ? dot(wish, on->ahead) / wanted : 0.0f;
+    const f32 up = abs(push) > 0.3f ? (push > 0.0f ? 1.0f : -1.0f) * min(wanted / 1.5f, 1.4f) * character.climbSpeed : 0.0f;
+    const Vec3 toLine{on->foot.x - feet.x, 0, on->foot.z - feet.z}, toTop{on->top.x - feet.x, 0, on->top.z - feet.z};
+    Vec3 velocity{};
+    if (feet.y > on->top.y - 0.05f && push > -0.3f && dot(toTop, on->ahead) < 0.2f) { // stands above, and may go anywhere
+        record.ladder = {};
+        return false;
+    }
+    if (feet.y > on->top.y - 0.05f && up > 0.0f) { // over the edge
+        if (length(toTop) < 0.12f || dot(toTop, on->ahead) < 0.05f) {
+            record.ladder = {};
+            return false;
+        }
+        velocity = normalize(toTop) * 1.6f;
+        velocity.y = (on->top.y + 0.04f - feet.y) * 8.0f;
+    } else if (feet.y < on->foot.y + 0.1f && up <= 0.0f && wanted > 0.1f) { // down, or away from it to one side
+        record.ladder = {};
+        return false;
+    } else {
+        const f32 off = length(toLine);
+        velocity = off > 1e-3f ? toLine * (min(off * 10.0f, 1.6f) / off) : Vec3{};
+        // First all the way back from the edge, then down
+        if (up <= 0.0f && off > 0.1f && feet.y > on->top.y - 0.2f) velocity.y = (on->top.y + 0.04f - feet.y) * 8.0f;
+        else velocity.y = up;
+    }
+    walker.swim(velocity + moves, dt, 16.0f);
+    // Something is in the way, and they have been pulled far off it
+    if (length(toLine) > length(on->top - on->foot) + 1.0f) record.ladder = {};
+    return true;
 }
 
 void PhysicsSync::afterStep() {

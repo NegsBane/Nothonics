@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Linen/Color.jpg",
+  "metalRoughTexture": "Linen/ORM.jpg",
+  "normalTexture": "Linen/Normal.jpg",
+  "uvScale": 2
+}

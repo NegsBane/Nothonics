@@ -49,6 +49,17 @@ bool sphereInFrustum(float4x4 m, float3 center, float radius) {
     return true;
 }
 
+// A cascade is a square around its part of the picture, and much larger than it: only what is in that part or between
+// it and the sun can throw a shadow there. Lamps have no such planes.
+bool mayCast(uint layer, float3 center, float radius) {
+    if (layer >= kMaxCascades) return true;
+    for (uint i = 0; i < kShadowVolumePlanes; ++i) {
+        const float4 p = gCascadeVolumes[layer * kShadowVolumePlanes + i];
+        if (dot(p.xyz, center) + p.w < -radius) return false;
+    }
+    return true;
+}
+
 // True when the sphere is entirely behind the Hi-Z (conservative: visible when unsure).
 bool occluded(float3 center, float radius) {
     float2 lo = float2(1e9);
@@ -115,7 +126,7 @@ void cullInstances(uint3 id : SV_DispatchThreadID) {
     if (radius > 0.0 && ((instance.flags >> kInstanceGroupShift) % kDrawGroups) >= 4) radius += gMaterials[instance.material].displacement;
     if (gCull.mode == kCullShadow) {
         const bool caster = (instance.flags & kInstanceCastShadow) != 0 && (instance.flags & kInstanceTransparent) == 0;
-        if (caster && radius > 0.0 && sphereInFrustum(gShadowMatrices[gCull.shadowLayer], center, radius)) drawInstance(index, instance);
+        if (caster && radius > 0.0 && sphereInFrustum(gShadowMatrices[gCull.shadowLayer], center, radius) && mayCast(gCull.shadowLayer, center, radius)) drawInstance(index, instance);
         return;
     }
     const bool opaque = (instance.flags & kInstanceTransparent) == 0;

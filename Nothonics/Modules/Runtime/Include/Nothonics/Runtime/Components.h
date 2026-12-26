@@ -316,11 +316,24 @@ struct Character {
     bool turnsWithGround = true; // the entity turns with a platform that it stands on
     // Swims in fluids that are deep enough: so far below the surface is the middle of the capsule then, m. 0: walks on the ground.
     f32 swimsAt = 0.0f;
+    f32 climbSpeed = 1.5f; // on a Ladder, m/s; 0: does not climb
     // Results of the last step
     bool grounded = false;
+    bool climbing = false;
+    Vec3 ladder{}; // while climbing: which way it looks then, horizontal
     Vec3 achieved{};
     bool swimming = false;
     f32 turned = 0.0f; // with the ground, radians: for games that keep the direction themselves
+};
+
+// A way up for Characters, in the entity's space. Whoever walks against it climbs, whoever walks back from it comes down, and
+// who wants neither hangs on. From above they step back onto it. A jump lets go. It needs no collider of its own: what is
+// around it must leave room for them, such as a hatch. A NavConnector from `foot` to `top` shows it to those who find their own way.
+struct Ladder {
+    Vec3 foot{};               // where one stands before it: they go straight up from there,
+    Vec3 top{0, 3.0f, -0.8f};  // and forward to where one stands above
+    f32 reach = 0.4f;          // how near to it they must be, m
+    bool enabled = true;
 };
 
 // Two bodies started or stopped touching during a fixed step.

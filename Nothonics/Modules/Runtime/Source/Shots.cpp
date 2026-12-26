@@ -17,7 +17,7 @@ u32 Shots::fire(const ShotDesc& desc) {
     shot.velocity = desc.velocity;
     shot.number = m_next++;
     f32 surface;
-    shot.wet = m_engine.forceFields().fluidAt(desc.from, surface) && desc.from.y < surface;
+    shot.wet = m_engine.forceFields().fluidAt(desc.from, surface) && desc.from.y < surface && !m_engine.forceFields().dryAt(desc.from);
     if (desc.mesh != render::kInvalidMesh) {
         shot.shown = m_engine.world().create(LocalTransform{Transform{desc.from, {}, Vec3{desc.shown}}}, MeshRenderer{desc.mesh, desc.material});
     }
@@ -102,7 +102,7 @@ bool Shots::advance(Flying& shot, f32 dt) {
         // The water
         f32 surfaceNow, surfaceThen;
         bool splashes = false;
-        if (!shot.wet && shot.velocity.y < 0.0f && fields.fluidAt(shot.at, surfaceNow) && fields.fluidAt(to, surfaceThen)) {
+        if (!shot.wet && shot.velocity.y < 0.0f && fields.fluidAt(shot.at, surfaceNow) && fields.fluidAt(to, surfaceThen) && !fields.dryAt(to)) {
             const f32 above = shot.at.y - surfaceNow, below = surfaceThen - to.y;
             if (below > 0.0f) {
                 const f32 part = above <= 0.0f ? 0.0f : above / (above + below);

@@ -3,6 +3,7 @@
 
 static const float kPi = 3.14159265358979;
 static const uint kMaxCascades = 4;
+static const uint kShadowVolumePlanes = 10; // ShadowVolume.h
 static const uint kClusterX = 16;
 static const uint kClusterY = 9;
 static const uint kClusterZ = 24;
@@ -106,6 +107,7 @@ static const uint kMaterialAlphaTest = 1;
 static const uint kMaterialTransparent = 2;
 static const uint kMaterialUnlit = 4;
 static const uint kMaterialDoubleSided = 8;
+static const uint kMaterialLeaf = 16;
 
 struct GpuMaterial {
     float4 baseColor;
@@ -146,7 +148,7 @@ struct Vertex {
     float3 normal;
     float v;
     uint tangent;      // see vertexTangent
-    float tangentSign;
+    uint tint;         // see vertexTangent and vertexColor
     float2 lightmapUv; // the second set of texture coordinates
 };
 
@@ -236,7 +238,12 @@ float3 decodeOctahedral(float2 e) {
 
 // The tangent of a vertex: two 16-bit octahedral coordinates.
 float4 vertexTangent(Vertex v) {
-    return float4(decodeOctahedral(float2(float(v.tangent & 0xFFFF), float(v.tangent >> 16)) / 65535.0), v.tangentSign);
+    return float4(decodeOctahedral(float2(float(v.tangent & 0xFFFF), float(v.tangent >> 16)) / 65535.0), (v.tint >> 31) != 0 ? -1.0 : 1.0);
+}
+// 0: white, so that meshes without colors keep those of their materials.
+float3 vertexColor(Vertex v) {
+    const float3 root = 1.0 - float3(float(v.tint & 0x3FF), float((v.tint >> 10) & 0x3FF), float((v.tint >> 20) & 0x3FF)) / 1023.0;
+    return root * root;
 }
 uint packTangent(float3 t) {
     const uint2 e = uint2(saturate(encodeOctahedral(t)) * 65535.0 + 0.5);

@@ -34,7 +34,7 @@ namespace nt::cook {
 
 enum class CookTarget : u8 {
     Windows, // textures in BC formats, with their mips
-    Web,     // images as they are: smaller to download, and good for every browser
+    Web,     // images: smaller to download, and good for every browser. Those that are too large become JPEG, or PNG with alpha
 };
 
 // In which form textures are packed

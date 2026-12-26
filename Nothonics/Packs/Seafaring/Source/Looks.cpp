@@ -84,7 +84,7 @@ Span<const FigureFinish> figureFinishes() {
 }
 
 Span<const char* const> figureNames() {
-    static constexpr const char* kNames[] = {"Eagle", "Dragon", "Lion", "Sea horse", "Serpent", "Swan", "Skull", "None"};
+    static constexpr const char* kNames[] = {"Eagle", "Dragon", "Lion", "Sea horse", "Serpent", "Swan", "Skull", "King of the sea", "Spirit", "None"};
     return kNames;
 }
 
@@ -253,6 +253,8 @@ geometry::Mesh sculptFigure(Figure figure) {
     };
     switch (figure) {
     case Figure::None: return {};
+    case Figure::SeaKing: return sculptFigure(Figure::Lion); // only the Models pack has these two
+    case Figure::Spirit: return sculptFigure(Figure::Eagle);
     case Figure::Eagle: {
         clay.egg({0, 0, 0}, {0.18f, 0.36f, 0.21f}, 0.05f, about(kX, -0.55f));
         clay.cone({0, 0.22f, -0.13f}, 0.115f, {0, 0.46f, -0.29f}, 0.075f, 0.08f);

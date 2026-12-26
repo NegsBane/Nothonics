@@ -15,6 +15,7 @@
 [[vk::binding(5, 0)]] cbuffer ShadowMatrices {
     float4x4 gShadowMatrices[36]; // kMaxShadowLayers of the renderer
     float4 gShadowFractions[36];  // x: how much of the layer's width and height is in use
+    float4 gCascadeVolumes[4 * kShadowVolumePlanes]; // of each cascade: who can throw a shadow into it (ShadowVolume.h)
 }
 [[vk::binding(6, 0)]] SamplerComparisonState gShadowSampler;
 [[vk::binding(7, 0)]] SamplerState gLinearClamp;

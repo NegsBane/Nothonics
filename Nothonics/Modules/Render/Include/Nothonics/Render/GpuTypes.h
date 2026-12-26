@@ -122,6 +122,7 @@ enum MaterialFlags : u32 {
     kMaterialTransparent = 1u << 1,
     kMaterialUnlit = 1u << 2,
     kMaterialDoubleSided = 1u << 3,
+    kMaterialLeaf = 1u << 4,
 };
 
 struct alignas(16) GpuMaterial {

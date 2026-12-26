@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_Cactus/Color.png",
+  "metalRoughTexture": "Plants_Cactus/ORM.jpg",
+  "normalTexture": "Plants_Cactus/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

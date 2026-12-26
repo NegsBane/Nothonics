@@ -2,6 +2,7 @@
 
 #include <Nothonics/Animation/RagdollBinding.h>
 #include <Nothonics/Characters/Humanoid.h>
+#include <Nothonics/Characters/Motions.h>
 #include <Nothonics/Runtime/Engine.h>
 #include <Nothonics/Runtime/Model.h>
 
@@ -36,6 +37,10 @@ struct PersonKit {
     // tied to something else.
     bool wear(const runtime::Model& figure, FunctionRef<render::MaterialId(StringView part, render::MaterialId own)> finish);
     const geometry::Mesh* figure = nullptr;
+
+    // Recorded motion to walk with, if there is some: it may come later, and must outlive the people. Without it the legs
+    // take their steps by a formula (Gait).
+    const MotionSet* motions = nullptr;
 };
 
 // Somebody who walks around: a Character with a body that moves its legs. Not to be moved in memory.
@@ -86,6 +91,11 @@ public:
     ecs::Entity entity; // the Character
     ecs::Entity body;   // the mesh, below it
     Gait gait;
+    Walker motion;          // takes the place of the gait when the kit has motions
+    bool walks() const { return motion.ready(); }
+    // Only the legs again, after the hips of a pose have changed: the feet stay where they stand
+    void poseLegs(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model) const;
+    u32 steps() const { return motion.ready() ? motion.steps() : gait.steps(); } // so far, for sounds
     f32 yaw = 0.0f;
     f32 agility = 22.0f; // m/s^2
     bool led = false;        // something else moves and turns the Character, such as a NavAgent
@@ -102,12 +112,13 @@ private:
     Array<Transform> m_model;
     Vec3 m_velocity{};
     void swimming(f32 dt, bool swims, const animation::Skeleton& skeleton);
+    void climbing(f32 dt, bool climbs, const animation::Skeleton& skeleton);
     f32 standing() const;
     f32 m_size = 1.0f, m_radius = kRadius;
     bool m_sits = false, m_lies = false, m_forward = false;
     f32 m_lying = 0.0f, m_lieSpeed = 0.0f;
     void lying(f32 dt, const animation::Skeleton& skeleton);
-    f32 m_halfHeight = 0.0f, m_crouch = 0.0f, m_swims = 0.0f, m_stroke = 0.0f, m_ahead = 0.0f;
+    f32 m_halfHeight = 0.0f, m_crouch = 0.0f, m_swims = 0.0f, m_stroke = 0.0f, m_ahead = 0.0f, m_climbs = 0.0f, m_rung = 0.0f;
     bool m_crouches = false;
     ecs::Entity m_ground; // that it stood on in the last frame, and where that was
     Transform m_groundPlace;

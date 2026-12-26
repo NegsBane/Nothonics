@@ -1,0 +1,14 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Ember/Color.jpg",
+  "metalRoughTexture": "Ember/ORM.jpg",
+  "normalTexture": "Ember/Normal.jpg",
+  "emissive": [
+    1,
+    0.5,
+    0.2
+  ],
+  "emissiveTexture": "Ember/Emissive.jpg",
+  "emissiveIntensity": 1000
+}

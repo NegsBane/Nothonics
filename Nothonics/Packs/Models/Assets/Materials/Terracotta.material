@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Terracotta/Color.jpg",
+  "metalRoughTexture": "Terracotta/ORM.jpg",
+  "normalTexture": "Terracotta/Normal.jpg"
+}

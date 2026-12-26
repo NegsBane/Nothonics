@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "PlasterOld/Color.jpg",
+  "metalRoughTexture": "PlasterOld/ORM.jpg",
+  "normalTexture": "PlasterOld/Normal.jpg",
+  "uvScale": 0.33333
+}

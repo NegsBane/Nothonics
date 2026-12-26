@@ -10,26 +10,39 @@ using physics::Pose;
 
 bool BreakableModel::build(render::Scene* scene, const geometry::Mesh& mesh, const geometry::FractureSettings& settings, Span<const render::MaterialId> materials) {
     geometry::Fracture broken;
-    if (!geometry::fractureMesh(mesh, settings, broken) || !m_data.build(broken)) return false;
-    draw(scene, mesh, broken, materials);
+    geometry::Mesh whole = mesh;
+    if (!geometry::fractureMesh(mesh, settings, broken) || !prepare(move(broken), move(whole))) return false;
+    show(scene, materials);
     return true;
 }
 
 bool BreakableModel::build(render::Scene* scene, Span<const geometry::FracturePart> parts, const geometry::FractureSettings& settings, f32 gap, Span<const render::MaterialId> materials) {
     geometry::Fracture broken;
     geometry::Mesh whole;
-    if (!geometry::assembleFracture(parts, settings, gap, broken, &whole) || !m_data.build(broken)) return false;
-    draw(scene, whole, broken, materials);
+    if (!geometry::assembleFracture(parts, settings, gap, broken, &whole) || !prepare(move(broken), move(whole))) return false;
+    show(scene, materials);
     return true;
 }
 
-void BreakableModel::draw(render::Scene* scene, const geometry::Mesh& whole, const geometry::Fracture& broken, Span<const render::MaterialId> materials) {
+bool BreakableModel::prepare(geometry::Fracture&& broken, geometry::Mesh&& whole) {
+    if (!m_data.build(broken)) return false;
+    m_wholeShape = move(whole);
+    geometry::mergeSubmeshes(m_wholeShape); // thirty boards of one wood are drawn at once
+    m_pieceShapes.clear();
+    for (geometry::FracturePiece& piece : broken.pieces) m_pieceShapes.push(move(piece.mesh));
+    return true;
+}
+
+void BreakableModel::show(render::Scene* scene, Span<const render::MaterialId> materials) {
+    const geometry::Mesh whole = move(m_wholeShape);
+    const Array<geometry::Mesh> pieces = move(m_pieceShapes);
+    m_wholeShape = {}, m_pieceShapes = {};
     if (!scene) return;
     m_materials.clear();
     for (const render::MaterialId material : materials) m_materials.push(material);
     m_whole = scene->addMesh(whole, "Breakable");
     m_pieces.clear();
-    for (const geometry::FracturePiece& piece : broken.pieces) m_pieces.push(scene->addMesh(piece.mesh, "Piece"));
+    for (const geometry::Mesh& piece : pieces) m_pieces.push(scene->addMesh(piece, "Piece"));
 }
 
 void BreakableModel::release(render::Scene& scene) {

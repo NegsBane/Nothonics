@@ -358,4 +358,92 @@ NT_TEST(RenderEffects, OverWater) {
     effects.shutdown();
 }
 
+// Nothing of the water is seen inside of a hull, neither from above nor from in there.
+NT_TEST(RenderEffects, WaterStaysOutOfHulls) {
+    rendertest::Stage s;
+    if (!s) return;
+    const Vec3 center = rendertest::Stage::kCenter;
+    s.renderer.settings.manualEv100 = 14.0f;
+    WaterRenderer water;
+    NT_REQUIRE(water.initialize(s.renderer));
+    WaterDesc desc;
+    desc.center = center;
+    desc.size = 60.0f;
+    desc.ripples = 0.0f;
+    makeSea(desc.waves, SeaState{.height = 0.0f});
+    water.add(desc);
+    s.renderer.addFeature(&water);
+    const auto picture = [&](Vec3 from, const char* name, u32 row = rendertest::Stage::kHeight / 2) {
+        NT_EXPECT(s.draw(from, center, 2));
+        rendertest::savePng(s.image, name);
+        const u8* const p = s.image.at(rendertest::Stage::kWidth / 2, row);
+        return Vec3{static_cast<f32>(p[0]), static_cast<f32>(p[1]), static_cast<f32>(p[2])};
+    };
+    const auto differs = [](Vec3 a, Vec3 b) { return length(a - b) > 6.0f; };
+    DryPlace hull;
+    hull.space.setHeights(-2.0f, 2.0f), hull.space.front = -1.0f, hull.space.back = 1.0f;
+    for (auto& row : hull.space.half) {
+        for (f32& half : row) half = 0.8f;
+    }
+    hull.position = center, hull.rotation = Quat::fromAxisAngle({0, 1, 0}, 0.4f);
+    constexpr u32 kLower = 140; // from below the middle shows the sky through the water too
+    const Vec3 above = Vec3{0, 3.0f, 3.0f}, below = Vec3{0, -0.6f, 0.5f};
+    const auto wet = picture(above, "water_hull_none"), wetBelow = picture(below, "water_hull_none_below", kLower);
+    s.renderer.removeFeature(&water);
+    const auto bare = picture(above, "water_hull_bare"), bareBelow = picture(below, "water_hull_bare_below", kLower);
+    s.renderer.addFeature(&water);
+    water.setDry({&hull, 1});
+    const auto dry = picture(above, "water_hull_dry"), dryBelow = picture(below, "water_hull_dry_below", kLower);
+    NT_EXPECT(differs(wet, bare) && differs(wetBelow, bareBelow));
+    NT_EXPECT(!differs(dry, bare) && !differs(dryBelow, bareBelow));
+    // Rows at heights of their own, dry only from a little below the surface on
+    constexpr f32 kHeights[] = {-2.0f, -1.5f, -1.0f, -0.2f, -0.1f, 2.0f};
+    for (u32 row = 0; row < DrySpace::kUp; ++row) {
+        hull.space.heights[row] = kHeights[row];
+        for (f32& half : hull.space.half[row]) half = row < 4 ? 0.0f : 0.8f;
+    }
+    water.setDry({&hull, 1});
+    NT_EXPECT(!differs(picture(above, "water_hull_rows"), bare));
+    for (u32 row = 0; row < DrySpace::kUp; ++row) {
+        for (f32& half : hull.space.half[row]) half = row < 4 ? 0.8f : 0.0f;
+    }
+    water.setDry({&hull, 1});
+    NT_EXPECT(!differs(picture(above, "water_hull_rows_below"), wet));
+    hull.level = center.y + 0.5f; // full of it
+    water.setDry({&hull, 1});
+    NT_EXPECT(!differs(picture(above, "water_hull_full"), wet));
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(s.gpu.device), 0u);
+    s.renderer.removeFeature(&water);
+    water.shutdown();
+}
+
 #endif
+
+// What an effect emits while it flies lies all along its way, not in a clump for each frame.
+NT_TEST(RenderEffects, ParticlesAreBornAlongTheWay) {
+    ParticleEffects effects;
+    EffectDesc desc;
+    EffectEmitter e = still();
+    e.duration = 1.0f, e.rate = 600.0f, e.capacity = 1000;
+    desc.emitters.push(e);
+    const EffectId id = effects.play(desc, Vec3{});
+    for (u32 frame = 1; frame <= 10; ++frame) { // 18 m/s, 30 frames a second: 0.6 m each
+        effects.move(id, Mat4::translation({0.6f * static_cast<f32>(frame), 0, 0}));
+        effects.update(1.0f / 30.0f);
+    }
+    const Span<EffectParticle> particles = effects.particles(id, 0);
+    NT_REQUIRE(particles.size() > 150u);
+    // In every tenth of a meter there is one
+    bool filled[60] = {};
+    for (const EffectParticle& p : particles) {
+        NT_EXPECT(p.position.x > -0.01f && p.position.x < 6.01f);
+        filled[min(static_cast<u32>(max(p.position.x, 0.0f) * 10.0f), 59u)] = true;
+    }
+    u32 gaps = 0;
+    for (const bool one : filled) gaps += !one;
+    NT_EXPECT(gaps <= 1u);
+    // But one that is put somewhere else leaves nothing in between
+    effects.move(id, Mat4::translation({100, 0, 0}));
+    effects.update(1.0f / 30.0f);
+    for (const EffectParticle& p : effects.particles(id, 0)) NT_EXPECT(p.position.x < 6.01f || p.position.x > 99.99f);
+}

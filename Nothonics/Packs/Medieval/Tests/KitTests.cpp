@@ -25,11 +25,12 @@ NT_TEST(MedievalKit, FireGoesAlong) {
     const Kind kinds[] = {Kind::Brazier, Kind::Torch};
     for (const Kind kind : kinds) {
         const Entity thing = kit.place(kind, {1, 0.01f, 2}, 0.5f), fire = world.get<Smashable>(thing)->light;
+        engine.assets().finishLoading(), kit.update();
         world.getMut<Breakable>(thing)->desc.toughness = 1e9f; // only by blows
         run(30);
         NT_REQUIRE(!fire.isNull() && world.has<EffectPlayer>(fire) && world.has<LightSource>(fire) && world.has<AudioSource>(fire));
         const Vec3 before = inverse(world.get<LocalTransform>(thing)->value).transformPoint(placeOf(world, fire));
-        NT_EXPECT(kind == Kind::Torch || before.y > 0.7f); // in the bowl
+        NT_EXPECT(kind == Kind::Torch || before.y > 0.65f); // in the bowl
         const physics::BodyId body = engine.destructibleOf(thing)->group(0).body;
         const Vec3 was = placeOf(world, fire);
         engine.physics().setVelocity(body, {1.8f, 0.5f, 0});

@@ -6,6 +6,7 @@
 #include <Nothonics/Geometry/Bvh.h>
 #include <Nothonics/Render/FrameGraph.h>
 #include <Nothonics/Render/Renderer.h>
+#include <Nothonics/Render/ShadowVolume.h>
 
 namespace nt::render {
 
@@ -114,7 +115,8 @@ inline constexpr u32 kCullShadow = 2;
 inline constexpr u32 kCullAll = 3;
 inline constexpr u32 kCascadeLayers = gpu::kMaxCascades;
 inline constexpr u32 kMaxShadowLayers = kCascadeLayers + 32; // cascades, then spot (1) and point (6) lights
-inline constexpr u64 kShadowMatricesSize = kMaxShadowLayers * (sizeof(Mat4) + sizeof(Vec4)); // ShadowMatrices of the shaders
+// ShadowMatrices of the shaders: matrices and fractions of the layers, then the planes of the cascades' shadow volumes
+inline constexpr u64 kShadowMatricesSize = kMaxShadowLayers * (sizeof(Mat4) + sizeof(Vec4)) + kCascadeLayers * kShadowVolumePlanes * sizeof(Vec4);
 inline constexpr u32 kEnvironmentSize = 128;
 inline constexpr u32 kGiProbes[3] = {16, 8, 16};
 inline constexpr u32 kGiProbesPerRow = 64;

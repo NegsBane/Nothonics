@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_BeechLeaf/Color.png",
+  "metalRoughTexture": "Plants_BeechLeaf/ORM.jpg",
+  "normalTexture": "Plants_BeechLeaf/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

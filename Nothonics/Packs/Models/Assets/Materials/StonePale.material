@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "StonePale/Color.jpg",
+  "metalRoughTexture": "StonePale/ORM.jpg",
+  "normalTexture": "StonePale/Normal.jpg",
+  "uvScale": 0.5
+}

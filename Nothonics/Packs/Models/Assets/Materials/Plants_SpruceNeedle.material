@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_SpruceNeedle/Color.png",
+  "metalRoughTexture": "Plants_SpruceNeedle/ORM.jpg",
+  "normalTexture": "Plants_SpruceNeedle/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

@@ -62,6 +62,11 @@ struct RenderSettings {
     bool volumetricFog = false;
     bool decals = true;
 
+    // Savings that leave the picture as it is. Off only to see what they are worth, and for tests.
+    bool shadowVolumes = true; // a cascade leaves out who cannot throw a shadow where it is used (ShadowVolume.h)
+    bool drawBounds = true;    // where the GPU cannot count the draws that culling leaves, the CPU says how many at most
+    bool gpuDrawCounts = true; // false: draws as a device does that cannot count them (WebGPU), one by one: for tests
+
     // Edges: temporal anti-aliasing (best, and needed for renderScale), or without history: multisampling of geometry
     // (forward path) and FXAA, a filter on the finished picture.
     bool taa = true;
@@ -144,6 +149,8 @@ struct RenderStats {
     u32 lights = 0;
     u32 shadowViews = 0;
     u64 shadowTexels = 0; // of all of them
+    u32 draws = 0;        // indirect draws of instances that were recorded one by one: where the GPU cannot count them (WebGPU)
+    u32 drawsSaved = 0;   // and how many more it would have been, had the CPU not known that they are empty
     RenderPath path = RenderPath::Forward;
     FrameGraph::Stats graph;
 };

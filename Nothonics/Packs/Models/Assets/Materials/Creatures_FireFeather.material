@@ -1,0 +1,16 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_FireFeather/Color.png",
+  "metalRoughTexture": "Creatures_FireFeather/ORM.jpg",
+  "normalTexture": "Creatures_FireFeather/Normal.jpg",
+  "emissive": [
+    0.11,
+    0.018,
+    0.001
+  ],
+  "emissiveIntensity": 1000,
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true
+}

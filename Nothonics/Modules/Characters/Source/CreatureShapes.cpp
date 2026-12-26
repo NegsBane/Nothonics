@@ -41,6 +41,7 @@ void readCreature(const JsonValue& json, CreatureLook& look) {
     color(json, "coat", look.coat), color(json, "light", look.light), color(json, "eyes", look.eyes), color(json, "accent", look.accent), color(json, "horns", look.horns), color(json, "mane", look.mane);
     color(json, "wings", look.wings), color(json, "spines", look.spines), color(json, "shell", look.shell), color(json, "antlers", look.antlers), color(json, "tusks", look.tusks), color(json, "hood", look.hood);
     color(json, "saddle", look.saddle), color(json, "growth", look.growth);
+    if (json["model"].isString()) look.model = Name(json["model"].asString());
     look.heads = clamp(static_cast<u32>(json["heads"].asNumber(static_cast<f64>(look.heads))), 1u, 9u), look.tails = clamp(static_cast<u32>(json["tails"].asNumber(static_cast<f64>(look.tails))), 1u, 9u);
     look.glowingEyes = json["glowingEyes"].asBool(look.glowingEyes), look.glows = json["glows"].asBool(look.glows), look.squat = json["squat"].asBool(look.squat), look.longNeck = json["longNeck"].asBool(look.longNeck);
     look.sabres = json["sabres"].asBool(look.sabres), look.flies = json["flies"].asBool(look.flies), look.detail = static_cast<f32>(json["detail"].asNumber(static_cast<f64>(look.detail)));
@@ -368,7 +369,8 @@ struct Breeder {
     // --- The plans
     void beast() {
         CreatureRig& rig = kit.rig;
-        Breed b = breedOf(look.head);
+        const Look::Head kind = look.head == Look::Head::Owl ? Look::Head::Eagle : look.head; // an owl's head is for birds
+        Breed b = breedOf(kind);
         if (look.squat) b.leg *= 0.62f, b.body *= 1.1f;
         if (look.longNeck) b.neck = max(b.neck, 0.4f) * 1.7f, b.rise = max(b.rise, 0.95f);
         const f32 y = b.leg + b.body * 0.55f, half = b.length * 0.5f;
@@ -392,6 +394,8 @@ struct Breeder {
             leg(body, {m * wide, y - b.chest * 0.15f, -half + 0.02f}, {m * wide, b.limb * 0.7f, -half - 0.02f}, {m * (wide + (look.squat || b.leg < 0.3f ? 0.09f : 0.01f)), y * 0.5f + 0.02f, -half + bow}, side ? 0.5f : 0.0f, true, m, 0.13f);
             leg(body, {m * wide, y - b.body * 0.1f, half - 0.02f}, {m * wide, b.limb * 0.7f, half + 0.04f}, {m * (wide + (look.squat || b.leg < 0.3f ? 0.09f : 0.01f)), y * 0.5f + 0.03f, half - bow * 0.6f + 0.05f}, side ? 0.0f : 0.5f, false, m, 0.13f);
         }
+        // Hoofed animals bend their front legs forward, like the hind legs of others
+        if (b.hoofs) for (CreatureRig::Leg& l : rig.legs) if (l.front) l.knees.z = -half - 0.2f;
         if (look.tail != Look::Tail::None) {
             const f32 lengthOf = look.tail == Look::Tail::Stub ? 0.12f : look.tail == Look::Tail::Lizard || look.tail == Look::Tail::Spiked || look.tail == Look::Tail::Serpent || look.tail == Look::Tail::Sting ? b.length * 1.0f : b.length * 0.6f;
             for (u32 i = 0; i < look.tails; ++i) {
@@ -427,10 +431,10 @@ struct Breeder {
                 skin.cone(n.joints[i], {}, lerp(b.chest * thick, b.skull * 0.72f, t), at[n.joints[i + 1]] - at[n.joints[i]], lerp(b.chest * thick, b.skull * 0.72f, u), 0.07f);
             }
             if (man) manTorso(n);
-            head(n, b, look.head, skin);
+            head(n, b, kind, skin);
         }
         for (const CreatureRig::Chain& t : rig.tails) tail(t, look.tail == Look::Tail::Bushy ? b.body * 0.5f : look.tail == Look::Tail::Stub ? b.body * 0.75f : b.body * 0.62f, skin);
-        if (look.wings) growWings(span, b.length * 0.62f, look.head == Look::Head::Eagle || look.head == Look::Head::Horse || look.head == Look::Head::Man || look.head == Look::Head::Owl);
+        if (look.wings) growWings(span, b.length * 0.62f, kind == Look::Head::Eagle || look.head == Look::Head::Horse || look.head == Look::Head::Man);
         if (look.spines || look.pattern == Look::Pattern::Shag) {
             Layer& spines = layer(look.spines ? CreaturePart::Horns : CreaturePart::Coat, 0.012f);
             if (look.spines) for (u32 i = 0; i < 9; ++i) {
@@ -988,7 +992,8 @@ struct Breeder {
 
 } // namespace
 
-void makeCreatureMesh(const CreatureLook& look, CreatureKit& kit) {
+namespace {
+void breed(const CreatureLook& look, CreatureKit& kit, bool grows) {
     kit.look = look;
     kit.skeleton = {};
     kit.rig = {};
@@ -1014,8 +1019,12 @@ void makeCreatureMesh(const CreatureLook& look, CreatureKit& kit) {
     case Look::Plan::Fish: breeder.fish(); break;
     case Look::Plan::Spook: breeder.spook(); break;
     }
-    breeder.sculptor->grow(kit.mesh);
+    if (grows) breeder.sculptor->grow(kit.mesh);
 }
+} // namespace
+
+void makeCreatureRig(const CreatureLook& look, CreatureKit& kit) { breed(look, kit, false); }
+void makeCreatureMesh(const CreatureLook& look, CreatureKit& kit) { breed(look, kit, true); }
 
 void makeCreature(runtime::Engine& engine, const CreatureLook& look, CreatureKit& kit) {
     makeCreatureMesh(look, kit);

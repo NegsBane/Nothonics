@@ -228,6 +228,7 @@ void ForceFields::shiftOrigin(Vec3 offset) {
         slot.field.pose.position -= offset;
         slot.last.pose.position -= offset;
     }
+    for (DryPlace& place : m_dry) place.position -= offset, place.level -= offset.y;
     for (Region& region : m_left) {
         region.box.min -= offset;
         region.box.max -= offset;
@@ -447,7 +448,7 @@ void ForceFields::apply(World& world, f32 dt) {
                 world.wake(id);
             }
             if (f.type == ForceField::Type::Fluid) {
-                if (body.floats) applyFluid(world, f, waves, id, dt);
+                if (body.floats && !dryAt(body.centerOfMass())) applyFluid(world, f, waves, id, dt);
                 return;
             }
             const Vec3 field = fieldAt(f, body.centerOfMass() + body.velocity * (0.5f * dt)); // halfway: keeps orbits closed
@@ -493,6 +494,18 @@ bool ForceFields::fluidAt(Vec3 position, f32& surfaceHeight, Vec3* flow) const {
         if (flow) *flow = f.velocity;
     }
     return found;
+}
+
+void ForceFields::setDry(Span<const DryPlace> places) {
+    m_dry.clear();
+    for (const DryPlace& place : places) m_dry.push(place);
+}
+
+bool ForceFields::dryAt(Vec3 position) const {
+    for (const DryPlace& place : m_dry) {
+        if (place.contains(position)) return true;
+    }
+    return false;
 }
 
 Vec3 ForceFields::accelerationAt(Vec3 position) const {

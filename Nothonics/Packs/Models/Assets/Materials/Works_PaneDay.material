@@ -1,0 +1,15 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Works_PaneDay/Color.jpg",
+  "metalRoughTexture": "Works_PaneDay/ORM.jpg",
+  "normalTexture": "Works_PaneDay/Normal.jpg",
+  "normalScale": 0.5,
+  "uvScale": 1.25,
+  "emissive": [
+    0.42,
+    0.47,
+    0.5
+  ],
+  "emissiveIntensity": 1000
+}

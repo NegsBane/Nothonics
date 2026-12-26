@@ -24,7 +24,7 @@ using platform::FileError;
 namespace {
 
 // Part of every cache key: raise it when the same input gives another result.
-constexpr u64 kCookVersion = 3;
+constexpr u64 kCookVersion = 4;
 
 struct CacheHeader {
     u64 key;
@@ -52,18 +52,43 @@ void writeCache(const String& path, u64 key, const Array<u8>& data) {
     platform::writeFileAtomic(path.cStr(), file.data(), file.size()); // if it fails, the file is converted again next time
 }
 
-bool convertTexture(const CookSettings& settings, TextureUse use, bool split, Span<const u8> data, Array<u8>& out, Array<Array<u8>>& levels, String& problem) {
+// Halves it until it fits. False: it fits already
+bool shrink(Image& image, TextureUse use, u32 most) {
+    if (max(image.width, image.height) <= most) return false;
+    while (max(image.width, image.height) > most) {
+        Array<Image> mips;
+        buildMips(image, use, mips);
+        image = move(mips[1]);
+    }
+    return true;
+}
+
+// For the Web: smaller, but still a picture
+bool convertImageFile(TextureUse use, u32 most, Span<const u8> data, Array<u8>& out, String& problem) {
+    Image image;
+    if (!decodeImage(data, image, &problem)) return false;
+    const bool isFloat = image.type == SampleType::F32;
+    if (!isFloat) convertImage(image, 4);
+    if (isFloat || !shrink(image, use, most)) {
+        out.resize(static_cast<u32>(data.size()));
+        copyMemory(out.data(), data.data(), data.size());
+        return true;
+    }
+    bool clear = false;
+    for (u32 i = 3; i < image.pixels.size() && !clear; i += 4) clear = image.pixels[i] < 255;
+    if (clear) encodePng(image, out, CompressionLevel::Best);
+    else encodeJpeg(image, use == TextureUse::Color ? 88 : 90, use == TextureUse::Color, out);
+    return true;
+}
+
+bool convertTexture(const CookSettings& settings, TextureUse use, bool split, u32 most, Span<const u8> data, Array<u8>& out, Array<Array<u8>>& levels, String& problem) {
     Image image;
     if (!decodeImage(data, image, &problem)) return false;
     const bool isFloat = image.type == SampleType::F32;
     if (use == TextureUse::Light && !isFloat) use = TextureUse::Color;
     if (isFloat) use = TextureUse::Light;
     else convertImage(image, 4);
-    while (max(image.width, image.height) > settings.maxTextureSize) {
-        Array<Image> mips;
-        buildMips(image, use, mips);
-        image = move(mips[1]);
-    }
+    shrink(image, use, most);
     const CookTextures kind = texturesOf(settings);
     const TextureFamily family = kind == CookTextures::ASTC ? TextureFamily::ASTC : kind == CookTextures::ETC2 ? TextureFamily::ETC2 : TextureFamily::BC;
     Texture texture;
@@ -134,7 +159,7 @@ void convertPictures(const CookSettings& settings, geometry::ModelData& model) {
         Array<Array<u8>> levels;
         String problem;
         if (data.empty() || isTextureFile(data.span())) continue;
-        if (convertTexture(settings, uses[i], false, data.span(), converted, levels, problem)) data = move(converted); // else the game says what is wrong
+        if (convertTexture(settings, uses[i], false, settings.maxTextureSize, data.span(), converted, levels, problem)) data = move(converted); // else the game says what is wrong
     }
 }
 
@@ -151,14 +176,17 @@ bool convert(const CookSettings& settings, const AssetGraph& graph, SourceFile& 
     Array<u8>& out = file.result;
     String& problem = file.problem;
     switch (file.kind) {
-    case CookedKind::Texture: return convertTexture(settings, file.use, split, data, out, file.levels, problem);
+    case CookedKind::Texture: {
+        const u32 most = settings.maxTextureSize * (file.atlas ? 2 : 1);
+        return texturesOf(settings) == CookTextures::Images ? convertImageFile(file.use, most, data, out, problem) : convertTexture(settings, file.use, split, most, data, out, file.levels, problem);
+    }
     case CookedKind::Sound: return convertSound(data, out, problem);
     case CookedKind::Model: {
         geometry::ModelData model;
         if (!geometry::readModel(file.path.view(), data, load, model, &problem)) return false;
         geometry::optimizeModel(model);
         convertPictures(settings, model);
-        geometry::encodeModel(model, out);
+        geometry::encodeModel(model, out, {.small = settings.target == CookTarget::Web});
         return true;
     }
     case CookedKind::Font: return ui::makeFontFile(data, load, out, &problem);
@@ -204,7 +232,7 @@ void cookFile(const CookSettings& settings, const AssetGraph& graph, u64 shaderK
         file.problem = "the file cannot be read";
         return;
     }
-    bool plain = file.kind == CookedKind::Other || (file.kind == CookedKind::Texture && (file.keepImage || texturesOf(settings) == CookTextures::Images));
+    bool plain = file.kind == CookedKind::Other || (file.kind == CookedKind::Texture && file.keepImage);
     // Files that are in the engine's own formats already
     if (file.kind == CookedKind::Model) plain = geometry::isModelFile(data.span());
     else if (file.kind > CookedKind::Model) plain = !isAssetText(data.span());
@@ -217,18 +245,21 @@ void cookFile(const CookSettings& settings, const AssetGraph& graph, u64 shaderK
     // The key covers all that the result depends on.
     const bool split = file.kind == CookedKind::Texture && !file.whole && settings.streamedTextureSize > 0 && settings.target != CookTarget::Web; // browsers load whole textures
     u64 key = hashCombine(file.key, kCookVersion);
-    const u64 parts[] = {static_cast<u64>(file.kind), static_cast<u64>(file.use), static_cast<u64>(settings.quality), settings.maxTextureSize, static_cast<u64>(texturesOf(settings)), split ? settings.streamedTextureSize : 0};
+    const u64 parts[] = {static_cast<u64>(file.kind), static_cast<u64>(file.use), static_cast<u64>(settings.quality), settings.maxTextureSize, static_cast<u64>(texturesOf(settings)), split ? settings.streamedTextureSize : 0, file.atlas ? 1ull : 0ull};
     for (const u64 part : parts) key = hashCombine(key, part);
-    if (file.kind == CookedKind::Shader) key = hashCombine(hashCombine(key, shaderKey), static_cast<u64>(settings.target));
+    if (file.kind == CookedKind::Shader) key = hashCombine(key, shaderKey);
+    if (file.kind == CookedKind::Shader || file.kind == CookedKind::Model) key = hashCombine(key, static_cast<u64>(settings.target));
     const String cached = settings.cache.empty() ? String() : platform::pathJoin(settings.cache, String::format("%016llx.cooked", static_cast<unsigned long long>(key)));
     if (!cached.empty() && readCache(cached, key, file.result) && unpackLevels(file.result, file.levels)) {
         file.cached = true;
+        if (file.kind == CookedKind::Texture) file.plain = file.result.size() == data.size();
         return;
     }
     if (!convert(settings, graph, file, split, data.span())) {
         if (file.problem.empty()) file.problem = "it cannot be converted";
         return;
     }
+    if (file.kind == CookedKind::Texture) file.plain = file.result.size() == data.size(); // small enough: as it was
     if (cached.empty()) return;
     Array<u8> packed;
     packLevels(file.result, file.levels, packed);

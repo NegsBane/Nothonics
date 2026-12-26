@@ -11,7 +11,8 @@ using namespace runtime;
 bool MedievalKit::make(Engine& engine) {
     m_engine = &engine;
     m_count = 0;
-    if (!models.make(engine)) return false;
+    m_stocked = m_shapes.create(engine);
+    if (!models.make(engine, m_stocked ? &m_shapes : nullptr)) return false;
 
     constexpr LinearColor kWood{0.62f, 0.42f, 0.22f, 1}, kClay{0.6f, 0.36f, 0.24f, 1}, kStone{0.55f, 0.5f, 0.43f, 1};
     flame = basics::makeFlames({.wide = 0.075f, .high = 0.42f});
@@ -61,11 +62,17 @@ bool MedievalKit::make(Engine& engine) {
     return true;
 }
 
-Entity MedievalKit::place(Kind kind, Vec3 at, f32 yaw, const Aabb& anchors) {
+void MedievalKit::update() { m_shapes.update({}); }
+
+Aabb MedievalKit::boundsOf(Kind kind, u32 luck) const {
+    const u32 better = m_stocked ? modelOf(kind) : packs::models::kNoKind;
+    return better != packs::models::kNoKind && luck ? packs::models::boundsOf(better, packs::models::versionBy(better, luck)) : models.bounds(kind);
+}
+
+Entity MedievalKit::place(Kind kind, Vec3 at, f32 yaw, const Aabb& anchors, u32 luck) {
     const KindInfo& info = infoOf(kind);
     ecs::World& world = m_engine->world();
     Breakable breakable;
-    breakable.model = &models.model(kind);
     breakable.desc.density = info.density;
     breakable.desc.toughness = info.toughness;
     breakable.desc.anchors = anchors;
@@ -97,7 +104,16 @@ Entity MedievalKit::place(Kind kind, Vec3 at, f32 yaw, const Aabb& anchors) {
         const Vec3 top = torch ? Vec3{0, 0.36f, 0.3f} : Vec3{0, 0.82f, 0};
         thing.light = world.create(LocalTransform{Transform::fromTranslation(top)}, EffectPlayer{torch ? &flame : &fire}, light, flicker, move(sound));
     }
-    const Entity entity = world.create(LocalTransform{where}, breakable, thing, Placed{kind});
+    if (!luck) luck = m_count * 7919u + 1u;
+    const u32 better = m_stocked ? modelOf(kind) : packs::models::kNoKind;
+    Entity entity;
+    if (better != packs::models::kNoKind) {
+        entity = m_shapes.placeBreakable(better, luck, where, breakable.desc);
+        world.add(entity, thing), world.add(entity, Placed{kind});
+    } else {
+        breakable.model = &models.model(kind);
+        entity = world.create(LocalTransform{where}, breakable, thing, Placed{kind});
+    }
     if (!thing.light.isNull()) ecs::setParent(world, thing.light, entity); // whoever pushes it pushes its fire
     return entity;
 }

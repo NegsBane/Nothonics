@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "People_Mail/Color.jpg",
+  "metalRoughTexture": "People_Mail/ORM.jpg",
+  "normalTexture": "People_Mail/Normal.jpg",
+  "uvScale": 15.625
+}

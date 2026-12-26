@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Straw/Color.jpg",
+  "metalRoughTexture": "Straw/ORM.jpg",
+  "normalTexture": "Straw/Normal.jpg"
+}

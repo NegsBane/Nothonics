@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "WoodPainted/Color.jpg",
+  "metalRoughTexture": "WoodPainted/ORM.jpg",
+  "normalTexture": "WoodPainted/Normal.jpg",
+  "_tintable": true
+}

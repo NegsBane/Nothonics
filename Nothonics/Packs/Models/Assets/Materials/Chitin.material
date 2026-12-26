@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Chitin/Color.jpg",
+  "metalRoughTexture": "Chitin/ORM.jpg",
+  "normalTexture": "Chitin/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

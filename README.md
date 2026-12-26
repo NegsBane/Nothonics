@@ -52,9 +52,9 @@ When a drawn picture differs from its golden image, `RenderTestOutput` in the fo
 **GPU tests:** CTest runs RHI, Render, UI, Runtime and SandboxSmoke one at a time, even with `-j`, because several at once can hang the graphics driver. The lock covers a single `ctest` run, so don't start the GPU tests of two presets at the same time.
 
 **Cooking assets:** `NtCook <asset folder> <package>` converts a folder of assets and packs it into one file, which `AssetManager::mountPackage` opens. It is built with every Windows preset, in `Nothonics\Tools\Cook`; use an optimized build for speed.
-- `--target=windows|web`: on Windows, textures become BC-compressed with mip levels; for the Web, they are packed as they are. `--textures=images|bc|astc|etc2` chooses by hand: `astc` or `etc2` for phones.
-- `--quality=fast|normal|high` and `--max-texture=<pixels>` set the texture compression. `--stream=<pixels>`: larger levels of textures get files of their own, which load when they are needed (256 without it; 0: never).
-- `--parts=<megabytes>` splits the package into parts that a Web page loads when it needs them. Games made with `nt_add_game` do it by themselves (`NT_WEB_PART_SIZE`, 4 MB).
+- `--target=windows|web`: on Windows, textures become BC-compressed with mip levels; for the Web, they stay pictures, but smaller. Models for the Web are rounded more, and take a quarter less. `--textures=images|bc|astc|etc2` chooses by hand: `astc` or `etc2` for phones.
+- `--quality=fast|normal|high` and `--max-texture=<pixels>` set the texture compression. Pictures for the Web that are larger become JPEG files, or PNG files if they have holes; a material with `"_atlas": true`, which has many pictures in one, may be twice as large. Games have `NT_WEB_TEXTURE_SIZE` for it. `--stream=<pixels>`: larger levels of textures get files of their own, which load when they are needed (256 without it; 0: never).
+- `--parts=<megabytes>` splits the package into parts (`0.25` is possible too) that a Web page loads when it needs them. Games made with `nt_add_game` do it by themselves (`NT_WEB_PART_SIZE`, 4 MB).
 - `--cache=<folder>` keeps converted files. The next run converts only what changed, and what was made from it.
 - `--graph=<file.json>` writes what every asset is, how large, and what it needs. `--unused` lists the assets that no other one refers to.
 - `--slangc=<compiler>` and `--shaders=<folder>` are for `.shader` files, if the Vulkan SDK or the engine are not where they were when the tool was built.
@@ -127,7 +127,7 @@ Training writes `Profiles/Windows-x64.profdata`. Regenerate it after significant
 **CI:** [.github/workflows/ci.yml](.github/workflows/ci.yml) builds and tests Windows x64, the clang-cl check build, and Web wasm32 (with and without threads) and wasm64 in a headless browser.
 
 **Sandbox:** starts on a demo selector.
-- **Selector:** all demos as cards in groups. The arrow keys choose one and **Enter** starts it, or click it with the mouse. Typing the start of a name finds it. Small windows scroll, with the wheel, the scroll bar or a finger. **Esc** quits.
+- **Selector:** the names of all demos in a list on the left, in groups, and on the right what the chosen one is, with what there is to see and to try. **Up** and **Down** or a click choose one; **Enter**, the **Start** button or a double click start it. Typing the start of a name finds it. The list scrolls with the wheel, its bar or a finger. In a narrow window the information is below the list. **Esc** quits.
 - **In a demo:** **Esc** returns to the selector.
 - **Anywhere:** the key below **Esc** opens the console (try `help`), **F1** shows frame statistics, and **P**, in a demo, starts and stops a profiler capture. `ui.scale` changes the size of the interface.
 - **Adding a demo:** first ask what of it other games could use: that belongs in a module or a pack, and the demo shows it. Then implement `sandbox::Demo` (see [Sandbox/Source/Game/Demo.h](Sandbox/Source/Game/Demo.h)) and add it to its group in [DemoRegistry.cpp](Sandbox/Source/Game/DemoRegistry.cpp).
@@ -205,7 +205,7 @@ Nothonics/                  repository root: high-level documents
 
 ## Asset packs
 
-Packs hold what games of one kind need, ready to use and made by code, so that there are no files to load. A game takes whole packs or single things from them:
+Packs hold what games of one kind need, ready to use. Almost everything is made by code, so that there are no files to load; only Models has files. A game takes whole packs or single things from them:
 
 ```
 nt_add_game(MyGame PACKS Basics Medieval SOURCES ...)
@@ -223,12 +223,15 @@ A pack is a static library of small pieces that don't know each other, and the l
 | Pack | Contents |
 |---|---|
 | **Basics** | Surfaces (bricks, tiles, stones, wood, bark, leather, quilt, metal, skin, hair, glaze), emblems to paint (sun, eagle, skull, kraken, ...), sounds (blows, steps, breaking, coins, fire, engine, music), effects (flames, sparks, dust, explosions, magic, fireworks), and the measured head for headphones |
+| **Models** | About 540 kinds of things, 1,780 models in all, made in Blender by scripts that come along: houses, towers, temples and ruins with rooms on every floor, furniture, works and tools, trees, plants, rocks, breakable things, boats, ship parts, people with their clothes and hair, animals and monsters, with about 270 materials. Several versions of each: chance picks one. See its [README](Nothonics/Packs/Models/README.md) |
 | **Medieval** | 21 things to smash, from vases and barrels to a chandelier and a brick wall, with their sounds, dust and lights; capes in eight cuts and ten designs; knights, sword and shield, a spiked ball; a ranger with bow, arrows and targets; an armory of 14 kinds of weapons, with shields, books and torches |
 | **Places** | Dungeons and towns from a plan of cells, with doors, roofs, water, traps and things that break; open country without an end, with nine kinds of land; rain, and snow that settles; frames on the ground that show where something goes |
 | **Nature** | Trees, an old forest with logs, ferns, mushrooms and boulders, floating islands, crystals |
 | **Seafaring** | A sailing ship of 447 parts, with sails of cloth, a wheel, eight cannons and flags, that sails, breaks, sinks and can be patched; sails, paint, woods, cannon finishes and figureheads to choose from; captains who sail and fight it; pirates, officers and deckhands; voyages for a party, who climb back aboard when they fall into the water |
 | **Vehicles** | A sports car to drive, with its sound, brake lights and smoking tires: of simple boxes, or in the shape of a model file whose parts have the right names |
 | **Pixels** | Little pictures for 2D games: a hero, slimes, coins, crates, torches, doors |
+
+**Files of a pack:** `nt_add_pack(... ASSETS <folder>)`. While a game is made, they are read where they are. For players, `nt_add_game` cooks them into `<pack>.ntpak` beside the program (`nt_cook_pack_assets` for programs that are made otherwise); on the Web, a page loads only the parts it needs.
 
 **A new pack** is a folder in [Nothonics/Packs](Nothonics/Packs) with the same layout as a module, `nt_add_pack(<Name> DEPENDS ...)` in its `CMakeLists.txt`, and its name in the list of [Packs/CMakeLists.txt](Nothonics/Packs/CMakeLists.txt). Packs may use other packs and all modules; no module uses a pack.
 

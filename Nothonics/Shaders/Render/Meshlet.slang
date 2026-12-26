@@ -94,6 +94,7 @@ void meshletMesh(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID, in p
         o.material = placed.material;
         o.instance = placed.instance;
         o.lightmapUv = placed.lightmapUv;
+        o.color = placed.color;
         verts[thread.x] = o;
     }
     for (uint t = thread.x; t < meshlet.triangleCount; t += 64) {

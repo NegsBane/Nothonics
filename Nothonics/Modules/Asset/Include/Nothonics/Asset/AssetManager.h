@@ -219,6 +219,8 @@ public:
     // Before the first load of a T.
     template <typename T>
     void registerLoader(const AssetLoader<T>& loader);
+    template <typename T>
+    bool hasLoader() const { return knowsType(typeIdOf<T>()); } // for parts of a game that share a kind of asset
 
     // Never waits; the handle can be used at once. Empty if the path leads out of the asset folder. Any thread.
     template <typename T>
@@ -271,6 +273,7 @@ private:
     };
 
     void addType(const detail::AssetType& type);
+    bool knowsType(TypeId type) const;
     detail::Entry* request(StringView path, TypeId type, LoadPriority priority); // with a reference
     void startLoad(detail::Entry* entry, LoadPriority priority);
     void remember(StringView path);

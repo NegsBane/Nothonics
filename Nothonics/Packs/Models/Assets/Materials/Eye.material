@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Eye/Color.jpg",
+  "metalRoughTexture": "Eye/ORM.jpg",
+  "normalTexture": "Eye/Normal.jpg"
+}

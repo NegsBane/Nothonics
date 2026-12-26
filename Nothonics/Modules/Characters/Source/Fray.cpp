@@ -44,7 +44,7 @@ void Fray::clear() {
             if (m_engine->world().alive(s.shown)) m_engine->world().destroyRecursive(s.shown);
         }
     }
-    m_shots.clear(), m_stuck.clear(), m_strikes.clear(), m_members.clear();
+    m_shots.clear(), m_stuck.clear(), m_strikes.clear(), m_landed.clear(), m_members.clear();
     m_last = 0;
 }
 
@@ -167,6 +167,9 @@ void Fray::strike(const Strike& how) {
         const bool parried = f->parries();
         f->defends(strike.heavy ? 24.0f : 13.0f, parried);
         if (by->fighter) by->fighter->blocked(parried);
+        // Steel on wood: both hold for a moment, longer when the blade is thrown aside
+        f->stop(parried ? 0.1f : 0.04f);
+        if (by->fighter) by->fighter->stop(parried ? 0.1f : 0.04f);
         else if (parried) by->creature->hurt(-strike.push * 2.0f, true);
         m_rules->stopped(strike, parried);
         if (f->act() != Fighter::Act::Stagger) return;
@@ -176,6 +179,13 @@ void Fray::strike(const Strike& how) {
     const f32 worth = m_rules->worth(strike);
     if (worth < 0.0f) return;
     to->health = max(to->health - worth, 0.0f);
+    m_landed.push(strike);
+    // A blade that bites holds for a moment, and so does whoever it bites
+    if (strike.spell < 0 && by && by->fighter) {
+        const f32 held = strike.heavy ? 0.11f : 0.065f;
+        by->fighter->stop(held);
+        if (to->fighter) to->fighter->stop(held);
+    }
     if (!to->awake) to->awake = true, m_rules->wakes(*to);
     if (by && !to->led && hostile(by->side, to->side)) {
         if (chance() < 0.5f || !to->target) to->target = by->id;
@@ -362,7 +372,7 @@ void Fray::moveShots(f32 dt) {
 void Fray::go(FrayMember& who, Vec3 to, f32 near, bool runs, f32 dt) {
     const Vec3 feet = who.feet();
     who.walks = false;
-    if (distance(flat(to), flat(feet)) <= near) return void(who.stuck = 0.0f);
+    if (distance(flat(to), flat(feet)) <= near && abs(to.y - feet.y) < 1.5f) return void(who.stuck = 0.0f); // (not on another floor)
     who.next = m_rules->way(who, feet, to);
     Vec3 way = unit(flat(who.next - feet), who.facing());
     for (const UniquePtr<FrayMember>& other : m_members) {
@@ -481,6 +491,9 @@ void Fray::thinkFighter(FrayMember& who, FrayMember* target, f32 far, bool sees,
     command.face = to;
     if (who.react > 0.0f) return;
     const f32 reach = 0.42f * me.person.size() + me.arms().reach * me.person.size() + 0.42f;
+    who.watched = target->fighter && target->fighter->blocks() ? who.watched + dt : 0.0f;
+    // Only made as if to strike: the arm comes back behind the guard, and the real blow follows when they have fallen for it
+    if (who.feints > 0.0f && (who.feints -= dt) <= 0.0f) who.guard = 0.2f, who.rest = 0.15f + 0.35f * chance();
 
     // What comes at me: is it seen in time?
     const bool comes = target->fighter ? target->fighter->act() == Fighter::Act::Attack && target->fighter->untilStrike() > -0.05f : target->creature->untilStrike() < 1.0f;
@@ -512,6 +525,13 @@ void Fray::thinkFighter(FrayMember& who, FrayMember* target, f32 far, bool sees,
         }
         return;
     }
+    // Out of reach again after their blows, and in from another side
+    if (who.backs > 0.0f && me.act() == Fighter::Act::Ready && sees) {
+        who.backs -= dt;
+        command.move = to * (far < reach + 0.7f ? -0.8f : 0.0f) + side * (who.circle * 0.5f);
+        command.block = who.guard > 0.0f && far < 2.2f;
+        return;
+    }
     if (far > reach || !sees) {
         // Three around somebody are enough; the others wait for their turn
         u32 near = 0;
@@ -535,14 +555,26 @@ void Fray::thinkFighter(FrayMember& who, FrayMember* target, f32 far, bool sees,
         return;
     }
     const bool open = target->fighter && target->fighter->open();
-    if ((who.rest <= 0.0f && attackersOf(*target, who) < turns) || open) {
+    // Blows at the same one come one after the other, not all at once. Whoever is in the middle of their own goes on
+    const bool turn = attackersOf(*target, who) < turns && (target->beset > between || me.act() != Fighter::Act::Ready);
+    if ((who.rest <= 0.0f && turn) || open) {
         if (me.act() == Fighter::Act::Ready || me.act() == Fighter::Act::Rebound || me.act() == Fighter::Act::Attack) {
             const f32 luck = chance();
-            command.heavy = luck < 0.16f || (open && luck < 0.6f), command.thrust = !command.heavy && luck < 0.36f, command.attack = !command.heavy && !command.thrust;
+            // A guard that stays up is beaten down
+            const bool guarded = who.watched > 0.8f;
+            command.heavy = luck < (guarded ? 0.6f : 0.16f) || (open && luck < 0.6f), command.thrust = !command.heavy && luck < 0.36f, command.attack = !command.heavy && !command.thrust;
             command.aim = target->tall() < 1.1f ? -0.9f : 0.5f * chance() - 0.1f;
+            target->beset = 0.0f;
+            if (!open && !guarded && me.act() == Fighter::Act::Ready && target->fighter && chance() < 0.07f + 0.15f * who.skill) {
+                who.feints = 0.11f + 0.05f * chance(), who.rest = 1.0f; // made as if
+                return;
+            }
             // One, two or three in a row
             if (chance() < 0.3f + 0.35f * who.skill && me.stamina > 35.0f) who.rest = 0.28f;
-            else who.rest = (1.7f - 1.0f * who.skill) * (0.6f + 0.8f * chance()) / who.pace;
+            else {
+                who.rest = (1.7f - 1.0f * who.skill) * (0.6f + 0.8f * chance()) / who.pace;
+                if (chance() < 0.42f) who.backs = 0.5f + 0.7f * chance(), who.circle = chance() < 0.5f ? -1.0f : 1.0f;
+            }
         }
     } else {
         if (who.circles <= 0.0f) who.circles = 0.8f + 1.4f * chance(), who.circle = chance() < 0.5f ? -1.0f : 1.0f;
@@ -573,8 +605,8 @@ void Fray::thinkCreature(FrayMember& who, FrayMember* target, f32 far, bool sees
         go(who, sees ? target->feet() + side * aside * saturate((far - 0.8f) * 0.5f) : target->feet(), 0.1f, true, dt);
         return;
     }
-    if (who.rest <= 0.0f && ahead > 0.8f && attackersOf(*target, who) < turns + (me.size() > 1.5f ? 2u : 0u)) {
-        if (me.act(me.favorite(who.attacks++), who.pace)) who.rest = (1.9f - 0.9f * who.skill) * (0.6f + 0.8f * chance()) / who.pace;
+    if (who.rest <= 0.0f && ahead > 0.8f && attackersOf(*target, who) < turns + (me.size() > 1.5f ? 2u : 0u) && (target->beset > between * 0.75f || me.size() > 1.5f)) {
+        if (me.act(me.favorite(who.attacks++), who.pace)) who.rest = (1.9f - 0.9f * who.skill) * (0.6f + 0.8f * chance()) / who.pace, target->beset = 0.0f;
         return;
     }
     // In and out, as animals do
@@ -585,8 +617,10 @@ void Fray::thinkCreature(FrayMember& who, FrayMember* target, f32 far, bool sees
 // --- Each frame ---------------------------------------------------------------------------------------------------------------------
 
 void Fray::update(f32 dt) {
+    m_landed.clear();
     for (UniquePtr<FrayMember>& member : m_members) {
         FrayMember& who = *member;
+        who.beset += dt;
         if (who.creature) {
             who.creature->update(dt);
             if (who.down) continue;

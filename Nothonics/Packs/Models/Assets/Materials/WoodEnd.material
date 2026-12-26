@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "WoodEnd/Color.jpg",
+  "metalRoughTexture": "WoodEnd/ORM.jpg",
+  "normalTexture": "WoodEnd/Normal.jpg",
+  "uvScale": 2
+}

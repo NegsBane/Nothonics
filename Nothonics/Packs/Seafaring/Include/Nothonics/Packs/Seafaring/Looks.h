@@ -40,7 +40,7 @@ struct CannonFinish {
     u32 carriage = 0xA9773F; // 0: of the ship's timber
 };
 
-enum class Figure : u32 { Eagle, Dragon, Lion, Horse, Serpent, Swan, Skull, None };
+enum class Figure : u32 { Eagle, Dragon, Lion, Horse, Serpent, Swan, Skull, SeaKing, Spirit, None };
 struct FigureFinish {
     const char* name;
     u32 color;

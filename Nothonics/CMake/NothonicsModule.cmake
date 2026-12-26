@@ -11,13 +11,15 @@
 #
 # Creates static library target Nothonics<Name> with alias Nothonics::<Name>.
 
-# nt_add_pack(<Name> [PACKS <Pack>...] [DEPENDS <Module>...])
+# nt_add_pack(<Name> [ASSETS <folder>] [PACKS <Pack>...] [DEPENDS <Module>...])
 #
 # Declares the asset pack <Name> from Packs/<Name>, in folders like those of a module:
 #   #include <Nothonics/Packs/<Name>/...>
 # The library is Nothonics::<Name>Pack, its tests are <Name>PackTests.
+# ASSETS: files that it loads while the game runs. Each game that uses the pack gets them as <Name>.ntpak (see nt_add_game).
+# In its sources NT_PACK_FILE is the name of that file, and NT_PACK_FOLDER, until the game ships, the folder: for mountGameAssets.
 function(nt_add_pack NAME)
-    cmake_parse_arguments(ARG "GPU_TESTS" "" "PACKS;DEPENDS" ${ARGN})
+    cmake_parse_arguments(ARG "GPU_TESTS" "ASSETS" "PACKS;DEPENDS" ${ARGN})
     list(TRANSFORM ARG_PACKS APPEND Pack)
     set(gpu)
     if(ARG_GPU_TESTS)
@@ -26,6 +28,19 @@ function(nt_add_pack NAME)
     nt_add_module(${NAME}Pack ${gpu} DEPENDS ${ARG_PACKS} ${ARG_DEPENDS})
     if(NOT NT_BUILD_TESTS)
         set_target_properties(Nothonics${NAME}Pack PROPERTIES EXCLUDE_FROM_ALL ON) # only for games that use it
+    endif()
+    if(ARG_ASSETS)
+        get_filename_component(assets ${ARG_ASSETS} ABSOLUTE)
+        set_target_properties(Nothonics${NAME}Pack PROPERTIES NT_PACK_ASSETS ${assets})
+        foreach(target Nothonics${NAME}Pack ${NAME}PackTests)
+            if(NOT TARGET ${target})
+                continue()
+            endif()
+            target_compile_definitions(${target} PRIVATE "NT_PACK_FILE=\"${NAME}.ntpak\"")
+            if(NT_PLATFORM STREQUAL "Windows")
+                target_compile_definitions(${target} PRIVATE "$<$<NOT:$<CONFIG:Shipping>>:NT_PACK_FOLDER=\"${assets}\">")
+            endif()
+        endforeach()
     endif()
 endfunction()
 

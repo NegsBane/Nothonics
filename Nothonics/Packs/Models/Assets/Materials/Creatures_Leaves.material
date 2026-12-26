@@ -1,0 +1,12 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_Leaves/Color.png",
+  "metalRoughTexture": "Creatures_Leaves/ORM.jpg",
+  "normalTexture": "Creatures_Leaves/Normal.jpg",
+  "alphaTest": true,
+  "alphaCutoff": 0.45,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

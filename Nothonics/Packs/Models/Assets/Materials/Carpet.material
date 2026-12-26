@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Carpet/Color.jpg",
+  "metalRoughTexture": "Carpet/ORM.jpg",
+  "normalTexture": "Carpet/Normal.jpg",
+  "_tintable": true
+}

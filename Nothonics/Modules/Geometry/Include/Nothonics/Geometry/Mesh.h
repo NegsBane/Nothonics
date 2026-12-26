@@ -76,6 +76,8 @@ bool generateTangents(Mesh& mesh);
 u32 deduplicateVertices(Mesh& mesh);
 // Gives every triangle corner its own vertex.
 void unweld(Mesh& mesh);
+// One submesh for each material, in the order in which they first appear.
+void mergeSubmeshes(Mesh& mesh);
 // Drops vertices no triangle uses (keeping order); returns the new vertex count.
 u32 removeUnusedVertices(Mesh& mesh);
 

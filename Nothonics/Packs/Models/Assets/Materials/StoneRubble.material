@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "StoneRubble/Color.jpg",
+  "metalRoughTexture": "StoneRubble/ORM.jpg",
+  "normalTexture": "StoneRubble/Normal.jpg",
+  "uvScale": 0.5
+}

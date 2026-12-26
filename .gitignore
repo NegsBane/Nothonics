@@ -21,3 +21,9 @@ RenderTestOutput/
 
 # Personal notes
 /Bugs.md
+
+# Left by Python (scripts of the models)
+__pycache__/
+
+# Motion of others that the tools of the models work from: node fetch.cjs brings it
+/Nothonics/Packs/Models/Motions/Sources/

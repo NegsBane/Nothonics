@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Hay/Color.jpg",
+  "metalRoughTexture": "Hay/ORM.jpg",
+  "normalTexture": "Hay/Normal.jpg"
+}

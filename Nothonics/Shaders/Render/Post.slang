@@ -196,8 +196,9 @@ static const float kLogLumRange = 22.0;
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void luminanceHistogram(uint3 id : SV_DispatchThreadID) {
+    // size: how many pixels are measured across and down; mode: every which one; params.xy: the first
     if (all(id.xy < gPost.size)) {
-        const float l = luminance(gInputA.Load(int3(id.xy, 0)).rgb);
+        const float l = luminance(gInputA.Load(int3(id.xy * max(gPost.mode, 1) + uint2(gPost.params.xy), 0)).rgb);
         if (l > 1e-5) {
             const uint bin = uint(clamp((log2(l) - kMinLogLum) / kLogLumRange, 0.0, 1.0) * 254.0 + 1.0);
             gHistogram[bin].add(1);

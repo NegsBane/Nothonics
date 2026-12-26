@@ -5,6 +5,10 @@ All notable changes to Nothonics are recorded here, newest first.
 ## 2026-12-24: Parties, beasts, mounts and places without an end
 
 ### Added
+- **Asset pack Basics:** `SpellShow` and `makeSpell…` (`Spells.h`): magic to look at. A game names one of 15 kinds and a color: fire, frost, lightning, arcane, force, acid, poison, radiant, shadow, earth, wind, water, heal, ward, boon. Each has what gathers at the hand, what flies with a light of its own, what happens where it lands, what comes over somebody, a wave along the ground and a breath ahead. Lightning is a jagged beam that flickers and forks, and comes from the sky if it covers ground. It adapts to daylight and to the dark.
+- **Characters:** fights flow. A blow or a dodge that a `Fighter` is asked for a moment too early is done as soon as it can be; the step into a blow is as long as it takes to reach whoever it is meant for, and turns toward them; the guard, raised while the arm still goes back, takes the blow back. With recorded motion the legs and hips step into a blow (`Walker::hold`).
+- **Characters:** blows carry weight. A blade that bites holds both for a moment (`Fighter::stop`), a heavy blow drives them back on their heels (`Fighter::reels`), a parry throws the blade aside with the shield, and the camera of a `Leader` goes along with a blow that lands (`Leader::kick`, `Fray::landed`).
+- **Characters:** those who fight by themselves in a `Fray` strike one after the other and not all at once (`Fray::between`), make as if to strike, step back out of reach after their blows, and beat down a guard that stays up.
 - **Characters:** `FolkLook` and `makeFolk`: people of many kinds, from halflings and elves to orcs, skeletons and folk with the head of a bull, in whatever they wear. The same words make the same body.
 - **Characters:** `CreatureLook`, `makeCreature` and `Creature`: wolves, spiders, dragons, serpents with many heads, swarms and angry trees, which walk, slither and fly by themselves.
 - **Characters:** `Sculptor`: bodies of round shapes that melt into each other, tied to a skeleton.
@@ -14,18 +18,65 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Characters:** `Fighter` fights with any weapon (`Arms`), and can sprint, crouch, jump, cast, fall and get up again. `Person` comes in any size, sits and lies.
 - **Asset pack Places:** a new one. `Place` builds dungeons and towns from a plan of cells: corridors for three side by side, doors for two, roofs that go when you are below, water, traps, and things that break. `Land` is open country without an end, made around whoever travels. `weatherOf` makes rain and snow.
 - **Asset pack Medieval:** `Armory`: 14 kinds of weapons, and shields, books and torches for the other hand.
+- **Characters:** `MotionSet` and `Walker`: people move as people do. Walks and runs that were recorded from people are mixed by speed and direction, at the pace at which feet do not slide; a foot that stands stays where it stands, on stairs too, and steps after the body when it turns; going at an angle turns the legs into the way and leaves the chest. A `Person` whose kit has `motions` walks like this, and the computed `Gait` stays for those without. A `Fighter` rolls when it dodges, reels as it was recorded when it is hit, and lets its arms swing when nobody is there to fight.
+- **Asset pack Models:** `Motions/Human.motions`, 97 clips for people, and in `Motions` the tools that make it from motion that is free to use: a reader for glTF and BVH, retargeting onto the engine's skeleton with the legs solved again, and the cutting of clean strides out of recordings. `Wardrobe` gives them to everybody it dresses.
+- **Asset pack Models:** motion from a video. `node video.cjs <video> <name>` in `Motions` turns a video of one person, filmed with a phone, into a clip for the engine's people: the body is found in every frame by a pose finder that runs on this computer, the points are put into the room, calmed and scaled, the floor and the feet that stand are found, and the turn of every joint is built. It says what looked unreliable, and `videocheck.cjs` measures how well it does with motion that is known. `video.md` says how to film, and how good the result is.
+- **Runtime:** `GameDesc::filmFrom` and `step`: every frame from a given one on is saved as a picture, and every frame is the same length of time for the game, so that a film of a scene has an even pace.
+- **Asset pack Models:** a new one, with about 540 kinds of things in several versions, 1,780 models in all, made in Blender by scripts that come along. `ModelLibrary` places them by chance and loads them in the background, `Houses` opens buildings with every floor, loft and tower room to walk into, and `Wardrobe` dresses people and shapes animals and monsters by their `FolkLook` and `CreatureLook`.
+- **Asset packs:** Medieval, Places and Seafaring show the models of the pack Models if a game has it.
+- **Asset pack Seafaring:** a ship to walk into: a captain's cabin behind a door that opens (`Ship::Orders::door`), and a stair down to a lower deck, both high enough for everybody. `ShipKit::make` takes a library of models: then it is one of three furnished ships, with two more figureheads. `Voyage` knows who is below, and calls hands who were left there back to their posts.
+- **Asset pack Places:** towns can have whole houses to go into, and towns by the sea a pier with boats, a crane and a lighthouse. In open country there are mills, towers and wrecks.
+- **Asset, Cook:** `encodeJpeg`. Pictures for the Web can be limited in size (`--max-texture`, `NT_WEB_TEXTURE_SIZE`), and parts of packages can be smaller than a megabyte.
+- **Geometry:** `ModelFileSettings::small`: models for downloads, which take a quarter less.
+- **Render:** `AdaptiveScale` finds the `renderScale` that a computer can keep up with. `MeshPool::used` says how full it is.
+- **Build:** packs can have files (`nt_add_pack(... ASSETS)`), which are cooked for each game that uses them.
+- **Web:** the loader's option `files` says where packages are, if not beside the page.
 - **Asset pack Seafaring:** `Voyage`: a party on a ship. One of them steers or walks about, and whoever falls overboard swims back and climbs aboard.
 - **Platform:** `tellHost` and `nextHostMessage`: texts between a program and the page around it, or the program that embeds it. The loader of the Web has `post`, `onMessage` and `args` for it.
+- **Render:** the colors of vertices multiply those of the material, for soft shadows in corners and coats with patterns. `MaterialDesc::leaf` lights both sides of leaves and hair alike.
 - **Render:** `AtmosphereDesc::groundVisible`: off, haze takes the place of the planet's bare ground below the horizon, for games whose land ends before the eye does.
+- **Math, Physics, Render, Runtime:** `DrySpace`: the inside of a hull. With `SailingVessel::dry` no water is seen in a ship's cabins and holds, nobody swims in there until it comes in, and the camera stays inside with whoever it follows.
+- **Characters, Runtime:** `Ladder`: whoever walks against it climbs it hand over hand, and steps back onto it from above.
 - **Runtime:** `Engine::unseenLayers`: bodies that keep others out, but that cameras and arrows pass. `Engine::cameraBlocked` can ignore several entities.
 - **Runtime:** `GameDesc::picture`, together with `frames`, saves the last frame of a game as a PNG.
+- **Tools:** `NtModel --folk` and `--creature` write the grown body of a `FolkLook` or `CreatureLook` with its skeleton to a file, to model better ones around the same bones.
 - **Sandbox:** the demos Party, Halls, Town, Land and Bestiary.
 
 - **Render:** `ParticleEmitterDesc::stretch`: particles of the GPU drawn out along their flight, for rain and sparks.
 - **Asset pack Places:** snow that settles: `Land::snow` turns the country white chunk by chunk, but for deserts, and `PlaceKit::frost` the trees, hedges and stones. `Place::mark` draws frames that shine on the ground, to show where something would go. Rocks outdoors are boulders.
+- **Asset pack Places:** marks on the ground can show what is planned there (`Place::Mark::cell`): a thing stands there, a little smaller, hovering and without a body, and a wall or a door is its outline in the color of the frame. `Place::Mark::done` puts a bar over a cell that says how far the work on it is.
+- **Asset pack Places:** what is taken off a cell with `Place::change` does not vanish: a tree leans over and comes down, anything else sinks into the ground, with chips and dust.
+- **Asset pack Places:** `Cover`: what grows between the trees. Turf, drifts of flowers, ferns, reeds on banks, young trees, fallen wood and stones stand around whoever travels, each kind where it likes it, thin beside roads and under snow. They are no entities and nobody bumps into them. `Land` has one; `Land::site` says what the ground is like at a point.
+- **Asset pack Places:** `Wildlife`: animals that only live there. Small birds and rooks sit on the ground and fly off when somebody comes near, gulls and hawks circle, butterflies by day and fireflies at night, frogs leap into the water, fish jump, and deer, hares, foxes and goats graze and run. Each kind comes by country, hour and weather, and nobody can strike them.
+- **Asset pack Models:** `Plants/Meadow`, `WildFlowers`, `Sapling`, `YoungPine` and `DeadWood`, of 100 to 550 triangles for covering ground, and the group `Wildlife` with `Songbird`, `Rook`, `Gull`, `Raptor`, `Butterfly`, `Firefly`, `Frog` and `Minnow`: 43 models, made by `Wild.py` and `Wildlife.py`.
+- **Render:** `ShadowVolume` and `RenderSettings::shadowVolumes`: a cascade of the sun leaves out whoever cannot throw a shadow into the part of the picture it serves. In a forest, the shadow maps take half the time; the picture is the same.
+- **Render:** `RenderSettings::drawBounds`: where the GPU cannot count the draws that culling leaves (WebGPU), the CPU says how many there can be at most, and the rest is not recorded: a fifth to a tenth as many draws in a browser. `RenderStats::draws` and `drawsSaved` count them, and `gpuDrawCounts` draws this way anywhere, for tests.
+- **Render, Runtime:** `GpuProfiler::passes` gives each pass of the frame graph a zone (`FrameGraph::profiler`). `GameDesc::timings` writes what a frame takes to the log: the whole, the passes on the GPU, the zones on the CPU; `GameDesc::without` leaves out one of the savings above for comparison. `GameDesc::integratedGpu` runs a game on the small graphics chip of a computer that has two.
+- **Asset pack Models:** helmets of six kinds in 23 versions, made by `Blender/People_Helmets.py`: light caps over padding (`SkullCap`), open helmets with a bar over the nose (`Helmet`), helmets closed at the cheeks (`Sallet`), those of leaders with a crest, horns, wings or a horse's tail (`CrestedHelm`), kettle hats and great helms. They have bands, rivets, ridges, cheek plates, mail, padding and straps. For the word `helmet` the `Wardrobe` chooses among the first four: by chance, by what somebody wears and by their face.
 
 ### Changed
+- **Render:** what an effect emits while it moves is born along the way it came, not in a clump for each frame: tails behind what flies are whole.
+- **Characters:** every kind of `Creature` attacks in the manner of its body, with a wind-up that can be read, a fast blow that goes on through, and a recovery: a wolf crouches, springs and snaps, a bear rears and swipes, a horse rears and strikes out with its hooves, a boar lowers its head and tosses it, a spider rears and stabs with its front legs, a scorpion's tail comes over, pincers open and snap, a mantis shoots out its folded arms, a serpent coils and cracks like a whip, a worm towers and falls, a kraken brings one arm down or sweeps one around, a bird dives claws first or pecks, a tree swings its limbs, a spirit draws together and darts, a swarm pours forward and scatters. Large bodies are slower than small ones. A lunge stops at whatever the creature is after. `Creature::striker` says where the part is that strikes.
+- **Sandbox:** in the Bestiary those who fight strike together, rest, and go back to their places.
+- **Characters:** a `Fighter` who is thrown off balance stays on their feet: the recorded motion for it ended on the ground. A blow shakes the torso over a recorded flinch too.
+- **Asset pack Places:** the trees of `Land` stand in groves with open ground between them, those of a kind together, and none above 38 m.
+- **Sandbox:** the start screen is a list of names on the left and a larger panel on the right that says what the chosen demo is, with a Start button. A click chooses, Start, Enter or a double click start. Every demo has a few sentences on what there is to see and to try (`DemoInfo::details`).
+- **Cook:** pictures for the Web that are larger than `--max-texture` are made smaller. Before, the option did nothing for them.
+- **Render:** the message of a full mesh pool says what has run out.
 - **Build:** Shipping programs no longer contain paths of the computer that built them.
+- **Render:** holes in materials (leaves, fences) cost less: such a pixel looks up nothing but the hole, and is not lit where a browser works it out to the end; shadow maps look up a picture only where it can have holes. A fifth less time for the depth and color passes of a forest.
+- **Render:** the exposure of a large picture is measured from every sixteenth pixel, other ones in each frame: a tenth of the time, the same result.
+
+### Fixed
+- **Asset pack Places:** roofs of houses that are built of cells sit on their walls with eaves, have an underside and hips at their corners, and a ceiling of boards and beams below. They stay when somebody is inside; `Place::roofed` says who is under one.
+- **Asset pack Places:** hedges and fences reach from cell to cell, around corners too, and one line of them has one look. Rubble lies in heaps of its own. Shelves and chests at a wall look into the room. Nobody sees the sky above a door.
+- **Asset pack Places:** `Land::before` says where to put somebody who comes out of a camp, a town or a ruin on the land, so that nobody is set down inside it.
+- **Characters:** an owl's head is for birds. A beast that asks for one gets an eagle's.
+- **Asset pack Places:** `Place::floorAt` says how high the steps of a stair are, so that whoever arrives there can be set down on them instead of in them.
+- **Characters:** a blow at a thing within reach hits it, also when the blade or the head of a hammer passes over it.
+- **Characters:** a `CreatureLook` that is only a head (`"plan":"spook","form":"head"`) no longer stops the program. A layer of the `Sculptor` with nothing in it is left out.
+- **Web:** the cursor shows again after Esc ends Pointer Lock, and while the browser has not granted it.
+- **Asset pack Models:** helmets sit close to the head, and nothing pokes through them any more: no hair or ears under plate, hair lies down under a kettle hat, and heads with a muzzle, a sack or wrappings get none.
 
 ## 2026-12-23: Fire that looks like fire
 

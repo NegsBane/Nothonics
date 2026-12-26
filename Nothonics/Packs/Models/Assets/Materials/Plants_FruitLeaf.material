@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_FruitLeaf/Color.png",
+  "metalRoughTexture": "Plants_FruitLeaf/ORM.jpg",
+  "normalTexture": "Plants_FruitLeaf/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

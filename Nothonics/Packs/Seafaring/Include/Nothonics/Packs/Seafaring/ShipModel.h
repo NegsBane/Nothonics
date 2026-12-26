@@ -3,10 +3,14 @@
 // A ship of three masts and eight cannons, 22 m long: built of the planks, beams and spars that it falls into, and of what
 // swims, sails and floods by the same lines. ShipKit (Ship.h) makes ships of it that can be sailed.
 //
+// People of up to 2.1 m can walk on three levels: the deck with the higher ones at both ends, the captain's cabin below the
+// quarterdeck, and the lower deck, down the stair of the companionway.
+//
 // The space of the ship: -z is ahead, y up, and the water at rest is at 0.
 
 #include <Nothonics/Core/UniquePtr.h>
 #include <Nothonics/Geometry/Fracture.h>
+#include <Nothonics/Math/DrySpace.h>
 #include <Nothonics/Math/Transform.h>
 #include <Nothonics/Physics/Vessel.h>
 
@@ -34,8 +38,11 @@ enum Stuff : u32 {
     kStuffs,
 };
 
-inline constexpr f32 kDeckHeight = 1.3f, kQuarterdeck = 3.0f, kForecastle = 2.15f;
-inline constexpr f32 kQuarterFront = 4.0f, kForecastleEnd = -6.6f; // z, where the higher decks begin
+inline constexpr f32 kDeckHeight = 1.3f, kQuarterdeck = 3.6f, kForecastle = 2.15f, kLowerDeck = -1.05f;
+inline constexpr f32 kQuarterFront = 4.5f, kForecastleEnd = -6.6f; // z, where the higher decks begin
+inline constexpr f32 kLowerEnd = 6.0f;                 // z, of the lower deck, to both sides of the middle
+inline constexpr f32 kStairFront = -4.45f, kStairBack = -1.77f, kStairHalf = 0.6f; // the opening of the companionway
+inline constexpr f32 kDoorWide = 0.8f, kDoorHigh = 2.12f; // of each half of the cabin's door
 inline constexpr u32 kMasts = 3, kGuns = 8, kSails = 6;
 
 struct ShipPlan {
@@ -62,6 +69,13 @@ struct ShipPlan {
     Mast masts[kMasts];
     SailSpot sails[kSails];
     Gun guns[kGuns];
+    // The cabin's door has two leaves, that are not parts of the ship but hang on it.
+    struct Door {
+        Vec3 hinge{};               // its foot
+        f32 side = 1;               // 1: hangs at the right
+        u32 part = 0;               // the wall above it
+    };
+    Door doors[2];
     Vec3 helm{};   // the middle of the wheel
     u32 helmPart = 0;
     Vec3 rudder{}; // the top of its post
@@ -71,6 +85,7 @@ struct ShipPlan {
     Vec3 lanterns[2]{};
     Vec3 flags[2]{}; // foot of the flag: on the mainmast and at the stern
     Array<f32> skin; // for runtime::SailingVessel
+    DrySpace dry;    // too: the hold with the lower deck, and the cabin
     // How somebody mends a part who stands nearby.
     enum class Mending : u8 {
         No,    // it takes a shipyard
@@ -107,6 +122,7 @@ geometry::Mesh buildBarrel();                   // muzzle towards -z, turns arou
 geometry::Mesh buildPatch(const ShipPlan& plan, u32 part); // what is nailed over a part that has been mended; empty for some
 geometry::Mesh buildHammer();                   // held at the origin, its head up
 geometry::Mesh buildWheel();                    // turns around z
+geometry::Mesh buildDoor(f32 side);             // a leaf, turns around y at its hinge, closed as built; side as in ShipPlan::Door
 geometry::Mesh buildRudder();                   // turns around y, reaches towards +z
 inline constexpr f32 kMuzzle = 1.42f;           // from the barrel's pivot
 

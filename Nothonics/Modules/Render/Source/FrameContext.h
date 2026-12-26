@@ -57,6 +57,10 @@ struct FrameContext {
     Array<TransparentDraw> transparents; // back to front
     Array<DrawGroup> drawGroups;
     u32 drawCapacity = 0;             // of all groups: the draws of a view
+    // Without counts from the GPU: the most draws that culling can leave, for each view (two of the camera, then the
+    // shadow views) and each of drawGroups. Empty: not known, all of a group's range is drawn.
+    Array<u32> drawBounds;
+    u32 drawsIssued = 0, drawsSaved = 0; // indirect draws recorded, and those that drawBounds made needless: for the statistics
     TransientAllocation groupOffsets; // DrawGroup::first by group
     TransientAllocation frameBuffer;     // FrameConstants (uniform)
     TransientAllocation lights;          // GpuLight, with this view's shadow layers
@@ -66,6 +70,7 @@ struct FrameContext {
     Array<u32> shadowLayers;            // their layers
     Array<f32> shadowFractions;         // how much of the layer's width and height they fill, from the upper left corner
     Array<i32> lightShadowLayers;       // per GPU light: its first layer, -1 for none
+    ShadowVolume cascadeVolumes[gpu::kMaxCascades]; // who can throw a shadow into each cascade
     rhi::Texture* shadowMaps = nullptr; // null when nothing casts
     BindGroup* frameGroup = nullptr;
     BindGroup* litFrameGroup = nullptr; // for deferred lighting and fog
@@ -120,6 +125,7 @@ Pipeline* cullPipelineOf(const FrameContext& f);
 // views) in a pass. Rendering must have begun.
 void drawInstances(FrameContext& f, FrameGraph::Context& ctx, DrawPass pass, u32 firstView, u32 viewCount, u32 shadowLayer = 0);
 void drawCamera(FrameContext& f, FrameGraph::Context& ctx, DrawPass pass); // both phases
+void boundDraws(FrameContext& f);
 void addCopy(FrameGraph& graph, const char* name, FgTexture from, FgTexture to);
 void addClear(FrameGraph& graph, const char* name, FgTexture texture, LinearColor value);
 PostPush postPush(u32 width, u32 height, Vec4 params = {}, u32 mode = 0);

@@ -40,6 +40,7 @@ struct MaterialDesc {
     bool transparent = false;
     bool unlit = false;
     bool doubleSided = false; // draws the back of its triangles too
+    bool leaf = false;        // and lights the back like the front: for leaves and hair, whose normals say where the whole bush looks
     // A shader of its own (Renderer::addMaterialShader) and what it reads (GpuMaterial in Common.slang).
     MaterialShaderId shader = kStandardShader;
     Vec4 custom[2]{};
@@ -249,6 +250,9 @@ public:
     // Opaque instances by draw group (gpu::kDrawGroups): the most draws a view can need for each. After upload().
     Span<const u32> groupDraws() const { return Span<const u32>(m_groupDraws, gpu::kDrawGroups); }
     u32 instanceGroup(InstanceId id) const { return (m_gpuInstances[id].flags >> gpu::kInstanceGroupShift) % gpu::kDrawGroups; }
+    // How many draws a view can need for the instance: 2 while levels of detail cross-fade, 0 for transparent ones and
+    // those that are gone. After upload().
+    u32 instanceDraws(InstanceId id) const { return m_instanceDraws[id] / 256u; }
     // Lights that cast shadows (after upload), in GPU light order.
     const Array<u32>& shadowLights() const { return m_shadowLights; }
     const gpu::GpuLight& gpuLight(u32 index) const { return m_gpuLights[index]; }

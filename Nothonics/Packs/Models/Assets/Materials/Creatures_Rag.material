@@ -1,0 +1,10 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_Rag/Color.png",
+  "metalRoughTexture": "Creatures_Rag/ORM.jpg",
+  "normalTexture": "Creatures_Rag/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "_tintable": true
+}

@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Slime/Color.jpg",
+  "metalRoughTexture": "Slime/ORM.jpg",
+  "normalTexture": "Slime/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

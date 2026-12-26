@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "WoodPale/Color.jpg",
+  "metalRoughTexture": "WoodPale/ORM.jpg",
+  "normalTexture": "WoodPale/Normal.jpg"
+}

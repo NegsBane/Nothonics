@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "People_FacesG/Color.jpg",
+  "metalRoughTexture": "People_FacesG/ORM.jpg",
+  "normalTexture": "People_FacesG/Normal.jpg",
+  "_tintable": true
+}

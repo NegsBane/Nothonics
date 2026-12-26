@@ -1,0 +1,11 @@
+{
+ "meters": 1,
+ "tintable": true,
+ "alphaTest": 0.5,
+ "doubleSided": true,
+ "emissive": [
+  1,
+  1,
+  1
+ ]
+}

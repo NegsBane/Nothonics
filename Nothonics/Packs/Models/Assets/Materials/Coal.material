@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Coal/Color.jpg",
+  "metalRoughTexture": "Coal/ORM.jpg",
+  "normalTexture": "Coal/Normal.jpg"
+}

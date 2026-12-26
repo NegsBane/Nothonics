@@ -1,0 +1,14 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Glow/Color.jpg",
+  "metalRoughTexture": "Glow/ORM.jpg",
+  "normalTexture": "Glow/Normal.jpg",
+  "emissive": [
+    1,
+    1,
+    1
+  ],
+  "emissiveIntensity": 1000,
+  "_tintable": true
+}

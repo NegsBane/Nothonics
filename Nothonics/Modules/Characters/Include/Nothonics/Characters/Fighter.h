@@ -74,8 +74,8 @@ struct Arms {
 struct Command {
     Vec3 move{}; // along the ground, up to 1 long
     bool run = false, sprint = false, crouch = false;
-    bool block = false;          // as long as it is set; the first moment of it parries
-    bool attack = false, thrust = false, dodge = false; // once
+    bool block = false;          // as long as it is set; the first moment of it parries, and takes back a blow that has not set out
+    bool attack = false, thrust = false, dodge = false; // once. Asked a moment too early, it is done as soon as it can be
     bool heavy = false;          // once: over the head and down
     bool jump = false;           // once
     f32 aim = 0.0f;          // -1 legs, 0 chest, 1 head
@@ -101,7 +101,14 @@ struct BladeHit {
 enum class BladePasses : u8 { Through, Stops };
 
 // Somebody with a sword and a shield. Legs carry the body, the torso swings the arms, and the hands follow a path to
-// which the joints are solved, so all of it blends from any moment into any other.
+// which the joints are solved, so all of it blends from any moment into any other. With recorded motion (PersonKit::motions)
+// legs and hips step into a blow and back, and the whole body flinches, reels and rolls.
+//
+// A fight flows: blows follow each other from where the one before has ended; a blow or a dodge that is asked for a moment
+// too early is done as soon as it can be; the step into a blow is as long as it takes to reach whoever it is meant for
+// (up to 0.9 m more than usual), and turns to them while the arm goes back; the guard, raised in that time, takes the blow
+// back. Blows carry weight: a blade that bites holds both for a moment (stop), a heavy blow drives them back on their heels,
+// and a parry throws the blade aside with the shield.
 class Fighter {
 public:
     enum class Act : u8 { Ready, Attack, Rebound, Dodge, Hurt, Stagger, Fallen, Cast };
@@ -136,6 +143,9 @@ public:
     bool released();                            // once, for each cast
     Vec3 castsFrom() const;                     // the hand that casts, or the tip of a staff
     void push(Vec3 velocity) { m_push += velocity; }
+    void stop(f32 seconds) { m_stop = m_stop > seconds ? m_stop : seconds; } // holds still for a moment: a blade that bites
+    bool stopped() const { return m_stop > 0.0f; }
+    bool reels() const { return m_act == Act::Hurt && m_reels; } // from a heavy blow
     void meet(Fighter* other) { m_rival = other; } // whom the blade can hit; null: nobody
     Contact take();                                // what the blade has met in this frame, once
     // Called while the blade is on its way, for every body in it, once per attack. Not the place to change the physics.
@@ -201,6 +211,10 @@ private:
     Stance m_shown{}, m_offset{};
     Vec3 m_move{}, m_dodge{}, m_push{}, m_opponent{}, m_threat{}, m_gaze{}; // m_gaze: where the eyes are, which take a moment to follow
     f32 m_attention = 0.0f;         // of the head to it
+    f32 m_loose = 0.0f, m_calm = 0.0f; // how much of the upper body recorded motion has, 0 to 1, and seconds with nobody to fight
+    bool m_hitHigh = false;
+    f32 dodgeTime() const { return person.walks() ? 0.72f : 0.44f; } // a roll takes longer than a hop
+    void show(Act next);
     bool m_threatened = false, m_opponentStands = true;
     f32 m_threatPart = 0.0f;
     Vec3 m_shake{}, m_shakeSpeed{}; // of the torso when it is hit: forward, twist, side
@@ -213,6 +227,16 @@ private:
     bool m_setsOut = false;
     Vec3 m_face{};
     f32 m_clockBefore = 0.0f;
+    void stride(f32 dt);
+    f32 strikesFrom() const;          // how far from the middle of somebody a blow lands well
+    f32 m_stop = 0.0f;                // seconds that are left of holding still
+    f32 m_asked = 0.0f, m_askedDodge = 0.0f; // seconds for which a blow or a dodge that was asked for is remembered
+    bool m_askedThrust = false, m_askedHeavy = false, m_reels = false;
+    Vec3 m_askedWay{};
+    f32 m_lunge = 0.0f;               // meters that this blow steps forward
+    f32 m_parried = 9.0f;             // seconds since it has parried
+    u32 m_strideClip = 0xFFFFFFFEu;   // what the legs do in a blow, with recorded motion
+    f32 m_stride = 0.0f, m_strideTime = 0.0f; // how much of it, and where in it
 };
 
 } // namespace nt::characters

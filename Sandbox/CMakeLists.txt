@@ -15,6 +15,7 @@ add_executable(Sandbox Source/Host/Main.cpp)
 target_link_libraries(Sandbox PRIVATE SandboxGame Nothonics::CompilerOptions)
 # The files of the Island demo: packed next to the program, but read as they are while they are made.
 nt_cook_assets(Sandbox Assets)
+nt_cook_pack_assets(Sandbox ModelsPack)
 if(NT_PLATFORM STREQUAL "Windows")
     target_compile_definitions(SandboxGame PRIVATE "$<$<NOT:$<CONFIG:Shipping>>:NT_SANDBOX_ASSETS=\"${CMAKE_CURRENT_SOURCE_DIR}/Assets\">")
 endif()

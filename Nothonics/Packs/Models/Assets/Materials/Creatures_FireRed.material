@@ -1,0 +1,15 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_FireRed/Color.png",
+  "metalRoughTexture": "Creatures_FireRed/ORM.jpg",
+  "normalTexture": "Creatures_FireRed/Normal.jpg",
+  "emissive": [
+    0.2,
+    0.012,
+    0
+  ],
+  "emissiveIntensity": 1000,
+  "transparent": true,
+  "doubleSided": true
+}

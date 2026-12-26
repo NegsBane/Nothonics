@@ -462,7 +462,8 @@ bool buildParts(Kind kind, Builder& b, geometry::FractureSettings& settings) {
     case Kind::Torch: buildTorch(b); break;
     case Kind::Brazier: buildBrazier(b); break;
     case Kind::Table: buildTable(b); break;
-    case Kind::Stool: buildStool(b); break;
+    case Kind::Stool:
+    case Kind::Chair: buildStool(b); break;
     case Kind::Shelf: buildShelf(b); break;
     case Kind::Chest: buildChest(b); break;
     case Kind::Door: buildDoor(b); break;
@@ -488,6 +489,7 @@ const KindInfo& infoOf(Kind kind) {
         {"urn", Stuff::Clay, 2, 1800, 7000, 5.0f, 3.4f},         {"jug", Stuff::Clay, 1, 1800, 2500, 30.0f, 3.8f},
         {"torch", Stuff::Metal, 1, 1500, 9000, 30.0f, 3.8f},    {"brazier", Stuff::Metal, 2, 1800, 9000, 6.0f, 4.0f},
         {"table", Stuff::Wood, 3, 650, 800, 6.0f, 4.0f},       {"stool", Stuff::Wood, 2, 650, 3000, 2.0f, 4.6f},
+        {"chair", Stuff::Wood, 2, 650, 3000, 2.5f, 4.4f},
         {"bookcase", Stuff::Wood, 3, 600, 2500, 5.0f, 3.6f},    {"chest", Stuff::Wood, 3, 800, 6000, 4.0f, 4.0f},
         {"door", Stuff::Wood, 3, 600, 9000, 12.0f, 5.0f},       {"wall", Stuff::Stone, 3, 1500, 9000, 110.0f, 3.8f},
         {"column", Stuff::Stone, 3, 1500, 6000, 70.0f, 3.0f},   {"idol", Stuff::Stone, 3, 1500, 6000, 70.0f, 3.0f},
@@ -496,6 +498,26 @@ const KindInfo& infoOf(Kind kind) {
         {"winch", Stuff::Wood, 1, 700, 9000, 30.0f, 4.0f},
     };
     return kInfos[static_cast<u32>(kind)];
+}
+
+u32 modelOf(Kind kind) {
+    switch (kind) {
+    case Kind::Crate: return models::findKind("Breakables/Crate");
+    case Kind::Box: return models::findKind("Breakables/Box");
+    case Kind::Barrel: return models::findKind("Breakables/Barrel");
+    case Kind::Vase: return models::findKind("Breakables/Vase");
+    case Kind::Urn: return models::findKind("Breakables/Urn");
+    case Kind::Jug: return models::findKind("Breakables/Jug");
+    case Kind::Torch: return models::findKind("Breakables/Torch");
+    case Kind::Brazier: return models::findKind("Breakables/Brazier");
+    case Kind::Table: return models::findKind("Breakables/Table");
+    case Kind::Stool: return models::findKind("Breakables/Stool");
+    case Kind::Chair: return models::findKind("Breakables/Chair");
+    case Kind::Shelf: return models::findKind("Breakables/Shelf");
+    case Kind::Chest: return models::findKind("Breakables/Chest");
+    case Kind::Chandelier: return models::findKind("Breakables/Chandelier");
+    default: return models::kNoKind;
+    }
 }
 
 GearSize gearOf(Kind kind) {
@@ -554,15 +576,33 @@ void addLooks(render::Scene& scene, render::MaterialId (&looks)[kLooks]) {
     looks[kGreen] = plain(0x37543A, 0.7f, 0.0f);
     looks[kPaper] = plain(0xC9B48A, 0.95f, 0.0f);
 }
+
+void takeLooks(models::ModelLibrary& library, render::MaterialId (&looks)[kLooks]) {
+    looks[kPlank] = library.material("WoodOak"), looks[kSplit] = library.material("WoodPale"), looks[kIron] = library.material("Iron");
+    looks[kBrass] = library.material("Brass"), looks[kRock] = library.material("StoneCut"), looks[kRubble] = library.material("StoneRough");
+    looks[kClay] = library.material("Clay"), looks[kGlaze] = library.material("Glaze", 0xD8CDB4), looks[kShard] = library.material("Terracotta");
+    looks[kEmber] = library.material("Ember"), looks[kCoal] = library.material("Coal"), looks[kGold] = library.material("Gold"), looks[kWax] = library.material("Wax");
+    looks[kRed] = library.material("LeatherPale", 0x7E2A22), looks[kBlue] = library.material("LeatherPale", 0x2B4468), looks[kGreen] = library.material("LeatherPale", 0x37543A);
+    looks[kPaper] = library.material("Paper");
+}
 } // namespace
 
-bool BreakableKit::make(runtime::Engine& engine) {
+bool BreakableKit::make(runtime::Engine& engine, models::ModelLibrary* library) {
     render::Scene* const scene = engine.headless() ? nullptr : &engine.scene();
     render::MaterialId looks[kLooks] = {};
-    if (scene) addLooks(*scene, looks);
+    if (scene && library) takeLooks(*library, looks);
+    else if (scene) addLooks(*scene, looks);
     wood = looks[kPlank], iron = looks[kIron], stone = looks[kRock], brass = looks[kBrass];
 
     for (u32 i = 0; i < kKinds; ++i) {
+        if (const u32 better = library ? modelOf(static_cast<Kind>(i)) : models::kNoKind; better != models::kNoKind) {
+            m_bounds[i] = Aabb::empty();
+            for (u32 version = 1; version <= models::versionsOf(better); ++version) {
+                const Aabb box = models::boundsOf(better, version);
+                m_bounds[i].expand(box.min), m_bounds[i].expand(box.max);
+            }
+            continue;
+        }
         Builder builder;
         geometry::FractureSettings settings;
         if (!buildParts(static_cast<Kind>(i), builder, settings) || !m_models[i].build(scene, builder.parts, settings, kGap, looks)) {

@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Wool/Color.jpg",
+  "metalRoughTexture": "Wool/ORM.jpg",
+  "normalTexture": "Wool/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

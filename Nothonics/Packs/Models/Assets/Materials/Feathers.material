@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Feathers/Color.jpg",
+  "metalRoughTexture": "Feathers/ORM.jpg",
+  "normalTexture": "Feathers/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

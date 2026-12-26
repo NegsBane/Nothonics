@@ -191,9 +191,36 @@ struct Yard { // where ships are built
         beam(path, {1, 0, 0}, wide, high, stuff);
     }
 
+    // Hatches: boards end there. What is left of a board beyond that is built after everything else, so that the numbers of
+    // the parts stay as they are.
+    struct Hole {
+        f32 half, z0, z1; // it reaches as far to the left as to the right
+    };
+    struct Board {
+        f32 y, x0, x1, a, b, inset; // from side to side, and along the ship
+        f32 size() const { return (x1 - x0) * (b - a); }
+    };
+    Array<Board> rest{};
+    // The largest part of it comes first.
+    void cut(const Board& board, Span<const Hole> holes, Array<Board>& out_) {
+        for (const Hole& hole : holes) {
+            if (board.x0 > hole.half - 0.01f || board.x1 < -hole.half + 0.01f || board.a > hole.z1 - 0.01f || board.b < hole.z0 + 0.01f) continue;
+            const f32 a = max(board.a, hole.z0), b = min(board.b, hole.z1);
+            const Board parts[] = {{board.y, board.x0, board.x1, board.a, a, board.inset}, {board.y, board.x0, board.x1, b, board.b, board.inset}, {board.y, board.x0, -hole.half, a, b, board.inset}, {board.y, hole.half, board.x1, a, b, board.inset}};
+            for (const Board& part : parts) {
+                if (part.x1 - part.x0 > 0.03f && part.b - part.a > 0.03f) cut(part, holes, out_);
+            }
+            return;
+        }
+        out_.push(board);
+        for (u32 i = out_.size() - 1; i > 0 && out_[i].size() > out_[i - 1].size(); --i) {
+            const Board other = out_[i];
+            out_[i] = out_[i - 1], out_[i - 1] = other;
+        }
+    }
+
     // Boards of a deck whose top is at y, between two places along the ship.
-    void boards(f32 y, f32 z0, f32 z1, u32 rows, u32 lengths, f32 inset = 0.075f) {
-        constexpr f32 kThick = 0.07f;
+    void boards(f32 y, f32 z0, f32 z1, u32 rows, u32 lengths, Span<const Hole> holes = {}, f32 inset = 0.075f) {
         const f32 half = kBeam - 0.05f, wide = 2.0f * half / static_cast<f32>(rows), size = (z1 - z0) / static_cast<f32>(lengths);
         for (u32 r = 0; r < rows; ++r) {
             const f32 x0 = -half + wide * static_cast<f32>(r), x1 = x0 + wide;
@@ -201,44 +228,53 @@ struct Yard { // where ships are built
                 const f32 shift = r % 2 && lengths > 1 ? 0.5f : 0.0f;
                 if (r % 2 && lengths == 1 && k > 0) continue;
                 const f32 a = max(z0, z0 + size * (static_cast<f32>(k) - shift)), b = min(z1, z0 + size * (static_cast<f32>(k) + 1.0f - shift));
-                constexpr u32 kSteps = 8;
-                Vec2 left[kSteps + 1], right[kSteps + 1];
-                u32 count = 0;
-                for (u32 i = 0; i <= kSteps; ++i) {
-                    const f32 z = lerp(a, b, static_cast<f32>(i) / kSteps), w = hullWidth(y, z) - inset;
-                    const f32 l = max(x0, -w), rr = min(x1, w);
-                    if (rr - l < 0.04f) {
-                        if (count > 0) break;
-                        continue;
-                    }
-                    left[count] = {l, z}, right[count] = {rr, z}, ++count;
+                Array<Board> parts;
+                cut({y, x0, x1, a, b, inset}, holes, parts);
+                for (u32 i = 0; i < parts.size(); ++i) {
+                    if (i == 0) board(parts[i]);
+                    else rest.push(parts[i]);
                 }
-                if (count < 2) continue;
-                EditableMesh mesh;
-                Array<u32> top, bottom;
-                Array<Vec2> uvs, back;
-                const f32 row = floor(random.nextFloat() * 8.0f) / 8.0f, along_ = random.nextFloat();
-                const auto corner = [&](Vec2 p) {
-                    top.push(mesh.addVertex({p.x, y, p.y}));
-                    uvs.push({along_ + p.y / 4.0f, row + (p.x - x0) / wide * 3.0f / 8.0f});
-                };
-                for (u32 i = 0; i < count; ++i) corner(left[i]);
-                for (u32 i = count; i-- > 0;) corner(right[i]);
-                const u32 n = top.size();
-                for (u32 i = 0; i < n; ++i) mesh.addVertex(mesh.position(i) - Vec3{0, kThick, 0});
-                for (u32 i = n; i-- > 0;) bottom.push(n + i), back.push(uvs[i]);
-                mesh.addFace(top, uvs, kDeck, false);
-                mesh.addFace(bottom, back, kSplit, false);
-                for (u32 i = 0; i < n; ++i) {
-                    const u32 next = (i + 1) % n, side[] = {i, n + i, n + next, next};
-                    const Vec2 sides[] = {uvs[i], uvs[i] + Vec2{0, 0.03f}, uvs[next] + Vec2{0, 0.03f}, uvs[next]};
-                    mesh.addFace(side, sides, kSplit, false);
-                }
-                put(mesh);
-                const Vec2 middle = (left[0] + right[0] + left[count - 1] + right[count - 1]) * 0.25f;
-                face({middle.x, y, middle.y}, {0, 0, 1}, kUp, {0.5f * (left[count - 1].y - left[0].y), 0.25f * (right[0].x - left[0].x + right[count - 1].x - left[count - 1].x)});
             }
         }
+    }
+    void board(const Board& how) {
+        constexpr f32 kThick = 0.07f, kWide = 2.0f * (kBeam - 0.05f) / 9.0f;
+        constexpr u32 kSteps = 8;
+        Vec2 left[kSteps + 1], right[kSteps + 1];
+        u32 count = 0;
+        for (u32 i = 0; i <= kSteps; ++i) {
+            const f32 z = lerp(how.a, how.b, static_cast<f32>(i) / kSteps), w = hullWidth(how.y, z) - how.inset;
+            const f32 l = max(how.x0, -w), r = min(how.x1, w);
+            if (r - l < 0.04f) {
+                if (count > 0) break;
+                continue;
+            }
+            left[count] = {l, z}, right[count] = {r, z}, ++count;
+        }
+        if (count < 2) return;
+        EditableMesh mesh;
+        Array<u32> top, bottom;
+        Array<Vec2> uvs, back;
+        const f32 row = floor(random.nextFloat() * 8.0f) / 8.0f, along_ = random.nextFloat();
+        const auto corner = [&](Vec2 p) {
+            top.push(mesh.addVertex({p.x, how.y, p.y}));
+            uvs.push({along_ + p.y / 4.0f, row + (p.x - how.x0) / kWide * 3.0f / 8.0f});
+        };
+        for (u32 i = 0; i < count; ++i) corner(left[i]);
+        for (u32 i = count; i-- > 0;) corner(right[i]);
+        const u32 n = top.size();
+        for (u32 i = 0; i < n; ++i) mesh.addVertex(mesh.position(i) - Vec3{0, kThick, 0});
+        for (u32 i = n; i-- > 0;) bottom.push(n + i), back.push(uvs[i]);
+        mesh.addFace(top, uvs, kDeck, false);
+        mesh.addFace(bottom, back, kSplit, false);
+        for (u32 i = 0; i < n; ++i) {
+            const u32 next = (i + 1) % n, side[] = {i, n + i, n + next, next};
+            const Vec2 sides[] = {uvs[i], uvs[i] + Vec2{0, 0.03f}, uvs[next] + Vec2{0, 0.03f}, uvs[next]};
+            mesh.addFace(side, sides, kSplit, false);
+        }
+        put(mesh);
+        const Vec2 middle = (left[0] + right[0] + left[count - 1] + right[count - 1]) * 0.25f;
+        face({middle.x, how.y, middle.y}, {0, 0, 1}, kUp, {0.5f * (left[count - 1].y - left[0].y), 0.25f * (right[0].x - left[0].x + right[count - 1].x - left[count - 1].x)});
     }
 };
 
@@ -272,14 +308,14 @@ void buildSides(Yard& y) {
         }
         run(from, 4.0f, low, high, kBand), run(4.0f, 7.0f, low, high, kBand), run(7.0f, 12.0f, low, high, kBand);
         // The castles
-        const f32 aft[] = {kRailTop, kRailTop + 0.55f, kRailTop + 1.05f, kAftTop};
+        const f32 aft[] = {kRailTop, kRailTop + 0.7f, kRailTop + 1.3f, kAftTop};
         for (u32 k = 0; k < 3; ++k) {
             run(kQuarterFront, 7.0f, aft[k], aft[k + 1], k == 1 ? kPaint : kHull);
             run(7.0f, 12.0f, aft[k], aft[k + 1], k == 1 ? kPaint : kHull);
         }
         run(-14.0f, -9.0f, kRailTop, kForeTop, kHull), run(-9.0f, kForecastleEnd, kRailTop, kForeTop, kHull);
         // Rails
-        y.rail(side, kForecastleEnd - 0.05f, -3.0f, kRailTop, 0.26f, 0.09f, kDark), y.rail(side, -3.0f, 0.6f, kRailTop, 0.26f, 0.09f, kDark), y.rail(side, 0.6f, 4.05f, kRailTop, 0.26f, 0.09f, kDark);
+        y.rail(side, kForecastleEnd - 0.05f, -3.0f, kRailTop, 0.26f, 0.09f, kDark), y.rail(side, -3.0f, 0.6f, kRailTop, 0.26f, 0.09f, kDark), y.rail(side, 0.6f, kQuarterFront + 0.05f, kRailTop, 0.26f, 0.09f, kDark);
         y.rail(side, kQuarterFront - 0.06f, 7.0f, kAftTop, 0.26f, 0.1f, kGold), y.rail(side, 7.0f, 12.0f, kAftTop, 0.26f, 0.1f, kGold);
         y.rail(side, -14.0f, -9.0f, kForeTop, 0.26f, 0.1f, kGold), y.rail(side, -9.0f, kForecastleEnd + 0.06f, kForeTop, 0.26f, 0.1f, kGold);
         // A line of gold along the side, below the castles
@@ -329,19 +365,19 @@ void buildBones(Yard& y) {
             }
         }
         const f32 w = hullWidth(kDeckHeight - 0.15f, z) - 0.1f;
-        const Vec3 across[] = {{-w, kDeckHeight - 0.14f, z}, {w, kDeckHeight - 0.14f, z}};
-        y.beam(across, {0, 0, 1}, 0.16f, 0.14f, kTimber, 1.5f);
+        const Vec3 across[] = {{-w, kDeckHeight - 0.12f, z}, {w, kDeckHeight - 0.12f, z}}; // flat: there are heads below them
+        y.beam(across, {0, 0, 1}, 0.18f, 0.1f, kTimber, 1.5f);
     }
     for (u32 k = 0; k < 3; ++k) {
-        const f32 z = 4.4f + 2.2f * static_cast<f32>(k), w = hullWidth(kQuarterdeck - 0.15f, z) - 0.1f;
-        const Vec3 across[] = {{-w, kQuarterdeck - 0.14f, z}, {w, kQuarterdeck - 0.14f, z}};
-        y.beam(across, {0, 0, 1}, 0.16f, 0.14f, kTimber, 1.5f);
+        const f32 z = 4.8f + 2.0f * static_cast<f32>(k), w = hullWidth(kQuarterdeck - 0.15f, z) - 0.1f;
+        const Vec3 across[] = {{-w, kQuarterdeck - 0.12f, z}, {w, kQuarterdeck - 0.12f, z}};
+        y.beam(across, {0, 0, 1}, 0.18f, 0.1f, kTimber, 1.5f);
     }
 }
 
 void buildStern(Yard& y) {
     // Boards across, along the lines of the sides
-    constexpr f32 kEdges[] = {-1.33f, -0.85f, -0.35f, 0.15f, 0.7f, kDeckHeight, 1.85f, 2.95f, 3.45f, kAftTop};
+    constexpr f32 kEdges[] = {-1.33f, -0.85f, -0.35f, 0.15f, 0.7f, kDeckHeight, 1.95f, 3.2f, 3.5f, kAftTop};
     for (u32 k = 0; k + 1 < 10; ++k) {
         const auto param = [](f32 at) {
             const f32 keel = keelAt(1.0f);
@@ -371,27 +407,27 @@ void buildStern(Yard& y) {
         Piece window(y.random);
         const f32 x = (static_cast<f32>(k) - 2.0f) * 0.82f;
         const Quat turned = about({1, 0, 0}, lean);
-        const Vec3 at{x, 2.4f, sternAt(2.4f) + 0.09f};
+        const Vec3 at{x, 2.58f, sternAt(2.58f) + 0.09f};
         const auto place = [&](Vec3 p) { return at + turned.rotate(p); };
-        window.box({0.6f, 0.86f, 0.04f}, kGlass, at, turned);
+        window.box({0.6f, 0.86f, 0.2f}, kGlass, place({0, 0, -0.08f}), turned); // through the boards: it is seen in the cabin, too
         window.box({0.7f, 0.07f, 0.12f}, kGold, place({0, 0.44f, 0.02f}), turned), window.box({0.7f, 0.07f, 0.12f}, kGold, place({0, -0.44f, 0.02f}), turned);
         for (const f32 side : kSides) window.box({0.07f, 0.9f, 0.1f}, kGold, place({side * 0.32f, 0, 0.02f}), turned);
-        window.box({0.025f, 0.84f, 0.06f}, kDark, place({0, 0, 0.01f}), turned);
-        for (const f32 side : kSides) window.box({0.6f, 0.025f, 0.06f}, kDark, place({0, side * 0.14f, 0.01f}), turned);
+        window.box({0.025f, 0.84f, 0.24f}, kDark, place({0, 0, -0.08f}), turned);
+        for (const f32 side : kSides) window.box({0.6f, 0.025f, 0.24f}, kDark, place({0, side * 0.14f, -0.08f}), turned);
         y.put(window);
     }
     Piece shelf(y.random);
     const f32 w = hullWidth(1.8f, 9.0f);
-    shelf.box({2.0f * w + 0.2f, 0.12f, 0.3f}, kGold, {0, 1.82f, sternAt(1.82f) + 0.16f});
-    for (u32 k = 0; k < 6; ++k) shelf.lathe({{0, 0.0f}, {0.09f, -0.04f}, {0.06f, -0.2f}, {0.03f, -0.34f}, {0, -0.36f}}, kGold, {(static_cast<f32>(k) - 2.5f) * 0.82f, 1.77f, sternAt(1.6f) + 0.14f}, {}, 10);
+    shelf.box({2.0f * w + 0.2f, 0.12f, 0.3f}, kGold, {0, 1.98f, sternAt(1.98f) + 0.16f});
+    for (u32 k = 0; k < 6; ++k) shelf.lathe({{0, 0.0f}, {0.09f, -0.04f}, {0.06f, -0.2f}, {0.03f, -0.34f}, {0, -0.36f}}, kGold, {(static_cast<f32>(k) - 2.5f) * 0.82f, 1.93f, sternAt(1.76f) + 0.14f}, {}, 10);
     y.put(shelf);
     Piece top(y.random);
     top.box({2.0f * hullWidth(kAftTop, 9.5f) + 0.3f, 0.12f, 0.3f}, kGold, {0, kAftTop + 0.05f, sternAt(kAftTop) - 0.02f});
     // A crest with a sun in the middle
-    top.lathe({{0, 0.07f}, {0.2f, 0.06f}, {0.26f, 0.0f}, {0, 0}}, kGold, {0, 3.42f, sternAt(3.42f) + 0.06f}, about({1, 0, 0}, kHalfPi - 0.2f), 20);
+    top.lathe({{0, 0.07f}, {0.2f, 0.06f}, {0.26f, 0.0f}, {0, 0}}, kGold, {0, 4.0f, sternAt(4.0f) + 0.06f}, about({1, 0, 0}, kHalfPi - 0.2f), 20);
     for (u32 k = 0; k < 12; ++k) {
         const f32 a = kTwoPi * static_cast<f32>(k) / 12.0f;
-        top.box({0.05f, 0.22f, 0.03f}, kGold, {sin(a) * 0.36f, 3.42f + cos(a) * 0.36f, sternAt(3.42f) + 0.08f + 0.2f * cos(a) * 0.36f}, about({0, 0, 1}, -a));
+        top.box({0.05f, 0.22f, 0.03f}, kGold, {sin(a) * 0.36f, 4.0f + cos(a) * 0.36f, sternAt(4.0f) + 0.08f + 0.2f * cos(a) * 0.36f}, about({0, 0, 1}, -a));
     }
     y.put(top);
     for (u32 k = 0; k < 2; ++k) {
@@ -412,27 +448,94 @@ void buildStern(Yard& y) {
     y.plan.rudder = {0, 1.0f, sternAt(1.0f) + 0.3f};
 }
 
+// The hatches on the deck; the second one is the companionway.
+struct Hatch {
+    f32 z0, z1;
+};
+constexpr Hatch kHatches[] = {{-5.55f, -4.64f}, {kStairFront, kStairBack}, {1.18f, 2.22f}}; // their edges lie where boards end, else short ones are left
+constexpr f32 kStairHolds = 5.0f; // how strong they are: whoever climbs over them pushes against them when the ship rolls
+constexpr f32 kCoaming = 0.09f, kLining = 0.14f; // around them: how thick, and how far down
+
+// The side of a hatch, with a rail for those who would fall in
+void coaming(Piece& piece, Vec3 a, Vec3 b, bool railed, f32 down = kLining) {
+    const Vec3 way = b - a, middle = (a + b) * 0.5f;
+    const bool aside = abs(way.x) > abs(way.z);
+    const auto lying = [&](f32 wide, f32 high) { return aside ? Vec3{abs(way.x), high, wide} : Vec3{wide, high, abs(way.z)}; };
+    piece.box(lying(kCoaming, 0.2f + down), kDark, {middle.x, kDeckHeight + 0.1f - 0.5f * down, middle.z});
+    if (!railed) return;
+    piece.box(lying(0.08f, 0.07f), kTimber, {middle.x, kDeckHeight + 0.95f, middle.z});
+    const u32 posts = aside ? 2 : 4;
+    for (u32 i = 0; i < posts; ++i) {
+        const Vec3 at = nt::lerp(a, b, 0.02f + 0.96f * static_cast<f32>(i) / static_cast<f32>(posts - 1));
+        piece.box({0.06f, 0.74f, 0.06f}, kTimber, {at.x, kDeckHeight + 0.56f, at.z});
+    }
+}
+
+// An upright wall across the ship, of any shape without dents: seen from the stern, counterclockwise
+void slab(Piece& piece, Span<const Vec2> outline, f32 z, f32 thick, Stuff stuff) {
+    EditableMesh mesh;
+    const u32 n = static_cast<u32>(outline.size());
+    for (u32 back = 0; back < 2; ++back) {
+        for (const Vec2 p : outline) mesh.addVertex({p.x, p.y, z + (back ? -0.5f : 0.5f) * thick});
+    }
+    Array<u32> front, back;
+    Array<Vec2> uvs, backUvs;
+    const auto uv = [&](Vec2 p) { return Vec2{p.y * 0.6f, p.x * 0.6f}; };
+    for (u32 i = 0; i < n; ++i) front.push(i), uvs.push(uv(outline[i]));
+    for (u32 i = n; i-- > 0;) back.push(n + i), backUvs.push(uv(outline[i]));
+    mesh.addFace(front, uvs, stuff, false), mesh.addFace(back, backUvs, stuff, false);
+    for (u32 i = 0; i < n; ++i) {
+        const u32 next = (i + 1) % n, side[] = {i, n + i, n + next, next};
+        const Vec2 sides[] = {uv(outline[i]), uv(outline[i]) + Vec2{0, 0.03f}, uv(outline[next]) + Vec2{0, 0.03f}, uv(outline[next])};
+        mesh.addFace(side, sides, stuff, false);
+    }
+    piece.add(static_cast<EditableMesh&&>(mesh), stuff);
+}
+// From x (not below 0) out to the hull, at the right or left side. The hull's ribs reach a little into it.
+void slabToHull(Piece& piece, f32 side, f32 x, f32 y0, f32 y1, f32 z, f32 thick, Stuff stuff) {
+    constexpr u32 kSteps = 6;
+    Vec2 outline[kSteps + 3];
+    outline[0] = {side * x, y0}, outline[kSteps + 2] = {side * x, y1};
+    for (u32 i = 0; i <= kSteps; ++i) {
+        const f32 y = lerp(y0, y1, static_cast<f32>(i) / kSteps);
+        outline[i + 1] = {side * (hullWidth(y, z) - 0.1f), y};
+    }
+    if (side < 0.0f) {
+        for (u32 i = 0; i < (kSteps + 3) / 2; ++i) {
+            const Vec2 other = outline[i];
+            outline[i] = outline[kSteps + 2 - i], outline[kSteps + 2 - i] = other;
+        }
+    }
+    slab(piece, outline, z, thick, stuff);
+}
+
 void buildDecks(Yard& y) {
-    y.boards(kDeckHeight, -9.9f, 9.5f, 9, 4);
+    Yard::Hole holes[3];
+    for (u32 i = 0; i < 3; ++i) holes[i] = {kStairHalf, kHatches[i].z0, kHatches[i].z1};
+    holes[1].z0 = holes[0].z1; // no board is as short as what lies between them: the sill of the stair is there
+    y.boards(kDeckHeight, -9.9f, 9.5f, 9, 4, holes);
     y.boards(kQuarterdeck, kQuarterFront - 0.12f, 9.9f, 9, 2);
     y.boards(kForecastle, -10.6f, kForecastleEnd + 0.12f, 9, 1);
 
     // Walls below the higher decks, with doors
-    const f32 aft = hullWidth(2.1f, kQuarterFront) - 0.12f, fore = hullWidth(1.8f, kForecastleEnd) - 0.14f;
+    const f32 fore = hullWidth(1.8f, kForecastleEnd) - 0.14f;
+    constexpr f32 kWallTop = kQuarterdeck - 0.073f, kDoorTop = kDeckHeight + kDoorHigh, kSeam = 1.75f; // between two boards
     for (u32 k = 0; k < 6; ++k) {
-        const f32 wide = 2.0f * aft / 6.0f, x = -aft + wide * (static_cast<f32>(k) + 0.5f);
+        const f32 side = k < 3 ? -1.0f : 1.0f, z = kQuarterFront + 0.02f;
         Piece board(y.random);
-        board.box({wide - 0.01f, kQuarterdeck - kDeckHeight - 0.075f, 0.08f}, kPaint, {x, (kQuarterdeck + kDeckHeight) * 0.5f - 0.035f, kQuarterFront + 0.02f});
-        if (k == 2 || k == 3) { // leaves of the door
-            const f32 middle = k == 2 ? -0.42f : 0.42f;
-            board.box({0.8f, 1.4f, 0.06f}, kTimber, {middle, kDeckHeight + 0.72f, kQuarterFront - 0.04f});
-            for (u32 i = 0; i < 2; ++i) board.box({0.56f, 0.46f, 0.03f}, i ? kGlass : kDark, {middle, kDeckHeight + 0.42f + 0.6f * static_cast<f32>(i), kQuarterFront - 0.075f});
-            board.box({0.03f, 0.46f, 0.05f}, kGold, {middle, kDeckHeight + 1.02f, kQuarterFront - 0.08f}), board.box({0.56f, 0.03f, 0.05f}, kGold, {middle, kDeckHeight + 1.02f, kQuarterFront - 0.08f});
-            board.box({0.86f, 0.08f, 0.12f}, kGold, {middle, kDeckHeight + 1.48f, kQuarterFront - 0.05f});
-            board.lathe({{0, 0.05f}, {0.035f, 0.03f}, {0.02f, 0}, {0, 0}}, kGold, {middle < 0 ? -0.09f : 0.09f, kDeckHeight + 0.72f, kQuarterFront - 0.07f}, about({1, 0, 0}, -kHalfPi), 8);
+        if (k == 2 || k == 3) { // above the door
+            board.box({kDoorWide - 0.004f, kWallTop - kDoorTop, 0.08f}, kPaint, {side * kDoorWide * 0.5f, (kWallTop + kDoorTop) * 0.5f, z});
+            board.box({kDoorWide - 0.004f, 0.05f, 0.14f}, kGold, {side * kDoorWide * 0.5f, kDoorTop + 0.027f, z});
+            y.plan.doors[k - 2] = {{side * kDoorWide, kDeckHeight, z}, side, y.put(board)};
+            continue;
+        }
+        if (k == 0 || k == 5) slabToHull(board, side, kSeam + 0.005f, kDeckHeight + 0.002f, kWallTop, z, 0.08f, kPaint);
+        else {
+            board.box({kSeam - kDoorWide - 0.005f, kWallTop - kDeckHeight - 0.002f, 0.08f}, kPaint, {side * (kSeam + kDoorWide) * 0.5f, (kWallTop + kDeckHeight) * 0.5f, z});
+            board.box({0.07f, kDoorHigh, 0.12f}, kGold, {side * (kDoorWide + 0.04f), kDeckHeight + 0.003f + kDoorHigh * 0.5f, z}); // the post of the door
         }
         y.put(board);
-        if (k != 2 && k != 3) y.face({x, (kQuarterdeck + kDeckHeight) * 0.5f, kQuarterFront - 0.02f}, kUp, {0, 0, -1}, {0.8f, 0.5f * wide});
+        y.face({side * (k == 0 || k == 5 ? 2.2f : 1.3f), (kQuarterdeck + kDeckHeight) * 0.5f, z - 0.04f}, kUp, {0, 0, -1}, {1.05f, 0.45f});
     }
     for (u32 k = 0; k < 5; ++k) {
         const f32 wide = 2.0f * fore / 5.0f, x = -fore + wide * (static_cast<f32>(k) + 0.5f);
@@ -442,9 +545,9 @@ void buildDecks(Yard& y) {
     }
 
     // Stairs. What walks on them walks on a slope.
-    const auto stairs = [&](f32 x, f32 z, f32 rise, u32 steps, f32 way, f32 wide) {
+    const auto stairs = [&](f32 x, f32 z, f32 rise, u32 steps, f32 way, f32 wide, f32 deep) {
         Piece flight(y.random);
-        const f32 high = rise / static_cast<f32>(steps), deep = 0.29f;
+        const f32 high = rise / static_cast<f32>(steps);
         for (u32 i = 0; i + 1 < steps; ++i) {
             const f32 top = high * static_cast<f32>(i + 1), at = z - way * deep * (static_cast<f32>(steps - 1 - i) - 0.5f);
             flight.box({wide, 0.05f, deep + 0.03f}, kDeck, {x, kDeckHeight + top - 0.025f, at});
@@ -452,8 +555,8 @@ void buildDecks(Yard& y) {
         }
         y.put(flight, 1.0f, 0.3f);
     };
-    for (const f32 side : kSides) stairs(side * 1.95f, kQuarterFront - 0.06f, kQuarterdeck - kDeckHeight, 7, 1.0f, 0.95f);
-    stairs(0.0f, kForecastleEnd + 0.06f, kForecastle - kDeckHeight, 4, -1.0f, 1.2f);
+    for (const f32 side : kSides) stairs(side * 1.95f, kQuarterFront - 0.06f, kQuarterdeck - kDeckHeight, 9, 1.0f, 0.95f, 0.28f);
+    stairs(0.0f, kForecastleEnd + 0.06f, kForecastle - kDeckHeight, 4, -1.0f, 1.2f, 0.29f);
 
     // Railings at the edge of the higher decks
     const auto railing = [&](f32 x0, f32 x1, f32 height, f32 z) {
@@ -470,19 +573,23 @@ void buildDecks(Yard& y) {
     railing(-1.42f, 0.0f, kQuarterdeck, kQuarterFront - 0.04f), railing(0.0f, 1.42f, kQuarterdeck, kQuarterFront - 0.04f);
     railing(-fore, -0.65f, kForecastle, kForecastleEnd + 0.04f), railing(0.65f, fore, kForecastle, kForecastleEnd + 0.04f);
 
-    // Hatches with gratings
-    const f32 hatches[] = {-4.4f, -2.0f, 1.55f};
-    for (const f32 z : hatches) {
+    // Hatches with gratings, that light falls through. Of the companionway this is only the left side: somebody has to fit
+    // into the hole, and parts have no dents for those who bump into them.
+    for (const Hatch& hole : kHatches) {
         Piece hatch(y.random);
-        const f32 deep = 1.1f, wide = 1.3f;
-        for (const f32 side : kSides) {
-            hatch.box({0.09f, 0.2f, deep}, kDark, {side * wide * 0.5f, kDeckHeight + 0.1f, z});
-            hatch.box({wide, 0.2f, 0.09f}, kDark, {0, kDeckHeight + 0.1f, z + side * deep * 0.5f});
+        const f32 deep = hole.z1 - hole.z0 + kCoaming, wide = 2.0f * kStairHalf + kCoaming + 0.01f, z = (hole.z0 + hole.z1) * 0.5f;
+        if (hole.z0 == kStairFront) {
+            coaming(hatch, {-0.5f * wide, 0, hole.z0 - kCoaming}, {-0.5f * wide, 0, hole.z1 + kCoaming}, true);
+            y.put(hatch, kStairHolds);
+            continue;
         }
-        hatch.box({wide - 0.05f, 0.03f, deep - 0.05f}, kIron, {0, kDeckHeight + 0.09f, z});
+        for (const f32 side : kSides) {
+            coaming(hatch, {side * wide * 0.5f, 0, z - deep * 0.5f}, {side * wide * 0.5f, 0, z + deep * 0.5f}, false);
+            coaming(hatch, {-wide * 0.5f, 0, z + side * deep * 0.5f}, {wide * 0.5f, 0, z + side * deep * 0.5f}, false);
+        }
         for (u32 i = 1; i < 8; ++i) hatch.box({0.05f, 0.05f, deep}, kTimber, {-wide * 0.5f + wide * static_cast<f32>(i) / 8.0f, kDeckHeight + 0.17f, z});
         for (u32 i = 1; i < 7; ++i) hatch.box({wide, 0.04f, 0.05f}, kTimber, {0, kDeckHeight + 0.18f, z - deep * 0.5f + deep * static_cast<f32>(i) / 7.0f});
-        y.put(hatch);
+        y.put(hatch, kStairHolds);
     }
 }
 
@@ -491,7 +598,7 @@ void buildMasts(Yard& y) {
     struct Look {
         f32 z, deck, joint, top, radius;
     };
-    constexpr Look kLooks[kMasts] = {{-7.6f, kForecastle, 8.0f, 13.0f, 0.2f}, {-0.35f, kDeckHeight, 8.8f, 14.8f, 0.23f}, {6.75f, kQuarterdeck, 8.0f, 11.3f, 0.16f}};
+    constexpr Look kLooks[kMasts] = {{-7.6f, kForecastle, 8.0f, 13.0f, 0.2f}, {-0.35f, kDeckHeight, 8.8f, 14.8f, 0.23f}, {6.75f, kQuarterdeck, 8.7f, 12.0f, 0.16f}};
     for (u32 m = 0; m < kMasts; ++m) {
         const Look& look = kLooks[m];
         ShipPlan::Mast& mast = y.plan.masts[m];
@@ -557,7 +664,7 @@ void buildMasts(Yard& y) {
     // Behind the mizzenmast, between a gaff and a boom; and one between the foremast and the bowsprit
     ShipPlan::SailSpot& mizzen = y.plan.sails[4];
     mizzen.mast = 2, mizzen.part = masts[2].lower, mizzen.square = false;
-    mizzen.pivot = {0, 7.6f, masts[2].foot.z + 0.2f};
+    mizzen.pivot = {0, 8.3f, masts[2].foot.z + 0.2f};
     mizzen.corners[0] = {0, 0, 0}, mizzen.corners[1] = {0, 1.7f, 3.6f}, mizzen.corners[2] = {0, -2.45f, 0}, mizzen.corners[3] = {0, -2.2f, 4.5f};
     mizzen.columns = 9, mizzen.rows = 8;
     ShipPlan::SailSpot& jib = y.plan.sails[5];
@@ -619,7 +726,7 @@ void buildFittings(Yard& y) {
         }
         y.put(cask, 0.5f, 0.6f);
     };
-    barrel({-1.5f, kDeckHeight, -5.9f}, {}, 1.0f), barrel({-2.05f, kDeckHeight, -5.95f}, {}, 1.0f), barrel({0.95f, kDeckHeight, 3.5f}, {}, 0.95f);
+    barrel({-1.5f, kDeckHeight, -5.9f}, {}, 1.0f), barrel({-2.05f, kDeckHeight, -5.95f}, {}, 1.0f), barrel({1.18f, kDeckHeight, 4.2f}, {}, 0.95f); // beside the door
     Piece crate(y.random);
     crate.box({0.7f, 0.6f, 0.7f}, kDeck, {1.7f, kDeckHeight + 0.3f, -5.95f}, about(kUp, 0.15f));
     for (const f32 side : kSides) crate.box({0.74f, 0.08f, 0.74f}, kDark, {1.7f, kDeckHeight + 0.3f + side * 0.25f, -5.95f}, about(kUp, 0.15f));
@@ -638,24 +745,24 @@ void buildFittings(Yard& y) {
     y.plan.helmPart = y.put(stand);
     y.mending = ShipPlan::Mending::Yes;
     Piece compass(y.random);
-    compass.box({0.42f, 0.72f, 0.34f}, kDark, {0, kQuarterdeck + 0.36f, 4.55f});
-    compass.box({0.48f, 0.05f, 0.4f}, kTimber, {0, kQuarterdeck + 0.74f, 4.55f});
-    compass.lathe({{0, 0.05f}, {0.12f, 0.04f}, {0.15f, 0.0f}, {0, 0}}, kGold, {0, kQuarterdeck + 0.765f, 4.55f}, {}, 18);
+    compass.box({0.42f, 0.72f, 0.34f}, kDark, {0, kQuarterdeck + 0.36f, 4.85f});
+    compass.box({0.48f, 0.05f, 0.4f}, kTimber, {0, kQuarterdeck + 0.74f, 4.85f});
+    compass.lathe({{0, 0.05f}, {0.12f, 0.04f}, {0.15f, 0.0f}, {0, 0}}, kGold, {0, kQuarterdeck + 0.765f, 4.85f}, {}, 18);
     y.put(compass);
     // Windows at the sides of the cabin
     for (const f32 side : kSides) {
         for (u32 k = 0; k < 2; ++k) {
-            const f32 z = 5.6f + 2.1f * static_cast<f32>(k), height = 2.45f, s = along(z, height), h = heightParam(height);
+            const f32 z = 5.6f + 2.1f * static_cast<f32>(k), height = 2.7f, s = along(z, height), h = heightParam(height);
             const Vec3 n = outward(side, s, h), at = hullAt(side, s, h) + n * 0.02f;
             const Quat turned = about(kUp, atan2(n.x, n.z)) * about({1, 0, 0}, -asin(clamp(n.y, -1.0f, 1.0f)));
             Piece window(y.random);
             const auto place = [&](Vec3 p) { return at + turned.rotate(p); };
-            window.box({0.62f, 0.6f, 0.05f}, kGlass, at, turned);
+            window.box({0.62f, 0.6f, 0.16f}, kGlass, place({0, 0, -0.055f}), turned); // through the planks
             for (const f32 i : kSides) {
                 window.box({0.76f, 0.07f, 0.12f}, kGold, place({0, i * 0.33f, 0.02f}), turned);
                 window.box({0.07f, 0.6f, 0.1f}, kGold, place({i * 0.33f, 0, 0.02f}), turned);
             }
-            window.box({0.03f, 0.6f, 0.07f}, kDark, place({0, 0, 0.01f}), turned), window.box({0.62f, 0.03f, 0.07f}, kDark, place({0, 0, 0.01f}), turned);
+            window.box({0.03f, 0.6f, 0.2f}, kDark, place({0, 0, -0.055f}), turned), window.box({0.62f, 0.03f, 0.2f}, kDark, place({0, 0, -0.055f}), turned);
             y.put(window);
         }
         // Where the shrouds are tied to the hull
@@ -690,6 +797,95 @@ void buildFittings(Yard& y) {
     y.plan.figurePart = y.put(bracket, 1.0f, 0.8f);
 }
 
+// Below the deck and in the cabin
+void buildInside(Yard& y) {
+    y.mending = ShipPlan::Mending::Yes;
+    for (const Yard::Board& board : y.rest) y.board(board);
+
+    // The other sides of the companionway. It is open ahead, where the stair begins.
+    constexpr f32 kEdge = kStairHalf + 0.5f * kCoaming + 0.005f;
+    Piece right(y.random), behind(y.random), sill(y.random);
+    coaming(right, {kEdge, 0, kStairFront - kCoaming}, {kEdge, 0, kStairBack + kCoaming}, true), y.put(right, kStairHolds);
+    coaming(behind, {-kStairHalf, 0, kStairBack + 0.5f * kCoaming}, {kStairHalf, 0, kStairBack + 0.5f * kCoaming}, true, 0.07f), y.put(behind, kStairHolds); // heads pass below it
+    sill.box({2.0f * kStairHalf - 0.004f, 0.2f, kCoaming}, kDark, {0, kDeckHeight - 0.1f, kStairFront - 0.5f * kCoaming - 0.002f}), y.put(sill, kStairHolds);
+    // Its stair: steps between two boards, one after the other as steep as people can walk when the ship pitches
+    constexpr u32 kSteps = 9;
+    constexpr f32 kHigh = (kDeckHeight - kLowerDeck) / kSteps, kDeep = 0.28f;
+    Piece stair(y.random);
+    for (u32 i = 1; i < kSteps; ++i) stair.box({2.0f * kStairHalf - 0.12f, 0.05f, kDeep + 0.02f}, kDeck, {0, kDeckHeight - kHigh * static_cast<f32>(i) - 0.025f, kStairFront + kDeep * (static_cast<f32>(i) - 0.5f)});
+    const f32 lean = atan2(kHigh, kDeep), size = length(Vec2{kHigh, kDeep}) * (kSteps - 1);
+    for (const f32 side : kSides) stair.box({0.05f, 0.2f, size - 0.08f}, kTimber, {side * (kStairHalf - 0.035f), kDeckHeight - kHigh * (0.5f * kSteps) - 0.06f, kStairFront + kDeep * 0.5f * (kSteps - 1)}, about({1, 0, 0}, lean));
+    // It hangs on the sill, and stands on the lower deck
+    stair.box({2.0f * kStairHalf - 0.15f, 0.1f, 0.1f}, kTimber, {0, kDeckHeight - 0.16f, kStairFront - 0.03f});
+    stair.box({2.0f * kStairHalf - 0.15f, 0.06f, 0.1f}, kTimber, {0, kLowerDeck + 0.026f, kStairFront + kDeep * (kSteps - 1) - 0.08f});
+    y.put(stair, kStairHolds, 0.3f);
+
+    // The lower deck, on beams from rib to rib
+    for (u32 k = 1; k < 5; ++k) {
+        const f32 z = -7.4f + 2.9f * static_cast<f32>(k), height = kLowerDeck - 0.139f, w = hullWidth(height - 0.07f, z) - 0.1f;
+        const Vec3 across[] = {{-w, height, z}, {w, height, z}};
+        y.beam(across, {0, 0, 1}, 0.16f, 0.14f, kTimber, 1.5f);
+    }
+    y.boards(kLowerDeck, -kLowerEnd, kLowerEnd, 9, 3, {}, 0.18f);
+    // Walls at its ends: behind them the hull is too narrow and too low
+    for (const f32 end : kSides) {
+        for (const f32 side : kSides) {
+            Piece wall(y.random);
+            slabToHull(wall, side, 0.0f, kLowerDeck - 0.06f, kDeckHeight - 0.073f, end * (kLowerEnd + 0.03f), 0.06f, kDeck);
+            y.put(wall);
+        }
+    }
+
+    // What stands in the cabin
+    const auto things = [&](Vec3 at, auto&& build, f32 strength = 0.5f) {
+        Piece piece(y.random);
+        const auto box = [&](Vec3 size, Stuff stuff, Vec3 where) { piece.box(size, stuff, at + where); };
+        build(box);
+        y.put(piece, strength);
+    };
+    things({-1.85f, kDeckHeight, 8.05f}, [](const auto& box) { // a bed
+        box({0.86f, 0.42f, 1.9f}, kDark, {0, 0.212f, 0}), box({0.78f, 0.12f, 1.82f}, kPaint, {0, 0.47f, 0}), box({0.6f, 0.1f, 0.34f}, kPatch, {0, 0.56f, 0.7f});
+        box({0.05f, 0.3f, 1.9f}, kTimber, {0.42f, 0.5f, 0}), box({0.86f, 0.75f, 0.05f}, kTimber, {0, 0.4f, 0.95f});
+    });
+    things({1.4f, kDeckHeight, 7.95f}, [](const auto& box) { // the table with a chart
+        box({1.0f, 0.06f, 1.5f}, kTimber, {0, 0.77f, 0}), box({0.7f, 0.01f, 1.0f}, kPatch, {0, 0.803f, 0}), box({0.86f, 0.12f, 1.34f}, kDark, {0, 0.69f, 0});
+        for (u32 i = 0; i < 4; ++i) box({0.08f, 0.66f, 0.08f}, kTimber, {i % 2 ? 0.4f : -0.4f, 0.332f, i / 2 ? 0.64f : -0.64f});
+    });
+    things({-2.1f, kDeckHeight, 5.7f}, [](const auto& box) { // a chest
+        box({0.5f, 0.36f, 0.9f}, kTimber, {0, 0.182f, 0}), box({0.52f, 0.14f, 0.92f}, kDark, {0, 0.43f, 0});
+        for (const f32 z : kSides) box({0.54f, 0.52f, 0.05f}, kIron, {0, 0.262f, z * 0.3f});
+    });
+    things({2.3f, kDeckHeight, 6.1f}, [](const auto& box) { // shelves
+        for (const f32 z : kSides) box({0.32f, 1.7f, 0.04f}, kDark, {0, 0.852f, z * 0.48f});
+        for (u32 i = 0; i < 5; ++i) box({0.3f, 0.035f, 0.94f}, kTimber, {0, 0.1f + 0.39f * static_cast<f32>(i), 0});
+        for (u32 i = 0; i < 3; ++i) box({0.2f, 0.24f, 0.6f}, i == 1 ? kPaint : kPatch, {0.02f, 0.238f + 0.39f * static_cast<f32>(i), -0.1f + 0.1f * static_cast<f32>(i)});
+    });
+    things({0, kDeckHeight, 9.24f}, [](const auto& box) { // a bench below the windows
+        box({2.6f, 0.38f, 0.42f}, kDark, {0, 0.192f, 0}), box({2.66f, 0.07f, 0.46f}, kPaint, {0, 0.415f, 0});
+    });
+
+    // And on the lower deck
+    const auto cask = [&](Vec3 at, f32 size) {
+        Piece piece(y.random);
+        const f32 r = 0.27f * size, h = 0.78f * size;
+        piece.lathe({{0, h - 0.03f}, {r * 0.8f, h - 0.03f}, {r * 0.82f, h}, {r * 0.86f, h}, {r, h * 0.5f}, {r * 0.86f, 0}, {r * 0.8f, 0}, {0, 0}}, kTimber, at + Vec3{0, 0.002f, 0}, {}, 14);
+        const f32 hoops[] = {0.12f, 0.3f, 0.7f, 0.88f};
+        for (const f32 t : hoops) {
+            const f32 wide = lerp(r, r * 0.86f, square(2.0f * t - 1.0f)) + 0.008f;
+            piece.lathe({{0, 0.025f}, {wide, 0.025f}, {wide, -0.025f}, {0, -0.025f}}, kIron, at + Vec3{0, h * t, 0}, {}, 14);
+        }
+        y.put(piece, 0.5f, 0.6f);
+    };
+    cask({1.45f, kLowerDeck, 3.0f}, 1.0f), cask({1.4f, kLowerDeck, 3.62f}, 1.0f), cask({1.32f, kLowerDeck, 4.22f}, 0.95f), cask({1.3f, kLowerDeck, -5.4f}, 0.95f);
+    const auto box = [&](Vec3 at, f32 size, f32 turn) {
+        Piece piece(y.random);
+        piece.box({size, size * 0.86f, size}, kDeck, at + Vec3{0, size * 0.43f + 0.002f, 0}, about(kUp, turn));
+        for (const f32 side : kSides) piece.box({size + 0.04f, 0.07f, size + 0.04f}, kDark, at + Vec3{0, size * (0.43f + 0.33f * side) + 0.002f, 0}, about(kUp, turn));
+        y.put(piece, 0.5f);
+    };
+    box({-1.42f, kLowerDeck, 3.3f}, 0.7f, 0.08f), box({-1.32f, kLowerDeck, 4.15f}, 0.7f, -0.1f), box({-1.42f, kLowerDeck + 0.606f, 3.32f}, 0.5f, 0.3f);
+}
+
 } // namespace
 
 f32 hullWidth(f32 y, f32 z) {
@@ -713,6 +909,22 @@ void buildShip(ShipParts& out, ShipPlan& plan) {
     buildDecks(yard);
     buildMasts(yard);
     buildFittings(yard);
+    buildInside(yard);
+
+    // Dry: all of the hull up to the deck, and above that only the cabin. Two rows make the step between them; along the
+    // ship, the cabin begins at a column that lies in its front wall.
+    constexpr f32 kStep = 1.19f;
+    constexpr u32 kWall = 11; // the last column ahead of the cabin
+    const f32 heights[DrySpace::kUp] = {-1.6f, -0.9f, 0.2f, kDeckHeight - 0.1f, kDeckHeight, kQuarterdeck - 0.05f};
+    plan.dry.front = kQuarterFront - 0.05f - kStep * kWall, plan.dry.back = plan.dry.front + kStep * (DrySpace::kAlong - 1);
+    for (u32 row = 0; row < DrySpace::kUp; ++row) {
+        plan.dry.heights[row] = heights[row];
+        for (u32 i = 0; i < DrySpace::kAlong; ++i) {
+            const f32 z = plan.dry.along(i);
+            const bool in = z < sternAt(heights[row]) - 0.06f && (row < 4 || i > kWall);
+            plan.dry.half[row][i] = in ? max(hullWidth(heights[row], z) - 0.06f, 0.0f) : 0.0f;
+        }
+    }
 }
 
 void buildFloat(Mesh& mesh) {
@@ -949,6 +1161,23 @@ Mesh buildWheel() {
     }
     wheel.lathe({{0, 0.07f}, {0.05f, 0.065f}, {0.1f, 0.03f}, {0.11f, -0.04f}, {0, -0.04f}}, kGold, {}, about({1, 0, 0}, kHalfPi), 18);
     return finish(wheel, 0.8f);
+}
+
+Mesh buildDoor(f32 side) {
+    Pcg32 random(10);
+    Piece leaf(random);
+    // From the hinge toward the middle, a little apart from everything
+    constexpr f32 kWide = kDoorWide - 0.012f, kHigh = kDoorHigh - 0.02f, kFrame = 0.11f, kPane = 0.8f;
+    const auto box = [&](Vec3 size, Stuff stuff, Vec3 at) { leaf.box(size, stuff, {-side * (at.x + 0.006f), at.y + 0.01f, at.z}); };
+    for (u32 i = 0; i < 2; ++i) box({kFrame, kHigh, 0.05f}, kTimber, {i ? kWide - 0.5f * kFrame : 0.5f * kFrame, 0.5f * kHigh, 0});
+    const f32 rails[] = {0.5f * kFrame, 0.95f, 0.95f + kPane + kFrame, kHigh - 0.5f * kFrame};
+    for (const f32 y : rails) box({kWide - 2.0f * kFrame + 0.01f, kFrame, 0.048f}, kTimber, {0.5f * kWide, y, 0});
+    box({kWide - 2.0f * kFrame + 0.01f, kHigh - 0.02f, 0.02f}, kDark, {0.5f * kWide, 0.5f * kHigh, 0});
+    box({kWide - 2.0f * kFrame, kPane, 0.03f}, kGlass, {0.5f * kWide, 0.95f + 0.5f * (kPane + kFrame), 0});
+    box({0.03f, kPane, 0.045f}, kGold, {0.5f * kWide, 0.95f + 0.5f * (kPane + kFrame), 0});
+    for (const f32 at : kSides) box({kWide - 2.0f * kFrame, 0.03f, 0.045f}, kGold, {0.5f * kWide, 0.95f + 0.5f * (kPane + kFrame) + at * kPane / 6.0f, 0});
+    for (const f32 out : kSides) leaf.lathe({{0, 0.06f}, {0.035f, 0.04f}, {0.02f, 0}, {0, 0}}, kGold, {-side * (kWide - 0.05f), 1.05f, out * 0.024f}, about({1, 0, 0}, out * kHalfPi), 10);
+    return finish(leaf);
 }
 
 Mesh buildRudder() {

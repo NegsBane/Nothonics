@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "FurShort/Color.jpg",
+  "metalRoughTexture": "FurShort/ORM.jpg",
+  "normalTexture": "FurShort/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

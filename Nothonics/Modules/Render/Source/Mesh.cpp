@@ -99,6 +99,11 @@ Vec4 boundsOf(const geometry::Mesh& mesh, Span<const u32> indices) {
 
 } // namespace
 
+u32 packTint(Vec3 color, bool turned) {
+    const auto taken = [](f32 c) { return static_cast<u32>((1.0f - sqrt(saturate(c))) * 1023.0f + 0.5f); };
+    return taken(color.x) | taken(color.y) << 10 | taken(color.z) << 20 | (turned ? 1u << 31 : 0u);
+}
+
 void packVertices(const geometry::Mesh& source, Array<Vertex>& out) {
     const u32 count = source.vertexCount();
     const geometry::Mesh* mesh = &source;
@@ -110,11 +115,11 @@ void packVertices(const geometry::Mesh& source, Array<Vertex>& out) {
         if (complete.tangents.size() != count) geometry::generateTangents(complete);
         mesh = &complete;
     }
-    const bool uvs = mesh->uvs.size() == count, uvs2 = mesh->uvs2.size() == count;
+    const bool uvs = mesh->uvs.size() == count, uvs2 = mesh->uvs2.size() == count, colors = mesh->colors.size() == count;
     out.resize(count);
     for (u32 v = 0; v < count; ++v) {
         out[v] = Vertex{mesh->positions[v], uvs ? mesh->uvs[v].x : 0.0f, mesh->normals[v], uvs ? mesh->uvs[v].y : 0.0f,
-                        packTangent(mesh->tangents[v].xyz()), mesh->tangents[v].w, uvs2 ? mesh->uvs2[v] : Vec2{}};
+                        packTangent(mesh->tangents[v].xyz()), packTint(colors ? mesh->colors[v].xyz() : Vec3{1.0f}, mesh->tangents[v].w < 0.0f), uvs2 ? mesh->uvs2[v] : Vec2{}};
     }
 }
 
@@ -336,7 +341,9 @@ MeshId MeshPool::add(const geometry::Mesh& mesh, const char* name, Span<const ge
     }
     if (first == kInvalidMesh) ok = false;
     if (!ok) {
-        NT_LOG_ERROR("Render", "Mesh pool out of space for %s", name ? name : "a mesh");
+        const Usage usage = used();
+        NT_LOG_ERROR("Render", "Mesh pool out of space for %s: %u of %u vertices, %u of %u indices, %u of %u meshes are used (MeshPool::Desc)", name ? name : "a mesh", usage.vertices, m_desc.maxVertices, usage.indices, m_desc.maxIndices,
+                     usage.meshes, m_desc.maxMeshes);
         if (first == kInvalidMesh) {
             if (vertexRange.valid()) m_vertexRanges.free(vertexRange);
         } else {
@@ -354,6 +361,10 @@ MeshId MeshPool::add(const geometry::Mesh& mesh, const char* name, Span<const ge
         }
     }
     return first;
+}
+
+MeshPool::Usage MeshPool::used() const {
+    return {m_desc.maxVertices - static_cast<u32>(m_vertexRanges.freeBytes()), m_desc.maxIndices - static_cast<u32>(m_indexRanges.freeBytes()), m_desc.maxMeshes - m_freeIds.size()};
 }
 
 void MeshPool::remove(MeshId id) {

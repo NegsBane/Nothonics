@@ -25,6 +25,9 @@ struct ModelFileSettings {
     // Positions are rounded to a grid, the same for all models, so that parts that fit together still do: to an
     // eighth of a millimeter, or finer for meshes below half a meter. Normals, colors and weights get 16 bits, texture coordinates 1/16384.
     bool rounded = true;
+    // For downloads: positions to half a millimeter (finer for small meshes), texture coordinates 1/4096, normals 10 bits,
+    // colors and weights 8 bits.
+    bool small = false;
 };
 void encodeModel(const ModelData& model, Array<u8>& out, const ModelFileSettings& settings = {});
 bool isModelFile(Span<const u8> file);

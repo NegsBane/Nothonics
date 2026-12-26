@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "IronRust/Color.jpg",
+  "metalRoughTexture": "IronRust/ORM.jpg",
+  "normalTexture": "IronRust/Normal.jpg"
+}

@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_Blossom/Color.png",
+  "metalRoughTexture": "Plants_Blossom/ORM.jpg",
+  "normalTexture": "Plants_Blossom/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

@@ -142,9 +142,10 @@ void BestiaryDemo::frame(f32 dt) {
         Creature& c = one->creature;
         c.update(dt);
         c.lookAt(camera.position());
-        if (m_fights && !c.busy()) c.act(c.favorite(m_acts++));
+        if (m_fights && !c.busy() && m_clock >= m_next) c.act(c.favorite(m_acts++));
         if (gMood.get() == 3 && m_clock > 1.0f) c.die();
     }
+    if (m_fights && m_clock >= m_next) m_next = m_clock + 3.2f, ++m_acts; // all at once, with a rest between, and not the same one each time
 }
 
 void BestiaryDemo::step(f32 dt) {
@@ -157,7 +158,9 @@ void BestiaryDemo::step(f32 dt) {
             p.walk(goes ? p.facing() * (1.8f * sqrt(p.size())) : Vec3{}, dt);
         } else {
             Creature& c = one->creature;
-            c.walk(goes ? c.facing() * (1.8f * sqrt(c.size())) : Vec3{}, goes ? c.yaw + 1.3f : c.yaw, dt);
+            // Whoever lunged at somebody goes back to its place
+            const Vec3 back = one->home - c.feet();
+            c.walk(goes ? c.facing() * (1.8f * sqrt(c.size())) : c.busy() ? Vec3{} : Vec3{back.x, 0, back.z} * 2.0f, goes ? c.yaw + 1.3f : c.yaw, dt);
         }
     }
 }

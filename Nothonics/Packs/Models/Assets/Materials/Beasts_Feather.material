@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Beasts_Feather/Color.png",
+  "metalRoughTexture": "Beasts_Feather/ORM.jpg",
+  "normalTexture": "Beasts_Feather/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

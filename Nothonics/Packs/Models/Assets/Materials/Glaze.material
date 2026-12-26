@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Glaze/Color.jpg",
+  "metalRoughTexture": "Glaze/ORM.jpg",
+  "normalTexture": "Glaze/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

@@ -1,12 +1,15 @@
 #pragma once
 
 #include <Nothonics/Core/Random.h>
+#include <Nothonics/Packs/Models/ModelLibrary.h>
 #include <Nothonics/Packs/Seafaring/Looks.h>
 #include <Nothonics/Packs/Seafaring/ShipModel.h>
 #include <Nothonics/Physics/Deformable.h>
 #include <Nothonics/Runtime/Engine.h>
 
 namespace nt::packs::seafaring {
+
+struct ShipShape;
 
 // Everything that ships are made of, shared by all of them. Must outlive them.
 //
@@ -16,30 +19,61 @@ namespace nt::packs::seafaring {
 //   each frame:       ship.update(dt);
 //   at any time:      ship.dress(look);   while somebody hammers, in the step:  ship.mend(feet, dt);
 //   world.read(cursor, [&](const ShotEvent& e) { kit.show(e); });
+//
+// With a library of models the ship is one of three that look better, furnished below the deck. Its files take a moment:
+//
+//   kit.make(engine, &library, 2);   each frame: if (kit.update()) ...   // now ships can be created
 class ShipKit {
 public:
     // The layer of splinters and planks that do not stop anybody.
     static constexpr u32 kDebrisLayer = 2;
+    // The layer of the cabin's door leaves, which move along with their ship without touching it.
+    static constexpr u32 kDoorLayer = 1u << 20;
     static constexpr u32 kCannonball = 0x5EA; // ShotDesc::kind
 
-    bool make(runtime::Engine& engine);
+    static constexpr u32 kVersions = 3;
+    bool make(runtime::Engine& engine, models::ModelLibrary* library = nullptr, u32 version = 1);
+    bool update();                         // once per frame until it is true: everything has arrived
+    bool ready() const { return m_ready; } // at once, without a library
     void show(const runtime::ShotEvent& event) const; // splashes and splinters, with their sounds
 
     ShipPlan plan;
     physics::VesselDesc vessel;
-    runtime::BreakableModel model;
+    runtime::BreakableModel model;                 // without a library
+    const runtime::BreakableModel& hull() const;   // the one to use
+    const ShipShape* shape() const { return m_shape ? m_shape.get() : nullptr; }
+    // A material of the library, in a color; false if there is none
+    bool surface(StringView name, const LinearColor& tint, render::MaterialDesc& out) const;
+    asset::AssetHandle<runtime::Model> figureModel(Figure which) const;
+    struct Extra { // rugs, lanterns, ropes: they hang on a part
+        render::MeshId mesh;
+        u32 part;
+    };
+    Array<Extra> extras;
     struct Cloth { // what ships are painted on, in light colors
         render::MaterialDesc boards, wood, side, sail; // side: the band along the guns
         asset::Image planks, canvas;
     } base;
     render::MeshId figure(Figure which) const; // made when they are first asked for
     render::MeshId patch(u32 part) const;
-    render::MeshId yards[kSails]{}, bundles[kSails]{}, rigging[kMasts]{}, barrel = 0, wheel = 0, rudder = 0, ball = 0, hammer = 0;
+    render::MeshId yards[kSails]{}, bundles[kSails]{}, rigging[kMasts]{}, barrel = 0, wheel = 0, rudder = 0, doors[2]{}, ball = 0, hammer = 0;
     render::EffectDesc blast, splash, spray, splinters, sand;
     audio::Sound shots[3], splashes[2], cracks[3], creaks[3], tear, knock;
 
 private:
+    struct Surface {
+        String name;
+        asset::AssetHandle<runtime::RenderMaterial> file;
+    };
+    bool makeOwn();
+    void take(const ShipShape& shape);
+
     runtime::Engine* m_engine = nullptr;
+    models::ModelLibrary* m_library = nullptr;
+    asset::AssetHandle<ShipShape> m_shape;
+    Array<Surface> m_surfaces;
+    u32 m_version = 1;
+    bool m_ready = false;
     mutable Array<render::MeshId> m_figures, m_patches;
 };
 
@@ -68,6 +102,7 @@ public:
         f32 set = 0.0f;    // of the sails, 0 to 1
         f32 brace = 0.0f;  // angle of the yards, radians: see physics::Sail
         bool trims = false; // the crew turns the yards by itself, as the wind wants it
+        bool door = false;  // of the cabin: open
     } orders;
 
     void step(f32 dt);   // each fixed step, before the physics
@@ -102,6 +137,10 @@ public:
     const Array<u32>& damaged() const { return m_damaged; } // all parts that can be mended
     f32 pumps = 0.2f; // by the crew, m^3 per second: enough for small holes
 
+    // The cabin's door. It stops whoever walks, unless it is open.
+    f32 door() const { return m_door; }                // 0: closed, to 1: open
+    bool nearDoor(Vec3 feet, f32 reach = 1.6f) const; // somebody there can open it
+
     // Where somebody can lend a hand, near a place in the world.
     struct Station {
         enum class Kind : u8 { None, Helm, Ropes, Gun } kind = Kind::None;
@@ -124,7 +163,7 @@ public:
     physics::Vessel* vessel() const { return m_engine ? m_engine->vesselOf(entity) : nullptr; }
     bool sunk() const; // or so much of it that nobody can save it
     bool mastStands(u32 mast) const;
-    bool aboard(Vec3 at) const; // on it or right above
+    bool aboard(Vec3 at) const; // on it or right above, or inside of it
     u32 lost() const { return m_lost; } // parts that have come off
 
     runtime::Entity entity;
@@ -146,6 +185,7 @@ private:
         Array<Link> links;
         f32 made = -1.0f; // for how much of the sail that is set
     };
+    void showFigure();
     u32 hang(render::MeshId mesh, u32 part, Transform place, runtime::Entity parent = {});
     void makeCloth(Cloth& cloth, u32 columns, u32 rows, render::MaterialId material, FunctionRef<Vec2(Vec3 p, f32 u, f32 v)> uv, FunctionRef<Vec3(f32 u, f32 v)> at, f32 weight);
     void stretch(Cloth& cloth, FunctionRef<Vec3(f32 u, f32 v)> at);
@@ -155,17 +195,22 @@ private:
     void sail(u32 index, f32 dt);
     void survey(); // what has been lost
     void nailOver(u32 part);
+    Transform leaf(u32 door) const; // in the ship
+    void turnDoors(f32 dt);
+    void carryPeople(bool exists = true);
 
     runtime::Engine* m_engine = nullptr;
     const ShipKit* m_kit = nullptr;
     UniquePtr<Cloth> m_sails[kSails], m_flags[2];
     Array<Hung> m_hung;
-    u32 m_yards[kSails]{}, m_bundles[kSails]{}, m_barrels[kGuns]{}, m_rigging[kMasts]{}, m_wheelShown = 0, m_rudderShown = 0, m_figureShown = 0;
+    u32 m_yards[kSails]{}, m_bundles[kSails]{}, m_barrels[kGuns]{}, m_rigging[kMasts]{}, m_wheelShown = 0, m_rudderShown = 0, m_doorsShown[2]{}, m_figureShown = 0;
     Transform m_place, m_next; // now, and after the coming step
     Vec3 m_velocity{};
     f32 m_spin = 0.0f;
-    f32 m_wheel = 0.0f, m_set = 0.0f, m_brace = 0.0f, m_swing = 0.0f, m_creak = 3.0f;
+    f32 m_wheel = 0.0f, m_set = 0.0f, m_brace = 0.0f, m_swing = 0.0f, m_door = 0.0f, m_creak = 3.0f;
     f32 m_angles[kSails]{};
+    physics::BodyId m_leaves[2];
+    u32 m_group = 0; // of the ship and the people on it: physics::CollisionFilter
     u32 m_lost = 0, m_version = 0, m_patched = 0;
     Array<u32> m_damaged;
     f32 m_mended = 0.0f, m_knock = 0.0f; // seconds

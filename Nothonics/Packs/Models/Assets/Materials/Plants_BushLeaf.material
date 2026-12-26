@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_BushLeaf/Color.png",
+  "metalRoughTexture": "Plants_BushLeaf/ORM.jpg",
+  "normalTexture": "Plants_BushLeaf/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

@@ -1,0 +1,10 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Harbor_Bottle/Color.png",
+  "metalRoughTexture": "Harbor_Bottle/ORM.jpg",
+  "normalTexture": "Harbor_Bottle/Normal.jpg",
+  "uvScale": 4,
+  "alphaTest": true,
+  "doubleSided": true
+}

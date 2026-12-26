@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_Mist/Color.jpg",
+  "metalRoughTexture": "Creatures_Mist/ORM.jpg",
+  "normalTexture": "Creatures_Mist/Normal.jpg",
+  "uvScale": 1.11111,
+  "_tintable": true
+}

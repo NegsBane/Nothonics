@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "People_Hair/Color.png",
+  "metalRoughTexture": "People_Hair/ORM.jpg",
+  "normalTexture": "People_Hair/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_PalmLeaf/Color.png",
+  "metalRoughTexture": "Plants_PalmLeaf/ORM.jpg",
+  "normalTexture": "Plants_PalmLeaf/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

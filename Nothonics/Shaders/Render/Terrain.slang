@@ -8,20 +8,20 @@
 
 struct TerrainParams {
     float4 origin;    // x, base height, z, world size
-    float4 heightmap; // samples per side, height scale, splat layers on (1), holes on (1)
+    float4 heightmap; // samples per side, height scale, painted layers: none, four (1) or eight (2); holes on (1)
     float4 lod;       // patch resolution (quads per side), morph start (fraction of a range), level count, 0
     float4 ranges[2]; // the distance range of each level (8 levels)
     float4 grass;     // rgb, roughness
     float4 rock;
     float4 snow;
     float4 material;  // snow height (above base), snow blend (m), rock slope start (1 - normal.y), rock slope end
-    float4 layers[4]; // splat layer colors (rgb) and roughness
-    uint4 layerTextures[4]; // their color and normal textures (kNoTexture: none); size of a repeat in meters (float bits)
+    float4 layers[8]; // splat layer colors (rgb) and roughness
+    uint4 layerTextures[8]; // their color and normal textures (kNoTexture: none); size of a repeat in meters (float bits)
 };
 [[vk::binding(0, 2)]] ConstantBuffer<TerrainParams> gTerrain;
 [[vk::binding(1, 2)]] Texture2D<float> gHeightmap;
 [[vk::binding(2, 2)]] StructuredBuffer<float4> gNodes; // node min corner x, z; size; level
-[[vk::binding(3, 2)]] Texture2D<float4> gSplat;        // per sample: weights of the four layers
+[[vk::binding(3, 2)]] Texture2D<float4> gSplat;        // per sample: weights of the first four layers; to the right of them those of the others
 [[vk::binding(4, 2)]] Texture2D<float> gHoles;         // per cell: > 0.5 is a hole
 
 struct TerrainPush {
@@ -97,13 +97,14 @@ TerrainOut terrainVertex(uint vertexId : SV_VertexID, uint instance : SV_Instanc
     return out;
 }
 
-float4 splatWeights(float2 xz) {
+float4 splatWeights(float2 xz, uint four) {
     const float2 g = clamp((xz - gTerrain.origin.xz) / gTerrain.origin.w * (gTerrain.heightmap.x - 1.0), 0.0, gTerrain.heightmap.x - 1.0);
     const int last = int(gTerrain.heightmap.x) - 1;
     const int2 i = min(int2(floor(g)), int2(last - 1));
     const float2 f = g - float2(i);
-    const float4 a = lerp(gSplat.Load(int3(i, 0)), gSplat.Load(int3(i + int2(1, 0), 0)), f.x);
-    const float4 b = lerp(gSplat.Load(int3(i + int2(0, 1), 0)), gSplat.Load(int3(i + int2(1, 1), 0)), f.x);
+    const int2 at = i + int2(four * (last + 1), 0);
+    const float4 a = lerp(gSplat.Load(int3(at, 0)), gSplat.Load(int3(at + int2(1, 0), 0)), f.x);
+    const float4 b = lerp(gSplat.Load(int3(at + int2(0, 1), 0)), gSplat.Load(int3(at + int2(1, 1), 0)), f.x);
     return lerp(a, b, f.y);
 }
 
@@ -138,8 +139,9 @@ float3 layerColor(uint texture, float2 uv, UvGradients g, float far) {
 // The painted layers at a point: color and roughness; the normal gets the bumps of their normal maps. Textures lie on
 // the ground from above, and on steep ground from the sides.
 float4 paintedLayers(float3 world, UvGradients3 g, inout float3 normal) {
-    const float4 w = splatWeights(world.xz);
-    const float total = max(w.x + w.y + w.z + w.w, 1e-4);
+    const bool eight = gTerrain.heightmap.z > 1.5;
+    const float4 weights[2] = {splatWeights(world.xz, 0), eight ? splatWeights(world.xz, 1) : float4(0.0)};
+    float total = 0.0;
     float3 axes = pow(abs(normal), float3(4.0));
     axes /= axes.x + axes.y + axes.z;
     axes = max(axes - 0.05, 0.0);
@@ -148,8 +150,8 @@ float4 paintedLayers(float3 world, UvGradients3 g, inout float3 normal) {
     const float3 flat = normal;
     float3 bumped = float3(0.0);
     float4 result = float4(0.0);
-    for (uint l = 0; l < 4; ++l) {
-        const float weight = w[l] / total;
+    for (uint l = 0; l < (eight ? 8 : 4); ++l) {
+        float weight = weights[l / 4][l % 4];
         if (weight < 0.004) continue;
         float4 m = gTerrain.layers[l];
         const uint4 t = gTerrain.layerTextures[l];
@@ -171,10 +173,18 @@ float4 paintedLayers(float3 world, UvGradients3 g, inout float3 normal) {
             }
 #endif
         }
-        if (t.x != kNoLayerTexture) m.rgb *= color;
+        if (t.x != kNoLayerTexture) {
+            m.rgb *= color;
+            // Where two meet, what is bright lies on top: blades of grass reach over the earth of a road
+            if (weight < 0.996) weight *= 0.12 + saturate(1.6 * sqrt(dot(m.rgb, float3(0.3, 0.6, 0.1))));
+        }
+        total += weight;
         result += m * weight;
         bumped += bump * weight;
     }
+    total = max(total, 1e-4);
+    result /= total;
+    bumped /= total;
     bumped -= flat * dot(bumped, flat);
     normal = normalize(flat + bumped);
     return result;

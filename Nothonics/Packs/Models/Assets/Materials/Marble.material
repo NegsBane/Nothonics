@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Marble/Color.jpg",
+  "metalRoughTexture": "Marble/ORM.jpg",
+  "normalTexture": "Marble/Normal.jpg",
+  "uvScale": 0.5
+}

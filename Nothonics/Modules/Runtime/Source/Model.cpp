@@ -367,9 +367,9 @@ void Model::forEachNode(FunctionRef<void(StringView, const Transform&)> each) co
     }
 }
 
-void Model::forEachSkinnedPart(FunctionRef<void(u32, const geometry::Mesh&, Span<const render::MaterialId>)> each) const {
+void Model::forEachSkinnedPart(FunctionRef<void(StringView, u32, const geometry::Mesh&, Span<const render::MaterialId>)> each) const {
     for (const Part& part : m_parts) {
-        if (part.skinned && part.deformed) each(static_cast<u32>(part.rig), *part.deformed, part.materials.span());
+        if (part.skinned && part.deformed) each(part.node >= 0 ? m_nodes[static_cast<u32>(part.node)].name.view() : StringView(), static_cast<u32>(part.rig), *part.deformed, part.materials.span());
     }
 }
 

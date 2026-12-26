@@ -17,7 +17,8 @@ public:
 
     void step(f32 dt);                        // before the bodies'
     void foam(const FoamRing& ring);
-    void show(f32 alpha, f32 stepSeconds);    // between the last two steps
+    // Between the last two steps, but for the insides of ships, where they are shown.
+    void show(f32 alpha, f32 stepSeconds, Span<const DryPlace> dry);
     void shiftOrigin(Vec3 offset);
 
 private:

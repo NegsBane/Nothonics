@@ -1,0 +1,15 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_FireGold/Color.png",
+  "metalRoughTexture": "Creatures_FireGold/ORM.jpg",
+  "normalTexture": "Creatures_FireGold/Normal.jpg",
+  "emissive": [
+    0.6,
+    0.27,
+    0.03
+  ],
+  "emissiveIntensity": 1000,
+  "transparent": true,
+  "doubleSided": true
+}

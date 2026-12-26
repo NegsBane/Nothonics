@@ -174,7 +174,7 @@ void BroadsideDemo::newGame() {
         const characters::PersonKit* kit;
         Vec3 post;
         f32 yaw;
-    } kCrew[] = {{1, &m_officer, helm.at, 0.0f}, {1, &m_deckhand, {0.8f, kDeckHeight, -3.2f}, -kHalfPi}, {1, &m_deckhand, {-0.8f, kDeckHeight, 2.6f}, kHalfPi}, {0, &m_deckhand, {-0.8f, kDeckHeight, -3.3f}, 0.4f}, {0, &m_deckhand, {0, kForecastle, -8.9f}, 0.0f}};
+    } kCrew[] = {{1, &m_officer, helm.at, 0.0f}, {1, &m_deckhand, {1.2f, kDeckHeight, -3.2f}, -kHalfPi}, {1, &m_deckhand, {-1.2f, kDeckHeight, 2.6f}, kHalfPi}, {0, &m_deckhand, {-0.8f, kDeckHeight, -3.3f}, 0.4f}, {0, &m_deckhand, {0, kForecastle, -8.9f}, 0.0f}};
     for (u32 i = 0; i < 5; ++i) {
         const Transform& on = kCrew[i].ship ? other : own;
         m_hands[i].ship = kCrew[i].ship, m_hands[i].post = kCrew[i].post, m_hands[i].yaw = kCrew[i].yaw;

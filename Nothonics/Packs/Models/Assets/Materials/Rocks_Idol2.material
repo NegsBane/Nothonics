@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Rocks_Idol2/Color.jpg",
+  "metalRoughTexture": "Rocks_Idol2/ORM.jpg",
+  "normalTexture": "Rocks_Idol2/Normal.jpg"
+}

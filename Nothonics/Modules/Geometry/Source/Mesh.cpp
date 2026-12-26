@@ -276,6 +276,27 @@ void unweld(Mesh& mesh) {
     mesh = static_cast<Mesh&&>(out);
 }
 
+void mergeSubmeshes(Mesh& mesh) {
+    if (mesh.submeshes.size() < 2) return;
+    Array<Submesh> merged;
+    Array<u32> indices;
+    for (u32 i = 0; i < mesh.submeshes.size(); ++i) {
+        bool first = true;
+        for (u32 k = 0; k < i && first; ++k) first = mesh.submeshes[k].material != mesh.submeshes[i].material;
+        if (!first) continue;
+        Submesh all{indices.size(), 0, mesh.submeshes[i].material};
+        for (u32 k = i; k < mesh.submeshes.size(); ++k) {
+            const Submesh& s = mesh.submeshes[k];
+            if (s.material != all.material) continue;
+            for (u32 n = 0; n < s.indexCount; ++n) indices.push(mesh.indices[s.firstIndex + n]);
+        }
+        all.indexCount = indices.size() - all.firstIndex;
+        merged.push(all);
+    }
+    mesh.indices = static_cast<Array<u32>&&>(indices);
+    mesh.submeshes = static_cast<Array<Submesh>&&>(merged);
+}
+
 u32 removeUnusedVertices(Mesh& mesh) {
     Array<u32> remap;
     remap.resize(mesh.positions.size());

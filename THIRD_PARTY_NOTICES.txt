@@ -42,6 +42,24 @@ https://github.com/KhronosGroup/ToneMapping
 pbrNeutral in Nothonics/Shaders/Render/Post.slang. Changed: translated from GLSL to Slang.
 
 ====================================================================================================
+Motions of people (asset pack Models)
+====================================================================================================
+
+The file Motions/Human.motions holds motion that was recorded from people or drawn by animators. Strides and other
+parts were cut out of it, fitted to the skeleton of the people of Nothonics and made into loops.
+
+The 100STYLE Dataset - Ian Mason. https://ianxmason.github.io/100style
+Ian Mason, Sebastian Starke, Taku Komura: "Real-Time Style Modelling of Human Locomotion via Feature-Wise
+Transformations and Local Motion Phases", 2022. Licensed under the Creative Commons Attribution 4.0 International
+License, https://creativecommons.org/licenses/by/4.0/
+
+CMU Graphics Lab Motion Capture Database. The data used in this project was obtained from mocap.cs.cmu.edu. The
+database was created with funding from NSF EIA-0196217.
+
+Universal Animation Library and Universal Animation Library 2 by Quaternius, https://quaternius.com. Dedicated to the
+public domain (CC0 1.0 Universal); named here with thanks.
+
+====================================================================================================
 RVO2 Library
 ====================================================================================================
 

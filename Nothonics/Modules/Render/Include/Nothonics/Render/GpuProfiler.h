@@ -33,6 +33,9 @@ public:
     f64 frameMilliseconds() const { return m_frameMilliseconds; }
     bool supported() const { return m_pools[0] != nullptr; }
     bool enabled = true;
+    // A zone for each pass of the renderer's frame graph as well. Keeps the frame on one queue, so that the zones are
+    // all of it: for measuring, not for players.
+    bool passes = false;
 
 private:
     static constexpr u32 kLatency = rhi::kMaxFramesInFlight + 1;

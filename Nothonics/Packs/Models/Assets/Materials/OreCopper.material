@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "OreCopper/Color.jpg",
+  "metalRoughTexture": "OreCopper/ORM.jpg",
+  "normalTexture": "OreCopper/Normal.jpg",
+  "uvScale": 0.5
+}

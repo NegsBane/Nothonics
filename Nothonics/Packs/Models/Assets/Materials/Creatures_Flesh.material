@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_Flesh/Color.jpg",
+  "metalRoughTexture": "Creatures_Flesh/ORM.jpg",
+  "normalTexture": "Creatures_Flesh/Normal.jpg",
+  "uvScale": 2
+}

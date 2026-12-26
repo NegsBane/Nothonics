@@ -21,12 +21,14 @@ struct FolkLook {
     enum class Horns : u8 { None, Swept, Bull, Single };
     enum class Snout : u8 { None, Dog, Lizard, Bull, Fish, Ape, Beak, Horse, Cat, Bat };
     enum class Face : u8 { Human, Skull, Wraps, Helm, Sack, Stitches, Stone, Cyclops, Blank, ManyEyes };
-    enum class Garment : u8 { None, Tunic, Robe, Armor, Furs, Shroud };
+    enum class Garment : u8 { None, Tunic, Robe, Armor, Furs, Shroud, Dress, Apron, Vest, Coat };
+    enum class Kin : u8 { Any, Human, Elf, Dwarf, Halfling, Orc, Goblin, Giantkin, Dragonfolk }; // the shape of the face, for modeled heads
     enum class Headgear : u8 { None, Circlet, WizardHat, Hood, Cap, Headband, LeafCrown, Helmet, TallHat, Straw, Scarf, FlatCap, GreatHelm, KettleHat };
     enum class Footwear : u8 { Boots, Sabatons, Slippers, Bare };
     enum class LegPlates : u8 { None, Greaves, Cuisses, Poleyns };
     enum class Handwear : u8 { None, Gauntlets, Gloves, Bracers };
 
+    Kin kin = Kin::Any; // Any: told by ears, eyes and teeth
     bool female = false;
     f32 height = 1.0f; // of a grown human: for Person::create, since the mesh is always as large as one
     f32 width = 1.0f;
@@ -53,6 +55,7 @@ struct FolkLook {
     LegPlates legPlates = LegPlates::None;
     Handwear handwear = Handwear::None;
     u32 tail = 0, wings = 0, shell = 0; // colors; 0: none
+    bool feathered = false; // the wings
     bool headless = false, noLegs = false;
 
     f32 detail = 1.0f; // see Sculptor
@@ -64,6 +67,8 @@ void readFolk(const JsonValue& json, FolkLook& look);
 // The mesh for makeHumanSkeleton(), with a submesh for each FolkPart that is there.
 enum class FolkPart : u32 { Skin, Hair, Beard, Eyes, EyeWhites, Cloth, Trim, Belt, Boots, Legs, Plates, Hands, Hat, HatTrim, Horns, Scales, Face, Wings, Tail, Shell, Bone, Count };
 void makeFolkMesh(const animation::Skeleton& skeleton, const FolkLook& look, geometry::Mesh& mesh);
+// Skeleton, bones and what else a kit has besides a mesh and materials: for bodies that come from somewhere else.
+void makeFolkBones(const FolkLook& look, PersonKit& kit);
 // All that a Person needs. One kit serves all who look the same.
 void makeFolk(runtime::Engine& engine, const FolkLook& look, PersonKit& kit);
 

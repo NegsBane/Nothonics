@@ -82,12 +82,13 @@ struct DemoInfo {
     const char* group;       // its heading there
     Demo* (*create)();
     void (*destroy)(Demo* demo);
+    const char* details = nullptr; // more for the selector's panel: what there is to see and to try. May be missing
 };
 
 template <typename T>
-DemoInfo makeDemoInfo(const char* group, const char* name, const char* description) {
+DemoInfo makeDemoInfo(const char* group, const char* name, const char* description, const char* details = nullptr) {
     return DemoInfo{name, description, group, [] { return static_cast<Demo*>(nt::newObject<T>(nt::heapAllocator())); },
-                    [](Demo* demo) { nt::deleteObject(nt::heapAllocator(), static_cast<T*>(demo)); }};
+                    [](Demo* demo) { nt::deleteObject(nt::heapAllocator(), static_cast<T*>(demo)); }, details};
 }
 
 // All demos, in selector order and group after group (see DemoRegistry.cpp).

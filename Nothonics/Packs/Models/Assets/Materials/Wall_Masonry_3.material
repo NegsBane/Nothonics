@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Wall_Masonry_3/Color.jpg",
+  "metalRoughTexture": "Wall_Masonry_3/ORM.jpg",
+  "normalTexture": "Wall_Masonry_3/Normal.jpg",
+  "uvScale": 0.5
+}

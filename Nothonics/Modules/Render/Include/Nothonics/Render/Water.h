@@ -7,6 +7,7 @@
 
 #include <Nothonics/Core/Array.h>
 #include <Nothonics/Math/Color.h>
+#include <Nothonics/Math/DrySpace.h>
 #include <Nothonics/Math/Waves.h>
 #include <Nothonics/Render/RenderFeature.h>
 
@@ -39,6 +40,8 @@ struct WaterFoam {
     f32 strengthA = 1.0f, strengthB = 1.0f; // 0 to 1
 };
 
+inline constexpr u32 kMaxDry = 4; // insides of hulls in one picture: those nearest to the camera
+
 class WaterRenderer : public RenderFeature {
 public:
     bool initialize(Renderer& renderer);
@@ -53,6 +56,8 @@ public:
     f32 heightAt(u32 index, f32 x, f32 z) const;
     // Wakes and splashes, from now on; no more than kMaxFoam.
     void setFoam(Span<const WaterFoam> foam);
+    // Where no water is seen: the insides of hulls, from now on.
+    void setDry(Span<const DryPlace> places);
     f64 time() const { return m_time; }
     // The time of the waves is the caller's from now on, for example that of physics::ForceFields.
     void setTime(f64 seconds) { m_time = seconds, m_ownTime = false; }
@@ -77,6 +82,7 @@ private:
     Array<WaterDesc> m_bodies;
     Array<u32> m_free;
     Array<WaterFoam> m_foam;
+    Array<DryPlace> m_dry;
     Vec4 m_foamBox{1, 1, -1, -1}; // around all of it: low and high x, z
     f64 m_time = 0.0;
     bool m_ownTime = true;

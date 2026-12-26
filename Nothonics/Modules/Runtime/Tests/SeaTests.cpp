@@ -193,3 +193,40 @@ NT_TEST(Sea, WhoFallsInSwimsAndWalksOut) {
     NT_EXPECT(h.world->get<Character>(who)->grounded);
     NT_EXPECT(h.world->get<LocalTransform>(who)->value.translation.y > 0.5f);
 }
+
+NT_TEST(Sea, InsideOfAShipNobodySwimsUntilWaterComesIn) {
+    Harbor h;
+    Barge barge;
+    NT_REQUIRE(h.world && barge.build());
+    h.sea();
+    DrySpace inside;
+    inside.setHeights(-1.4f, 1.7f), inside.front = -5.8f, inside.back = 5.8f;
+    for (auto& row : inside.half) {
+        for (f32& half : row) half = 1.85f;
+    }
+    const Entity ship = barge.launch(*h.world, {0, 0.2f, 0});
+    h.world->getMut<SailingVessel>(ship)->dry = &inside;
+    Character sailor;
+    sailor.swimsAt = 0.55f;
+    const Entity who = h.world->create(LocalTransform{Transform::fromTranslation({0, 0.1f, 0})}, sailor);
+    h.run(3.0f);
+    const auto deep = [&] { return h.world->get<LocalTransform>(who)->value.translation.y; };
+    NT_EXPECT(!h.world->get<Character>(who)->swimming);
+    NT_EXPECT(h.world->get<Character>(who)->grounded);
+    NT_EXPECT(deep() < 0.0f); // on the floor, below the sea
+    physics::Vessel* const vessel = h.engine.vesselOf(ship);
+    NT_REQUIRE(vessel);
+    NT_EXPECT(vessel->level() < -100.0f);
+    // The camera stays in there too; on deck nothing of the ship holds it up.
+    NT_EXPECT_NEAR(h.engine.cameraBlocked({0, 0.2f, 0}, {4, 0.2f, 0}, 0.1f, who), (1.8f - 0.1f) / 4.0f, 0.03f);
+    NT_EXPECT_EQ(h.engine.cameraBlocked({0, 3.0f, 0}, {0, -3.0f, 0}, 0.1f, who), 1.0f);
+    // Up to the knees: still nobody swims. Up to the neck: they do.
+    for (u32 hold = 0; hold < vessel->holdCount(); ++hold) vessel->addWater(hold, vessel->room(hold) * 0.08f);
+    h.run(0.2f);
+    NT_EXPECT(vessel->level() > -3.0f && vessel->level() < deep());
+    NT_EXPECT(!h.world->get<Character>(who)->swimming);
+    for (u32 hold = 0; hold < vessel->holdCount(); ++hold) vessel->addWater(hold, vessel->room(hold) * 0.8f);
+    h.run(0.5f);
+    NT_EXPECT(vessel->level() > deep());
+    NT_EXPECT(h.world->get<Character>(who)->swimming);
+}

@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Tartan/Color.jpg",
+  "metalRoughTexture": "Tartan/ORM.jpg",
+  "normalTexture": "Tartan/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

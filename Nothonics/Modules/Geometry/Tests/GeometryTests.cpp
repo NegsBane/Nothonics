@@ -141,6 +141,21 @@ NT_TEST(GeometryMesh, NormalsTangentsAndWelding) {
     sparse.uvs.push(Vec2{});
     sparse.tangents.push(Vec4{});
     NT_EXPECT_EQ(removeUnusedVertices(sparse), 24u);
+
+    // Boards of two woods, one after the other
+    Mesh boards;
+    for (u32 i = 0; i < 5; ++i) {
+        Mesh board = makeCube().toMesh();
+        board.submeshes.clear();
+        board.submeshes.push(Submesh{0, board.indices.size(), i % 2 ? 7u : 3u});
+        boards.append(board, Mat4::translation({static_cast<f32>(i) * 2.0f, 0, 0}));
+    }
+    const f32 volume = boards.volume();
+    NT_EXPECT_EQ(boards.submeshes.size(), 5u);
+    mergeSubmeshes(boards);
+    NT_REQUIRE(boards.validate() && boards.submeshes.size() == 2);
+    NT_EXPECT(boards.submeshes[0].material == 3 && boards.submeshes[0].indexCount == 36 * 3 && boards.submeshes[1].material == 7);
+    NT_EXPECT_NEAR(boards.volume(), volume, 1e-4f);
 }
 
 // --- Editable mesh and primitives -----------------------------------------------------------------------

@@ -67,6 +67,14 @@ private:
         Entity entity;
         physics::CharacterController* controller = nullptr;
         f32 turn = 0.0f; // with the ground in the last step
+        Entity ladder;   // that it is on
+        Vec3 rung{};     // the foot of that in the last step
+        f32 letsGo = 0.0f; // seconds until it may take one again
+    };
+    struct Climb { // a Ladder as it stands in the world
+        Entity entity;
+        Vec3 foot, top, ahead;
+        f32 reach;
     };
 
     void syncBodies();
@@ -78,6 +86,9 @@ private:
     void syncZones();
     bool createJoint(JointRecord& record, const BodyJoint& joint);
     void beforeStep(f32 dt);
+    void findLadders();
+    // Whether it is on a ladder in this step, and moves it then.
+    bool climb(CharacterRecord& record, Character& character, f32 dt);
     void afterStep();
     void sendEvents();
 
@@ -105,7 +116,8 @@ private:
     ecs::Query m_movedStatics, m_movedStatics2D;
     ecs::Query m_allJoints, m_addedJoints;
     ecs::Query m_allCharacters, m_addedCharacters;
-    ecs::Query m_allZones;
+    ecs::Query m_allZones, m_allLadders;
+    Array<Climb> m_ladders;
 };
 
 } // namespace nt::runtime

@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_BirchLeaf/Color.png",
+  "metalRoughTexture": "Plants_BirchLeaf/ORM.jpg",
+  "normalTexture": "Plants_BirchLeaf/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

@@ -152,7 +152,19 @@ void AssetManager::addType(const AssetType& type) {
     m_types.push(newObject<AssetType>(heapAllocator(), type));
 }
 
+bool AssetManager::knowsType(TypeId type) const {
+    MutexGuard guard(m_lock);
+    for (const AssetType* known : m_types) {
+        if (known->id == type) return true;
+    }
+    return false;
+}
+
 bool AssetManager::mountDirectory(StringView directory) {
+    const String normal = platform::pathNormalize(directory);
+    for (const Mount* const there : m_mounts) { // several may ask for the same one
+        if (!there->isPackage && there->directory == normal) return true;
+    }
     Mount* mount = newObject<Mount>(heapAllocator());
     mount->directory = platform::pathNormalize(directory);
 #if !NT_PLATFORM_WEB
@@ -171,6 +183,9 @@ bool AssetManager::mountDirectory(StringView directory) {
 }
 
 bool AssetManager::mountPackage(StringView path) {
+    for (const Mount* const there : m_mounts) {
+        if (there->isPackage && !there->directory.empty() && there->directory.view() == path) return true;
+    }
     Mount* mount = newObject<Mount>(heapAllocator());
     mount->isPackage = true;
     mount->directory = String(path);

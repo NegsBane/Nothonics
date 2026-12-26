@@ -114,7 +114,7 @@ void WaterSync::step(f32 dt) {
     sweep();
 }
 
-void WaterSync::show(f32 alpha, f32 stepSeconds) {
+void WaterSync::show(f32 alpha, f32 stepSeconds, Span<const DryPlace> dry) {
     sweep();
     if (!m_renderer || m_failed) return;
     if (!m_ready) {
@@ -134,6 +134,7 @@ void WaterSync::show(f32 alpha, f32 stepSeconds) {
         foam.push({mark.from, mark.to, sign * (mark.width + mark.spreads * mark.ageFrom), sign * (mark.width + mark.spreads * mark.ageTo), left(mark.ageFrom), left(mark.ageTo)});
     }
     m_water.setFoam(foam.span());
+    m_water.setDry(dry);
     // Bodies are shown a little behind the last step, and so are the waves that carry them.
     m_water.setTime(m_fields.time - static_cast<f64>((1.0f - alpha) * stepSeconds));
     m_all.each<const WaterSurface>([&](Entity entity, const WaterSurface& water) {

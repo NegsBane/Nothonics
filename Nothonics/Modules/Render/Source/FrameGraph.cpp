@@ -1,5 +1,6 @@
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Render/FrameGraph.h>
+#include <Nothonics/Render/GpuProfiler.h>
 
 namespace nt::render {
 
@@ -172,6 +173,7 @@ FgBuffer FrameGraph::importBuffer(rhi::Buffer* buffer, ResourceState state, Reso
 void FrameGraph::addPass(const char* name, Setup setup, Execute execute) {
     Pass pass;
     pass.name = name;
+    pass.label = name;
     pass.execute = static_cast<Execute&&>(execute);
     m_passes.push(static_cast<Pass&&>(pass));
     Builder builder;
@@ -469,11 +471,15 @@ void FrameGraph::execute(rhi::CommandList* frameCommands) {
             if (segments[earlier].queue == segments[s].queue && !submitted[earlier] && lists[earlier]) submitSegment(earlier);
         }
         rhi::CommandList* commands = listFor(s);
+        // The profiler's queries are reset on the frame's list: only there can they be written.
+        const bool timed = profiler && commands == frameCommands;
+        if (timed) profiler->begin(commands, pass.label);
         rhi::cmdBeginMarker(commands, pass.name.cStr());
         transition(commands, pass, p);
         context.m_commands = commands;
         pass.execute(context);
         rhi::cmdEndMarker(commands);
+        if (timed) profiler->end(commands);
     }
     // Imported resources leave in their final states (recorded on the frame's list).
     {

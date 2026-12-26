@@ -500,6 +500,7 @@ Command DungeonDemo::wander(f32 dt) {
 void DungeonDemo::note(Vec3 at, StringView text) { engine().overlay().note(at, text, {.color = ui::Color::hex(0xFFD98A), .size = 36.0f, .seconds = 2.2f, .rise = 0.25f}); }
 
 void DungeonDemo::frame(f32 dt) {
+    m_medieval.update();
     m_slow = max(m_slow - dt, 0.0f);
     const f32 pace = (m_slowMotion ? 0.25f : 1.0f) * (m_slow > 0.0f ? 0.35f : 1.0f), scaled = dt * pace;
     engine().setTimeScale(static_cast<f64>(pace));

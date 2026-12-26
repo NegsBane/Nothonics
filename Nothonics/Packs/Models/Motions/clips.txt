@@ -1,0 +1,97 @@
+Chest_Open                     42 frames   1.40 s            
+ClimbUp_1m_RM                  21 frames   0.70 s      moves 
+Consume                        41 frames   1.37 s            
+Crouch_Fwd_Loop                60 frames   2.00 s loop       -0.00, -0.69 m/s
+Crouch_Idle_Loop               88 frames   2.93 s loop       
+Dance_Loop                     30 frames   1.00 s loop       
+Dash_Fwd                       23 frames   0.77 s loop       0.00, -3.38 m/s
+Death01                        73 frames   2.43 s            
+Driving_Loop                   50 frames   1.67 s loop       
+Farm_Harvest                   76 frames   2.53 s            
+Farm_PlantSeed                 84 frames   2.80 s            
+Farm_Watering                 115 frames   3.83 s            
+Fixing_Kneeling               157 frames   5.23 s            
+Hit_Chest                      11 frames   0.37 s            
+Hit_Head                       14 frames   0.47 s            
+Hit_Knockback                  26 frames   0.87 s            
+Hit_Knockback_RM               26 frames   0.87 s      moves 
+Idle_FoldArms_Loop             75 frames   2.50 s loop       
+Idle_Lantern_Loop              75 frames   2.50 s loop       
+Idle_Loop                      75 frames   2.50 s loop       
+Idle_No_Loop                   75 frames   2.50 s loop       
+Idle_Rail_Call                 76 frames   2.53 s            
+Idle_Rail_Loop                 75 frames   2.50 s loop       
+Idle_Shield_Break              33 frames   1.10 s            
+Idle_Shield_Loop               75 frames   2.50 s loop       
+Idle_TalkingPhone_Loop         88 frames   2.93 s loop       
+Idle_Talking_Loop              88 frames   2.93 s loop       
+Idle_Torch_Loop                38 frames   1.27 s loop       
+Interact                       61 frames   2.03 s            
+Jog_Fwd                        24 frames   0.80 s loop       0.00, -2.67 m/s
+Jog_Fwd_Loop                   28 frames   0.93 s loop       0.00, -5.93 m/s
+Jump_Land                      39 frames   1.30 s            
+Jump_Loop                      75 frames   2.50 s loop       
+Jump_Start                     41 frames   1.37 s            
+LayToIdle                      47 frames   1.57 s            
+Melee_Hook                     15 frames   0.50 s            
+Melee_Hook_Rec                 19 frames   0.63 s            
+NinjaJump_Idle_Loop            60 frames   2.00 s loop       
+NinjaJump_Land                 39 frames   1.30 s            
+NinjaJump_Start                30 frames   1.00 s            
+OverhandThrow                  41 frames   1.37 s            
+PickUp_Table                   26 frames   0.87 s            
+Pistol_Aim_Down                 6 frames   0.20 s            
+Pistol_Aim_Neutral              6 frames   0.20 s            
+Pistol_Aim_Up                   6 frames   0.20 s            
+Pistol_Idle_Loop               50 frames   1.67 s loop       
+Pistol_Reload                  51 frames   1.70 s            
+Pistol_Shoot                   20 frames   0.67 s            
+Punch_Cross                    31 frames   1.03 s            
+Punch_Enter                    27 frames   0.90 s            
+Punch_Jab                      27 frames   0.90 s            
+Push_Loop                      80 frames   2.67 s loop       -0.00, -0.30 m/s
+Roll                           45 frames   1.50 s            
+Roll_RM                        45 frames   1.50 s      moves 
+Run_Back                       20 frames   0.67 s loop       0.00, 0.97 m/s
+Run_Fwd                        24 frames   0.80 s loop       0.00, -1.67 m/s
+Run_Left                       18 frames   0.60 s loop       -1.39, 0.00 m/s
+Run_Right                      19 frames   0.63 s loop       1.39, 0.00 m/s
+Shield_Dash_RM                 34 frames   1.13 s      moves 
+Shield_OneShot                 26 frames   0.87 s            
+Sitting_Enter                  40 frames   1.33 s            
+Sitting_Exit                   32 frames   1.07 s            
+Sitting_Idle_Loop              50 frames   1.67 s loop       
+Sitting_Talking_Loop           88 frames   2.93 s loop       
+Slide_Exit                     16 frames   0.53 s            
+Slide_Loop                     60 frames   2.00 s loop       
+Slide_Start                    26 frames   0.87 s            
+Spell_Simple_Enter             17 frames   0.57 s            
+Spell_Simple_Exit              14 frames   0.47 s            
+Spell_Simple_Idle_Loop         63 frames   2.10 s loop       
+Spell_Simple_Shoot             16 frames   0.53 s            
+Sprint_Loop                    20 frames   0.67 s loop       -0.00, -8.96 m/s
+Swim_Fwd_Loop                  40 frames   1.33 s loop       
+Swim_Idle_Loop                100 frames   3.33 s loop       
+Sword_Attack                   47 frames   1.57 s            
+Sword_Attack_RM                47 frames   1.57 s      moves 
+Sword_Block                    38 frames   1.27 s      moves 
+Sword_Dash_RM                  48 frames   1.60 s      moves 
+Sword_Idle                     51 frames   1.70 s            
+Sword_Regular_A                14 frames   0.47 s      moves 
+Sword_Regular_A_Rec            30 frames   1.00 s      moves 
+Sword_Regular_B                17 frames   0.57 s      moves 
+Sword_Regular_B_Rec            32 frames   1.07 s      moves 
+Sword_Regular_C                61 frames   2.03 s      moves 
+Sword_Regular_Combo            91 frames   3.03 s      moves 
+TreeChopping_Loop              29 frames   0.97 s loop       
+Walk_Back                      33 frames   1.10 s loop       0.00, 0.64 m/s
+Walk_Carry_Loop                60 frames   2.00 s loop       0.00, -0.67 m/s
+Walk_Formal_Loop               40 frames   1.33 s loop       -0.00, -1.06 m/s
+Walk_Fwd                       39 frames   1.30 s loop       0.00, -0.82 m/s
+Walk_Left                      36 frames   1.20 s loop       -0.54, 0.00 m/s
+Walk_Loop                      40 frames   1.33 s loop       -0.00, -1.06 m/s
+Walk_Right                     36 frames   1.20 s loop       0.54, 0.00 m/s
+Yes                            76 frames   2.53 s            
+Zombie_Idle_Loop               40 frames   1.33 s loop       
+Zombie_Scratch                 55 frames   1.83 s            
+Zombie_Walk_Fwd_Loop           40 frames   1.33 s loop       0.00, -1.02 m/s

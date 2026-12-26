@@ -1,0 +1,37 @@
+// Writes the materials as the engine reads them, Assets/Materials/<Name>.material, from the folders with their pictures and
+// material.json: node materials.cjs
+const fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '../Assets/Materials');
+const names = fs.readdirSync(root, {withFileTypes: true}).filter(e => e.isDirectory()).map(e => e.name);
+// Thin things whose back is lit like their front
+const leafy = /^(Plants_|People_Leaves|People_Hair|Hair$|Creatures_(Leaves|Feather|FireFeather)|Beasts_Feather|Rocks_Grass|Web$)/;
+let written = 0;
+for (const name of names) {
+    const folder = path.join(root, name), about = JSON.parse(fs.readFileSync(path.join(folder, 'material.json'), 'utf8'));
+    const picture = kind => ['.jpg', '.png'].map(e => kind + e).find(f => fs.existsSync(path.join(folder, f)));
+    const m = {metallic: 1, roughness: 1}; // the pictures say it
+    const use = (key, kind) => { const f = picture(kind); if (f) m[key] = `${name}/${f}`; return f; };
+    use('baseColorTexture', 'Color');
+    if (!use('metalRoughTexture', 'ORM')) m.metallic = 0, m.roughness = 0.8;
+    use('normalTexture', 'Normal');
+    if (about.normalScale) m.normalScale = about.normalScale;
+    if (about.meters && about.meters !== 1) m.uvScale = +(1 / about.meters).toFixed(5);
+    if (about.emissive) {
+        m.emissive = about.emissive;
+        use('emissiveTexture', 'Emissive');
+        m.emissiveIntensity = 1000;
+    }
+    if (about.transparent) m.transparent = true;
+    else if (about.alphaTest) {
+        m.alphaTest = true;
+        if (typeof about.alphaTest === 'number' && about.alphaTest !== 0.5) m.alphaCutoff = about.alphaTest;
+    }
+    if (about.atlas) m._atlas = true;
+    if (about.doubleSided) m.doubleSided = true;
+    if (about.doubleSided && leafy.test(name)) m.leaf = true;
+    if (about.tintable) m._tintable = true;
+    const text = JSON.stringify(m, null, 2) + '\n', file = path.join(root, name + '.material');
+    if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) fs.writeFileSync(file, text), ++written;
+}
+for (const f of fs.readdirSync(root)) if (f.endsWith('.material') && !names.includes(f.slice(0, -9))) console.log(`${f}: its folder is gone`);
+console.log(`${names.length} materials, ${written} written`);

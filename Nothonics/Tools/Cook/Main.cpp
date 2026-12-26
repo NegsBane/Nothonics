@@ -60,9 +60,9 @@ int main(int argc, char** argv) {
     arguments.getU32("stream", settings.streamedTextureSize);
     settings.shaderCompiler = arguments.valueOr("slangc", "");
     settings.shaderInclude = arguments.valueOr("shaders", "");
-    u32 partMegabytes = 0;
-    arguments.getU32("parts", partMegabytes);
-    settings.partSize = min(partMegabytes, 1024u) << 20;
+    f64 partMegabytes = 0.0;
+    arguments.getF64("parts", partMegabytes);
+    settings.partSize = static_cast<u32>(clamp(static_cast<f32>(partMegabytes), 0.0f, 1024.0f) * 1048576.0f);
     if (settings.maxTextureSize == 0) settings.maxTextureSize = 1;
 
     jobs::initialize();

@@ -1,0 +1,10 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Beasts_Fur/Color.png",
+  "metalRoughTexture": "Beasts_Fur/ORM.jpg",
+  "normalTexture": "Beasts_Fur/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "_tintable": true
+}

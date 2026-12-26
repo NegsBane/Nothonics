@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Rocks_DesertRock3/Color.jpg",
+  "metalRoughTexture": "Rocks_DesertRock3/ORM.jpg",
+  "normalTexture": "Rocks_DesertRock3/Normal.jpg"
+}

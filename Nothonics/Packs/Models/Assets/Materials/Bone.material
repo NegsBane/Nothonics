@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Bone/Color.jpg",
+  "metalRoughTexture": "Bone/ORM.jpg",
+  "normalTexture": "Bone/Normal.jpg",
+  "uvScale": 2
+}

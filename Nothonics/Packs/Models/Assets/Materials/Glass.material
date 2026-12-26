@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Glass/Color.jpg",
+  "metalRoughTexture": "Glass/ORM.jpg",
+  "normalTexture": "Glass/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

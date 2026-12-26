@@ -39,7 +39,14 @@ void drawInstances(FrameContext& f, FrameGraph::Context& ctx, DrawPass pass, u32
     const bool meshlets = f.meshlets;
     const bool shadow = pass == DrawPass::Shadow;
     bool bound = false;
-    for (const DrawGroup& g : f.drawGroups) {
+    const u32 groups = f.drawGroups.size();
+    for (u32 k = 0; k < groups; ++k) {
+        const DrawGroup& g = f.drawGroups[k];
+        // How many draws each view needs: all of the range, or what the CPU knows to be enough.
+        const auto countOf = [&](u32 view) { return f.drawBounds.empty() ? g.count : min(g.count, f.drawBounds[view * groups + k]); };
+        u32 most = 0;
+        for (u32 view = firstView; view < firstView + viewCount; ++view) most = max(most, countOf(view));
+        if (most == 0) continue;
         Pipeline* pipeline = drawPipeline(r, pass, g.group, meshlets, shadow ? 1 : f.samples);
         if (!pipeline) continue;
         cmdBindPipeline(cmd, pipeline);
@@ -68,14 +75,74 @@ void drawInstances(FrameContext& f, FrameGraph::Context& ctx, DrawPass pass, u32
             } else if (f.compact) {
                 const u64 counter = (static_cast<u64>(view) * gpu::kDrawGroups + g.group) * 4;
                 cmdDrawIndexedIndirectCount(cmd, ctx.buffer(f.h.args), offset, ctx.buffer(f.h.counts), counter, g.count, sizeof(gpu::DrawCommand));
-            } else {
-                cmdDrawIndexedIndirect(cmd, ctx.buffer(f.h.args), offset, g.count, sizeof(gpu::DrawCommand));
+            } else if (const u32 count = countOf(view); count > 0) {
+                cmdDrawIndexedIndirect(cmd, ctx.buffer(f.h.args), offset, count, sizeof(gpu::DrawCommand));
+                f.drawsIssued += count;
+                f.drawsSaved += g.count - count;
             }
         }
     }
 }
 
 void drawCamera(FrameContext& f, FrameGraph::Context& ctx, DrawPass pass) { drawInstances(f, ctx, pass, 0, f.occlusion ? 2 : 1); }
+
+namespace {
+
+// The planes of Culling.slang's sphereInFrustum, with the lengths of their normals.
+struct CullPlanes {
+    Vec4 planes[5];
+    f32 lengths[5];
+
+    explicit CullPlanes(const Mat4& m) {
+        const Vec4 r0 = m.row(0), r1 = m.row(1), r2 = m.row(2), r3 = m.row(3);
+        const Vec4 all[5] = {r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 - r2};
+        for (u32 i = 0; i < 5; ++i) planes[i] = all[i], lengths[i] = length(all[i].xyz());
+    }
+    bool holds(Vec3 center, f32 radius) const {
+        for (u32 i = 0; i < 5; ++i) {
+            if (dot(planes[i].xyz(), center) + planes[i].w < -radius * lengths[i]) return false;
+        }
+        return true;
+    }
+};
+
+} // namespace
+
+// Where the device cannot count the draws that culling leaves (WebGPU), a view records a draw for every instance of a
+// group, and those that were culled are empty. They still cost time, most of all in a browser. So the CPU says how many
+// there can be at most: it makes the tests of Culling.slang that need no picture, with a little room, so that it never
+// finds fewer than the GPU.
+void boundDraws(FrameContext& f) {
+    const Scene& scene = *f.scene;
+    const u32 groups = f.drawGroups.size(), shadows = f.shadowViews.size();
+    f.drawBounds.resize((2 + shadows) * groups);
+    for (u32& bound : f.drawBounds) bound = 0;
+    u8 slots[gpu::kDrawGroups] = {};
+    for (u32 k = 0; k < groups; ++k) slots[f.drawGroups[k].group] = static_cast<u8>(k);
+    const CullPlanes camera(f.constants.unjitteredViewProjection);
+    Array<CullPlanes> lights;
+    for (const Mat4& m : f.shadowViews) lights.push(CullPlanes(m));
+    for (u32 i = 0; i < scene.instanceHighWater(); ++i) {
+        const u32 draws = scene.instanceDraws(i);
+        const Vec4 sphere = scene.instanceSphere(i);
+        if (draws == 0 || !(sphere.w > 0.0f)) continue;
+        const u32 group = scene.instanceGroup(i), k = slots[group];
+        f32 radius = sphere.w;
+        if (group >= 4) radius += scene.material(scene.instanceMaterial(i)).displacement;
+        radius = radius * 1.01f + 0.01f;
+        const Vec3 center = sphere.xyz();
+        if ((scene.instanceLayers(i) & f.constants.layerMask) != 0 && camera.holds(center, radius)) {
+            f.drawBounds[k] += draws; // either phase may draw it
+            f.drawBounds[groups + k] += draws;
+        }
+        if (!scene.instanceCastsShadows(i)) continue;
+        for (u32 v = 0; v < shadows; ++v) {
+            const u32 layer = f.shadowLayers[v];
+            if (layer < kCascadeLayers && !f.cascadeVolumes[layer].mayCast(center, radius)) continue;
+            if (lights[v].holds(center, radius)) ++f.drawBounds[(2 + v) * groups + k];
+        }
+    }
+}
 
 namespace {
 

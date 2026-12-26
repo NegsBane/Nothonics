@@ -352,8 +352,8 @@ void CharacterController::moveWithGravity(Vec3 horizontalVelocity, f32 dt) {
     if (fall > 0.0f && climbed < 0.5f * fall) m_verticalSpeed = min(m_verticalSpeed, 0.0f);
 }
 
-void CharacterController::swim(Vec3 velocity, f32 dt) {
-    m_verticalSpeed += (velocity.y - m_verticalSpeed) * (1.0f - exp(-4.0f * dt)); // who falls in goes under first
+void CharacterController::swim(Vec3 velocity, f32 dt, f32 response) {
+    m_verticalSpeed += (velocity.y - m_verticalSpeed) * (1.0f - exp(-response * dt)); // who falls in goes under first
     m_inherited = {};
     m_grounded = false;
     move(Vec3{velocity.x, m_verticalSpeed, velocity.z} * dt, dt);

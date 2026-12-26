@@ -1,0 +1,10 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_Wing/Color.png",
+  "metalRoughTexture": "Creatures_Wing/ORM.jpg",
+  "normalTexture": "Creatures_Wing/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "_tintable": true
+}

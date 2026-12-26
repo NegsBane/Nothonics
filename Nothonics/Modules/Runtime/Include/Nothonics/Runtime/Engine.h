@@ -214,7 +214,8 @@ public:
     // Layers of bodies that nobody sees: they keep others out, but cameras, looks and arrows pass (the rim of a pond).
     u32 unseenLayers = 0;
     // What is in the way of a camera, for those in Cameras.h: bodies, Characters and terrain. `ignore`: whom it follows.
-    // Cameras that fly are kept out of everything, those that follow somebody only by what stays: loose things may pass.
+    // Cameras that fly are kept out of everything, those that follow somebody only by what stays: loose things
+    // may pass, but the walls of a ship around whoever is inside of it (SailingVessel::dry) do not let it out.
     gameplay::CameraHit cameraTouches(Vec3 from, Vec3 to, f32 radius, Entity ignore = {}) const;
     // `ignoreAlso`: others that may stand in between, such as companions.
     f32 cameraBlocked(Vec3 from, Vec3 to, f32 radius, Entity ignore = {}, Span<const Entity> ignoreAlso = {}) const;

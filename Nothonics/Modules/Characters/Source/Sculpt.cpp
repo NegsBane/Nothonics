@@ -108,6 +108,7 @@ void Sculptor::growLayer(const Layer& layer, geometry::Mesh& mesh) const {
         const Vec3 a = m_bind[blob.joint].transformPoint(blob.a), b = m_bind[blob.joint].transformPoint(blob.b);
         low = min(low, min(a, b) - Vec3{r}), high = max(high, max(a, b) + Vec3{r});
     }
+    if (low.x > high.x) return; // nothing in it: a flying head has no body
     constexpr u32 kBlock = 4;
     const f32 h = layer.step * detail;
     const Vec3 size = (high - low) / h;

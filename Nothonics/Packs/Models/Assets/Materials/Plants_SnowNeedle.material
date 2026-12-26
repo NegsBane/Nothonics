@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_SnowNeedle/Color.png",
+  "metalRoughTexture": "Plants_SnowNeedle/ORM.jpg",
+  "normalTexture": "Plants_SnowNeedle/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

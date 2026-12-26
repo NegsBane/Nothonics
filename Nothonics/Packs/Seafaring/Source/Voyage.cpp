@@ -53,6 +53,14 @@ bool Voyage::nearHelm(const FrayMember& who) const {
     return m_engine && ship.aboard(who.feet() + Vec3{0, 0.2f, 0}) && ship.station(who.feet(), 1.8f).kind == Ship::Station::Kind::Helm;
 }
 
+bool Voyage::nearDoor(const FrayMember& who) const { return m_engine && ship.nearDoor(who.feet()); }
+
+bool Voyage::below(const FrayMember& who) const {
+    if (!m_engine || !ship.aboard(who.feet() + Vec3{0, 0.2f, 0})) return false;
+    const Vec3 p = ship.toShip(who.feet());
+    return p.y < kDeckHeight - 0.9f || (p.z > kQuarterFront + 0.1f && p.y < kQuarterdeck - 1.0f);
+}
+
 void Voyage::takeHelm(FrayMember& who) {
     const Ship::Station helm = ship.station(ship.toWorld({0, kQuarterdeck, 6.0f}), 4.0f);
     if (helm.kind != Ship::Station::Kind::Helm || !who.fighter) return;
@@ -102,7 +110,10 @@ void Voyage::update(f32 dt) {
             if (helm.kind != Ship::Station::Kind::Helm) takeHelm(*who);
         }
         who->leader = 0, who->post = post;
+        // Whoever was left below the deck finds no way straight up: they are at work again when they have tried for a while
+        hand.away = who->led || wet || distance(who->feet(), post) < 2.0f ? 0.0f : hand.away + dt;
         if (who->led) continue;
+        if (hand.away > 9.0f) hand.away = 0.0f, who->fighter->person.teleport(post + Vec3{0, 0.1f, 0}, ship.yaw());
         // To the side of the ship, up, and to work again. Nobody is left behind
         if (wet) {
             const Vec3 p = ship.toShip(who->feet());

@@ -1,0 +1,7 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Furniture_Drawn/Color.jpg",
+  "metalRoughTexture": "Furniture_Drawn/ORM.jpg",
+  "normalTexture": "Furniture_Drawn/Normal.jpg"
+}

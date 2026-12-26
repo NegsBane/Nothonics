@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Cloth/Color.jpg",
+  "metalRoughTexture": "Cloth/ORM.jpg",
+  "normalTexture": "Cloth/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

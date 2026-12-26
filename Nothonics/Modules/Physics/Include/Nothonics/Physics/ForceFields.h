@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Nothonics/Core/Array.h>
+#include <Nothonics/Math/DrySpace.h>
 #include <Nothonics/Math/Waves.h>
 #include <Nothonics/Physics/World.h>
 
@@ -88,6 +90,11 @@ public:
     Vec3 windAt(Vec3 position) const;
     // False outside of any fluid's volume. The point is under water if it lies below the surface.
     bool fluidAt(Vec3 position, f32& surfaceHeight, Vec3* flow = nullptr) const;
+    // The insides of hulls, for the next step: bodies in there do not swim. fluidAt() does not know them, because the hull
+    // itself lies in the water. The Engine sets those of its SailingVessels.
+    void setDry(Span<const DryPlace> places);
+    Span<const DryPlace> dry() const { return m_dry.span(); }
+    bool dryAt(Vec3 position) const;
     // Of all Directional, Point and Whirl fields that are accelerations.
     Vec3 accelerationAt(Vec3 position) const;
 
@@ -113,6 +120,7 @@ private:
     Vec3 airSpeed(const ForceField& field, Vec3 position) const;
 
     Array<Slot> m_fields;
+    Array<DryPlace> m_dry;
     Array<Region> m_left; // by removed fields: what sleeps there must wake up
     u32 m_count = 0;
     Vec3 m_origin{}; // all shifts together: waves and gusts go on where they were

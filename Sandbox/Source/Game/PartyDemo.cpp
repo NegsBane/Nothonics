@@ -185,7 +185,7 @@ void PartyDemo::clear() {
     m_foes.clear();
     m_steed.destroy();
     m_place.clear();
-    m_land.clear();
+    m_land.clear(), m_embarks = false;
 }
 
 // To sea, where there is some near; or ashore again
@@ -198,8 +198,10 @@ void PartyDemo::sail(bool out) {
         if (!m_land.harbor(lead->feet(), at, yaw, unattended() ? 40 : 6)) return;
         if (!m_shipKit) {
             m_shipKit = makeUnique<packs::seafaring::ShipKit>();
-            if (!m_shipKit->make(engine())) return;
+            if (!m_shipKit->make(engine(), &m_placeKit.library)) return m_shipKit.reset();
         }
+        m_embarks = !m_shipKit->ready(); // its files take a moment: see frame()
+        if (m_embarks) return;
         m_leader.getOff();
         m_land.shores(false);
         m_voyage.create(engine(), *m_shipKit, at + Vec3{0, 0.1f, 0}, yaw, {});
@@ -289,6 +291,8 @@ void PartyDemo::sendAway() {
 }
 
 void PartyDemo::frame(f32 dt) {
+    m_things.update();
+    if (m_embarks && m_shipKit->update()) sail(true);
     Leader::Wish& wish = m_leader.wish;
     const Vec2 stick = m_move->vector();
     if (unattended()) {

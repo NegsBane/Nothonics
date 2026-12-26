@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Web/Color.png",
+  "metalRoughTexture": "Web/ORM.jpg",
+  "normalTexture": "Web/Normal.jpg",
+  "alphaTest": true,
+  "alphaCutoff": 0.35,
+  "doubleSided": true,
+  "leaf": true
+}

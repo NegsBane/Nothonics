@@ -58,6 +58,9 @@ void encodePng(const Image& image, Array<u8>& out, CompressionLevel level = Comp
 // JPEG with 8 bits per sample: baseline and progressive, any subsampling. Gray files give one channel, all
 // others RGB (CMYK is converted without a color profile). An orientation stored by a camera is not applied.
 bool decodeJpeg(Span<const u8> data, Image& out, String* error = nullptr);
+// U8 images: gray ones stay gray, alpha is left out. quality: 1 to 100, as everywhere. halfColor: colors at half the size,
+// which is not seen in pictures, but spoils normals and other numbers.
+void encodeJpeg(const Image& image, u32 quality, bool halfColor, Array<u8>& out);
 // TGA: palettes, 15 to 32 bit color and gray, with and without run-length compression.
 bool decodeTga(Span<const u8> data, Image& out, String* error = nullptr);
 // BMP: 1 to 32 bits per pixel, bit masks and run-length compression.

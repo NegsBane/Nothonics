@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_WillowLeaf/Color.png",
+  "metalRoughTexture": "Plants_WillowLeaf/ORM.jpg",
+  "normalTexture": "Plants_WillowLeaf/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_Water/Color.png",
+  "metalRoughTexture": "Plants_Water/ORM.jpg",
+  "normalTexture": "Plants_Water/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

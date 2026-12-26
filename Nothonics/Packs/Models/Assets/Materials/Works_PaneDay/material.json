@@ -1,0 +1,9 @@
+{
+ "meters": 0.8,
+ "emissive": [
+  0.42,
+  0.47,
+  0.5
+ ],
+ "normalScale": 0.5
+}

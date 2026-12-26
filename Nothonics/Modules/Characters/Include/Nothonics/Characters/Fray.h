@@ -7,7 +7,8 @@
 
 // Many against many: fighters and creatures on any number of sides. Blades, bites, arrows and spells meet whoever is in their
 // way, and those whom no player leads fight by themselves: they follow their leader, choose somebody, come around him, take
-// turns, block, dodge and keep their distance when they shoot.
+// turns so that blows come one after the other, block, dodge, make as if to strike, step back out of reach after their
+// blows, beat down a guard that stays up, and keep their distance when they shoot.
 //
 //   Fray fray;
 //   fray.create(engine, rules);                     // rules: a FrayRules of the game, who knows what a blow is worth
@@ -82,6 +83,10 @@ private:
     Fray* fray = nullptr;
     SmashingBlade smash;
     f32 rest = 0.6f, choose = 0.0f, react = 0.0f, guard = 0.0f, circle = 1.0f, circles = 0.0f, stuck = 0.0f, roam = 0.0f, fear = 0.0f;
+    f32 beset = 9.0f;   // seconds since somebody has set out to strike at it: the next one waits a moment
+    f32 backs = 0.0f;   // seconds that it steps back out of reach, after its blows
+    f32 feints = 0.0f;  // seconds until a blow that was only made as if is taken back
+    f32 watched = 0.0f; // seconds that its target has kept the guard up
     u32 attacks = 0, noticed = 0;
     Vec3 goal{}, next{}, was{};
     bool walks = false, runs = false, shooting = false;
@@ -133,9 +138,12 @@ public:
     // Whom a player means: near the way they look.
     FrayMember* aimed(const FrayMember& by, Vec3 from, Vec3 way, f32 far, f32 narrow = 0.94f);
     FrayMember* nearest(const FrayMember& to, f32 far, bool awakeOnly = false);
+    // The blows that have hurt somebody in the last update(), for cameras and whatever else wants to feel them.
+    Span<const Strike> landed() const { return m_landed.span(); }
     bool fighting(u32 side) const; // somebody who is awake is after them
 
     u32 turns = 2;     // how many attack the same one at a time
+    f32 between = 0.4f; // seconds from one of them setting out to the next
     bool frozen = false; // nobody thinks
     runtime::Engine* engine() const { return m_engine; }
 
@@ -155,6 +163,7 @@ private:
     FrayRules* m_rules = nullptr;
     Array<UniquePtr<FrayMember>> m_members;
     Array<Strike> m_strikes; // that are still to be settled
+    Array<Strike> m_landed;  // that have hurt somebody in this frame
     Array<Shot> m_shots;
     struct Stuck {
         ecs::Entity shown;

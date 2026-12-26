@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Water/Color.jpg",
+  "metalRoughTexture": "Water/ORM.jpg",
+  "normalTexture": "Water/Normal.jpg",
+  "uvScale": 0.5
+}

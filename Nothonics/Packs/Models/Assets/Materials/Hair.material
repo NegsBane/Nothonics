@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Hair/Color.jpg",
+  "metalRoughTexture": "Hair/ORM.jpg",
+  "normalTexture": "Hair/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

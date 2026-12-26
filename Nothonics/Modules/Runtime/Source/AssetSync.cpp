@@ -536,8 +536,8 @@ void completeEffect(EffectData& effect) {
     }
 }
 
-void groundLayers(const GroundAsset& ground, render::TerrainMaterial (&layers)[4]) {
-    for (u32 l = 0; l < 4 && l < ground.land.layers.size(); ++l) {
+void groundLayers(const GroundAsset& ground, render::TerrainMaterial (&layers)[render::kTerrainLayers]) {
+    for (u32 l = 0; l < render::kTerrainLayers && l < ground.land.layers.size(); ++l) {
         const terrain::MaterialLayer& from = ground.land.layers[l];
         render::TerrainMaterial& to = layers[l];
         to = {from.color, from.roughness};

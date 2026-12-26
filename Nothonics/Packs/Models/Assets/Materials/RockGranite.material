@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "RockGranite/Color.jpg",
+  "metalRoughTexture": "RockGranite/ORM.jpg",
+  "normalTexture": "RockGranite/Normal.jpg",
+  "uvScale": 0.5
+}

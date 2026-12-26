@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Rope/Color.jpg",
+  "metalRoughTexture": "Rope/ORM.jpg",
+  "normalTexture": "Rope/Normal.jpg",
+  "uvScale": 4.16667
+}

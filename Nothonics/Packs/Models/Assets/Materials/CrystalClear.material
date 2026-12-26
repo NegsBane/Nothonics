@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "CrystalClear/Color.jpg",
+  "metalRoughTexture": "CrystalClear/ORM.jpg",
+  "normalTexture": "CrystalClear/Normal.jpg",
+  "_tintable": true
+}

@@ -25,6 +25,7 @@ struct VertexOut {
     uint material : MATERIAL; // the upper byte: the instance's cross-fade (Common.slang). Integers are flat (Slang adds it; an explicit qualifier breaks WGSL output)
     uint instance : INSTANCE;
     float2 lightmapUv : LIGHTMAP_UV;
+    float3 color : VERTEX_COLOR;
 };
 
 struct MeshVertex {
@@ -36,6 +37,7 @@ struct MeshVertex {
     uint material;
     uint instance;
     float2 lightmapUv;
+    float3 color;
 };
 
 #if NT_MATERIAL_VERTEX
@@ -54,6 +56,7 @@ MeshVertex placeVertex(Vertex v, GpuInstance instance, uint drawInstance) {
     out.instance = drawInstance & kInstanceMask;
     out.lightmapUv = v.lightmapUv * instance.baked[0].xy + instance.baked[0].zw; // means nothing without a lightmap
     out.material = instance.material | (drawInstance & ~kInstanceMask);
+    out.color = vertexColor(v);
 #if NT_MATERIAL_VERTEX
     const GpuMaterial m = gMaterials[instance.material];
     float3 previousNormal = out.normal;
@@ -86,6 +89,7 @@ VertexOut meshVertex(uint vertexIndex : SV_VertexID, NT_INSTANCE_INPUTS) {
     out.material = v.material;
     out.instance = v.instance;
     out.lightmapUv = v.lightmapUv;
+    out.color = v.color;
     return out;
 }
 
@@ -112,11 +116,15 @@ struct MaterialInput {
 void materialPixel(inout Surface s, MaterialInput input);
 #endif
 
+// A pixel in a hole of the material's picture: between the leaves of a branch, the bars of a fence.
+bool cutOut(GpuMaterial m, float alpha) { return (m.flags & kMaterialAlphaTest) != 0 && alpha < m.alphaCutoff; }
+
+// For cutOut alone: the picture is only looked up where it can have holes. Shadows of walls and trunks need none.
 float materialAlpha(GpuMaterial m, float2 uv) {
     float alpha = m.baseColor.a;
     const float2 scaled = uv * m.uvScale;
     const UvGradients g = uvGradients(scaled);
-    if (m.baseColorTexture != kNoTexture) alpha *= sampleColor(m.baseColorTexture, scaled, g).a;
+    if ((m.flags & kMaterialAlphaTest) != 0 && m.baseColorTexture != kNoTexture) alpha *= sampleColor(m.baseColorTexture, scaled, g).a;
     return alpha;
 }
 
@@ -144,11 +152,21 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
     s.view = normalize(gFrame.cameraPosition.xyz - input.world);
     float4 base = m.baseColor;
     if (m.baseColorTexture != kNoTexture) base *= sampleColor(m.baseColorTexture, uv, g);
-    s.albedo = base.rgb;
+    s.albedo = base.rgb * input.color;
     s.alpha = base.a;
     s.metallic = m.metallic;
     s.roughness = m.roughness;
     s.occlusion = 1.0;
+#if !NT_MATERIAL_SURFACE
+    // Most pixels of leaves are holes, and many leaves lie over each other: a hole needs nothing else of the material.
+    // (A material shader may still close it.)
+    if (cutOut(m, s.alpha)) {
+        s.emissive = float3(0.0);
+        s.normal = geometricNormal;
+        s.baked = float4(0.0);
+        return s;
+    }
+#endif
     if (m.metalRoughTexture != kNoTexture) {
         const float4 mr = sampleData(m.metalRoughTexture, uv, g);
         s.occlusion = lerp(1.0, mr.r, m.occlusionStrength);
@@ -159,7 +177,7 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
     if (m.emissiveTexture != kNoTexture) s.emissive *= sampleColor(m.emissiveTexture, uv, g).rgb;
     float3 n = normalize(input.normal);
     const bool mirrored = abs(input.tangent.w) > 1.5;
-    if (frontFacing == mirrored && (m.flags & kMaterialDoubleSided) != 0) n = -n;
+    if (frontFacing == mirrored && (m.flags & (kMaterialDoubleSided | kMaterialLeaf)) == kMaterialDoubleSided) n = -n;
     if (m.normalTexture != kNoTexture) {
         float3 t = normalize(input.tangent.xyz - n * dot(n, input.tangent.xyz));
         const float3 b = cross(n, t) * sign(input.tangent.w);
@@ -207,7 +225,7 @@ void depthFragment(VertexOut input) {
 #else
     const float alpha = materialAlpha(m, input.uv); // outside the branch: it takes derivatives
 #endif
-    if ((m.flags & kMaterialAlphaTest) != 0 && alpha < m.alphaCutoff) discard;
+    if (cutOut(m, alpha)) discard;
 }
 
 // Marks for outlines: the number of the instance's outline style.
@@ -219,7 +237,7 @@ float4 markFragment(VertexOut input) : SV_Target {
 #else
     const float alpha = materialAlpha(m, input.uv);
 #endif
-    if ((m.flags & kMaterialAlphaTest) != 0 && alpha < m.alphaCutoff) discard;
+    if (cutOut(m, alpha)) discard;
     return float4(float(gPush.shadowLayer) / 255.0, 0.0, 0.0, 1.0);
 }
 
@@ -228,7 +246,7 @@ float4 markFragment(VertexOut input) : SV_Target {
 float4 depthNormalFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) : SV_Target {
     const Surface s = materialSurface(input, frontFacing);
     const GpuMaterial m = materialOf(input);
-    if (hidden(input) || ((m.flags & kMaterialAlphaTest) != 0 && s.alpha < m.alphaCutoff)) discard;
+    if (hidden(input) || cutOut(m, s.alpha)) discard;
     return float4(encodeOctahedral(s.normal), s.roughness, s.metallic);
 }
 
@@ -241,12 +259,18 @@ struct ForwardOut {
 ForwardOut forwardFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
     Surface s = materialSurface(input, frontFacing);
     const GpuMaterial m = materialOf(input);
-    if (hidden(input) || ((m.flags & kMaterialAlphaTest) != 0 && s.alpha < m.alphaCutoff)) discard;
+    const bool gone = hidden(input) || cutOut(m, s.alpha);
+    if (gone) discard;
+    ForwardOut out;
+    out.color = float4(0.0);
+    out.motion = float2(0.0);
+    // Where a discarded pixel is still worked out to the end (WGSL), it is at least not lit: holes of leaves in front
+    // of what is seen are most of the pixels of a forest.
+    if (gone) return out;
     const float viewDepth = -mul(gFrame.view, float4(input.world, 1.0)).z;
     float3 color = (m.flags & kMaterialUnlit) != 0 ? s.albedo + s.emissive : shadeSurface(s, input.position.xy, viewDepth);
     const float4 fog = heightFog(input.world);
     color = color * fog.a + fog.rgb;
-    ForwardOut out;
     out.color = float4(color, (m.flags & kMaterialTransparent) != 0 ? s.alpha : 1.0);
     out.motion = motionVector(input);
     return out;
@@ -268,7 +292,7 @@ float3 bakedColor(Surface s) { return s.baked.rgb * diffuseColor(s) * s.occlusio
 GBufferOut gbufferFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
     Surface s = materialSurface(input, frontFacing);
     const GpuMaterial m = materialOf(input);
-    if (hidden(input) || ((m.flags & kMaterialAlphaTest) != 0 && s.alpha < m.alphaCutoff)) discard;
+    if (hidden(input) || cutOut(m, s.alpha)) discard;
     GBufferOut out;
     out.albedo = float4(s.albedo, s.occlusion);
     out.normal = encodeOctahedral(s.normal);
@@ -293,6 +317,7 @@ VertexOut shadowVertex(uint vertexIndex : SV_VertexID, NT_INSTANCE_INPUTS) {
     out.material = v.material;
     out.instance = v.instance;
     out.lightmapUv = v.lightmapUv;
+    out.color = v.color;
     return out;
 }
 
@@ -311,7 +336,7 @@ struct TiledGBufferOut {
 TiledGBufferOut tiledGbufferFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
     Surface s = materialSurface(input, frontFacing);
     const GpuMaterial m = materialOf(input);
-    if (hidden(input) || ((m.flags & kMaterialAlphaTest) != 0 && s.alpha < m.alphaCutoff)) discard;
+    if (hidden(input) || cutOut(m, s.alpha)) discard;
     TiledGBufferOut out;
     out.albedo = float4(s.albedo, s.occlusion);
     out.normal = encodeOctahedral(s.normal);

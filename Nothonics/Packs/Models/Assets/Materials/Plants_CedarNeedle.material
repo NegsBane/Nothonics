@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_CedarNeedle/Color.png",
+  "metalRoughTexture": "Plants_CedarNeedle/ORM.jpg",
+  "normalTexture": "Plants_CedarNeedle/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

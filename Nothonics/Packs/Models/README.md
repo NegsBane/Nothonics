@@ -1,0 +1,111 @@
+# Models
+
+Models for games with castles, forests, villages, caves and what lives there: several versions of everything, so that no two
+places look alike. They are made in Blender by the scripts in `Blender/`, which are their source: change a script and run it
+again, and never edit a finished file.
+
+```bash
+cd Blender
+bash bl.sh Tables.py                                  # makes its models; runs a few at a time, others wait
+bash bl.sh shots.py tables.png turns=-35,145 'Furniture/Table_*'   # pictures of the finished files
+node check.cjs Furniture/Table                        # what the rules forbid
+```
+
+## In a game
+
+```
+nt_add_game(MyGame PACKS Models SOURCES ...)
+```
+```cpp
+#include <Nothonics/Packs/Models/ModelLibrary.h>
+
+packs::models::ModelLibrary models;
+models.create(engine);
+models.place("Trees/Oak", luck, Transform::fromTranslation({4, 0, -6}));   // the same luck: always the same tree
+models.update(whereThePlayerIs);                                           // each frame
+```
+
+- **`ModelLibrary`** places models and makes materials. Nothing waits for files: what is placed is seen as soon as it has arrived, and
+  `waiting()` says how many have not, for a loading screen. A `Wish` has the colors and more. In the distance, simpler ones take over.
+  `placeBreakable` makes things that break into their boards and shards, `frost` puts snow on leaves, and `shine` says how bright a
+  material glows: `shine("Works_Pane", 1)` lights the windows at night.
+- **`Houses`** adds buildings that people go into: doors open for them, ladders can be climbed, and `way` leads to every floor. `inside` says
+  whether somebody has a roof over their head.
+- **`Wardrobe`** dresses people and shapes animals by the words of `FolkLook` and `CreatureLook`, from the heads, hair, clothes and bodies here.
+  The word `helmet` is one of four kinds of them (`SkullCap`, `Helmet`, `Sallet`, `CrestedHelm`): light caps with light clothes, closed ones with
+  armor, now and then one that marks a leader, and only what fits the face. `Blender/People_Helmets.py` makes them.
+
+Other packs use these when a game has them: Medieval for what breaks, Places for dungeons, towns and open country, Seafaring for its ship.
+
+**Small and many.** `Plants/Meadow`, `WildFlowers`, `Sapling`, `YoungPine` and `DeadWood` (`Blender/Wild.py`) cover open country by the
+thousand (`places::Cover`), and the animals in `Wildlife/` (`Blender/Wildlife.py`: `Songbird`, `Rook`, `Gull`, `Raptor`, `Butterfly`,
+`Firefly`, `Frog`, `Minnow`) are seen from some steps away: 8 to 400 triangles each, and nothing to bump into. What flies has the nodes
+`body`, `wingL` (at -x) and `wingR`, with the wings spread flat and their origin at the shoulder: `places::Wildlife` turns them.
+
+## Motions
+
+People whom the `Wardrobe` dresses also get recorded motion (`PersonKit::motions`): they walk, run, back away, step aside,
+crouch, jump and roll as people do, instead of taking computed steps. It is one small file, `Assets/Motions/Human.motions`,
+made by the tools in [Motions](Motions/README.md), which also says where the motion comes from and under which licenses.
+`Wardrobe::motions()` gives it to whoever makes people without the wardrobe.
+
+## Files
+
+- `Assets/Models/<Group>/<Kind>_<n>.glb`: n = 1, 2, 3 … are versions of the same thing. A game picks one by chance, so all of
+  them have the same purpose, about the same size, the same origin and front, and the same named parts.
+- `Assets/Models/<Group>/<Kind>_<n>_far.glb`: only for plants and very large things: what is shown in the distance.
+- `Assets/Materials/<Name>/`: `material.json`, `Color.jpg` (`.png` if it has holes), `Normal.jpg` (OpenGL, green up) and `ORM.jpg`
+  (occlusion, roughness, metal in red, green, blue).
+
+`material.json`: `meters` (how much of the world the picture covers), and only where needed `tintable`, `alphaTest`, `doubleSided`,
+`emissive` (r, g, b), `normalScale`, `atlas` (many pictures in one: stays larger on the Web). A material that glows only in places also has `Emissive.jpg`,
+which is multiplied by `emissive`.
+
+After a change in `Blender/`: `node index.cjs` writes the list of all kinds (`Source/Index.inl`) and the shapes to bump into, `node materials.cjs` the
+materials for the engine, `bash bl.sh Shards.py` what breakable things fall into, and `node rooms.cjs <Kind>` walks through a building.
+
+## Rules for models
+
+1. **Meters.** In Blender z is up and **-y is the front**, which becomes +z in the engine. The origin is on the ground, in the middle.
+   What stands against a wall has its back to +y. What lies in the ground may go a little below 0.
+2. **No textures in the files.** Materials are named, as `WoodOak`; the library has the pictures. `Cloth@main` means: the pale
+   library material `Cloth`, multiplied by the color that the game calls `main`.
+3. **Texture coordinates are in meters**, so that grain and stones have the right size everywhere. Only a material that was made for one
+   model alone uses 0 to 1 (`meters` is then 1).
+4. **Vertex colors** hold soft shadows in corners and gaps (`shade()`, which `export()` calls).
+5. **Parts that move are nodes of their own**, with the origin where they turn: `lid`, `door`, `wheel`. All that never moves is one node.
+   What breaks is made of closed solid pieces, each a node (`board1`, `hoop2`), at most about 30.
+6. **Empty nodes mark places:** `fire`, `smoke`, `light`, `seat`, `grip`.
+7. **Triangles:** small things 200 to 2,000, furniture 1,000 to 5,000, large works 3,000 to 12,000, landmarks and bodies up to 25,000.
+   Spend them on the outline and on what is close to the eye. The engine makes levels of detail by itself.
+8. **At least three versions of each kind**, which differ in shape, not only in a number: another way to build it, more worn,
+   richer, repaired, with other things on it.
+
+## Rooms: what looks as if one could go in, one can
+
+This holds for buildings, towers, barns, tents, ships and everything else with a door, a stair, a loft or windows of an upper floor.
+Everything is made for people of 1.8 m, and lets those of 2.1 m pass (0.35 m from their middle to each side). What nobody can enter
+must not look like it: then it is plainly too low, or shut for good (a locker, a cover, a wall).
+
+- **Measures.** Doors are open for at least 1.0 × 2.1 m. Rooms are 2.3 m high or more, and 2.1 m under beams and over stairs; under a
+  roof this is needed along the way, not up to its edge. Ways between things are at least 0.9 m wide. As many floors inside as the windows show outside.
+- **Stairs** are at least 0.9 m wide and at most 40 degrees steep (45 in towers), and end on a floor with room to stand. **Ladders** only
+  where no stair fits: lofts, hatches, watchtowers.
+- **`<Kind>_<n>.glb`** is what is seen from outside. Each door is a hole in the wall with a leaf of its own: a node `leaf1`, `leaf2` …,
+  origin at the hinge, which has room to swing.
+- **`<Kind>_<n>_inside.glb`**, loaded only when somebody is near: inner walls, floors, ceilings, stairs, posts, hearth. Nodes `floor0`,
+  `floor1` … so that a game can hide what is above.
+- **`<Kind>_<n>_solid.glb`**, never seen: what people bump into and walk on, both outside and inside, as few closed boxes and wedges as
+  possible (at most about 150). A stair is a wedge here. Doorways are open: the leaves are not in it.
+- **Furniture is not modeled again.** Empty nodes `put_Table`, `put_Bed`, `put_Chest` (`put_<Kind>`, further ones `put_<Kind>.001`) say what
+  stands where, so that no two houses look alike: the game takes any version of that kind.
+- Further empty nodes: `ladder1_a` where one stands at its foot and `ladder1_b` where one stands at its top, both turned the way one looks
+  while climbing; `light`, `fire`, `smoke` as everywhere; `door` in front of the main door.
+
+## Look
+
+Weathered, solid and believable, a little larger than life: thick wood, uneven edges, hand-made joints, iron that somebody
+hammered. Rich but natural colors. Things show how they were made and what they are used for: pegs, nails, ropes, chips, soot,
+patches. Nothing is perfectly straight or new. Everything is original; there are no signs, letters or designs from anywhere else.
+
+How the parts of the ship replace those that the engine draws: [Ship.md](Ship.md).

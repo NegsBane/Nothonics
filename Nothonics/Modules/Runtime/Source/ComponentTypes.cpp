@@ -483,7 +483,15 @@ void character(Fields& f, Character& c) {
     f("keepsMomentum", c.desc.keepsMomentum);
     f("turnsWithGround", c.turnsWithGround);
     f("swimsAt", c.swimsAt);
+    f("climbSpeed", c.climbSpeed);
     f.group("filter", [&](Fields& in) { describe(in, c.desc.filter); });
+}
+
+void ladder(Fields& f, Ladder& l) {
+    f("foot", l.foot);
+    f("top", l.top);
+    f("reach", l.reach);
+    f("enabled", l.enabled);
 }
 
 void collider2D(Fields& f, Collider2D& c) {
@@ -605,6 +613,7 @@ void addEngineComponents(ComponentTypes& types) {
     types.add<ForceZone>("ForceZone", &forceZone);
     types.add<WaterSurface>("Water", &waterSurface);
     types.add<Character>("Character", &character);
+    types.add<Ladder>("Ladder", &ladder);
     types.add<Health>("Health", &health);
     types.add<HealthBar>("HealthBar", &healthBar);
     types.add<LightFlicker>("Flicker", &flicker);

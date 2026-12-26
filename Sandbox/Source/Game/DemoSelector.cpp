@@ -9,15 +9,16 @@ using ui::Color, ui::Rect;
 
 namespace {
 
-constexpr Color kBright = Color::hex(0xECEEF5), kMuted = Color::hex(0x9AA1B5), kAccent = Color::hex(0xFFC45C);
-constexpr Color kCard = Color::hex(0x1C202D), kCardEdge = Color::hex(0x2A3042), kChosen = Color::hex(0x323B58);
+constexpr Color kBright = Color::hex(0xECEEF5), kMuted = Color::hex(0x9AA1B5), kAccent = Color::hex(0xFFC45C), kAccentBright = Color::hex(0xFFD98A);
+constexpr Color kPanel = Color::hex(0x171A25), kEdge = Color::hex(0x2A3042), kChosen = Color::hex(0x323B58), kHover = Color::hex(0x222739);
+constexpr Color kOnAccent = Color::hex(0x1B1E28), kBar = Color::hex(0x59627E), kSoft = Color::hex(0xC3C8D6);
 
 // In units, which are pixels on a display at 100%
-constexpr f32 kMargin = 28.0f, kGap = 8.0f, kGroupGap = 14.0f, kHeading = 24.0f, kHeader = 84.0f, kFooter = 40.0f;
-constexpr f32 kLeastCard = 270.0f, kWidestCard = 380.0f, kPadding = 13.0f, kNameSize = 18.0f, kTextSize = 13.0f, kTextTop = 34.0f;
-constexpr u32 kMostColumns = 5;
-constexpr f32 kStill = 6.0f; // the mouse has to move by more than this to choose
-constexpr f32 kTypingPause = 1.2f;
+constexpr f32 kMargin = 24.0f, kHeader = 76.0f, kFooter = 38.0f, kPanelGap = 14.0f;
+constexpr f32 kListPad = 8.0f, kRow = 30.0f, kRowGap = 2.0f, kHeadingRow = 24.0f, kGroupGap = 8.0f, kNameSize = 15.0f, kHeadingSize = 12.0f, kBarRoom = 12.0f;
+constexpr f32 kInfoPad = 26.0f, kStartWide = 168.0f, kStartHigh = 46.0f;
+constexpr f32 kLeastBeside = 560.0f; // narrower than this, the information goes below the list
+constexpr f32 kTypingPause = 1.2f, kDoubleClick = 0.45f;
 
 ui::TextStyle textStyle(ui::Context& ui, f32 size) {
     ui::TextStyle style;
@@ -47,67 +48,60 @@ void DemoSelector::arrange(ui::Context& ui, Vec2 extent) {
     if (extent == m_extent && ui.scale() == m_scale) return;
     m_extent = extent;
     m_scale = ui.scale();
-    // The largest size at which all demos are seen at once. If there is none, they scroll.
-    constexpr f32 kSizes[] = {1.6f, 1.5f, 1.4f, 1.3f, 1.2f, 1.1f, 1.0f, 0.92f, 0.85f};
-    bool fits = false;
-    for (const f32 size : kSizes) {
-        if (fits) break;
-        fits = place(ui, m_scale * size);
+    // Larger on large windows, so that the screen is not mostly empty
+    m_unit = m_scale * clamp(min(extent.x / (1280.0f * m_scale), extent.y / (720.0f * m_scale)), 1.0f, 1.6f);
+    const f32 u = m_unit;
+    m_margin = min(kMargin * u, extent.x * 0.04f);
+    const f32 top = min(kHeader * u, extent.y * 0.3f), bottom = max(extent.y - kFooter * u, top + 1.0f);
+    const f32 left = m_margin, right = max(extent.x - m_margin, left + 1.0f), gap = kPanelGap * u;
+    m_stacked = right - left < kLeastBeside * u;
+    if (m_stacked) {
+        const f32 high = clamp((bottom - top) * 0.42f, min(170.0f * u, (bottom - top) * 0.5f), 260.0f * u);
+        m_info = {{left, bottom - high}, {right, bottom}};
+        m_list = {{left, top}, {right, max(m_info.min.y - gap, top + 1.0f)}};
+    } else {
+        const f32 wide = clamp((right - left) * 0.27f, 210.0f * u, 330.0f * u);
+        m_list = {{left, top}, {left + wide, bottom}};
+        m_info = {{m_list.max.x + gap, top}, {right, bottom}};
     }
-    if (!fits) place(ui, m_scale);
-    m_column = m_cards[m_selected].center().x;
+    const f32 pad = min(kListPad * u, m_list.height() * 0.2f);
+    m_view = {{m_list.min.x + pad, m_list.min.y + pad}, {max(m_list.max.x - pad, m_list.min.x + pad + 1.0f), max(m_list.max.y - pad, m_list.min.y + pad + 1.0f)}};
+
+    // The names, one below the other, with the name of each group above its first
+    m_items.clear();
+    m_headings.clear();
+    const u32 count = static_cast<u32>(demos().size());
+    const f32 width = max(m_view.width() - kBarRoom * u, 1.0f);
+    f32 y = 0.0f;
+    for (u32 i = 0; i < count; ++i) {
+        if (i == 0 || !sameGroup(i, i - 1)) {
+            if (i > 0) y += kGroupGap * u;
+            m_headings.push({demos()[i].group, y});
+            y += kHeadingRow * u;
+        }
+        m_items.push(Rect::at({m_view.min.x, y}, {width, kRow * u}));
+        y += (kRow + kRowGap) * u;
+    }
+    m_content = y;
+
+    const f32 inside = min(kInfoPad * u, m_info.width() * 0.08f);
+    const Vec2 size{min(kStartWide * u, max(m_info.width() - 2.0f * inside, 1.0f)), min(kStartHigh * u, max(m_info.height() * 0.3f, 1.0f))};
+    m_start = Rect::at({m_info.min.x + inside, m_info.max.y - inside - size.y}, size);
     m_reveal = true;
 }
 
-bool DemoSelector::place(ui::Context& ui, f32 unit) {
-    m_unit = unit;
-    const u32 count = static_cast<u32>(demos().size());
-    m_margin = min(kMargin * unit, m_extent.x * 0.04f);
-    const f32 room = max(m_extent.x - 2.0f * m_margin, 1.0f), gap = kGap * unit;
-    const u32 columns = static_cast<u32>(clamp((room + gap) / (kLeastCard * unit + gap), 1.0f, static_cast<f32>(kMostColumns)));
-    const f32 width = floor(min((room - gap * static_cast<f32>(columns - 1)) / static_cast<f32>(columns), (columns == 1 ? 2.0f : 1.0f) * kWidestCard * unit));
-    const f32 left = floor((m_extent.x - width * static_cast<f32>(columns) - gap * static_cast<f32>(columns - 1)) * 0.5f);
-
-    // All cards are as high as the longest description needs
-    f32 text = 0.0f;
-    for (const DemoInfo& demo : demos()) text = max(text, ui::measureText(textStyle(ui, kTextSize * unit), demo.description, width - 2.0f * kPadding * unit).y);
-    const f32 height = ceil(kTextTop * unit + text + 9.0f * unit);
-
-    m_cards.clear();
-    m_headings.clear();
-    f32 y = 0.0f;
-    u32 column = 0;
-    for (u32 i = 0; i < count; ++i) {
-        const bool first = i == 0 || !sameGroup(i, i - 1);
-        if (!first && ++column == columns) column = 0, y += height + gap;
-        if (first) {
-            if (i > 0) y += height + kGroupGap * unit;
-            column = 0;
-            m_headings.push({demos()[i].group, {left + 1.0f * unit, y}});
-            y += kHeading * unit;
-        }
-        m_cards.push(Rect::at({left + static_cast<f32>(column) * (width + gap), y}, {width, height}));
-    }
-    m_content = y + height;
-    const f32 top = kHeader * unit, bottom = max(m_extent.y - kFooter * unit, top + 1.0f);
-    m_view = {{0.0f, top}, {m_extent.x, bottom}};
-    if (scrolls()) return false;
-    m_view.min.y += floor((m_view.height() - m_content) * 0.35f); // not all of the empty space at the bottom
-    return true;
-}
-
-u32 DemoSelector::cardAt(Vec2 point) const {
+u32 DemoSelector::itemAt(Vec2 point) const {
     if (!m_view.contains(point)) return kMaxU32;
-    for (u32 i = 0; i < m_cards.size(); ++i) {
-        if (cardRect(i).contains(point)) return i;
+    for (u32 i = 0; i < m_items.size(); ++i) {
+        if (itemRect(i).contains(point)) return i;
     }
     return kMaxU32;
 }
 
 Rect DemoSelector::scrollBar() const {
-    const f32 track = m_view.height(), length = max(track * track / max(m_content, 1.0f), 28.0f * m_unit), most = max(m_content - track, 1.0f);
-    const f32 width = 8.0f * m_unit;
-    return Rect::at({m_extent.x - width - 4.0f * m_unit, m_view.min.y + (track - length) * m_scroll / most}, {width, length});
+    const f32 track = m_view.height(), length = min(max(track * track / max(m_content, 1.0f), 28.0f * m_unit), track), most = max(m_content - track, 1.0f);
+    const f32 width = 6.0f * m_unit;
+    return Rect::at({m_view.max.x - width, m_view.min.y + (track - length) * m_scroll / most}, {width, length});
 }
 
 void DemoSelector::scrollTo(f32 offset, bool atOnce) {
@@ -115,15 +109,15 @@ void DemoSelector::scrollTo(f32 offset, bool atOnce) {
     if (atOnce) m_scroll = m_scrollGoal;
 }
 
-// The chosen card, with the name of its group if it is in the first row
+// The chosen name, with the name of its group if it is the first of it
 void DemoSelector::reveal(bool atOnce) {
-    const Rect& card = m_cards[m_selected];
-    u32 first = m_selected;
-    while (first > 0 && sameGroup(first, first - 1)) --first;
-    const f32 above = m_cards[first].min.y == card.min.y ? kHeading * m_unit : 0.0f, edge = kGap * m_unit;
+    if (m_selected >= m_items.size()) return;
+    const Rect& item = m_items[m_selected];
+    const bool first = m_selected == 0 || !sameGroup(m_selected, m_selected - 1);
+    const f32 above = first ? kHeadingRow * m_unit + (m_selected > 0 ? kGroupGap * m_unit : 0.0f) : 0.0f, edge = kRowGap * m_unit;
     f32 goal = m_scrollGoal;
-    if (card.max.y + edge > goal + m_view.height()) goal = card.max.y + edge - m_view.height();
-    if (card.min.y - above < goal) goal = card.min.y - above;
+    if (item.max.y + edge > goal + m_view.height()) goal = item.max.y + edge - m_view.height();
+    if (item.min.y - above < goal) goal = item.min.y - above;
     scrollTo(goal, atOnce);
 }
 
@@ -133,42 +127,12 @@ void DemoSelector::select(u32 index) {
     if (index >= demos().size()) return;
     choose(index);
     m_typed.clear();
-    m_mouseKnown = false; // it was somewhere else in the meantime
 }
 
 void DemoSelector::choose(u32 index) {
     m_selected = index;
-    m_keyboard = true;
-    m_wheeled = false;
-    m_mouseAtKey = m_mouse;
+    m_clicked = kMaxU32;
     m_reveal = true;
-    if (index < m_cards.size()) m_column = m_cards[index].center().x;
-}
-
-// To other rows, as straight up or down as there are cards
-void DemoSelector::step(i32 rows, bool around) {
-    if (m_cards.empty()) return;
-    const f32 column = m_column;
-    u32 at = m_selected;
-    for (i32 n = abs(rows); n > 0; --n) {
-        f32 row = 0.0f;
-        bool found = false;
-        for (u32 pass = 0; pass < (around ? 2u : 1u) && !found; ++pass) { // the second time from the other end
-            for (const Rect& card : m_cards) {
-                const f32 y = card.min.y;
-                const bool beyond = pass == 1 || (rows > 0 ? y > m_cards[at].min.y : y < m_cards[at].min.y);
-                if (beyond && (!found || (rows > 0 ? y < row : y > row))) row = y, found = true;
-            }
-        }
-        if (!found) break;
-        f32 nearest = kMaxF32;
-        for (u32 i = 0; i < m_cards.size(); ++i) {
-            const f32 distance = abs(m_cards[i].center().x - column);
-            if (m_cards[i].min.y == row && distance < nearest) nearest = distance, at = i;
-        }
-    }
-    choose(at);
-    m_column = column;
 }
 
 void DemoSelector::find(char letter) {
@@ -189,6 +153,18 @@ void DemoSelector::find(char letter) {
     }
 }
 
+// On a name: that one is chosen, and started by the second click of two. On the button: the chosen one starts
+DemoSelector::Action DemoSelector::click(Vec2 at) {
+    if (m_start.contains(at)) return {Action::Type::Launch, m_selected};
+    const u32 item = itemAt(at);
+    if (item == kMaxU32) return {};
+    const bool twice = item == m_clicked && m_clickAge < kDoubleClick;
+    choose(item);
+    if (twice) return {Action::Type::Launch, item};
+    m_clicked = item, m_clickAge = 0.0f;
+    return {};
+}
+
 DemoSelector::Action DemoSelector::onEvent(const platform::Event& event) {
     using platform::EventType, platform::Key;
     const u32 count = static_cast<u32>(demos().size());
@@ -196,13 +172,15 @@ DemoSelector::Action DemoSelector::onEvent(const platform::Event& event) {
     case EventType::KeyDown: {
         const Key key = event.key.key;
         if (event.key.modifiers & (platform::kModifierControl | platform::kModifierAlt | platform::kModifierSuper)) break;
+        // As many names as fit into the list, less one, so that the eye finds its place again
+        const u32 page = static_cast<u32>(max(m_view.height() / ((kRow + kRowGap) * m_unit) - 1.0f, 1.0f));
         switch (key) {
+        case Key::Up:
         case Key::Left: choose((m_selected + count - 1) % count); break;
+        case Key::Down:
         case Key::Right: choose((m_selected + 1) % count); break;
-        case Key::Up: step(-1, true); break;
-        case Key::Down: step(1, true); break;
-        case Key::PageUp: step(-3, false); break;
-        case Key::PageDown: step(3, false); break;
+        case Key::PageUp: choose(m_selected > page ? m_selected - page : 0); break;
+        case Key::PageDown: choose(min(m_selected + page, count - 1)); break;
         case Key::Home: choose(0); break;
         case Key::End: choose(count - 1); break;
         case Key::Enter:
@@ -219,31 +197,25 @@ DemoSelector::Action DemoSelector::onEvent(const platform::Event& event) {
         }
         break;
     }
-    case EventType::MouseMove: {
+    case EventType::MouseMove:
         m_mouse = {static_cast<f32>(event.mouseMove.x), static_cast<f32>(event.mouseMove.y)};
+        m_mouseKnown = true;
         if (m_dragsBar) {
             const f32 track = m_view.height() - scrollBar().height();
             scrollTo(m_dragScroll + (m_mouse.y - m_dragFrom) * (m_content - m_view.height()) / max(track, 1.0f), true);
-            m_wheeled = true;
-            break;
         }
-        if (!m_mouseKnown) m_mouseAtKey = m_mouse, m_mouseKnown = true;
-        if (m_keyboard && length(m_mouse - m_mouseAtKey) <= kStill * m_unit) break;
-        m_keyboard = false;
-        if (const u32 at = cardAt(m_mouse); at != kMaxU32) m_selected = at, m_column = m_cards[at].center().x;
         break;
-    }
     case EventType::MouseButtonDown: {
         if (event.mouseButton.button != platform::MouseButton::Left) break;
         const Vec2 at{static_cast<f32>(event.mouseButton.x), static_cast<f32>(event.mouseButton.y)};
+        m_mouse = at, m_mouseKnown = true;
         if (scrolls() && m_view.contains(at) && at.x >= scrollBar().min.x - 4.0f * m_unit) {
             const Rect bar = scrollBar();
-            if (at.y < bar.min.y || at.y > bar.max.y) scrollTo(m_scrollGoal + (at.y < bar.min.y ? -0.9f : 0.9f) * m_view.height(), false), m_wheeled = true;
+            if (at.y < bar.min.y || at.y > bar.max.y) scrollTo(m_scrollGoal + (at.y < bar.min.y ? -0.9f : 0.9f) * m_view.height(), false);
             else m_dragsBar = true, m_dragFrom = at.y, m_dragScroll = m_scroll;
             break;
         }
-        if (const u32 card = cardAt(at); card != kMaxU32) return {Action::Type::Launch, card};
-        break;
+        return click(at);
     }
     case EventType::MouseButtonUp:
         if (event.mouseButton.button == platform::MouseButton::Left) m_dragsBar = false;
@@ -252,28 +224,26 @@ DemoSelector::Action DemoSelector::onEvent(const platform::Event& event) {
         m_dragsBar = m_touching = false;
         break;
     case EventType::MouseWheel:
-        if (!scrolls()) break;
-        scrollTo(m_scrollGoal - event.mouseWheel.delta * 90.0f * m_unit, false);
-        m_wheeled = true;
+        if (scrolls()) scrollTo(m_scrollGoal - event.mouseWheel.delta * 90.0f * m_unit, false);
         break;
     case EventType::TouchBegin:
         if (m_touching) break;
         m_touching = true, m_touchMoved = false, m_finger = event.touch.id;
+        m_touchScrolls = m_list.contains({event.touch.x, event.touch.y});
         m_dragFrom = event.touch.y, m_dragScroll = m_scroll;
+        m_mouseKnown = false; // nothing hovers under a finger
         break;
     case EventType::TouchMove:
         if (!m_touching || event.touch.id != m_finger) break;
         m_touchMoved |= abs(event.touch.y - m_dragFrom) > 10.0f * m_unit;
-        if (m_touchMoved) scrollTo(m_dragScroll + m_dragFrom - event.touch.y, true), m_wheeled = true;
+        if (m_touchMoved && m_touchScrolls) scrollTo(m_dragScroll + m_dragFrom - event.touch.y, true);
         break;
     case EventType::TouchEnd:
-    case EventType::TouchCancel: {
+    case EventType::TouchCancel:
         if (!m_touching || event.touch.id != m_finger) break;
         m_touching = false;
-        const u32 card = event.type == EventType::TouchEnd && !m_touchMoved ? cardAt({event.touch.x, event.touch.y}) : kMaxU32;
-        if (card != kMaxU32) return {Action::Type::Launch, card};
+        if (event.type == EventType::TouchEnd && !m_touchMoved) return click({event.touch.x, event.touch.y});
         break;
-    }
     default: break;
     }
     return {};
@@ -283,7 +253,7 @@ DemoSelector::Action DemoSelector::onEvent(const platform::Event& event) {
 
 void DemoSelector::draw(ui::Context& ui, Vec2 extent, f32 deltaSeconds) {
     if (extent.x < 1.0f || extent.y < 1.0f) return;
-    const bool first = m_cards.empty();
+    const bool first = m_items.empty();
     const Vec2 before = m_extent;
     arrange(ui, extent);
     if (m_reveal) reveal(first || before != extent);
@@ -291,70 +261,87 @@ void DemoSelector::draw(ui::Context& ui, Vec2 extent, f32 deltaSeconds) {
     scrollTo(m_scrollGoal, false);
     const f32 rest = m_scrollGoal - m_scroll;
     m_scroll = abs(rest) < 0.5f ? m_scrollGoal : m_scroll + rest * (1.0f - exp(-18.0f * deltaSeconds));
-    m_typedAge += deltaSeconds;
-
-    if (m_wheeled) {
-        // The choice stays in view: what is under the mouse now, or the nearest one
-        const u32 under = m_touching || m_dragsBar ? kMaxU32 : cardAt(m_mouse);
-        if (under != kMaxU32) m_selected = under;
-        const auto outside = [&](u32 i) {
-            const Rect card = cardRect(i);
-            return max(m_view.min.y - card.min.y, card.max.y - m_view.max.y);
-        };
-        if (outside(m_selected) > 0.5f && under == kMaxU32) {
-            u32 best = m_selected;
-            for (u32 i = 0; i < m_cards.size(); ++i) {
-                const bool closer = abs(cardRect(i).center().y - cardRect(m_selected).center().y) < abs(cardRect(best).center().y - cardRect(m_selected).center().y);
-                if (outside(i) <= 0.5f && (best == m_selected || closer) && m_cards[i].center().x == m_cards[m_selected].center().x) best = i;
-            }
-            for (u32 i = 0; i < m_cards.size() && best == m_selected; ++i) {
-                if (outside(i) <= 0.5f) best = i;
-            }
-            m_selected = best;
-        }
-        m_column = m_cards[m_selected].center().x;
-        if (m_scroll == m_scrollGoal) m_wheeled = false;
-    }
+    m_typedAge += deltaSeconds, m_clickAge += deltaSeconds;
 
     ui::DrawList& list = ui.background();
-    const f32 u = m_unit;
+    const f32 u = m_unit, line = max(u, 1.0f);
     const auto centered = [&](f32 y, f32 size, StringView text, Color color) {
-        const ui::TextStyle style = textStyle(ui, size * u);
-        const Vec2 needs = ui::measureText(style, text);
+        const Vec2 needs = ui::measureText(textStyle(ui, size * u), text);
         // Narrow windows get smaller letters
         const f32 fit = min(1.0f, (extent.x - 2.0f * m_margin) / max(needs.x, 1.0f));
-        const ui::TextStyle fitting = textStyle(ui, size * u * fit);
-        list.text({floor((extent.x - needs.x * fit) * 0.5f), floor(y - needs.y * fit * 0.5f)}, fitting, text, color);
+        list.text({floor((extent.x - needs.x * fit) * 0.5f), floor(y - needs.y * fit * 0.5f)}, textStyle(ui, size * u * fit), text, color);
     };
-    centered(32.0f * u, 32.0f, "Nothonics Sandbox", kBright);
-    centered(62.0f * u, 14.0f, String::format("%u demos and games", m_cards.size()).view(), kMuted);
+    const f32 header = m_list.min.y;
+    centered(header * 0.4f, 30.0f, "Nothonics Sandbox", kBright);
+    centered(header * 0.78f, 13.5f, String::format("%u demos and games", m_items.size()).view(), kMuted);
 
+    // The list of names
+    list.box(m_list, {.fill = kPanel, .border = kEdge, .borderWidth = line, .radius = 8.0f * u});
     list.pushClip(m_view);
     const f32 shift = m_view.min.y - m_scroll;
-    for (const Heading& heading : m_headings) list.text(heading.at + Vec2{0, shift}, textStyle(ui, 14.0f * u), heading.text, kAccent);
-    for (u32 i = 0; i < m_cards.size(); ++i) {
-        const Rect card = cardRect(i);
-        if (!card.overlaps(m_view)) continue;
+    for (const Heading& heading : m_headings) list.text({m_view.min.x + 6.0f * u, heading.y + shift + 7.0f * u}, textStyle(ui, kHeadingSize * u), heading.text, kAccent);
+    const u32 hovered = m_mouseKnown && !m_touching && !m_dragsBar ? itemAt(m_mouse) : kMaxU32;
+    for (u32 i = 0; i < m_items.size(); ++i) {
+        const Rect item = itemRect(i);
+        if (!item.overlaps(m_view)) continue;
         const bool chosen = i == m_selected;
-        list.box(card, {.fill = chosen ? kChosen : kCard, .border = chosen ? kAccent : kCardEdge, .borderWidth = max(chosen ? 2.0f * u : u, 1.0f), .radius = 7.0f * u});
-        const Vec2 at = card.min + Vec2{kPadding * u, 9.0f * u};
-        list.text(at, textStyle(ui, kNameSize * u), demos()[i].name, chosen ? kAccent : kBright);
-        ui::TextLayout text;
-        text.build(textStyle(ui, kTextSize * u), demos()[i].description, card.width() - 2.0f * kPadding * u);
-        list.text({at.x, card.min.y + kTextTop * u}, text, chosen ? kBright : kMuted);
+        if (chosen || i == hovered) list.fill(item, chosen ? kChosen : kHover, 5.0f * u);
+        if (chosen) list.fill({{item.min.x, item.min.y + 5.0f * u}, {item.min.x + 3.0f * u, item.max.y - 5.0f * u}}, kAccent, 1.5f * u);
+        const ui::TextStyle style = textStyle(ui, kNameSize * u);
+        list.text({item.min.x + 13.0f * u, floor(item.center().y - ui::measureText(style, demos()[i].name).y * 0.5f)}, style, demos()[i].name, chosen ? kAccent : kBright);
     }
     list.popClip();
     if (scrolls()) {
-        const Color line = kCardEdge;
-        if (m_scroll > 0.5f) list.fill({{0, m_view.min.y - 1.0f}, {extent.x, m_view.min.y}}, line);
-        if (m_scroll < m_content - m_view.height() - 0.5f) list.fill({{0, m_view.max.y}, {extent.x, m_view.max.y + 1.0f}}, line);
         const Rect bar = scrollBar();
-        list.fill({{bar.min.x, m_view.min.y}, {bar.max.x, m_view.max.y}}, kCard, 4.0f * u);
-        list.fill(bar, m_dragsBar ? kAccent : Color::hex(0x59627E), 4.0f * u);
+        list.fill({{bar.min.x, m_view.min.y}, {bar.max.x, m_view.max.y}}, kHover, 3.0f * u);
+        list.fill(bar, m_dragsBar ? kAccent : kBar, 3.0f * u);
     }
-    const f32 low = extent.y - kFooter * 0.5f * u;
+
+    // What the chosen one is
+    list.box(m_info, {.fill = kPanel, .border = kEdge, .borderWidth = line, .radius = 8.0f * u});
+    const DemoInfo& demo = demos()[min(m_selected, static_cast<u32>(demos().size()) - 1)];
+    const f32 inside = m_start.min.x - m_info.min.x, width = max(m_info.width() - 2.0f * inside, 1.0f), small = m_stacked ? 0.82f : 1.0f;
+    list.pushClip({m_info.min, {m_info.max.x, max(m_start.min.y - 6.0f * u, m_info.min.y)}});
+    f32 y = m_info.min.y + inside * (m_stacked ? 0.6f : 1.0f);
+    const f32 x = m_info.min.x + inside;
+    list.text({x, y}, textStyle(ui, 13.0f * u), demo.group, kAccent);
+    y += 22.0f * u;
+    list.text({x, y}, textStyle(ui, 32.0f * u * small), demo.name, kBright);
+    y += 46.0f * u * small;
+    list.fill({{x, y}, {x + width, y + line}}, kEdge);
+    y += 16.0f * u * small;
+    ui::TextLayout text;
+    const ui::TextStyle body = textStyle(ui, 17.0f * u * small);
+    text.build(body, demo.description, width);
+    list.text({x, y}, text, kBright);
+    y += ui::measureText(body, demo.description, width).y + 18.0f * u * small;
+    if (demo.details && !m_stacked) { // more about it, where there is room
+        const ui::TextStyle more = textStyle(ui, 14.5f * u);
+        const f32 column = min(width, 760.0f * u); // lines that are too long are hard to read
+        ui::TextLayout details;
+        details.build(more, demo.details, column);
+        list.text({x, y}, details, kSoft);
+        y += ui::measureText(more, demo.details, column).y + 20.0f * u;
+    }
+    list.text({x, y}, textStyle(ui, 12.5f * u), String::format("From the command line: Sandbox --demo=%s", demo.name).view(), kMuted);
+    y += 19.0f * u;
+    list.text({x, y}, textStyle(ui, 12.5f * u), "Escape in a demo comes back to this list.", kMuted);
+    list.popClip();
+
+    // The button that starts it
+    const bool over = m_mouseKnown && !m_touching && m_start.contains(m_mouse);
+    list.box(m_start, {.fill = over ? kAccentBright : kAccent, .radius = 8.0f * u});
+    const ui::TextStyle label = textStyle(ui, min(18.0f * u, m_start.height() * 0.5f));
+    const Vec2 needs = ui::measureText(label, "Start");
+    list.text({floor(m_start.center().x - needs.x * 0.5f), floor(m_start.center().y - needs.y * 0.5f)}, label, "Start", kOnAccent);
+    const ui::TextStyle beside = textStyle(ui, 13.0f * u);
+    if (const Vec2 hint = ui::measureText(beside, "or press Enter"); m_start.max.x + 14.0f * u + hint.x < m_info.max.x - inside) {
+        list.text({m_start.max.x + 14.0f * u, floor(m_start.center().y - hint.y * 0.5f)}, beside, "or press Enter", kMuted);
+    }
+
+    const f32 low = (m_info.max.y + extent.y) * 0.5f;
     if (!m_typed.empty() && m_typedAge < kTypingPause) centered(low, 15.0f, String::format("Find: %s", m_typed.cStr()).view(), kAccent);
-    else centered(low, 14.0f, "Arrow keys or mouse: choose     Enter or click: start     Type a name: find     Esc: quit", kMuted);
+    else centered(low, 13.5f, "Up and Down: choose     Enter or Start: begin     Type a name: find     Esc: quit", kMuted);
 }
 
 } // namespace sandbox

@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "RoofTile/Color.jpg",
+  "metalRoughTexture": "RoofTile/ORM.jpg",
+  "normalTexture": "RoofTile/Normal.jpg",
+  "uvScale": 0.5
+}

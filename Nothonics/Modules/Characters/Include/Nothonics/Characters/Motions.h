@@ -1,0 +1,143 @@
+#pragma once
+
+#include <Nothonics/Characters/Humanoid.h>
+#include <Nothonics/Core/Name.h>
+
+namespace nt::characters {
+
+// Motion that was captured from people or drawn by hand, for the people of Humanoid.h: walks, runs, rolls, blows. The pack
+// Models has a file of it (Motions/Human.motions), which its tools make from libraries that are free to use.
+struct MotionClip {
+    Name name;
+    u32 first = 0, count = 0; // frames
+    bool loops = false;
+    bool moves = false; // the character goes along with it
+    Vec2 speed{};       // of a body that walks like this on the spot, m/s: x to the right, y forward
+};
+
+class MotionSet {
+public:
+    static constexpr u32 kNone = 0xFFFFFFFFu;
+
+    bool load(Span<const u8> file);
+    bool empty() const { return m_clips.empty(); }
+    u32 count() const { return m_clips.size(); }
+    u32 find(StringView name) const; // kNone: there is none
+    const MotionClip& clip(u32 index) const { return m_clips[index]; }
+    f32 rate() const { return m_rate; }         // frames per second
+    f32 seconds(u32 clip) const;                // of one pass
+    // The joints at a time in seconds, each relative to its parent; the hips from the place on the ground where the character
+    // stands. Loops go round, others hold their ends.
+    void sample(u32 clip, f32 time, Span<Transform> joints) const;
+    // The feet then. Bits 0 and 1: the left and the right one stand flat on the ground. Bits 2 and 3: they touch it at all,
+    // as those of somebody who runs on the balls of their feet do
+    u32 stands(u32 clip, f32 time) const;
+    // For clips that move: how far the character has gone between two times, along its own axes, and in .y how far it has turned
+    Vec3 moved(u32 clip, f32 from, f32 to) const;
+
+private:
+    struct Frame {
+        Vec3 hips;
+        i16 turns[kJointCount][4];
+        Vec3 root; // x, z, turn since the frame before
+        u8 stands;
+        u8 unused[3];
+    };
+    void place(u32 clip, f32 time, u32& a, u32& b, f32& t) const;
+
+    Array<MotionClip> m_clips;
+    Array<Frame> m_frames;
+    f32 m_rate = 30.0f;
+};
+
+// Legs and body of somebody who goes wherever they are moved, from recorded walks: the one that fits speed and direction best,
+// mixed with its neighbors, at the pace at which its feet do not slide. A foot that stands stays where it stands, on uneven
+// ground too, and takes a step when the body has turned or moved away from it. Lengths are those of a grown human, as in Gait.
+class Walker {
+public:
+    using Ground = FunctionRef<f32(Vec3 at)>; // height of the ground there
+    struct Settings {
+        f32 sink = 0.0f;     // meters, into the knees
+        bool crouch = false; // goes bent low
+    } settings;
+
+    void use(const MotionSet& set); // which must outlive it
+    bool ready() const { return m_set != nullptr; }
+    void reset(Vec3 feet, f32 yaw);
+    // Where the body is: the point on the ground below it, and the way it faces (0: -z, more is left).
+    void update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bool grounded = true);
+    // The ground has moved: the feet go with it.
+    void carry(const Transform& before, const Transform& after);
+    // Something that the whole body does once, over the walking: a roll, a blow that is taken. kNone ends it.
+    void act(u32 clip, f32 fadeIn = 0.1f, f32 fadeOut = 0.2f, f32 speed = 1.0f);
+    bool acts() const { return m_act != MotionSet::kNone; }
+    // A moment of a clip over the walking, for whoever keeps the time themselves, as a blow does: it stays until weight 0
+    // is given. Legs, hips and arms take `weight` of it, spine and chest `upper` of that, the head nothing. Jumps in the
+    // time are taken over a moment.
+    void hold(u32 clip, f32 time, f32 weight, f32 upper = 1.0f);
+    // Writes all joints, relative to a character that stands at the place given to update().
+    void pose(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model);
+    // Only the legs, for a pose whose hips are where they should be: the feet stay where they stand.
+    void poseLegs(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model) const;
+
+    u32 steps() const { return m_steps; } // so far, for sounds
+    Vec3 foot(u32 side) const { return m_feet[side].at; }
+    f32 phase() const { return m_phase; }
+
+private:
+    struct Gait { // a walk on the spot, and how fast its body would go
+        u32 clip = MotionSet::kNone;
+        f32 speed = 0.0f;
+    };
+    struct Way { // all of one direction, the slowest first
+        Array<Gait> gaits;
+    };
+    enum : u32 { kAhead, kRight, kBack, kLeft, kWays };
+    struct Stance { // upright, or bent low
+        u32 idle = MotionSet::kNone;
+        Way ways[kWays];
+    };
+    struct Mix {
+        Gait gaits[2];
+        f32 weights[2] = {};
+        u32 count = 0;
+        f32 idle = 1.0f;     // how much of it is standing
+        bool backwards = false;
+        f32 turned = 0.0f;   // of the legs, for steps that were recorded another way
+    };
+    struct Foot {
+        enum class State : u8 { Free, Stands, Steps } state = State::Free;
+        Vec3 at{};        // of the ankle, in the world
+        f32 yaw = 0.0f;   // of the body when it was put down
+        Vec3 off{};       // what is left of standing somewhere else than the motion has it
+        Vec3 from{};
+        f32 fromYaw = 0.0f, t = 0.0f;
+        Vec3 shown{};     // the ankle from the body, and its turn
+        Quat turn{};
+        f32 rise = 0.0f;  // of the ground below it, above that below the body
+    };
+    void mix(const Stance& stance, u32 way, f32 speed, Mix& out) const;
+    void blendIn(u32 clip, f32 time, f32 weight, f32& total, Span<Transform> into) const;
+
+    const MotionSet* m_set = nullptr;
+    Stance m_stances[2];
+    u32 m_way = kAhead;                  // that it goes now
+    f32 m_share[kWays] = {1.0f, 0, 0, 0}; // of each way in the pose: they change over a moment
+    f32 m_warp = 0.0f;                   // how far the legs are turned off that way, more is right
+    u32 m_air = MotionSet::kNone, m_land = MotionSet::kNone;
+    Transform m_local[kJointCount];
+    Foot m_feet[2];
+    Vec3 m_body{};
+    Vec2 m_wanted{};
+    f32 m_yaw = 0.0f, m_phase = 0.0f, m_time = 0.0f, m_low01 = 0.0f, m_flies = 0.0f, m_flown = 0.0f, m_drop = 0.0f, m_stride = 1.0f;
+    u32 m_act = MotionSet::kNone;
+    f32 m_actTime = 0.0f, m_actIn = 0.1f, m_actOut = 0.2f, m_actSpeed = 1.0f;
+    u32 m_steps = 0;
+    bool m_grounded = true, m_started = false, m_touched[2] = {};
+    u32 m_held = MotionSet::kNone;
+    f32 m_heldTime = 0.0f, m_heldWeight = 0.0f, m_heldUpper = 1.0f;
+    bool m_holds = false; // in the last frame too
+    Transform m_heldPose[kJointCount];
+};
+
+} // namespace nt::characters

@@ -367,6 +367,7 @@ Vec3 RangerDemo::aimed() {
 }
 
 void RangerDemo::frame(f32 dt) {
+    m_medieval.update();
     if (!enter()) return;
     m_time += dt;
     m_flash = max(m_flash - dt, 0.0f);

@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Ground_Snow_1/Color.jpg",
+  "metalRoughTexture": "Ground_Snow_1/ORM.jpg",
+  "normalTexture": "Ground_Snow_1/Normal.jpg",
+  "uvScale": 0.5
+}

@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Ground_Cobbles_3/Color.jpg",
+  "metalRoughTexture": "Ground_Cobbles_3/ORM.jpg",
+  "normalTexture": "Ground_Cobbles_3/Normal.jpg",
+  "uvScale": 0.5
+}

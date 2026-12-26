@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Flagstones/Color.jpg",
+  "metalRoughTexture": "Flagstones/ORM.jpg",
+  "normalTexture": "Flagstones/Normal.jpg",
+  "uvScale": 0.5
+}

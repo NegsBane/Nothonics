@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "StoneMossy/Color.jpg",
+  "metalRoughTexture": "StoneMossy/ORM.jpg",
+  "normalTexture": "StoneMossy/Normal.jpg",
+  "uvScale": 0.5
+}

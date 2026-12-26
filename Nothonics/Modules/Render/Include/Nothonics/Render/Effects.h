@@ -262,6 +262,7 @@ private:
         EffectDesc desc;
         Mat4 transform = Mat4::identity();
         Vec3 before{}, velocity{}; // where it was in the last update, and how fast it moves, smoothed
+        Vec3 moved{};              // how fast it came here in this update: what it emits meanwhile is spread along that way
         Array<Emitter> emitters;
         Array<Spawn> spawns;
         Pcg32 random;

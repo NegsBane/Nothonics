@@ -1,12 +1,13 @@
 #pragma once
 
+#include <Nothonics/Packs/Models/ModelLibrary.h>
 #include <Nothonics/Runtime/Breakable.h>
 #include <Nothonics/Runtime/Engine.h>
 
 namespace nt::packs::medieval {
 
 // Things that can be smashed. MedievalKit (Kit.h) places them with their sounds and lights.
-enum class Kind : u8 { Crate, Box, Barrel, Vase, Urn, Jug, Torch, Brazier, Table, Stool, Shelf, Chest, Door, Wall, Column, Idol, GearLarge, GearMiddle, GearSmall, Chandelier, Winch, Count };
+enum class Kind : u8 { Crate, Box, Barrel, Vase, Urn, Jug, Torch, Brazier, Table, Stool, Chair, Shelf, Chest, Door, Wall, Column, Idol, GearLarge, GearMiddle, GearSmall, Chandelier, Winch, Count };
 inline constexpr u32 kKinds = static_cast<u32>(Kind::Count);
 
 enum class Stuff : u8 { Wood, Clay, Stone, Metal }; // how it sounds, and what dust it makes
@@ -28,6 +29,7 @@ struct GearSize {
     f32 radius;
 };
 GearSize gearOf(Kind kind);
+u32 modelOf(Kind kind); // in the pack Models, or models::kNoKind: those are only built here
 
 inline constexpr u32 kCandles = 8;
 Vec3 candleAt(u32 index); // the wick, in the chandelier's space
@@ -35,7 +37,8 @@ Vec3 candleAt(u32 index); // the wick, in the chandelier's space
 // The models of all kinds, built of the parts that they fall into: boards, staves, hoops, bricks, shards.
 class BreakableKit {
 public:
-    bool make(runtime::Engine& engine);
+    // With a library its materials are used, and what it has better models of is left out: those have only bounds.
+    bool make(runtime::Engine& engine, models::ModelLibrary* library = nullptr);
     const runtime::BreakableModel& model(Kind kind) const { return m_models[static_cast<u32>(kind)]; }
     const Aabb& bounds(Kind kind) const { return m_bounds[static_cast<u32>(kind)]; }
 

@@ -21,6 +21,7 @@ protected:
     PartyDemo(const char* name, Where where) : WorldDemo(name), m_where(where) {}
 
 private:
+    void describe(nt::runtime::EngineDesc& desc) override { desc.scene.meshes.maxIndices = 3u << 22; } // many kinds of trees
     bool build() override;
     void frame(nt::f32 dt) override;
     void step(nt::f32 dt) override;
@@ -61,6 +62,7 @@ private:
 
     nt::packs::places::Land m_land;
     nt::UniquePtr<nt::packs::seafaring::ShipKit> m_shipKit; // made for the first voyage
+    bool m_embarks = false;
     nt::packs::seafaring::Voyage m_voyage;
     nt::Vec3 m_start{};
     nt::Array<nt::Vec3> m_lairs; // where foes wait

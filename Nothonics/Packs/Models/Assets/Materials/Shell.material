@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Shell/Color.jpg",
+  "metalRoughTexture": "Shell/ORM.jpg",
+  "normalTexture": "Shell/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

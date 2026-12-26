@@ -1,0 +1,11 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_Climber/Color.png",
+  "metalRoughTexture": "Plants_Climber/ORM.jpg",
+  "normalTexture": "Plants_Climber/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "_tintable": true
+}

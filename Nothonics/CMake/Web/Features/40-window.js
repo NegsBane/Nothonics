@@ -316,7 +316,8 @@ nothonicsFeatures.push((env) => {
         canvasSetCursor(handle, shape, mode) {
             const state = canvases.get(handle);
             if (!state) return;
-            state.canvas.style.cursor = mode === 0 ? (CURSORS[shape] ?? 'default') : 'none';
+            // Pointer Lock hides the cursor by itself. Until the browser grants it, and after Esc, the cursor has to show.
+            state.canvas.style.cursor = mode === 1 ? 'none' : CURSORS[shape] ?? 'default';
             const lock = mode === 2;
             state.wantLock = lock;
             if (lock) honourGesture(state);

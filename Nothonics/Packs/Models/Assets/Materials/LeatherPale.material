@@ -1,0 +1,9 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "LeatherPale/Color.jpg",
+  "metalRoughTexture": "LeatherPale/ORM.jpg",
+  "normalTexture": "LeatherPale/Normal.jpg",
+  "uvScale": 2,
+  "_tintable": true
+}

@@ -98,6 +98,7 @@ public:
     u32 holdCount() const { return m_holds.size(); }
     f32 water(u32 hold) const { return m_holds[hold].water; } // m^3
     f32 room(u32 hold) const { return m_holds[hold].room; }
+    f32 level() const;              // of the water in it, in the world, where it stands highest; far below when there is none
     f32 flooded() const;            // 0 to 1, of all holds
     f32 inflow() const { return m_inflow; } // m^3 per second at the last step
     f32 submerged() const { return m_submerged; } // the part of the hull that is under water

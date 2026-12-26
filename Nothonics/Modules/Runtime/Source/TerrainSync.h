@@ -25,6 +25,7 @@ private:
         TerrainSurface made; // what it was built from
         u32 columns = 0, rows = 0, weights = 0;
         f32 spacing = 0.0f;
+        Vec3 origin{};
     };
     void rebuild(Record& record, const TerrainSurface& terrain);
     void refresh(Record& record, const TerrainSurface& terrain);

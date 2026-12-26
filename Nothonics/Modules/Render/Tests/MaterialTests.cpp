@@ -52,8 +52,60 @@ void testSides(test::Context& ntTestContext, rhi::Tier tier) {
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(s.gpu.device), 0u);
 }
 
+void testVertexColors(test::Context& ntTestContext, rhi::Tier tier) {
+    Stage s(tier, tier == rhi::Tier::Desktop);
+    if (!s) return;
+    geometry::Mesh plain = square(1.0f), painted = square(1.0f);
+    for (u32 v = 0; v < 4; ++v) painted.colors.push(Vec4{0.0f, 1.0f, 0.0f, 1.0f});
+    const MeshId white = s.t.scene.addMesh(plain), green = s.t.scene.addMesh(painted);
+    const MaterialId yellow = s.t.scene.addMaterial(s.flat({1, 1, 0, 1}));
+    const RenderPath paths[] = {RenderPath::Forward, RenderPath::Deferred, RenderPath::TiledDeferred, RenderPath::Forward};
+    for (u32 variant = 0; variant < (tier == rhi::Tier::Desktop ? 4u : 3u); ++variant) {
+        s.renderer.settings.path = paths[variant];
+        s.renderer.settings.meshShaders = variant == 3;
+        InstanceId instance = s.t.scene.addInstance(white, yellow, trs(Stage::kCenter));
+        NT_REQUIRE(s.draw(kFront));
+        NT_EXPECT_EQ(s.channels(Stage::kCenter), kRed | kGreen);
+        s.t.scene.removeInstance(instance);
+        instance = s.t.scene.addInstance(green, yellow, trs(Stage::kCenter));
+        NT_REQUIRE(s.draw(kFront));
+        NT_EXPECT_EQ(s.channels(Stage::kCenter), kGreen);
+        s.t.scene.removeInstance(instance);
+    }
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(s.gpu.device), 0u);
+}
+
+// The sun shines on the front. Leaves are as bright from behind, other things are dark there.
+void testLeaves(test::Context& ntTestContext, rhi::Tier tier) {
+    Stage s(tier, tier == rhi::Tier::Desktop);
+    if (!s) return;
+    s.renderer.settings.manualEv100 = 14.0f;
+    const MeshId mesh = s.t.scene.addMesh(square(1.0f));
+    MaterialDesc desc;
+    desc.baseColor = {0.5f, 0.5f, 0.5f, 1};
+    desc.doubleSided = true;
+    f32 seen[2][2];
+    for (u32 leaf = 0; leaf < 2; ++leaf) {
+        desc.leaf = leaf == 1;
+        const InstanceId instance = s.t.scene.addInstance(mesh, s.t.scene.addMaterial(desc), trs(Stage::kCenter));
+        for (u32 back = 0; back < 2; ++back) {
+            NT_REQUIRE(s.draw(back ? kBack : kFront));
+            const u8* const p = s.image.at(Stage::kWidth / 2, Stage::kHeight / 2);
+            seen[leaf][back] = static_cast<f32>(p[0]) + static_cast<f32>(p[1]) + static_cast<f32>(p[2]);
+        }
+        s.t.scene.removeInstance(instance);
+    }
+    NT_EXPECT_NEAR(seen[1][0], seen[0][0], 6.0f);
+    // (Reflections still depend on where one looks from.)
+    NT_EXPECT(abs(seen[0][1] - seen[0][0]) > 100.0f);
+    NT_EXPECT(abs(seen[1][1] - seen[1][0]) < abs(seen[0][1] - seen[0][0]) * 0.4f);
+}
+
 } // namespace
 
+NT_TEST(RenderMaterials, VertexColorsBindless) { testVertexColors(ntTestContext, rhi::Tier::Desktop); }
+NT_TEST(RenderMaterials, VertexColorsArrays) { testVertexColors(ntTestContext, rhi::Tier::Mobile); }
+NT_TEST(RenderMaterials, LeavesBindless) { testLeaves(ntTestContext, rhi::Tier::Desktop); }
 NT_TEST(RenderMaterials, SidesBindless) { testSides(ntTestContext, rhi::Tier::Desktop); }
 NT_TEST(RenderMaterials, SidesArrays) { testSides(ntTestContext, rhi::Tier::Mobile); }
 

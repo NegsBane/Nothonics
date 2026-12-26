@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Wax/Color.jpg",
+  "metalRoughTexture": "Wax/ORM.jpg",
+  "normalTexture": "Wax/Normal.jpg",
+  "uvScale": 2
+}

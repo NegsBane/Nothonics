@@ -600,6 +600,16 @@ NT_TEST(RenderFeatures, TerrainSplatLayersAndHoles) {
     const u8* hole = image.at(128, 128);
     const u8* beside = image.at(128, 100);
     NT_EXPECT(abs(static_cast<i32>(hole[0]) - beside[0]) + abs(static_cast<i32>(hole[1]) - beside[1]) + abs(static_cast<i32>(hole[2]) - beside[2]) > 60);
+    // The same picture from the other four layers
+    Array<u8> none;
+    none.resize(splat.size());
+    for (u32 i = 0; i < 4; ++i) td.layers[4 + i] = td.layers[i], td.layers[i].color = {0, 0, 0, 1};
+    terrain.setLayers(td.layers);
+    terrain.setSplat(none.data(), splat.data());
+    renderFrames(gpu.device, renderer, t.scene, t.camera, target, 2);
+    Image others;
+    NT_REQUIRE(captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, others));
+    NT_EXPECT(asset::compareImages(image, others).changed < 0.01f);
     rhi::destroyTexture(gpu.device, target);
     terrain.shutdown();
     renderer.shutdown();

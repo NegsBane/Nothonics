@@ -75,7 +75,7 @@ private:
     render::MaterialId m_id = render::kInvalidId;
     u64 m_seenAssets = 0;
     asset::AssetHandle<runtime::ColorTexture> m_baseColor, m_emissive, m_colors[2];
-    asset::AssetHandle<runtime::DataTexture> m_normal, m_metalRough, m_data[2];
+    asset::AssetHandle<runtime::DataTexture> m_normal, m_metalRough, m_tufts, m_data[2];
     asset::AssetHandle<runtime::ShaderAsset> m_shader;
     asset::AssetHandle<runtime::Model> m_modelAsset;
     String m_inputsOf, m_code; // the shader that they are from, and its source

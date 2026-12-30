@@ -12,7 +12,7 @@ Span<const u8> bytesOf(StringView text) { return {reinterpret_cast<const u8*>(te
 
 NT_TEST(MaterialFile, ReadsAndWrites) {
     const StringView text = R"({"_note": {"by": ["me", 1]}, "baseColor": [1, 0.5, 0.25], "roughness": 0.8, "metallic": 1, "baseColorTexture": "@Textures/Wall.png",
-        "normalTexture": "Wall_n.png", "alphaTest": true, "alphaCutoff": 0.3, "emissive": [1, 1, 0, 0.5], "emissiveIntensity": 200, "shader": "@Shaders/Lava.shader",
+        "normalTexture": "Wall_n.png", "tuftTexture": "Wall_t.png", "plant": true, "ground": true, "drawn": "skin", "alphaTest": true, "alphaCutoff": 0.3, "emissive": [1, 1, 0, 0.5], "emissiveIntensity": 200, "shader": "@Shaders/Lava.shader",
         "custom": [[1, 2], [0, 0, 3, 0]], "customTextures": [null, {"texture": "@Textures/Noise.png", "data": true}], "displacement": 0.5, "shiny": 3})";
     MaterialFile first, second;
     String error;
@@ -26,7 +26,7 @@ NT_TEST(MaterialFile, ReadsAndWrites) {
     NT_EXPECT(d.baseColor.g == 0.5f && d.baseColor.a == 1.0f && d.roughness == 0.8f && d.metallic == 1.0f && d.alphaTest && d.alphaCutoff == 0.3f);
     NT_EXPECT(d.emissive.a == 0.5f && d.emissiveIntensity == 200.0f && d.displacement == 0.5f);
     NT_EXPECT(d.custom[0].x == 1.0f && d.custom[0].y == 2.0f && d.custom[0].z == 0.0f && d.custom[1].z == 3.0f);
-    NT_EXPECT(second.baseColor == "@Textures/Wall.png" && second.normal == "Wall_n.png" && second.shader == "@Shaders/Lava.shader" && second.metalRough.empty());
+    NT_EXPECT(second.baseColor == "@Textures/Wall.png" && second.normal == "Wall_n.png" && second.tufts == "Wall_t.png" && d.plant && d.ground && second.desc.drawn == render::Drawn::Skin && second.shader == "@Shaders/Lava.shader" && second.metalRough.empty());
     NT_EXPECT(second.custom[0].texture.empty() && second.custom[1].texture == "@Textures/Noise.png" && second.custom[1].data);
     // What belongs to others stays.
     NT_REQUIRE(second.others.size() == 2);

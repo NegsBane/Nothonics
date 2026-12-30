@@ -309,6 +309,7 @@ struct Renderer::Internal {
     rhi::BindGroupLayout* probeHardwareLayout = nullptr;
     rhi::PipelineLayout* probePipelineLayouts[3] = {}; // update, trace, trace with hardware
     rhi::BindGroupLayout* fogLayout = nullptr;
+    rhi::BindGroupLayout* inkLayout = nullptr;     // set 2 of the lines
     rhi::BindGroupLayout* deferredLayout = nullptr;
     rhi::BindGroupLayout* tiledLayout = nullptr;
     rhi::BindGroupLayout* meshletLayout = nullptr;
@@ -328,6 +329,7 @@ struct Renderer::Internal {
     rhi::PipelineLayout* effectPipelineLayout = nullptr;
     rhi::PipelineLayout* rtPipelineLayout = nullptr;
     rhi::PipelineLayout* fogPipelineLayout = nullptr;
+    rhi::PipelineLayout* inkPipelineLayout = nullptr;
     rhi::PipelineLayout* deferredPipelineLayout = nullptr;
     rhi::PipelineLayout* tiledPipelineLayout = nullptr;
     rhi::PipelineLayout* meshletPipelineLayout = nullptr;
@@ -373,6 +375,7 @@ struct Renderer::Internal {
     rhi::Pipeline* injectFogPipeline = nullptr;
     rhi::Pipeline* integrateFogPipeline = nullptr;
     rhi::Pipeline* applyFogPipeline = nullptr;
+    rhi::Pipeline* inkPipeline = nullptr;
     rhi::Pipeline* rtShadowsPipeline = nullptr;
     rhi::Pipeline* rtAoPipeline = nullptr;
     rhi::Pipeline* rtReflectionsPipeline = nullptr;

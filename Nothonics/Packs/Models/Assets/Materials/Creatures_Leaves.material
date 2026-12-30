@@ -8,5 +8,6 @@
   "alphaCutoff": 0.45,
   "doubleSided": true,
   "leaf": true,
+  "plant": true,
   "_tintable": true
 }

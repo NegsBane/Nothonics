@@ -22,6 +22,15 @@ using LightId = u32;
 using DecalId = u32;
 inline constexpr u32 kInvalidId = 0xFFFFFFFFu;
 
+// What a material is to somebody who draws it (ArtStyle.h). The realistic style makes no difference between them.
+enum class Drawn : u8 {
+    Shapes, // its picture, as a few flat shapes
+    Plain,  // one color: cloth, polished metal. With a picture of tufts: the folds in it
+    Skin,   // one color, one light tone and one of shadow. With a picture of tufts: the lines of a face
+    Eye,    // white, iris and pupil around the middle of the picture (the engine's eyes have it there); lit from both sides
+    Hair,   // tufts, with a band of light around the head
+};
+
 struct MaterialDesc {
     LinearColor baseColor{1, 1, 1, 1};
     LinearColor emissive{0, 0, 0, 1};
@@ -36,15 +45,25 @@ struct MaterialDesc {
     TextureId normalTexture = kNoTexture;     // data, OpenGL style (green up)
     TextureId metalRoughTexture = kNoTexture; // data: occlusion r, roughness g, metallic b
     TextureId emissiveTexture = kNoTexture;   // sRGB
+    // Data, for hair and fur in drawn styles (ArtStyle.h), laid out as the base color: tufts that lie as the hairs do. r: how
+    // dark or light a tuft is, g: chance, the same all over a tuft, b: the line along its point. With an alpha of 0.5 the whole
+    // coat is painted (marks, scales, feathers): r is how bright it is drawn, 2^(8 r - 7.5). 0.25: and it is bare skin, with one
+    // border between light and shadow; 0.125: a face, whose shadow is only where it is turned away. For Drawn::Hair with holes
+    // cut out (alphaTest), its alpha is the shape of the locks. For Drawn::Skin: r: distance to lines, g: to the lips, b: blush
+    // and beard
+    TextureId tuftTexture = kNoTexture;
     bool alphaTest = false;
     bool transparent = false;
     bool unlit = false;
     bool doubleSided = false; // draws the back of its triangles too
     bool leaf = false;        // and lights the back like the front: for leaves and hair, whose normals say where the whole bush looks
+    bool plant = false;       // leaves, needles, grass, flowers: drawn styles (ArtStyle.h) make a few big shapes of them, without lines inside
+    bool ground = false;      // grass seen from above, earth, sand, snow: drawn styles make them broad and calm
+    Drawn drawn = Drawn::Shapes;
     // A shader of its own (Renderer::addMaterialShader) and what it reads (GpuMaterial in Common.slang).
     MaterialShaderId shader = kStandardShader;
     Vec4 custom[2]{};
-    TextureId customTextures[2] = {kNoTexture, kNoTexture};
+    TextureId customTextures[2] = {kNoTexture, kNoTexture}; // skin without a shader of its own: the first is a normal map for drawn styles
     f32 displacement = 0.0f; // how far the shader moves vertices at most (meters), for culling
 };
 

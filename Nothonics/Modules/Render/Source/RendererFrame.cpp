@@ -149,6 +149,15 @@ void resolveSettings(FrameContext& f, RenderPath path) {
         s.globalIllumination = false;
         s.volumetricFog = false;
     }
+    if (s.style == ArtStyle::Anime) {
+        // What belongs to a camera and to polished things in the real world
+        s.reflections = ReflectionMode::Off;
+        s.motionBlur = false;
+        s.filmGrain = s.chromaticAberration = 0.0f;
+        s.shadowSoftness = 0.0f;
+        s.tonemapper = Tonemapper::Flat;
+        s.saturation *= s.anime.saturation;
+    }
     if (!s.taa) f.viewState->historyValid = false;
     if (s.reflections == ReflectionMode::ScreenSpace && !f.viewState->historyValid) s.reflections = ReflectionMode::Off; // needs last frame
     f.path = path;
@@ -202,6 +211,14 @@ void fillConstants(FrameContext& f, const Camera& camera) {
     if (fog.enabled) flags |= gpu::kFrameFog;
     if (c.decalCount) flags |= gpu::kFrameDecals;
     if (f.settings.taa) flags |= gpu::kFrameTemporal;
+    if (f.settings.style == ArtStyle::Anime) flags |= gpu::kFrameAnime;
+    const AnimeLook& look = f.settings.anime;
+    c.anime[0] = Vec4{look.shadowTone, look.middleTone, look.deepTone, look.edgeSoftness};
+    c.anime[1] = Vec4{look.shadowSaturation, look.highlight, clamp(look.simplify, 0.0f, 1.0f), max(look.brushSize, 0.01f)};
+    c.anime[2] = Vec4{look.bumps, look.saturation, clamp(look.lineWidth, 0.0f, 4.0f) * static_cast<f32>(f.height) / 1080.0f, look.innerWidth};
+    c.anime[3] = Vec4{clamp(look.lineDarkness, 0.0f, 1.0f), cos(look.creaseAngle * kDegreesToRadians), look.lineDistance, max(look.tufts, 0.0f)};
+    // (A probe captures the sky as it is: it is light for the scene)
+    c.anime[4] = Vec4{clamp(look.clouds, 0.0f, 1.0f), max(look.glitter, 0.0f), clamp(look.hazeLayers, 0.0f, 1.0f), f.capture ? 0.0f : 1.0f};
     c.flags = flags;
 }
 
@@ -511,6 +528,7 @@ void Renderer::renderView(CommandList* commands, const RenderView& view, ViewSta
     addScreenEffects(f);
     addGlobalIllumination(f);
     addOpaque(f);
+    addInk(f);
     addVolumetricFog(f);
     addTransparency(f);
     addPostProcessing(f);

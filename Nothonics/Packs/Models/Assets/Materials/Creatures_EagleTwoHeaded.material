@@ -4,5 +4,6 @@
   "baseColorTexture": "Creatures_EagleTwoHeaded/Color.jpg",
   "metalRoughTexture": "Creatures_EagleTwoHeaded/ORM.jpg",
   "normalTexture": "Creatures_EagleTwoHeaded/Normal.jpg",
+  "tuftTexture": "Creatures_EagleTwoHeaded/Tufts.png",
   "_tintable": true
 }

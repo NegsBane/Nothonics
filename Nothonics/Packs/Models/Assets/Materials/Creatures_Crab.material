@@ -4,5 +4,6 @@
   "baseColorTexture": "Creatures_Crab/Color.jpg",
   "metalRoughTexture": "Creatures_Crab/ORM.jpg",
   "normalTexture": "Creatures_Crab/Normal.jpg",
+  "tuftTexture": "Creatures_Crab/Tufts.png",
   "_tintable": true
 }

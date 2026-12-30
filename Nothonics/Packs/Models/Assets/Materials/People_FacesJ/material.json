@@ -1,1 +1,5 @@
-{"meters": 1, "tintable": true}
+{
+ "meters": 1,
+ "tintable": true,
+ "drawn": "skin"
+}

@@ -573,6 +573,11 @@ NT_TEST(Gallery, KeysTurnTheCameraAndSetTheSwitches) {
     screen.click(g.switchRect(GalleryScreen::kSky).center());
     screen.click(g.switchRect(GalleryScreen::kTurn).center());
     NT_EXPECT(g.grid && !g.person && g.sky && g.turns);
+    NT_EXPECT(g.artStyle == render::ArtStyle::Realistic);
+    screen.key(Key::Num6);
+    NT_EXPECT(g.artStyle == render::ArtStyle::Anime);
+    screen.click(g.switchRect(GalleryScreen::kStyle).center());
+    NT_EXPECT(g.artStyle == render::ArtStyle::Realistic);
     const f32 yaw = g.camera.yaw;
     screen.frames(5);
     NT_EXPECT(g.camera.yaw != yaw); // a click on a switch is not a hand on the view

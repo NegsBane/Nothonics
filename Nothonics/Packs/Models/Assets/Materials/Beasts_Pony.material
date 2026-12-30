@@ -3,5 +3,6 @@
   "roughness": 0.8,
   "baseColorTexture": "Beasts_Pony/Color.jpg",
   "normalTexture": "Beasts_Pony/Normal.jpg",
+  "tuftTexture": "Beasts_Pony/Tufts.png",
   "_tintable": true
 }

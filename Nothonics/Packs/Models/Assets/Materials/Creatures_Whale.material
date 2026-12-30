@@ -4,5 +4,6 @@
   "baseColorTexture": "Creatures_Whale/Color.jpg",
   "metalRoughTexture": "Creatures_Whale/ORM.jpg",
   "normalTexture": "Creatures_Whale/Normal.jpg",
+  "tuftTexture": "Creatures_Whale/Tufts.png",
   "_tintable": true
 }

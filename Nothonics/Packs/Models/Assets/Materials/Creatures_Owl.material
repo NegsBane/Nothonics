@@ -4,5 +4,6 @@
   "baseColorTexture": "Creatures_Owl/Color.jpg",
   "metalRoughTexture": "Creatures_Owl/ORM.jpg",
   "normalTexture": "Creatures_Owl/Normal.jpg",
+  "tuftTexture": "Creatures_Owl/Tufts.png",
   "_tintable": true
 }

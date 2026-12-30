@@ -3,5 +3,6 @@
   "roughness": 1,
   "baseColorTexture": "Brass/Color.jpg",
   "metalRoughTexture": "Brass/ORM.jpg",
-  "normalTexture": "Brass/Normal.jpg"
+  "normalTexture": "Brass/Normal.jpg",
+  "drawn": "plain"
 }

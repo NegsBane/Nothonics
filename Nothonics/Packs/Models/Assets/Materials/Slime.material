@@ -4,6 +4,7 @@
   "baseColorTexture": "Slime/Color.jpg",
   "metalRoughTexture": "Slime/ORM.jpg",
   "normalTexture": "Slime/Normal.jpg",
+  "tuftTexture": "Slime/Tufts.png",
   "uvScale": 2,
   "_tintable": true
 }

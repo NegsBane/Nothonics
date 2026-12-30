@@ -3,5 +3,6 @@
   "roughness": 0.8,
   "baseColorTexture": "Beasts_HellHound/Color.jpg",
   "normalTexture": "Beasts_HellHound/Normal.jpg",
+  "tuftTexture": "Beasts_HellHound/Tufts.png",
   "_tintable": true
 }

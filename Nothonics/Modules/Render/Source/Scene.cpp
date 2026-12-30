@@ -133,13 +133,15 @@ gpu::GpuMaterial Scene::toGpu(const MaterialDesc& d) const {
     m.metalRoughTexture = m_textures.gpuIndex(d.metalRoughTexture);
     m.emissiveTexture = m_textures.gpuIndex(d.emissiveTexture);
     m.flags = (d.alphaTest ? gpu::kMaterialAlphaTest : 0) | (d.transparent ? gpu::kMaterialTransparent : 0) | (d.unlit ? gpu::kMaterialUnlit : 0) |
-              (d.doubleSided ? gpu::kMaterialDoubleSided : 0) | (d.leaf ? gpu::kMaterialLeaf : 0);
+              (d.doubleSided ? gpu::kMaterialDoubleSided : 0) | (d.leaf ? gpu::kMaterialLeaf : 0) | static_cast<u32>(d.drawn) << gpu::kMaterialDrawnShift |
+              (d.plant ? gpu::kMaterialPlant : 0) | (d.ground ? gpu::kMaterialGround : 0);
     m.uvScale = d.uvScale;
     for (u32 i = 0; i < 2; ++i) {
         m.customTextures[i] = m_textures.gpuIndex(d.customTextures[i]);
         m.custom[i] = d.custom[i];
     }
     m.displacement = d.displacement;
+    m.tuftTexture = m_textures.gpuIndex(d.tuftTexture);
     return m;
 }
 
@@ -468,7 +470,7 @@ void Scene::streamTextures() {
             const gpu::GpuInstance& g = m_gpuInstances[i];
             if (g.material >= m_materials.size() || g.mesh == kInvalidMesh) continue;
             const MaterialDesc& d = m_materials[g.material];
-            const TextureId used[] = {d.baseColorTexture, d.normalTexture, d.metalRoughTexture, d.emissiveTexture, d.customTextures[0], d.customTextures[1]};
+            const TextureId used[] = {d.baseColorTexture, d.normalTexture, d.metalRoughTexture, d.emissiveTexture, d.tuftTexture, d.customTextures[0], d.customTextures[1]};
             bool any = false;
             for (const TextureId id : used) any = any || m_textures.isStreamed(id);
             if (!any) continue;
@@ -502,11 +504,12 @@ void Scene::upload() {
             if (!m_instanceAlive[i]) continue;
             gpu::GpuInstance& g = m_gpuInstances[i];
             const MaterialDesc material = g.material < m_materials.size() ? m_materials[g.material] : MaterialDesc{};
+            const bool twoSided = material.doubleSided;
             rhi::CullMode cull = rhi::CullMode::None;
-            if (!material.doubleSided) cull = mirrored(g.world) ? rhi::CullMode::Front : rhi::CullMode::Back;
+            if (!twoSided) cull = mirrored(g.world) ? rhi::CullMode::Front : rhi::CullMode::Back;
             const u32 group = min(material.shader, kMaxMaterialShaders - 1) * 4 + static_cast<u32>(cull);
             g.flags &= ~(gpu::kInstanceTransparent | gpu::kInstanceTwoSided | ((gpu::kDrawGroups - 1) << gpu::kInstanceGroupShift));
-            g.flags |= (material.transparent ? gpu::kInstanceTransparent : 0) | (material.doubleSided ? gpu::kInstanceTwoSided : 0) |
+            g.flags |= (material.transparent ? gpu::kInstanceTransparent : 0) | (twoSided ? gpu::kInstanceTwoSided : 0) |
                        (group << gpu::kInstanceGroupShift);
             if (material.transparent) continue;
             const u32 draws = m_meshes.mesh(g.mesh).nextLod == kInvalidMesh ? 1 : 2; // two while levels of detail cross-fade

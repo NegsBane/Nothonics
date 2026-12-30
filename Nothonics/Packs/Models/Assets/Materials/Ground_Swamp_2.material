@@ -4,5 +4,6 @@
   "baseColorTexture": "Ground_Swamp_2/Color.jpg",
   "metalRoughTexture": "Ground_Swamp_2/ORM.jpg",
   "normalTexture": "Ground_Swamp_2/Normal.jpg",
-  "uvScale": 0.5
+  "uvScale": 0.5,
+  "ground": true
 }

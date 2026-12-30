@@ -7,6 +7,7 @@
 //   FrameSky.cpp           atmosphere tables, the environment for image-based lighting
 //   FrameShadows.cpp       cascades and local lights: matrices, culling, shadow maps
 //   FrameGeometry.cpp      culling, depth prepass, light clusters, opaque paths, sky, transparency
+//   FrameStyle.cpp         what an art style adds: the lines of Anime
 //   FrameEffects.cpp       ambient occlusion, ray tracing, reflections, dynamic GI, volumetric fog
 //   FramePost.cpp          temporal resolve, exposure, depth of field, motion blur, bloom, tonemapping
 //   ReflectionProbes.cpp   probe captures
@@ -141,6 +142,7 @@ void addShadowMaps(FrameContext& f);
 void addScreenEffects(FrameContext& f);
 void addGlobalIllumination(FrameContext& f);
 void addOpaque(FrameContext& f);
+void addInk(FrameContext& f); // lines of ArtStyle::Anime
 void addVolumetricFog(FrameContext& f);
 void addTransparency(FrameContext& f);
 void addPostProcessing(FrameContext& f);

@@ -189,8 +189,126 @@ float3 waterLight() {
     const float3 sun = gFrame.sunColor.rgb * gFrame.sunDirection.w * saturate(gFrame.sunDirection.y) / kPi;
     return gWater.shallow.rgb * (ambient + sun * 0.5);
 }
-// Of the light from a point that far away in the water. Red goes first.
-float3 throughWater(float distance) { return exp(-gWater.deep.rgb * gWater.ripples.w * distance); }
+// Of the light from a point that far away in the water. Red goes first. (Anime: in layers, each half as far again as the last)
+float3 throughWater(float distance) {
+    if ((gFrame.flags & kFrameAnime) != 0) {
+        const float at = log2(1.0 + distance) * 1.7, whole = floor(at);
+        distance = exp2((whole + smoothstep(0.2, 0.8, at - whole)) / 1.7) - 1.0;
+    }
+    return exp(-gWater.deep.rgb * gWater.ripples.w * distance);
+}
+
+
+// --- The art style Anime ------------------------------------------------------------------------------------------------
+
+// Noise whose cells stay some pixels wide: it lies on the water, and far away larger cells take over, one size after the other.
+float seaNoise(float2 p, float2 moved, float finest, float pixel) {
+    const float level = log2(max(pixel * 7.0 / finest, 1.0)), whole = floor(level);
+    const float a = finest * exp2(whole);
+    return lerp(noiseSlope((p + moved) / a).x, noiseSlope((p + moved) / (a * 2.0) + 0.37).x, level - whole);
+}
+// In steps with soft borders
+float stepped(float x, float soft) {
+    const float whole = floor(x);
+    return whole + smoothstep(0.5 - soft, 0.5 + soft, x - whole);
+}
+
+// The surface from above, as a painter would do it: the color of the water in a few bands from the shore to the deep, waves
+// with one lighter and one darker tone, the sky as one flat color over it, foam with hard edges, and the sun as strokes of light.
+// Where the waves are and what they do is the same as in the realistic style.
+float3 animeWater(WaterOut input, float3 normal, float3 V, float2 ripple, float pixel, float waterZ) {
+    const float time = gWater.misc.y;
+    const float2 p = input.flat + gWater.ripples.xy, wind = gWater.waves[0].xy;
+    const float soft = 0.05;
+    // (Of a calm sea: what a pixel covers changes from wave to wave, and with it the size of the cells would)
+    const float calm = 2.0 * length(gFrame.cameraPosition.xyz - input.world) / (abs(gFrame.projection[1][1]) * gFrame.viewport.y) / max(V.y, 0.03);
+    // Two noises that drift through each other make shapes that come and go
+    const float2 across = float2(-wind.y, wind.x);
+    const float2 laid = float2(dot(p, wind), dot(p, across) * 0.45); // strokes lie along the crests
+    const float strokes = seaNoise(laid, float2(-0.55, 0.12) * time, 0.9, calm) + 0.8 * seaNoise(laid.yx + 17.0, float2(0.2, -0.35) * time, 0.6, calm);
+
+    // What is behind, straight below the water
+    const float depth = gSceneDepth.Load(int3(int2(input.position.xy), 0));
+    const float sceneZ = depth > 0.0 ? linearDepth(depth, gFrame.inverseProjection) : 1e4;
+    const float3 eye = gFrame.cameraPosition.xyz;
+    const float along = max(sceneZ / max(waterZ, 1e-3) - 1.0, 0.0) * length(eye - input.world);
+    const float below = along * V.y; // meters down to the ground there
+    const float2 bent = input.position.xy * gFrame.viewport.zw + normal.xz * gWater.deep.w * saturate(below * 2.0);
+    const float bentDepth = gSceneDepth.Load(int3(int2(min(saturate(bent) * gFrame.viewport.xy, gFrame.viewport.xy - 1.0)), 0));
+    const bool inFront = bentDepth > 0.0 && linearDepth(bentDepth, gFrame.inverseProjection) < waterZ;
+    const float3 behind = gSceneColor.SampleLevel(gLinearClamp, inFront ? input.position.xy * gFrame.viewport.zw : bent, 0).rgb;
+
+    // The bands, each about twice as deep as the one before
+    const float clear = 0.1 / max(gWater.deep.g, 1e-3); // how much deeper than in the usual water one sees
+    const float deepness = log2(max(below / clear, 0.0) * 4.0 + 1.0) * 1.1 + strokes * 0.22 * saturate(below);
+    const float band = max(stepped(deepness, soft + 0.02), 0.0);
+    const float level = (exp2(band / 1.1) - 1.0) * 0.25 * clear;
+    const float3 ambient = irradianceSH(float3(0.0, 1.0, 0.0)) * gFrame.ambient.w / kPi;
+    float visibility = 1.0;
+    if ((gFrame.flags & kFrameShadows) != 0 && gFrame.sunDirection.w > 0.0) {
+        Surface s = {};
+        s.position = input.world;
+        s.normal = float3(0.0, 1.0, 0.0);
+        visibility = smoothstep(0.35, 0.65, cascadeShadow(s, waterZ, input.position.xy));
+    }
+    const float3 sun = gFrame.sunColor.rgb * gFrame.sunDirection.w * saturate(gFrame.sunDirection.y) / kPi;
+    const float3 deep = saturateColor(gWater.shallow.rgb * (ambient + sun * lerp(0.2, 0.55, visibility)), 1.15) * 1.45;
+    const float3 left = exp(-gWater.deep.rgb * level * 2.2);
+    float3 color = behind * left + deep * (1.0 - left);
+
+    // The sky, as one color for each direction: that of a calm surface
+    const float grazing = 1.0 - saturate(V.y + 0.05);
+    const float mirrors = 0.03 + 0.45 * pow(grazing, 4.0);
+    float3 sky = gFrame.ambient.rgb;
+    if ((gFrame.flags & kFrameIbl) != 0) {
+        const float3 R = normalize(float3(-V.x, max(V.y, 0.0) + 0.32, -V.z));
+        sky = saturateColor(gEnvironment.SampleLevel(gLinearClamp, R, 0.45 * float(gFrame.envMipCount - 1)).rgb, 1.6) * gFrame.ambient.w;
+    }
+
+    // Waves: slopes that look away show more of the sky, those that look here more of the deep
+    float energy = 1e-5;
+    const uint count = uint(gWater.more.w);
+    for (uint i = 0; i < count; ++i) energy += 0.5 * gWater.waves[i].z * gWater.waves[i].z * gWater.waves[i].w * gWater.waves[i].w;
+    const float2 ahead = V.xz / max(length(V.xz), 1e-3);
+    const float slope = -dot(normal.xz / max(normal.y, 0.1) + ripple * 0.5, ahead) / (sqrt(energy) + 0.02);
+    const float wave = slope * 0.42 + strokes * 0.85;
+    const float light = toneEdge(wave, 0.50, soft), lighter = toneEdge(wave, 0.88, soft), dark = toneEdge(-wave, 0.42, soft);
+    const float open = saturate(below / clear * 0.8); // over shallow ground the tones are fainter
+    color = lerp(color, sky, saturate(mirrors + (0.10 + 0.12 * grazing) * light + 0.10 * lighter));
+    color *= 1.0 - (0.10 + 0.10 * open) * dark;
+
+    // The sun, as strokes: hard and few near the eye, a road of light toward the horizon
+    if (gFrame.sunDirection.w > 0.0) {
+        const float3 L = gFrame.sunDirection.xyz;
+        const float2 to = L.xz / max(length(L.xz), 1e-3);
+        // How much the surface has to lean to mirror the sun into the eye, measured in what waves do lean
+        const float3 H = normalize(L + V);
+        const float lean = length(H.xz) / max(H.y, 0.05), width = 0.10 + 1.6 * sqrt(energy) + 0.05 * gWater.ripples.z;
+        const float road = exp(-lean * lean / (width * width));
+        const float lines = seaNoise(laid * float2(1.7, 0.8) + 5.0, float2(-0.9, 0.3) * time, 0.45, calm) + 0.6 * seaNoise(laid + 41.0, float2(0.5, -0.4) * time, 0.35, calm) + 0.18 * slope;
+        const float glitter = toneEdge(lines, 1.15 - 0.95 * road, soft) * step(0.02, road);
+        color = lerp(color, max(color, gFrame.sunColor.rgb * gFrame.sunDirection.w / kPi * 0.95), glitter * visibility * saturate(gWater.shallow.w > 0.5 ? 0.0 : 1.0) * saturate(gFrame.anime[4].y));
+    }
+
+    // Foam: a line where the water ends, and one that runs up to it again and again
+    const float shore = below + 0.25 * min(along, 1.0) * (1.0 - V.y);
+    const float shreds = noiseSlope(p * 1.6 + 0.15 * time).x + 0.6 * noiseSlope(float2(3.0 * p.x + 4.0 * p.y, 3.0 * p.y - 4.0 * p.x) * 0.8).x * saturate(0.3 / pixel);
+    const float edge = max(pixel * 0.6, 0.012);
+    const float rim = 0.07 + 0.07 * shreds + 0.03 * sin(time * 0.9 + shreds * 2.0);
+    float foam = 1.0 - smoothstep(rim - edge, rim + edge, shore);
+    const float turn = frac(time * 0.11 + 0.35 * noiseSlope(p * 0.11).x), at = lerp(0.62, 0.10, turn), wide = 0.05 * sin(turn * kPi);
+    const float line = abs(shore + 0.12 * shreds - at);
+    foam = max(foam, (1.0 - smoothstep(wide - edge, wide + edge, line)) * step(0.004, wide) * toneEdge(shreds, -0.25, 0.08));
+    // Crests that break, wakes and splashes: the same places as ever, with a border, and a paler one around it
+    const float crest = (input.world.y - gWater.area.w) / gWater.misc.w;
+    const float broken = smoothstep(2.0, 3.3, crest + shreds * 1.2) * gWater.misc.z * saturate(0.6 / pixel);
+    const float churned = foamAt(input.world.xz);
+    const float white = max(broken * 1.3, churned * (1.0 + 1.3 * shreds * saturate(1.0 / pixel)));
+    foam = max(foam, toneEdge(white, 0.42, 0.04));
+    const float pale = toneEdge(white, 0.2, 0.04) * 0.35;
+    const float3 bright = (ambient + sun * lerp(0.25, 0.9, visibility)) * 0.92;
+    return lerp(color, bright, max(foam * 0.95, pale));
+}
 
 [shader("fragment")]
 WaterTargets waterFragment(WaterOut input) {
@@ -215,12 +333,20 @@ WaterTargets waterFragment(WaterOut input) {
 
     float3 environment = gFrame.ambient.rgb;
     const float3 scattered = waterLight();
-    if (dot(normalize(cross(ddx(input.world), ddy(input.world))) * sign(cross(ddx(input.world), ddy(input.world)).y), V) < 0.0) {
+    bool fromBelow = dot(normalize(cross(ddx(input.world), ddy(input.world))) * sign(cross(ddx(input.world), ddy(input.world)).y), V) < 0.0;
+    // (Far crests seem to turn the other way for a pixel or two. In flat colors that would be dots)
+    const float over = gFrame.cameraPosition.y - gWater.area.w;
+    if ((gFrame.flags & kFrameAnime) != 0 && abs(over) > gWater.more.z) fromBelow = over < 0.0;
+    if (fromBelow) {
+
         // From below. Only what comes steeply from above gets in; the rest mirrors the deep.
         const float3 down = -normal;
         const float cosine = saturate(dot(down, V)), sine2 = 1.33 * 1.33 * (1.0 - cosine * cosine);
         // (It has no picture of what it mirrors: the light from above makes the waves seen.)
-        const float3 mirrored = scattered * (1.0 + 6.0 * saturate(dot(reflect(-V, down), gFrame.sunDirection.xyz) * -0.5 + 0.1 + (1.0 - cosine) * 0.15));
+        float gleam = saturate(dot(reflect(-V, down), gFrame.sunDirection.xyz) * -0.5 + 0.1 + (1.0 - cosine) * 0.15);
+        if ((gFrame.flags & kFrameAnime) != 0) gleam = 0.05 + 0.15 * toneEdge(gleam, 0.12, 0.03) + 0.25 * toneEdge(gleam, 0.32, 0.03);
+        const float3 mirrored = scattered * (1.0 + 6.0 * gleam);
+
         float3 color = mirrored;
         if (sine2 < 1.0) {
             const float far = sqrt(1.0 - sine2);
@@ -230,6 +356,12 @@ WaterTargets waterFragment(WaterOut input) {
         }
         const float3 left = throughWater(length(toEye));
         out.color = float4(color * left + scattered * (1.0 - left), 1.0);
+        return out;
+    }
+
+    if ((gFrame.flags & kFrameAnime) != 0) {
+        const float4 haze = heightFog(input.world);
+        out.color = float4(animeWater(input, normal, V, ripple, pixel, waterZ) * haze.a + haze.rgb, 1.0);
         return out;
     }
 
@@ -261,6 +393,7 @@ WaterTargets waterFragment(WaterOut input) {
 
     // The sun's highlight.
     Surface s;
+    s.skin = false;
     s.position = input.world;
     s.normal = normal;
     s.view = V;

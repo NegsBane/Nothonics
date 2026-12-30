@@ -4,6 +4,7 @@
   "baseColorTexture": "FurShort/Color.jpg",
   "metalRoughTexture": "FurShort/ORM.jpg",
   "normalTexture": "FurShort/Normal.jpg",
+  "tuftTexture": "FurShort/Tufts.png",
   "uvScale": 2,
   "_tintable": true
 }

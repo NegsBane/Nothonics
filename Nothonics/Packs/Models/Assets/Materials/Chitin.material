@@ -4,6 +4,7 @@
   "baseColorTexture": "Chitin/Color.jpg",
   "metalRoughTexture": "Chitin/ORM.jpg",
   "normalTexture": "Chitin/Normal.jpg",
+  "tuftTexture": "Chitin/Tufts.png",
   "uvScale": 2,
   "_tintable": true
 }

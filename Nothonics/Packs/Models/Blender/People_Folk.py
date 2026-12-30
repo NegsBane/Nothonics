@@ -51,9 +51,13 @@ def ear_clay(kind, n):
     elif kind == 'Long': L_ = (.085, .115, .065)[n - 1]; up = (.45, .15, .9)[n - 1]; t = np.array([.80, -.42, up]); t /= np.linalg.norm(t); e = t * L_; rim_ = [(.004, .010, -.006), (.008, .012, .010), tuple(np.array([.012, .008, .016]) + e * .35), tuple(np.array([.010, .0, .010]) + e * .72), tuple(e + [.006, -.004, .004]), tuple(np.array([.012, -.010, -.012]) + e * .68), tuple(np.array([.012, -.012, -.018]) + e * .32), (.008, -.008, -.020), (.004, .002, -.020)]
     R = np.array(rim_) * [stick / .35 if kind != 'Long' else 1, 1, 1] * s; rr = [.0034, .0032, .0032, .0030, .0032, .0034, .0036, .0048, .0040] if kind != 'Long' else [.0034, .0032, .0030, .0026, .0012, .0026, .0032, .0040, .0036]
     c.line([tuple(p) for p in R], [x * s for x in rr], .0025, 4); m = R.mean(0) * [.62, 1, 1]
-    for q in curve([tuple(p) for p in R[1:8]], 4): c.cone(tuple(m), tuple(np.array(q) * [.80, 1, 1]), .0046 * s, .0030 * s, .004) # the sheet between
+    if kind == 'Long': # one sheet between the two rims, hollow like a hand; ribs from one point would leave gaps on something so long
+        rims = [np.array([list(p) for p in curve([tuple(p) for p in w], 8)]) for w in (R[1:5], [R[8], R[7], R[6], R[5], R[4]])]; count = int(L_ * s / .0016); along = np.linspace(0, 1, count); U_, D_ = [np.stack([np.interp(along, np.linspace(0, 1, len(w)), w[:, i]) for i in range(3)], 1) for w in rims]; front = np.cross(e, U_[count // 3] - D_[count // 3]); front *= np.sign(front[1]) / np.linalg.norm(front)
+        for t_, u, d in zip(along, U_, D_): k = .0065 * s * (1 - t_) ** .6 * min(1., np.linalg.norm(u - d) / .02); M_ = (u + d) / 2 - front * k; c.cone(tuple(u), tuple(M_), .0024 * s, .0021 * s, .003); c.cone(tuple(M_), tuple(d), .0021 * s, .0024 * s, .003)
+    else:
+      for q in curve([tuple(p) for p in R[1:8]], 4): c.cone(tuple(m), tuple(np.array(q) * [.80, 1, 1]), .0046 * s, .0030 * s, .004) # the sheet between
     if kind != 'Long': H_ = R * [.86, .62, .62] + np.array([.002, -.002, .004]) * s; c.line([tuple(H_[2]), tuple(H_[4] + [.001, .001, 0]), tuple(H_[6]), tuple(H_[7] + [.0, .003, .004])], .0026 * s, .003); c.egg((.012 * stick / .35, -.001, .000), (.009, .0065 * s, .0085 * s), .004, cut=True); c.egg((.0085, .009 * s, -.004 * s), (.0032, .0028, .0050), .003); c.egg((.0075, -.003, -.024 * s), (.0035, .0062 * s, (.0072, .0060, .0100)[n - 1]), .004)
-    else: mid = R[3] * .55 + R[5] * .35; c.cone((.010, .002, -.002), tuple(mid + [.004, .006, 0]), .0058, .0020, .005, cut=True); c.egg((.0085, .009, -.004), (.0032, .0028, .0050), .003); c.egg((.0085, -.001, -.002), (.007, .006, .008), .004, cut=True)
+    else: c.egg((.0085, .009, -.004), (.0032, .0028, .0050), .003)
     c.cone((-.008, .002, -.012), (-.008, .002, .012), .0085, .0085, .008); return c
 def Ears(kind, n):
     at_ = HO + np.array([.0705, -.006, .097]); objs = []

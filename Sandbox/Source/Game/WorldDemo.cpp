@@ -1,8 +1,10 @@
 #include <Game/WorldDemo.h>
 
+#include <Nothonics/Core/CVar.h>
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Packs/Basics/Surfaces.h>
+#include <Nothonics/Packs/Places/Daylight.h>
 #include <Nothonics/UI/Crosshair.h>
 #include <Nothonics/UI/Label.h>
 
@@ -16,6 +18,11 @@ using input::Processor;
 using input::TouchControl;
 using physics::Shape;
 using platform::GamepadAxis;
+
+namespace {
+CVar<f32> gHour("sandbox.hour", -1.0f, "Demos in a world: the light of this hour, 0 to 24, instead of their own; below 0: their own");
+CVar<bool> gDull("sandbox.dull", false, "With sandbox.hour: clouds hide the sun");
+} // namespace
 
 bool WorldDemo::onStart(DemoContext& context) {
     m_window = context.window;
@@ -190,6 +197,18 @@ void WorldDemo::showMouse() {
     m_wantsCapture = false;
 }
 
+// The light of another hour or under clouds, for looking at any demo in it: as a game with a day of its own sets it
+void WorldDemo::setHour(f32 hour, bool dull) {
+    using namespace packs::places;
+    render::Scene& scene = engine().scene();
+    const Daylight light = daylightAt(hour, dull ? 1.0f : 0.0f);
+    world().getMut<LocalTransform>(m_sun)->value.rotation = light.rotation, world().getMut<SunLight>(m_sun)->sun = light.sun;
+    scene.skyLights = light.sky, scene.fog.color = light.haze, scene.atmosphere.groundVisible = false;
+    if (dull && m_frames == 1) dimSky(Vec3{0.62f, 0.68f, 0.78f} * 10500.0f, Vec3{light.haze.r, light.haze.g, light.haze.b} * (0.95f / light.glow));
+    scene.skybox.intensity = dull ? light.glow : 1.0f;
+    m_engine->renderer().settings.exposureCompensation = light.compensation;
+}
+
 void WorldDemo::onUpdate(DemoContext&, f64 deltaSeconds) {
     ++m_frames;
     if (free) camera.update(*m_engine, static_cast<f32>(deltaSeconds));
@@ -197,6 +216,7 @@ void WorldDemo::onUpdate(DemoContext&, f64 deltaSeconds) {
     frame(static_cast<f32>(deltaSeconds));
     if (m_wardrobe) m_wardrobe->update();
     if (m_models) m_models->update(seenFrom);
+    if (gHour.get() >= 0.0f && !flat()) setHour(gHour.get(), gDull.get());
     m_engine->update(deltaSeconds);
 }
 

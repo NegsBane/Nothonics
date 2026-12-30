@@ -3,5 +3,6 @@
   "roughness": 0.8,
   "baseColorTexture": "Beasts_Lynx/Color.jpg",
   "normalTexture": "Beasts_Lynx/Normal.jpg",
+  "tuftTexture": "Beasts_Lynx/Tufts.png",
   "_tintable": true
 }

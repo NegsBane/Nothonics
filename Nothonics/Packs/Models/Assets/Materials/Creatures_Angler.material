@@ -4,5 +4,6 @@
   "baseColorTexture": "Creatures_Angler/Color.jpg",
   "metalRoughTexture": "Creatures_Angler/ORM.jpg",
   "normalTexture": "Creatures_Angler/Normal.jpg",
+  "tuftTexture": "Creatures_Angler/Tufts.png",
   "_tintable": true
 }

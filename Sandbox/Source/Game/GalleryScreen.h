@@ -6,6 +6,7 @@
 
 #include <Nothonics/Math/Geometry.h>
 #include <Nothonics/Platform/Event.h>
+#include <Nothonics/Render/ArtStyle.h>
 #include <Nothonics/UI/Context.h>
 
 namespace sandbox {
@@ -16,7 +17,7 @@ namespace sandbox {
 //
 // Keys: Up and Down choose a model (also Page Up, Page Down, Home, End), Left and Right a version, Tab and Shift+Tab a group;
 // typing the start of a name finds it, in this group first and then in all others. Shift+arrows turn the camera, Ctrl+arrows
-// move what it looks at, + and - come closer and go away, 0 puts the view back. 1 to 5 are the switches, Space the turntable.
+// move what it looks at, + and - come closer and go away, 0 puts the view back. 1 to 6 are the switches, Space the turntable.
 // Mouse: a click chooses; in the view the left button turns, the right or middle one (or Shift and the left one) moves, the
 // wheel comes closer, and a double click puts the view back. Over a list the wheel scrolls it. A finger does what the left
 // button does.
@@ -39,7 +40,7 @@ public:
         nt::u32 triangles = 0;               // 0: not known
         bool hasRooms = false, hasFar = false; // there are such files of it
     };
-    enum Switch : nt::u32 { kGrid, kPerson, kTurn, kSky, kPart, kReset, kSwitches };
+    enum Switch : nt::u32 { kGrid, kPerson, kTurn, kSky, kPart, kStyle, kReset, kSwitches };
 
     GalleryScreen();
 
@@ -57,6 +58,7 @@ public:
 
     OrbitCamera camera;
     bool grid = true, person = false, turns = true, sky = true;
+    nt::render::ArtStyle artStyle = nt::render::ArtStyle::Realistic; // how it is drawn
     nt::f32 closer = 0.0f; // notches of the wheel that the camera comes closer than the whole model needs, for pictures
     void resetView(); // the direction of the beginning, and all of the model in the picture
     // The figure of 1.8 m that stands beside a model for scale: where its feet are, and the box around both. While it is

@@ -4,5 +4,13 @@
   "baseColorTexture": "People_FacesB/Color.jpg",
   "metalRoughTexture": "People_FacesB/ORM.jpg",
   "normalTexture": "People_FacesB/Normal.jpg",
+  "tuftTexture": "People_FacesB/Tufts.png",
+  "customTextures": [
+    {
+      "texture": "People_FacesB/Smooth.png",
+      "data": true
+    }
+  ],
+  "drawn": "skin",
   "_tintable": true
 }

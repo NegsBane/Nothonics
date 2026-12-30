@@ -282,3 +282,11 @@ look at every fourth picture for skin that tears at shoulders, hips, neck and ja
 
 The bear took about 30 builds and as many pictures once the tools worked; reckon two hours for a bare animal with three
 versions, and half of that for a second kind on the same bones.
+
+## Fur in drawn art styles
+
+`bl.sh DrawnFur.py Beasts_<Kind>`, then `node materials.cjs`: paints `Tufts.png` beside the kind's `Color.jpg`, for `ArtStyle::Anime`: tufts that overlap like
+shingles, along the hairs and as dark as the coat is there. Do it again after a new bake. Without that picture a coat is drawn like wood or stone, in
+blots. `HIDES` in the script says for each material how it is painted: long or short hair, scales, feathers, bare skin; a new kind needs a line there
+(`SHAGGY`, `SLEEK`, `SCALY`, `PLUMED`, `NAKED` are the starting points, `class Hide` explains the numbers). Manes and feathers that are cut out, and the
+furs and scales that repeat, have theirs too. To look at it: `Sandbox --demo=Gallery +sandbox.galleryShow=Beasts/<Kind> +sandbox.galleryStyle=Anime +sandbox.galleryCoat=<color>`.

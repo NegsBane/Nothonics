@@ -4,5 +4,7 @@
   "baseColorTexture": "Linen/Color.jpg",
   "metalRoughTexture": "Linen/ORM.jpg",
   "normalTexture": "Linen/Normal.jpg",
+  "tuftTexture": "Linen/Tufts.png",
+  "drawn": "plain",
   "uvScale": 2
 }

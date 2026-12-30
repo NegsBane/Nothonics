@@ -3,5 +3,6 @@
   "roughness": 0.8,
   "baseColorTexture": "Beasts_JackalopeLight/Color.jpg",
   "normalTexture": "Beasts_JackalopeLight/Normal.jpg",
+  "tuftTexture": "Beasts_JackalopeLight/Tufts.png",
   "_tintable": true
 }

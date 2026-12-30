@@ -4,5 +4,6 @@
   "baseColorTexture": "Creatures_Ray/Color.jpg",
   "metalRoughTexture": "Creatures_Ray/ORM.jpg",
   "normalTexture": "Creatures_Ray/Normal.jpg",
+  "tuftTexture": "Creatures_Ray/Tufts.png",
   "_tintable": true
 }

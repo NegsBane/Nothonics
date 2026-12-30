@@ -5,6 +5,7 @@
 #define NT_MATERIAL_SET 3
 #include "Render/Lighting.slang"
 #include "Render/Materials.slang"
+#include "Render/AnimeTexture.slang"
 
 struct TerrainParams {
     float4 origin;    // x, base height, z, world size
@@ -136,11 +137,34 @@ float3 layerColor(uint texture, float2 uv, UvGradients g, float far) {
     return c;
 }
 
+// Where the borders of drawn ground run: along those of the map, but by hand.
+float2 drawnBorder(float2 world) {
+    const float2 wide = float2(drawnChance(world * 0.35), drawnChance(world * 0.35 + 57.0)), fine = float2(drawnChance(world * 1.9 + 13.0), drawnChance(world * 1.9 + 91.0));
+    return world + (wide - 0.5) * 2.4 + (fine - 0.5) * 0.5;
+}
+
+// Drawn ground without a picture: lighter and darker patches. `covers`: what a pixel covers, in meters.
+float drawnPatches(float2 world, float covers) {
+    const float place = 1.5 * (drawnChance(world * 0.22) - 0.5) + 0.7 * (drawnChance(world * 0.9 + 31.0) - 0.5) + 0.25 * (drawnChance(world * 3.7 + 7.0) - 0.5);
+    const float edge = 0.02 + covers * 0.6;
+    return 1.0 + 0.11 * (1.0 - smoothstep(0.1, 1.0, covers)) * (smoothstep(0.32 - edge, 0.32 + edge, place) - smoothstep(0.32 - edge, 0.32 + edge, -place));
+}
+
 // The painted layers at a point: color and roughness; the normal gets the bumps of their normal maps. Textures lie on
 // the ground from above, and on steep ground from the sides.
 float4 paintedLayers(float3 world, UvGradients3 g, inout float3 normal) {
     const bool eight = gTerrain.heightmap.z > 1.5;
-    const float4 weights[2] = {splatWeights(world.xz, 0), eight ? splatWeights(world.xz, 1) : float4(0.0)};
+    const bool anime = (gFrame.flags & kFrameAnime) != 0;
+    const float2 at = anime ? drawnBorder(world.xz) : world.xz;
+    float4 weights[2] = {splatWeights(at, 0), eight ? splatWeights(at, 1) : float4(0.0)};
+    if (anime) {
+        // Drawn ground ends where the other begins: the layer that has most is all there is, with a clean edge
+        const float4 larger = max(weights[0], weights[1]);
+        const float most = max(max(larger.x, larger.y), max(larger.z, larger.w));
+        const float soft = 0.04 + 0.4 * saturate(max(length(g.dx.xz), length(g.dy.xz)));
+        weights[0] = saturate((weights[0] - most + soft) / soft);
+        weights[1] = saturate((weights[1] - most + soft) / soft) * (eight ? 1.0 : 0.0);
+    }
     float total = 0.0;
     float3 axes = pow(abs(normal), float3(4.0));
     axes /= axes.x + axes.y + axes.z;
@@ -165,10 +189,12 @@ float4 paintedLayers(float3 world, UvGradients3 g, inout float3 normal) {
             UvGradients d;
             d.dx = scale * (axis == 0 ? float2(g.dx.z, -g.dx.y) : axis == 1 ? g.dx.xz : float2(g.dx.x, -g.dx.y));
             d.dy = scale * (axis == 0 ? float2(g.dy.z, -g.dy.y) : axis == 1 ? g.dy.xz : float2(g.dy.x, -g.dy.y));
-            if (t.x != kNoLayerTexture) color += axes[axis] * layerColor(t.x, uv, d, far);
+            if (t.x != kNoLayerTexture && anime) color += axes[axis] * paintedGround(t.x, uv, d, axis == 1 ? world.xz : float2(world.x + world.z, world.y), sampleColor(t.x, uv, d).rgb);
+            else if (t.x != kNoLayerTexture) color += axes[axis] * layerColor(t.x, uv, d, far);
 #if NT_BINDLESS
             if (t.y != kNoLayerTexture) {
-                const float2 b = sampleData(t.y, uv, d).xy * 2.0 - 1.0;
+                if (anime) d = paintedBumps(d);
+                const float2 b = (sampleData(t.y, uv, d).xy * 2.0 - 1.0) * (anime ? animeBumps() : 1.0);
                 bump += axes[axis] * (axis == 0 ? float3(0.0, b.y, b.x) : axis == 1 ? float3(b.x, 0.0, -b.y) : float3(b.x, b.y, 0.0));
             }
 #endif
@@ -176,7 +202,9 @@ float4 paintedLayers(float3 world, UvGradients3 g, inout float3 normal) {
         if (t.x != kNoLayerTexture) {
             m.rgb *= color;
             // Where two meet, what is bright lies on top: blades of grass reach over the earth of a road
-            if (weight < 0.996) weight *= 0.12 + saturate(1.6 * sqrt(dot(m.rgb, float3(0.3, 0.6, 0.1))));
+            if (weight < 0.996 && !anime) weight *= 0.12 + saturate(1.6 * sqrt(dot(m.rgb, float3(0.3, 0.6, 0.1))));
+        } else if (anime) {
+            m.rgb *= drawnPatches(world.xz, max(length(g.dx.xz), length(g.dy.xz)));
         }
         total += weight;
         result += m * weight;
@@ -196,22 +224,30 @@ Surface terrainSurface(float3 world) {
     gradients.dy = ddy(world);
     float3 n = terrainNormal(world.xz);
     const float slope = 1.0 - n.y;
-    const float rockBlend = smoothstep(gTerrain.material.z, gTerrain.material.w, slope);
-    const float snowBlend = smoothstep(gTerrain.material.x - gTerrain.material.y, gTerrain.material.x + gTerrain.material.y,
+    const bool anime = (gFrame.flags & kFrameAnime) != 0;
+    float rockBlend = smoothstep(gTerrain.material.z, gTerrain.material.w, slope);
+    float snowBlend = smoothstep(gTerrain.material.x - gTerrain.material.y, gTerrain.material.x + gTerrain.material.y,
                                        world.y - gTerrain.origin.y) * (1.0 - rockBlend * 0.7);
+    if (anime) {
+        const float chance = (drawnChance(world.xz * 0.6) - 0.5) * 0.4;
+        rockBlend = smoothstep(0.45, 0.55, rockBlend + chance);
+        snowBlend = smoothstep(0.45, 0.55, snowBlend + chance);
+    }
     // A little per-pixel variation keeps large areas from looking flat.
     const float noise = random01(hash(uint(int(floor((world.x - gTerrain.origin.x) * 4.0)) * 7919 + int(floor((world.z - gTerrain.origin.z) * 4.0)) * 104729))) * 0.08 - 0.04;
     float4 m = lerp(gTerrain.grass, gTerrain.rock, rockBlend);
     m = lerp(m, gTerrain.snow, snowBlend);
+    if (anime && gTerrain.heightmap.z < 0.5) m.rgb *= drawnPatches(world.xz, max(length(gradients.dx.xz), length(gradients.dy.xz)));
     if (gTerrain.heightmap.z > 0.5) {
         // Painted layers replace the automatic blend.
         m = paintedLayers(world, gradients, n);
     }
     Surface s;
+    s.skin = false;
     s.position = world;
     s.normal = n;
     s.view = normalize(gFrame.cameraPosition.xyz - world);
-    s.albedo = saturate(m.rgb * (1.0 + noise));
+    s.albedo = saturate(m.rgb * (1.0 + (anime ? 0.0 : noise)));
     s.metallic = 0.0;
     s.roughness = m.w;
     s.occlusion = 1.0;

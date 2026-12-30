@@ -4,6 +4,8 @@
   "baseColorTexture": "Cloth/Color.jpg",
   "metalRoughTexture": "Cloth/ORM.jpg",
   "normalTexture": "Cloth/Normal.jpg",
+  "tuftTexture": "Cloth/Tufts.png",
+  "drawn": "plain",
   "uvScale": 2,
   "_tintable": true
 }

@@ -4,5 +4,6 @@
   "baseColorTexture": "FurBrown/Color.jpg",
   "metalRoughTexture": "FurBrown/ORM.jpg",
   "normalTexture": "FurBrown/Normal.jpg",
+  "tuftTexture": "FurBrown/Tufts.png",
   "uvScale": 2
 }

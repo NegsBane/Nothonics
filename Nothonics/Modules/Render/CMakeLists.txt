@@ -15,6 +15,7 @@ nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Effects.slang
     ENTRIES ambientOcclusion:compute bilateralBlur:compute screenSpaceReflections:compute injectFog:compute integrateFog:compute
             fogVertex:vertex applyFogFragment:fragment rayTracedShadows:compute:spirv rayTracedAmbientOcclusion:compute:spirv
             rayTracedReflections:compute:spirv)
+nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Ink.slang ENTRIES inkVertex:vertex inkFragment:fragment)
 # GI probes: rays by the hardware, or by the shader itself.
 nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Probes.slang VARIANT Hardware DEFINES NT_HARDWARE_RAYS=1 ENTRIES traceProbes:compute:spirv)
 nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Probes.slang DEFINES NT_HARDWARE_RAYS=0 ENTRIES traceProbes:compute updateProbes:compute)

@@ -5,6 +5,7 @@
 // Material shaders (Render/Material.slang) compile this file with functions of their own in the marked places.
 #include "Render/Lighting.slang"
 #include "Render/Materials.slang"
+#include "Render/AnimeTexture.slang"
 
 struct DrawPush {
     uint shadowLayer; // shadow passes: which matrix of gShadowMatrices
@@ -119,12 +120,45 @@ void materialPixel(inout Surface s, MaterialInput input);
 // A pixel in a hole of the material's picture: between the leaves of a branch, the bars of a fence.
 bool cutOut(GpuMaterial m, float alpha) { return (m.flags & kMaterialAlphaTest) != 0 && alpha < m.alphaCutoff; }
 
+// What the art style takes the material for (kDrawnPlain …); 0 in a style that makes no difference.
+uint drawnAs(GpuMaterial m) { return (gFrame.flags & kFrameAnime) != 0 ? m.flags >> 5 & 7 : 0; }
+
+// The shape of locks that are cut out of cards. A little blurred: what is narrower than a pixel or two runs together
+float lockAlpha(GpuMaterial m, float2 uv, UvGradients g) {
+    UvGradients soft;
+    soft.dx = g.dx * 2.5, soft.dy = g.dy * 2.5;
+    return sampleData(m.tuftTexture, uv, soft).a;
+}
+
+// Whether the art style draws the material as tufts of hair (combed).
+bool tufted(GpuMaterial m) {
+    const uint drawn = drawnAs(m);
+    return (gFrame.flags & kFrameAnime) != 0 && m.tuftTexture != kNoTexture && gFrame.anime[3].w > 0.0 && m.baseColorTexture != kNoTexture && (drawn == 0 || drawn == kDrawnHair);
+}
+
+// Whether the art style draws the material as leaves of a crown (crowned).
+bool leafy(GpuMaterial m) { return (gFrame.flags & kFrameAnime) != 0 && (m.flags & kMaterialPlant) != 0; }
+
+// How many meters the material's picture is large on the surface. Takes derivatives.
+float pictureSize(float3 world, UvGradients g) {
+    return (length(ddx(world)) + length(ddy(world))) / max(length(g.dx) + length(g.dy), 1e-7);
+}
+
 // For cutOut alone: the picture is only looked up where it can have holes. Shadows of walls and trunks need none.
-float materialAlpha(GpuMaterial m, float2 uv) {
+float materialAlpha(GpuMaterial m, float2 uv, float3 world) {
     float alpha = m.baseColor.a;
     const float2 scaled = uv * m.uvScale;
     const UvGradients g = uvGradients(scaled);
-    if ((m.flags & kMaterialAlphaTest) != 0 && m.baseColorTexture != kNoTexture) alpha *= sampleColor(m.baseColorTexture, scaled, g).a;
+    const float size = pictureSize(world, g);
+    if ((m.flags & kMaterialAlphaTest) != 0 && m.baseColorTexture != kNoTexture) {
+        if (tufted(m) && drawnAs(m) == kDrawnHair) {
+            alpha *= lockAlpha(m, scaled, g);
+        } else {
+            float holes = sampleColor(m.baseColorTexture, scaled, g).a;
+            if (leafy(m)) holes = fullLeaves(m.baseColorTexture, scaled, g, size, holes);
+            alpha *= holes;
+        }
+    }
     return alpha;
 }
 
@@ -143,16 +177,33 @@ float4 bakedLight(VertexOut input, float3 normal) {
 
 Surface materialSurface(VertexOut input, bool frontFacing) {
     const GpuMaterial m = materialOf(input);
+    const uint drawn = drawnAs(m);
     const float2 uv = input.uv * m.uvScale;
     const UvGradients g = uvGradients(uv);
     const float3 geometricNormal = normalize(input.normal);
+    const float size = pictureSize(input.world, g);
     const float3 dndx = ddx(geometricNormal), dndy = ddy(geometricNormal);
     Surface s;
+    s.skin = drawnAs(materialOf(input)) == kDrawnSkin;
     s.position = input.world;
     s.view = normalize(gFrame.cameraPosition.xyz - input.world);
     float4 base = m.baseColor;
-    if (m.baseColorTexture != kNoTexture) base *= sampleColor(m.baseColorTexture, uv, g);
+    if (m.baseColorTexture != kNoTexture) {
+        float4 texel = sampleColor(m.baseColorTexture, uv, g);
+        if (drawn == kDrawnSkin) texel.rgb = drawnSkin(m.baseColorTexture, m.tuftTexture, uv, g, texel.rgb);
+        else if (drawn == kDrawnPlain) texel.rgb = plainColor(m.baseColorTexture, uv, texel.rgb);
+        else if (drawn == kDrawnEye) texel.rgb = float3(1.0);
+        else if (tufted(m)) texel.a = (m.flags & kMaterialAlphaTest) != 0 && drawn == kDrawnHair ? lockAlpha(m, uv, g) : texel.a;
+        else if (leafy(m)) texel.a = fullLeaves(m.baseColorTexture, uv, g, size, texel.a);
+        else if ((gFrame.flags & kFrameAnime) != 0 && (m.flags & kMaterialAlphaTest) == 0) {
+            if ((m.flags & kMaterialGround) != 0) texel.rgb = paintedGround(m.baseColorTexture, uv, g, input.world.xz, texel.rgb);
+            else if (m.uvScale < 0.9) texel.rgb = paintedWall(m.baseColorTexture, uv, g, smoothstep(0.86, 0.94, geometricNormal.y), texel.rgb); // more than a meter of it: masonry
+            else texel.rgb = paintedColor(m.baseColorTexture, uv, g, texel.rgb);
+        }
+        base *= texel;
+    }
     s.albedo = base.rgb * input.color;
+    if (drawn == kDrawnEye) s.albedo = drawnEye(base.rgb, uv, g, input.color.r);
     s.alpha = base.a;
     s.metallic = m.metallic;
     s.roughness = m.roughness;
@@ -168,8 +219,11 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
     }
 #endif
     if (m.metalRoughTexture != kNoTexture) {
-        const float4 mr = sampleData(m.metalRoughTexture, uv, g);
+        float4 mr = sampleData(m.metalRoughTexture, uv, g);
+        if ((gFrame.flags & kFrameAnime) != 0 && m.uvScale < 0.9) mr.r = sampleData(m.metalRoughTexture, uv, paintedBumps(g)).r; // masonry: whole joints are dark, not grains of stone
         s.occlusion = lerp(1.0, mr.r, m.occlusionStrength);
+        if ((gFrame.flags & kFrameAnime) != 0 && (m.flags & (kMaterialGround | kMaterialPlant)) != 0) s.occlusion = 1.0; // the shade between blades: dots
+        if ((gFrame.flags & kFrameAnime) != 0 && m.uvScale < 0.9) s.occlusion = lerp(s.occlusion, 1.0, smoothstep(0.86, 0.94, geometricNormal.y)); // no dark lines between paving stones
         s.roughness *= mr.g;
         s.metallic *= mr.b;
     }
@@ -182,9 +236,14 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
         float3 t = normalize(input.tangent.xyz - n * dot(n, input.tangent.xyz));
         const float3 b = cross(n, t) * sign(input.tangent.w);
         float3 tn;
-        tn.xy = sampleData(m.normalTexture, uv, g).xy * 2.0 - 1.0;
+        UvGradients bumps = g;
+        const bool simple = drawn == kDrawnSkin && m.customTexture0 != kNoTexture; // the normals of a simpler face
+        const bool broad = (gFrame.flags & kFrameAnime) != 0 && !leafy(m);
+        if (broad && !simple) bumps = paintedBumps(g);
+        tn.xy = sampleData(simple ? m.customTexture0 : m.normalTexture, uv, bumps).xy * 2.0 - 1.0;
         tn.z = sqrt(saturate(1.0 - dot(tn.xy, tn.xy))); // BC5 stores only x and y
-        tn.xy *= m.normalScale;
+        tn.xy *= simple ? 1.0 : m.normalScale * (broad ? animeBumps() : 1.0);
+        if (drawn != 0 && !simple) tn = float3(0.0, 0.0, 1.0); // shapes alone make these
         n = normalize(tn.x * t + tn.y * b + tn.z * n);
     }
     s.normal = n;
@@ -208,6 +267,58 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
     return s;
 }
 
+// Hair in the art style Anime: its color, and a normal that lets the light end in points. For passes that light the surface
+// or store it for that; lines and other effects have the smooth normal of the prepass.
+void combed(inout Surface s, VertexOut input) {
+    const GpuMaterial m = materialOf(input);
+    const float2 uv = input.uv * m.uvScale;
+    const UvGradients g = uvGradients(uv);
+    const uint drawn = drawnAs(m);
+    const float3 L = gFrame.sunDirection.xyz;
+    if (drawn == kDrawnPlain) {
+        if (m.tuftTexture != kNoTexture) {
+            const float2 fold = sampleData(m.tuftTexture, uv, g).rg;
+            s.albedo *= 1.0 - 0.30 * (1.0 - smoothstep(0.36, 0.40, fold.r)) + 0.16 * smoothstep(0.60, 0.64, fold.r);
+            s.normal = normalize(s.normal + L * (fold.g * 2.0 - 1.0) * 0.35);
+        } else if (s.metallic > 0.5) {
+            // What it mirrors, the rim of the sky and something bright above it, are two hard streaks
+            const float up = reflect(-s.view, s.normal).y;
+            s.albedo *= 1.0 + 1.1 * (toneEdge(up, 0.02, 0.015) - toneEdge(up, 0.22, 0.015)) + 0.7 * (toneEdge(up, 0.34, 0.015) - toneEdge(up, 0.40, 0.015));
+        }
+        return;
+    }
+    if (!tufted(m)) return;
+    const float3 tint = m.baseColor.rgb * input.color;
+    const Tufts t = paintedHair(m.baseColorTexture, m.tuftTexture, uv, g, s.albedo / max(tint, 1e-4), drawn == kDrawnHair);
+    // (Each card of a head of hair has a shade of its own: most of it goes, or the hair looks like tiles)
+    s.albedo = min(t.color * (drawn == kDrawnHair ? m.baseColor.rgb * lerp(float3(0.88), input.color, 0.4) : tint), 0.92); // a white coat stays below what would glow
+    if (drawn == kDrawnHair) {
+        // A band of light around the head, whose edge the locks fray
+        const float band = dot(s.normal, normalize(s.view + float3(0.0, 0.9, 0.0) + L * 0.4)) + t.chance * 0.05;
+        s.albedo *= 1.0 + 0.35 * (toneEdge(band, 0.86, 0.03) - toneEdge(band, 0.96, 0.03));
+    }
+    s.normal = normalize(s.normal + gFrame.sunDirection.xyz * t.chance * (drawn == kDrawnHair ? 0.08 : 0.28) * animeTufts());
+    // No band between light and shadow on bare skin: what would be in it goes to one of the two
+    if (t.bare > 0.0) s.normal = normalize(s.normal + gFrame.sunDirection.xyz * (dot(s.normal, gFrame.sunDirection.xyz) > t.bare ? 0.46 - t.bare : -0.24));
+}
+
+// Leaves in the art style Anime: the color of the crown, and a normal that lets light and shadow end in leaves.
+void crowned(inout Surface s, VertexOut input) {
+    const GpuMaterial m = materialOf(input);
+    const float2 uv = input.uv * m.uvScale;
+    const UvGradients g = uvGradients(uv);
+    if (!leafy(m) || m.baseColorTexture == kNoTexture) return;
+    const float3 tint = m.baseColor.rgb * input.color;
+    const Leaves l = paintedLeaves(m.baseColorTexture, uv, g, s.albedo / max(tint, 1e-4));
+    s.albedo = l.color * tint;
+    // Clumps: each looks a little to a side of its own. Those of a bush are smaller than those of a tree
+    const float3 p = input.world * clamp(4.0 / max(gInstances[input.instance].sphere.w, 0.1), 0.65, 6.0);
+    const float3 clump = float3(drawnChance(p.xy + p.z * 0.7), drawnChance(p.yz + 17.0 + p.x * 0.7), drawnChance(p.zx + 43.0 + p.y * 0.7)) - 0.5;
+    s.normal = normalize(s.normal + clump * 1.9 + gFrame.sunDirection.xyz * l.chance * 0.3);
+    // A crown does not throw shadows on itself, leaf by leaf: what stands in the light is asked for above it
+    s.position += gFrame.sunDirection.xyz * 1.2;
+}
+
 float2 motionVector(VertexOut input) {
     const float2 current = input.current.xy / input.current.w;
     const float2 previous = input.previous.xy / input.previous.w;
@@ -223,7 +334,7 @@ void depthFragment(VertexOut input) {
 #if NT_MATERIAL_SURFACE
     const float alpha = materialSurface(input, true).alpha;
 #else
-    const float alpha = materialAlpha(m, input.uv); // outside the branch: it takes derivatives
+    const float alpha = materialAlpha(m, input.uv, input.world); // outside the branch: it takes derivatives
 #endif
     if (cutOut(m, alpha)) discard;
 }
@@ -235,7 +346,7 @@ float4 markFragment(VertexOut input) : SV_Target {
 #if NT_MATERIAL_SURFACE
     const float alpha = materialSurface(input, true).alpha;
 #else
-    const float alpha = materialAlpha(m, input.uv);
+    const float alpha = materialAlpha(m, input.uv, input.world);
 #endif
     if (cutOut(m, alpha)) discard;
     return float4(float(gPush.shadowLayer) / 255.0, 0.0, 0.0, 1.0);
@@ -247,7 +358,13 @@ float4 depthNormalFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) :
     const Surface s = materialSurface(input, frontFacing);
     const GpuMaterial m = materialOf(input);
     if (hidden(input) || cutOut(m, s.alpha)) discard;
-    return float4(encodeOctahedral(s.normal), s.roughness, s.metallic);
+    // Without reflections nobody asks for the metal: lines need to know where another material begins
+    // (255 stands for leaves, which have lines only around the whole crown: Ink.slang; one ground ends at another without any,
+    // 0; all of somebody's skin is one, and all of the hair)
+    const uint drawn = drawnAs(m);
+    const uint number = leafy(m) ? 255 : (m.flags & kMaterialGround) != 0 ? 0 : drawn == kDrawnSkin || drawn == kDrawnHair ? drawn : hash(input.material & kInstanceMask) % 250 + 5;
+    const float last = (gFrame.flags & kFrameAnime) != 0 ? float(number) / 255.0 : s.metallic;
+    return float4(encodeOctahedral(s.normal), s.roughness, last);
 }
 
 struct ForwardOut {
@@ -258,6 +375,8 @@ struct ForwardOut {
 [shader("fragment")]
 ForwardOut forwardFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
     Surface s = materialSurface(input, frontFacing);
+    combed(s, input);
+    crowned(s, input);
     const GpuMaterial m = materialOf(input);
     const bool gone = hidden(input) || cutOut(m, s.alpha);
     if (gone) discard;
@@ -291,12 +410,14 @@ float3 bakedColor(Surface s) { return s.baked.rgb * diffuseColor(s) * s.occlusio
 [shader("fragment")]
 GBufferOut gbufferFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
     Surface s = materialSurface(input, frontFacing);
+    combed(s, input);
+    crowned(s, input);
     const GpuMaterial m = materialOf(input);
     if (hidden(input) || cutOut(m, s.alpha)) discard;
     GBufferOut out;
     out.albedo = float4(s.albedo, s.occlusion);
     out.normal = encodeOctahedral(s.normal);
-    out.material = float4(s.roughness, s.metallic, (m.flags & kMaterialUnlit) != 0 ? 1.0 : 0.0, s.baked.a);
+    out.material = float4(s.roughness, s.metallic, (m.flags & kMaterialUnlit) != 0 ? 1.0 : s.skin ? 0.25 : 0.0, s.baked.a);
     out.emissive = float4(s.emissive + bakedColor(s), 0.0);
     out.motion = motionVector(input);
     return out;
@@ -335,12 +456,14 @@ struct TiledGBufferOut {
 [shader("fragment")]
 TiledGBufferOut tiledGbufferFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
     Surface s = materialSurface(input, frontFacing);
+    combed(s, input);
+    crowned(s, input);
     const GpuMaterial m = materialOf(input);
     if (hidden(input) || cutOut(m, s.alpha)) discard;
     TiledGBufferOut out;
     out.albedo = float4(s.albedo, s.occlusion);
     out.normal = encodeOctahedral(s.normal);
-    out.material = float4(s.roughness, s.metallic, (m.flags & kMaterialUnlit) != 0 ? 1.0 : 0.0, s.baked.a);
+    out.material = float4(s.roughness, s.metallic, (m.flags & kMaterialUnlit) != 0 ? 1.0 : s.skin ? 0.25 : 0.0, s.baked.a);
     out.linearDepth = -mul(gFrame.view, float4(input.world, 1.0)).z;
     out.hdr = float4(s.emissive + bakedColor(s), 1.0);
     out.motion = motionVector(input);

@@ -3,6 +3,7 @@
   "roughness": 0.8,
   "baseColorTexture": "Beasts_DragonWing/Color.jpg",
   "normalTexture": "Beasts_DragonWing/Normal.jpg",
+  "tuftTexture": "Beasts_DragonWing/Tufts.png",
   "doubleSided": true,
   "_tintable": true
 }

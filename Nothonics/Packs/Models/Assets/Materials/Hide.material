@@ -4,6 +4,7 @@
   "baseColorTexture": "Hide/Color.jpg",
   "metalRoughTexture": "Hide/ORM.jpg",
   "normalTexture": "Hide/Normal.jpg",
+  "tuftTexture": "Hide/Tufts.png",
   "uvScale": 2,
   "_tintable": true
 }

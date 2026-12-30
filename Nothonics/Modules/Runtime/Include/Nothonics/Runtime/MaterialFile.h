@@ -10,7 +10,7 @@ namespace nt::runtime {
 struct MaterialFile {
     render::MaterialDesc desc; // without the numbers of textures and shaders
     // "@Textures/Wall.png", or a path relative to the material; empty: none
-    String baseColor, emissive, normal, metalRough, shader;
+    String baseColor, emissive, normal, metalRough, tufts, shader;
     struct Custom {
         String texture;
         bool data = false; // numbers rather than colors

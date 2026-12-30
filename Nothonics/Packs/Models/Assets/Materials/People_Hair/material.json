@@ -1,1 +1,7 @@
-{"meters": 1, "tintable": true, "alphaTest": true, "doubleSided": true}
+{
+ "meters": 1,
+ "tintable": true,
+ "alphaTest": true,
+ "doubleSided": true,
+ "drawn": "hair"
+}

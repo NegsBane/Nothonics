@@ -75,9 +75,32 @@ struct EffectTargets {
     float2 motion : SV_Target1; // masked
 };
 
+float flameSlope(int2 cell, float2 from) {
+    uint h = uint(cell.x) * 374761393u + uint(cell.y) * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    h ^= h >> 16;
+    return dot(float2(float(h & 0xFFFFu), float(h >> 16)) * (2.0 / 65535.0) - 1.0, from);
+}
+
+// About -1 to 1
+float flameNoise(float2 p) {
+    const float2 cell = floor(p), f = p - cell;
+    const float2 w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    const int2 c = int2(cell);
+    return 1.6 * lerp(lerp(flameSlope(c, f), flameSlope(c + int2(1, 0), f - float2(1, 0)), w.x),
+                      lerp(flameSlope(c + int2(0, 1), f - float2(0, 1)), flameSlope(c + int2(1, 1), f - float2(1, 1)), w.x), w.y);
+}
+
 EffectTargets shadeEffect(EffectOut input, bool additive) {
     const float4 picture = gPicture.Sample(gPictureSampler, input.uv);
+    const bool drawn = (gFrame.flags & kFrameAnime) != 0;
     float alpha = input.color.a * picture.a;
+    if (drawn) {
+        // Lumps along the border: a puff is no circle. (Each is turned another way, and the lumps with it.) What is left of it
+        // covers more than it would, and overlaps of many show less.
+        const float lumps = flameNoise(input.uv * 5.0 + 3.7) + 0.5 * flameNoise(input.uv * 11.0);
+        alpha = drawnPuff(saturate(picture.a + 0.16 * lumps * saturate(picture.a * 5.0)), input.color.a) * (additive ? input.color.a : pow(input.color.a, 0.6));
+    }
     const float sceneDepth = gSceneDepth.Load(int3(int2(input.position.xy), 0));
     if (sceneDepth > 0.0 && gEffect.softness > 0.0) {
         alpha *= saturate((linearDepth(sceneDepth, gFrame.inverseProjection) - input.viewDepth) / gEffect.softness);
@@ -86,6 +109,8 @@ EffectTargets shadeEffect(EffectOut input, bool additive) {
     if (gEffect.lit != 0) {
         const float3 sun = gFrame.sunColor.rgb * gFrame.sunDirection.w * (0.25 / kPi);
         rgb *= irradianceSH(float3(0.0, 1.0, 0.0)) * gFrame.ambient.w + sun;
+        // Light above and dark below, with a border between that bends around the puff
+        if (drawn && !additive) rgb *= lerp(0.62, 1.1, smoothstep(0.44, 0.50, picture.a * 0.5 + (0.5 - input.uv.y) * 0.6 + 0.12));
     }
     EffectTargets out;
     out.color = additive ? float4(rgb * alpha, 0.0) : float4(rgb, alpha);
@@ -136,22 +161,6 @@ FlameOut flameVertex(EffectQuad quad, uint vertexId : SV_VertexID) {
     return out;
 }
 
-float flameSlope(int2 cell, float2 from) {
-    uint h = uint(cell.x) * 374761393u + uint(cell.y) * 668265263u;
-    h = (h ^ (h >> 13)) * 1274126177u;
-    h ^= h >> 16;
-    return dot(float2(float(h & 0xFFFFu), float(h >> 16)) * (2.0 / 65535.0) - 1.0, from);
-}
-
-// About -1 to 1
-float flameNoise(float2 p) {
-    const float2 cell = floor(p), f = p - cell;
-    const float2 w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    const int2 c = int2(cell);
-    return 1.6 * lerp(lerp(flameSlope(c, f), flameSlope(c + int2(1, 0), f - float2(1, 0)), w.x),
-                      lerp(flameSlope(c + int2(0, 1), f - float2(0, 1)), flameSlope(c + int2(1, 1), f - float2(1, 1)), w.x), w.y);
-}
-
 float flameRidge(float n, float narrow, float power) { return pow(saturate(1.0 - abs(n) * narrow), power); }
 
 [shader("fragment")]
@@ -190,8 +199,16 @@ EffectTargets flameFragment(FlameOut input) {
     // Little of it is dark red, much of it nearly white.
     const float3 hue = input.color.rgb / max(max(input.color.r, max(input.color.g, input.color.b)), 1e-6);
     const float bright = max(input.color.r, max(input.color.g, input.color.b));
-    const float3 color = pow(max(hue, 1e-4), lerp(1.8, 0.4, saturate(heat * 1.25))) * (bright * 2.0 * heat * (0.25 + heat));
+    float3 color = pow(max(hue, 1e-4), lerp(1.8, 0.4, saturate(heat * 1.25))) * (bright * 2.0 * heat * (0.25 + heat));
     float alpha = edge;
+    if ((gFrame.flags & kFrameAnime) != 0) {
+        // Three flat colors, one inside of the other: deep orange, orange, and a pale heart
+        const float body = smoothstep(0.012, 0.022, inside), inner = smoothstep(0.10, 0.115, inside + 0.05 * sheets - 0.10 * y), heart = smoothstep(0.24, 0.255, inside + 0.07 * sheets - 0.22 * y);
+        const float3 outer = pow(max(hue, 1e-4), 1.7) * 0.42, main = pow(max(hue, 1e-4), 0.95) * 0.85, core = pow(max(hue, 1e-4), 0.35) * 1.25;
+        color = lerp(lerp(outer, main, inner), core, heart) * bright * 0.8;
+        alpha = body * smoothstep(-0.05, 0.0, input.at.y + 0.02 * w2);
+        heat = 0.6;
+    }
     const float sceneDepth = gSceneDepth.Load(int3(int2(input.position.xy), 0));
     if (sceneDepth > 0.0 && gEffect.softness > 0.0) alpha *= saturate((linearDepth(sceneDepth, gFrame.inverseProjection) - input.viewDepth) / gEffect.softness);
     out.color = float4(color * alpha, alpha * input.look.w * saturate(0.4 + heat));

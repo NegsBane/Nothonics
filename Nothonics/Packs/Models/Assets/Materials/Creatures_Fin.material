@@ -4,6 +4,7 @@
   "baseColorTexture": "Creatures_Fin/Color.png",
   "metalRoughTexture": "Creatures_Fin/ORM.jpg",
   "normalTexture": "Creatures_Fin/Normal.jpg",
+  "tuftTexture": "Creatures_Fin/Tufts.png",
   "alphaTest": true,
   "doubleSided": true,
   "_tintable": true

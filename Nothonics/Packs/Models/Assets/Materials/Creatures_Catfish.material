@@ -4,5 +4,6 @@
   "baseColorTexture": "Creatures_Catfish/Color.jpg",
   "metalRoughTexture": "Creatures_Catfish/ORM.jpg",
   "normalTexture": "Creatures_Catfish/Normal.jpg",
+  "tuftTexture": "Creatures_Catfish/Tufts.png",
   "_tintable": true
 }

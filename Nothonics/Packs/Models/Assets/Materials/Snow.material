@@ -3,5 +3,6 @@
   "roughness": 1,
   "baseColorTexture": "Snow/Color.jpg",
   "metalRoughTexture": "Snow/ORM.jpg",
-  "normalTexture": "Snow/Normal.jpg"
+  "normalTexture": "Snow/Normal.jpg",
+  "ground": true
 }

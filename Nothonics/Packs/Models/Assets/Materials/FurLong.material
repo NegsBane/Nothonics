@@ -4,6 +4,7 @@
   "baseColorTexture": "FurLong/Color.jpg",
   "metalRoughTexture": "FurLong/ORM.jpg",
   "normalTexture": "FurLong/Normal.jpg",
+  "tuftTexture": "FurLong/Tufts.png",
   "uvScale": 2,
   "_tintable": true
 }

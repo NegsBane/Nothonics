@@ -89,7 +89,7 @@ struct RenderMaterial {
     render::MaterialDesc desc;
     render::MaterialId id = render::kInvalidId; // none when headless
     asset::AssetHandle<ColorTexture> baseColor, emissive;
-    asset::AssetHandle<DataTexture> normal, metalRough;
+    asset::AssetHandle<DataTexture> normal, metalRough, tufts;
     asset::AssetHandle<ColorTexture> customColors[2];
     asset::AssetHandle<DataTexture> customData[2];
     asset::AssetHandle<ShaderAsset> shader;

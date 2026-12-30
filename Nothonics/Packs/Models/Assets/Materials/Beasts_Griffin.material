@@ -3,5 +3,6 @@
   "roughness": 0.8,
   "baseColorTexture": "Beasts_Griffin/Color.jpg",
   "normalTexture": "Beasts_Griffin/Normal.jpg",
+  "tuftTexture": "Beasts_Griffin/Tufts.png",
   "_tintable": true
 }

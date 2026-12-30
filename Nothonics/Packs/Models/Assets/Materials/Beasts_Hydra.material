@@ -3,5 +3,6 @@
   "roughness": 0.8,
   "baseColorTexture": "Beasts_Hydra/Color.jpg",
   "normalTexture": "Beasts_Hydra/Normal.jpg",
+  "tuftTexture": "Beasts_Hydra/Tufts.png",
   "_tintable": true
 }

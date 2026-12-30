@@ -3,5 +3,6 @@
   "roughness": 0.8,
   "baseColorTexture": "Beasts_Sphinx/Color.jpg",
   "normalTexture": "Beasts_Sphinx/Normal.jpg",
+  "tuftTexture": "Beasts_Sphinx/Tufts.png",
   "_tintable": true
 }

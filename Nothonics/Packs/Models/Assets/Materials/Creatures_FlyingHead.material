@@ -4,6 +4,7 @@
   "baseColorTexture": "Creatures_FlyingHead/Color.jpg",
   "metalRoughTexture": "Creatures_FlyingHead/ORM.jpg",
   "normalTexture": "Creatures_FlyingHead/Normal.jpg",
+  "tuftTexture": "Creatures_FlyingHead/Tufts.png",
   "emissive": [
     1,
     1,

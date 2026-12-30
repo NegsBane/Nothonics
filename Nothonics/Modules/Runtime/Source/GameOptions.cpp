@@ -52,6 +52,8 @@ void addEngineOptions(gameplay::Options& options, Engine& engine, Game* game) {
         RenderSettings* const s = &settings;
         options.toggle("vsync", "picture", rhi::vsync(engine.device()), [device = engine.device()](bool on) { rhi::setVsync(device, on); });
         options.slider("resolution", "picture", clamp(settings.renderScale, 0.5f, 1.0f), 0.5f, 1.0f, 0.05f, [s](f32 v) { s->renderScale = v; });
+        const char* const styles[kArtStyles] = {"realistic", "anime"};
+        options.choice("artStyle", "picture", static_cast<u32>(settings.style), styles, [s](u32 i) { s->style = static_cast<ArtStyle>(i); });
         const char* const shadows[] = {"off", "low", "medium", "high"};
         const ShadowMode mode = settings.shadows == ShadowMode::Off ? ShadowMode::Maps : settings.shadows;
         const u32 level = settings.shadows == ShadowMode::Off ? 0u : settings.shadowMapSize <= 1024 ? 1u : settings.shadowMapSize <= 2048 ? 2u : 3u;

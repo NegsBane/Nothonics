@@ -33,8 +33,70 @@ CVar<bool> gGrid("sandbox.galleryGrid", true, "Gallery demo: a grid on the groun
 CVar<bool> gPerson("sandbox.galleryPerson", false, "Gallery demo: a figure of 1.8 m beside the model, for scale");
 CVar<bool> gSky("sandbox.gallerySky", true, "Gallery demo: the sky behind the model; 0: a plain wall");
 CVar<i32> gPart("sandbox.galleryPart", 0, "Gallery demo: buildings: 0 from outside, 1 with rooms and furniture, 2 the simpler one for the distance");
+CVar<String> gStyle("sandbox.galleryStyle", "Realistic", "Gallery demo: the art style, Realistic or Anime");
+
+CVar<String> gCoat("sandbox.galleryCoat", "", "Gallery demo: the color of a beast's coat, such as 76543f; empty: a usual one");
 
 constexpr const char* kLog = "Gallery";
+
+// The pictures of beasts are pale: a game multiplies them with the colors of the creature. Usual ones for each kind, 0: none.
+struct Coat {
+    const char* kind;
+    u32 coat, light = 0, mane = 0, wings = 0, skin = 0, accent = 0, eyes = 0, shell = 0;
+};
+constexpr Coat kCoats[] = {
+    {"Beasts/Ape", 0x4A3A2E, 0, 0, 0, 0x7D6152}, {"Beasts/Bear", 0x8B6750}, {"Beasts/Boar", 0x76543F}, {"Beasts/BugBeast", 0x4A5230, 0x8A7A50}, {"Beasts/Bull", 0x5A4030, 0x4A382C},
+    {"Beasts/Cat", 0x9A7E60, 0xE8DCC8}, {"Beasts/Centaur", 0x8A5A34, 0, 0x2A1C14, 0, 0xD8A880}, {"Beasts/Cerberus", 0x4E4A4C}, {"Beasts/Chimera", 0xB98A4C, 0xD8C090, 0x5A3820},
+    {"Beasts/Cow", 0xE8E0D4}, {"Beasts/Croc", 0x6E7048, 0xC8BE90}, {"Beasts/DireWolf", 0x5A5C66, 0, 0x3C3E46}, {"Beasts/Dog", 0x8A6A48}, {"Beasts/Dragon", 0xA8322A, 0xE0A860, 0, 0x7A1F1C},
+    {"Beasts/Drake", 0x4E7A4A, 0xD0C088}, {"Beasts/Elephant", 0x8D8A86}, {"Beasts/Fox", 0xC8702E, 0xF0E6D6}, {"Beasts/Goat", 0xB8A48A, 0xE4DAC6},
+    {"Beasts/Griffin", 0xB58A4A, 0xF0E4C8, 0, 0x8A6430}, {"Beasts/Hare", 0x9A7C5A, 0xE8DECC}, {"Beasts/HellHound", 0x544040}, {"Beasts/Horse", 0x8A5A34, 0xE8DCC8, 0x2A1C14},
+    {"Beasts/Hydra", 0x3F7A5A, 0xC8D8A0}, {"Beasts/Jackalope", 0x94765A, 0xE8DECC}, {"Beasts/Kitsune", 0xDC8A44, 0xF4ECE0}, {"Beasts/Lamassu", 0xB8A078, 0, 0, 0x8A7450, 0xC8A078},
+    {"Beasts/Lion", 0xC9974A, 0xECD7A8, 0x7A4A20}, {"Beasts/Lizard", 0x7A8A4A, 0xD0C890}, {"Beasts/LongNeck", 0x6E7A5E, 0xB8B490}, {"Beasts/Lynx", 0xB08E66, 0xEAE0D0},
+    {"Beasts/Mammoth", 0x6E4C36}, {"Beasts/Manticore", 0xA8683C, 0, 0x5A2C1C, 0x6E2E28}, {"Beasts/Mule", 0x7A6654, 0, 0x2E2620}, {"Beasts/Peryton", 0x9A8468, 0, 0, 0x5E7A6A},
+    {"Beasts/Pig", 0xE0A898}, {"Beasts/Pony", 0xA87848, 0, 0xE0CFA8}, {"Beasts/Porcupine", 0x6A5648}, {"Beasts/Rat", 0x6E6058}, {"Beasts/Rhino", 0x8E8880},
+    {"Beasts/SabreCat", 0xB88E5C, 0xE8DCC4}, {"Beasts/Seal", 0x8A9096}, {"Beasts/Sheep", 0xC8B8A0, 0xEEE6D8}, {"Beasts/Sphinx", 0xC8A468, 0, 0, 0xA07A44, 0xC8986C}, {"Beasts/Stag", 0x8E6440},
+    {"Beasts/Toad", 0x7A7A48, 0xCFC490}, {"Beasts/Tortoise", 0x8A8460, 0, 0, 0, 0, 0, 0, 0x8E7448}, {"Beasts/Wolf", 0x6B6F78}, {"Beasts/Zmey", 0x4A7046, 0xC8C08C, 0, 0x5C3A2C},
+    {"Creatures/Angler", 0x3A3A4A, 0x6A5A5A, 0, 0, 0, 0x3A2A1A, 0xE8F0FF}, {"Creatures/Ant", 0xA0602A, 0xC89060, 0, 0, 0, 0x3A2A1A, 0xD4A72C},
+    {"Creatures/Bat", 0x3A2A2A, 0x8A5A5A, 0, 0, 0, 0x3A2A1A, 0xE03030}, {"Creatures/BatSwarm", 0x3A3030, 0x7A5A5A, 0, 0, 0, 0x3A2A1A, 0xE03030},
+    {"Creatures/Beetle", 0x4A2A1A, 0x8A5A3A, 0, 0, 0, 0x3A2A1A, 0xE8C040}, {"Creatures/BellSpirit", 0xA8783A, 0x9AF0E0, 0, 0, 0, 0x3A2A1A, 0x7CE0D0},
+    {"Creatures/Bloom", 0x8A4A7A, 0xE8C8A0, 0, 0, 0, 0x4A6A2A, 0x9AF0D0}, {"Creatures/BugSwarm", 0x3A5A2A, 0x3A5A2A, 0, 0, 0, 0x3A2A1A, 0xE03030},
+    {"Creatures/Catfish", 0x5A5A3A, 0xA8A080, 0, 0, 0, 0x3A3A24, 0xE8D040}, {"Creatures/Centipede", 0x8A3A1A, 0xC89060, 0, 0, 0, 0xE8A030, 0xE8D040},
+    {"Creatures/ClothSpirit", 0xF0ECE0, 0xC8C0B0, 0, 0, 0, 0x3A2A1A, 0xC04030}, {"Creatures/Cloud", 0xC8D8E8, 0xE0F4FF, 0, 0, 0, 0x3A2A1A, 0x5AB0FF},
+    {"Creatures/Cockatrice", 0x6A7A3A, 0xD8C890, 0, 0, 0, 0x3A2A1A, 0xE03030}, {"Creatures/Crab", 0xA8482A, 0xE8C8A0, 0, 0, 0, 0x3A5A3A, 0x1A1414},
+    {"Creatures/Crow", 0x26262E, 0x3A3A44, 0, 0, 0, 0x3A2A1A, 0xF4C430}, {"Creatures/CrowSwarm", 0x1E1E24, 0x1E1E24, 0, 0, 0, 0x3A2A1A, 0xF4C430},
+    {"Creatures/Dolphin", 0xE8A0B0, 0xF8D8E0, 0, 0, 0, 0x3A2A1A, 0x1A1414}, {"Creatures/Eagle", 0x8A6A3A, 0xD8C098, 0, 0, 0, 0x3A2A1A, 0xE8C040},
+    {"Creatures/EagleTwoHeaded", 0xD4A72C, 0xF0D890, 0, 0, 0, 0x3A2A1A, 0xC03030}, {"Creatures/Firefly", 0x3A3020, 0x6A5A3A, 0, 0, 0, 0x3A2A1A, 0xC8FF60},
+    {"Creatures/FireflySwarm", 0x3A3020, 0xC8FF60, 0, 0, 0, 0x3A2A1A, 0xC8FF60}, {"Creatures/FishSwarm", 0x7A8A9A, 0xC8B0A0, 0, 0, 0, 0x3A2A1A, 0xE03030},
+    {"Creatures/Flame", 0xFF7A2A, 0xFFD060, 0, 0, 0, 0x3A2A1A, 0xFFE0A0}, {"Creatures/FlyingHead", 0xE8D8C8, 0xE8D8C8, 0, 0, 0, 0x141418, 0xE03030},
+    {"Creatures/GhostWhale", 0xE0E4E8, 0xE0E4E8, 0, 0, 0, 0x3A2A1A, 0x9AD7FF}, {"Creatures/Hornet", 0xD8A020, 0xE8B040, 0, 0, 0, 0x2A1A10, 0x3A1A10},
+    {"Creatures/Jelly", 0xC88AD8, 0xF0C8FF, 0, 0, 0, 0x3A2A1A, 0xFFFFFF}, {"Creatures/Kraken", 0x8A3A4A, 0xD8A0A0, 0, 0, 0, 0x3A2A1A, 0xF4C430},
+    {"Creatures/Lantern", 0xF0E0B8, 0xA88A5A, 0, 0, 0, 0x3A2A1A, 0xD8A040}, {"Creatures/Makara", 0x3A8A7A, 0xD8C890, 0, 0, 0, 0xD4A72C, 0xF4C430},
+    {"Creatures/Mantis", 0x6A9A3A, 0xB8D880, 0, 0, 0, 0x3A2A1A, 0xE8D040}, {"Creatures/Mound", 0x4A6A3A, 0x6A8A5A, 0, 0, 0, 0x3A2A1A, 0xC8FF80},
+    {"Creatures/Owl", 0x7A5A3A, 0xD8C098, 0, 0, 0, 0x3A2A1A, 0xF4A020}, {"Creatures/Phoenix", 0xE0502A, 0xFFD060, 0, 0, 0, 0x3A2A1A, 0xFFE080},
+    {"Creatures/RatSwarm", 0x7A6A5A, 0xB89888, 0, 0, 0, 0x3A2A1A, 0xE03030}, {"Creatures/Ray", 0x8A6A4A, 0xD8C0A0, 0, 0, 0, 0x3A2A1A, 0xE8C040},
+    {"Creatures/Scorpion", 0x8A6A3A, 0xC8A870, 0, 0, 0, 0x1A1010, 0xE8D040}, {"Creatures/SeaMonk", 0x1A1E2A, 0x9AD7FF, 0, 0, 0, 0x2A5A7A, 0xE8F0FF},
+    {"Creatures/Serpent", 0x8A5A2A, 0xD8B880, 0, 0, 0, 0x3A2010, 0xE8D040}, {"Creatures/SerpentWinged", 0x2A4A7A, 0xA8C8E0, 0, 0, 0, 0x3A5A8A, 0xF4C430},
+    {"Creatures/Shark", 0x5A6A7A, 0xD8DCD8, 0, 0, 0, 0x3A2A1A, 0x1A1414}, {"Creatures/Slug", 0x8A8A6A, 0xB8B088, 0, 0, 0, 0x4A4A38, 0xE8D040},
+    {"Creatures/Snail", 0x8A8A6A, 0xB8B088, 0, 0, 0, 0x5A5A40, 0xE8D040, 0x7A5A3A}, {"Creatures/SnakeSwarm", 0x6A7A3A, 0xB8B878, 0, 0, 0, 0x3A2A1A, 0xE8D040},
+    {"Creatures/Spider", 0x6A4A20, 0x9A7A50, 0, 0, 0, 0x1A1410, 0xFF4020}, {"Creatures/TerrorBird", 0x6A5A4A, 0xC8B898, 0, 0, 0, 0x3A2A1A, 0xE8C040},
+    {"Creatures/Tree", 0x4A3420, 0x3A6A2A, 0, 0, 0, 0x6A7A4A, 0xE8F080}, {"Creatures/Umbrella", 0xC84A3A, 0xE8D0A0, 0, 0, 0, 0x3A2A1A, 0xD8A040},
+    {"Creatures/Vulture", 0x3A3030, 0xC88A7A, 0, 0, 0, 0x3A2A1A, 0xE8C040}, {"Creatures/Wave", 0x3A8AC8, 0xC8ECFF, 0, 0, 0, 0x3A2A1A, 0xE0F4FF},
+    {"Creatures/WeaselSwarm", 0xC8A070, 0xD8E8F0, 0, 0, 0, 0x3A2A1A, 0xFF4020}, {"Creatures/Whale", 0x5A6A78, 0xC8D0D8, 0, 0, 0, 0x3A2A1A, 0x9AD7FF},
+    {"Creatures/Wisp", 0xA0E8FF, 0xA0E8FF, 0, 0, 0, 0x3A2A1A, 0x1A1414}, {"Creatures/Worm", 0xB8403A, 0xC8A870, 0, 0, 0, 0x3A2A1A, 0xE03030}};
+
+// White where none is known.
+Coat usualCoat(StringView kind) {
+    Coat found{"", 0xFFFFFF};
+    for (const Coat& coat : kCoats) {
+        if (kind == coat.kind) found = coat;
+    }
+    const String wish(gCoat.get());
+    if (wish.empty() || !kind.startsWith("Beasts/")) return found;
+    found.coat = found.mane = 0;
+    for (const char c : wish.view()) found.coat = found.coat << 4 | static_cast<u32>(c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : 0);
+    found.coat &= 0xFFFFFF;
+    return found;
+}
 
 // The files of a ship in the pack Models that stand in the ship's own space. (The yards, the wheel, the rudder and the door are
 // made around the place where they turn, and the patch is cut for each hole: see them in the group Ship of the pack Models.)
@@ -85,6 +147,7 @@ bool GalleryDemo::build() {
 
     m_screen.grid = gGrid.get(), m_screen.person = gPerson.get(), m_screen.turns = gTurn.get(), m_screen.sky = gSky.get();
     m_screen.closer = gZoom.get();
+    if (!render::findArtStyle(String(gStyle.get()).view(), m_screen.artStyle)) NT_LOG_WARNING(kLog, "There is no art style '%s'", String(gStyle.get()).cStr());
     m_screen.camera.yaw = gYaw.get() * kDegreesToRadians;
     m_screen.camera.pitch = clamp(gPitch.get() * kDegreesToRadians, -OrbitCamera::kSteepest, OrbitCamera::kSteepest);
     if (const GalleryCatalog::Place place = m_screen.catalog().find(gShow.get()); place.found()) m_screen.show(place, static_cast<u32>(max(gVersion.get(), 1)));
@@ -107,6 +170,7 @@ void GalleryDemo::onEvent(DemoContext& context, const platform::Event& event) {
 
 void GalleryDemo::frame(f32 dt) {
     m_dt = dt;
+    engine().renderer().settings.style = m_screen.artStyle;
     if (m_first || !(m_screen.shown() == m_shown)) change();
     if (m_hasModels) m_models.update(Vec3{}); // rooms are near
 
@@ -204,6 +268,16 @@ void GalleryDemo::showKind(u32 kind, u32 version, Part part) {
     models::Wish wish;
     wish.version = version;
     wish.collides = false; // nobody walks here
+    const StringView name = models::kindName(kind);
+    const Coat usual = usualCoat(name);
+    const u32 dark = usual.mane ? usual.mane : ((usual.coat & 0xFEFEFE) >> 1) + ((usual.coat & 0xF8F8F8) >> 3); // crests and manes: five eighths of the coat
+    Array<models::Tint> tints;
+    const auto tint = [&](const char* slot, u32 color) {
+        if (color && usual.coat != 0xFFFFFF) tints.push({Name(slot), color});
+    };
+    tint("coat", usual.coat), tint("spines", dark), tint("mane", dark), tint("light", usual.light), tint("wings", usual.wings);
+    tint("skin", usual.skin), tint("accent", usual.accent), tint("eyes", usual.eyes), tint("shell", usual.shell);
+    wish.tints = tints.span();
     wish.rooms = part == Part::WithRooms;
     wish.distant = far;
     m_models.farFrom = far ? -1e9f : 1e9f; // the simpler one at any distance, or never

@@ -108,7 +108,7 @@ void MaterialEditor::hide() {
     if (m_id != render::kInvalidId) m_stage.engine().scene().removeMaterial(m_id);
     m_id = render::kInvalidId;
     m_baseColor = m_emissive = m_colors[0] = m_colors[1] = {};
-    m_normal = m_metalRough = m_data[0] = m_data[1] = {};
+    m_normal = m_metalRough = m_tufts = m_data[0] = m_data[1] = {};
     m_shader = {};
     m_modelAsset = {};
     m_stage.turnSun(-0.35f, -0.75f);
@@ -134,6 +134,7 @@ void MaterialEditor::loadAssets() {
     fit(m_emissive, m.emissive);
     fit(m_normal, m.normal);
     fit(m_metalRough, m.metalRough);
+    fit(m_tufts, m.tufts);
     fit(m_shader, m.shader);
     for (u32 i = 0; i < 2; ++i) {
         fit(m_colors[i], m.custom[i].data ? String() : m.custom[i].texture);
@@ -160,7 +161,7 @@ void MaterialEditor::update(f64) {
     if (m_seenVersion != m_version) loadAssets();
     u64 seen = 1; // changes when one of them comes
     const auto look = [&](const auto& handle) { seen = seen * 31 + handle.version() * 2 + (handle.get() ? 1 : 0); };
-    look(m_baseColor), look(m_emissive), look(m_normal), look(m_metalRough), look(m_shader);
+    look(m_baseColor), look(m_emissive), look(m_normal), look(m_metalRough), look(m_tufts), look(m_shader);
     for (u32 i = 0; i < 2; ++i) look(m_colors[i]), look(m_data[i]);
     if (m_seenVersion != m_version || m_seenAssets != seen) {
         m_seenVersion = m_version;
@@ -171,6 +172,7 @@ void MaterialEditor::update(f64) {
         desc.emissiveTexture = id(m_emissive);
         desc.normalTexture = id(m_normal);
         desc.metalRoughTexture = id(m_metalRough);
+        desc.tuftTexture = id(m_tufts);
         for (u32 i = 0; i < 2; ++i) desc.customTextures[i] = m_data[i] ? id(m_data[i]) : id(m_colors[i]);
         if (m_shader.get()) desc.shader = m_shader.get()->material;
         m_stage.engine().scene().setMaterial(m_id, desc);
@@ -339,6 +341,8 @@ void MaterialEditor::surfacePanel(ui::Context& ui, MaterialFile& next, bool& cha
     if (!next.metalRough.empty()) changed |= ui.slider("Dark corners", d.occlusionStrength, 0.0f, 1.0f);
     changed |= pickFile(ui, "Normal map", next.normal, kPictures);
     if (!next.normal.empty()) changed |= ui.slider("Its strength", d.normalScale, 0.0f, 4.0f);
+    changed |= pickFile(ui, "Tufts of hair", next.tufts, kPictures);
+    ui.tooltip("For drawn art styles: how light each tuft of fur is in red, chance in green, the lines at their points in blue");
     changed |= ui.drag("Repeat pictures", d.uvScale, max(d.uvScale, 0.1f) * 0.01f, 0.001f, 10000.0f, "%.3g x");
 }
 

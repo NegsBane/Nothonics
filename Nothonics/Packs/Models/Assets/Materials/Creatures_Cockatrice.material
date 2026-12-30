@@ -4,5 +4,6 @@
   "baseColorTexture": "Creatures_Cockatrice/Color.jpg",
   "metalRoughTexture": "Creatures_Cockatrice/ORM.jpg",
   "normalTexture": "Creatures_Cockatrice/Normal.jpg",
+  "tuftTexture": "Creatures_Cockatrice/Tufts.png",
   "_tintable": true
 }

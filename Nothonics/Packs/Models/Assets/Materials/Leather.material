@@ -4,5 +4,6 @@
   "baseColorTexture": "Leather/Color.jpg",
   "metalRoughTexture": "Leather/ORM.jpg",
   "normalTexture": "Leather/Normal.jpg",
+  "drawn": "plain",
   "uvScale": 2
 }

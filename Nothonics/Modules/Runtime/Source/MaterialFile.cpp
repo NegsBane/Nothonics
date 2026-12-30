@@ -26,6 +26,14 @@ bool readPath(const JsonValue& v, String& to) {
     return !to.empty();
 }
 
+constexpr const char* kDrawn[] = {"shapes", "plain", "skin", "eye", "hair"};
+bool readDrawn(const JsonValue& v, render::Drawn& to) {
+    for (u32 i = 0; i < 5; ++i) {
+        if (v.asString() == StringView(kDrawn[i])) return to = static_cast<render::Drawn>(i), true;
+    }
+    return false;
+}
+
 bool readCustom(const JsonValue& v, Vec4 (&to)[2]) {
     if (!v.isArray() || v.size() > 2) return false;
     for (u32 i = 0; i < v.size(); ++i) {
@@ -70,10 +78,14 @@ bool readMaterialFile(Span<const u8> file, MaterialFile& material, String* error
         else if (key == "unlit") ok = readFlag(v, d.unlit);
         else if (key == "doubleSided") ok = readFlag(v, d.doubleSided);
         else if (key == "leaf") ok = readFlag(v, d.leaf);
+        else if (key == "plant") ok = readFlag(v, d.plant);
+        else if (key == "ground") ok = readFlag(v, d.ground);
         else if (key == "baseColorTexture") ok = readPath(v, material.baseColor);
         else if (key == "emissiveTexture") ok = readPath(v, material.emissive);
         else if (key == "normalTexture") ok = readPath(v, material.normal);
         else if (key == "metalRoughTexture") ok = readPath(v, material.metalRough);
+        else if (key == "tuftTexture") ok = readPath(v, material.tufts);
+        else if (key == "drawn") ok = readDrawn(v, d.drawn);
         else if (key == "shader") ok = readPath(v, material.shader);
         else if (key == "custom") ok = readCustom(v, d.custom);
         else if (key == "customTextures") ok = readCustomTextures(v, material.custom);
@@ -125,6 +137,7 @@ void writeMaterialFile(const MaterialFile& material, String& text) {
     number("uvScale", d.uvScale, usual.uvScale);
     color("emissive", d.emissive, usual.emissive);
     path("emissiveTexture", material.emissive);
+    path("tuftTexture", material.tufts);
     number("emissiveIntensity", d.emissiveIntensity, usual.emissiveIntensity);
     flag("alphaTest", d.alphaTest);
     number("alphaCutoff", d.alphaCutoff, usual.alphaCutoff);
@@ -132,6 +145,9 @@ void writeMaterialFile(const MaterialFile& material, String& text) {
     flag("unlit", d.unlit);
     flag("doubleSided", d.doubleSided);
     flag("leaf", d.leaf);
+    flag("plant", d.plant);
+    flag("ground", d.ground);
+    if (d.drawn != usual.drawn) writer.key("drawn").string(kDrawn[static_cast<u32>(d.drawn)]);
     path("shader", material.shader);
     const auto used = [](const Vec4& v) { return v.x != 0.0f || v.y != 0.0f || v.z != 0.0f || v.w != 0.0f; };
     if (used(d.custom[0]) || used(d.custom[1])) {

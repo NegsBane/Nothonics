@@ -4,6 +4,7 @@
   "baseColorTexture": "Skin/Color.jpg",
   "metalRoughTexture": "Skin/ORM.jpg",
   "normalTexture": "Skin/Normal.jpg",
+  "drawn": "skin",
   "uvScale": 2,
   "_tintable": true
 }

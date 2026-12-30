@@ -28,6 +28,7 @@ enum FrameFlags : u32 {
     kFrameSsr = 1u << 7,
     kFrameProbe = 1u << 8, // the environment is a box-projected reflection probe
     kFrameTemporal = 1u << 9, // frames are blended over time: noise may change every frame
+    kFrameAnime = 1u << 10,   // ArtStyle::Anime
 };
 
 struct alignas(16) FrameConstants {
@@ -68,6 +69,9 @@ struct alignas(16) FrameConstants {
     u32 layerMask;     // instances in any of these layers are drawn
     u32 giWrap;        // atlas place of the grid's first probe, as giProbeCounts
     u32 padding[2];
+    Vec4 anime[5];     // AnimeLook: shadow, middle and deep tone, softness; shadow saturation, highlight, simplify, brush;
+                       // bumps, saturation, line width in pixels, part of it inside; darkness, cosine of the crease, line distance;
+                       // clouds, glitter of water, layers of haze, 1 where the sky is painted
 };
 static_assert(sizeof(FrameConstants) % 16 == 0, "Uniform buffers need 16-byte multiples");
 
@@ -123,7 +127,10 @@ enum MaterialFlags : u32 {
     kMaterialUnlit = 1u << 2,
     kMaterialDoubleSided = 1u << 3,
     kMaterialLeaf = 1u << 4,
+    kMaterialPlant = 1u << 8,
+    kMaterialGround = 1u << 9,
 };
+inline constexpr u32 kMaterialDrawnShift = 5; // bits 5 to 7: Drawn (Scene.h)
 
 struct alignas(16) GpuMaterial {
     Vec4 baseColor;  // linear rgb, alpha
@@ -142,7 +149,8 @@ struct alignas(16) GpuMaterial {
     u32 customTextures[2]; // for material shaders
     Vec4 custom[2];
     f32 displacement;
-    f32 padding[3];
+    u32 tuftTexture;
+    f32 padding[2];
 };
 static_assert(sizeof(GpuMaterial) == 128, "Must match GpuMaterial in Common.slang");
 

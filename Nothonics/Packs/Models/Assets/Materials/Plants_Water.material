@@ -7,5 +7,6 @@
   "alphaTest": true,
   "doubleSided": true,
   "leaf": true,
+  "plant": true,
   "_tintable": true
 }

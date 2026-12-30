@@ -275,6 +275,8 @@ float3 skyRadiance(float3 direction, bool sunDisc) {
     return radiance;
 }
 
+#include "Render/AnimeSky.slang"
+
 // --- Sky pass: drawn where nothing else was (depth 0 with reversed Z) ---------------------------------
 
 struct SkyOut {
@@ -303,7 +305,8 @@ SkyTargets skyFragment(SkyOut input) {
     SkyTargets out;
     float3 seen = direction;
     if (!hasSkybox() && gAtmosphere.skyboxTint.w < 0.5) seen = normalize(float3(seen.x, max(seen.y, 0.004), seen.z));
-    out.color = float4(skyRadiance(seen, true), 1.0);
+    const bool painted = (gFrame.flags & kFrameAnime) != 0 && gFrame.anime[4].w > 0.0 && !hasSkybox();
+    out.color = float4(painted ? animeSky(direction, gAtmosphere.skyboxTint.w >= 0.5) : skyRadiance(seen, true), 1.0);
     // The sky moves only with camera rotation.
     const float4 previous = mul(gFrame.previousViewProjection, float4(gFrame.cameraPosition.xyz + direction * 1e4, 1.0));
     const float4 current = mul(gFrame.unjitteredViewProjection, float4(gFrame.cameraPosition.xyz + direction * 1e4, 1.0));

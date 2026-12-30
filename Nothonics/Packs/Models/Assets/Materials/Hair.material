@@ -4,6 +4,8 @@
   "baseColorTexture": "Hair/Color.jpg",
   "metalRoughTexture": "Hair/ORM.jpg",
   "normalTexture": "Hair/Normal.jpg",
+  "tuftTexture": "Hair/Tufts.png",
+  "drawn": "hair",
   "uvScale": 2,
   "_tintable": true
 }

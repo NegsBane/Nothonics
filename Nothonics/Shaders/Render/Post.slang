@@ -25,7 +25,7 @@ FullscreenOut fullscreenVertex(uint vertexId : SV_VertexID) {
 // --- Tonemapping and grading -----------------------------------------------------------------------
 
 struct TonemapParams {
-    uint operatorKind;  // 0 ACES (fitted), 1 AgX, 2 Khronos PBR Neutral, 3 none (clamp)
+    uint operatorKind;  // 0 ACES (fitted), 1 AgX, 2 Khronos PBR Neutral, 3 none (clamp), 4 flat
     uint outputSpace;   // 0 sRGB (the target encodes), 1 HDR10 PQ, 2 scRGB linear
     float paperWhite;   // HDR: nits of diffuse white
     float maxNits;      // HDR: display peak
@@ -93,6 +93,15 @@ float3 pbrNeutral(float3 color) {
     return lerp(color, float3(newPeak), g);
 }
 
+// Colors as they are up to 0.8; above, the brightest channel nears 1 and the others keep their share of it, less so the
+// brighter it is.
+float3 flatTone(float3 color) {
+    const float start = 0.8, peak = max(color.r, max(color.g, color.b));
+    if (peak <= start) return color;
+    const float mapped = 1.0 - (1.0 - start) * exp(-(peak - start) / (1.0 - start));
+    return lerp(color * (mapped / peak), float3(mapped), saturate((peak - 1.0) * 0.12));
+}
+
 float3 pqEncode(float3 nits) {
     const float m1 = 0.1593017578125, m2 = 78.84375, c1 = 0.8359375, c2 = 18.8515625, c3 = 18.6875;
     const float3 y = pow(saturate(nits / 10000.0), m1);
@@ -138,6 +147,7 @@ float4 tonemapFragment(FullscreenOut input) : SV_Target {
         case 0: mapped = acesFitted(color); break;
         case 1: mapped = agx(color); break;
         case 2: mapped = saturate(pbrNeutral(color)); break;
+        case 4: mapped = saturate(flatTone(color)); break;
         default: mapped = saturate(color); break;
         }
         if (gTonemap.gradingLut != 0) {

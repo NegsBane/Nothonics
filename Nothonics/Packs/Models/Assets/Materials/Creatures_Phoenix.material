@@ -4,6 +4,7 @@
   "baseColorTexture": "Creatures_Phoenix/Color.jpg",
   "metalRoughTexture": "Creatures_Phoenix/ORM.jpg",
   "normalTexture": "Creatures_Phoenix/Normal.jpg",
+  "tuftTexture": "Creatures_Phoenix/Tufts.png",
   "emissive": [
     1,
     1,

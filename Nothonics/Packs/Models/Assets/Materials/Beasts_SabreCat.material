@@ -3,5 +3,6 @@
   "roughness": 0.8,
   "baseColorTexture": "Beasts_SabreCat/Color.jpg",
   "normalTexture": "Beasts_SabreCat/Normal.jpg",
+  "tuftTexture": "Beasts_SabreCat/Tufts.png",
   "_tintable": true
 }

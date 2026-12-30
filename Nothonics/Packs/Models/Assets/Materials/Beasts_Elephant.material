@@ -3,5 +3,6 @@
   "roughness": 0.8,
   "baseColorTexture": "Beasts_Elephant/Color.jpg",
   "normalTexture": "Beasts_Elephant/Normal.jpg",
+  "tuftTexture": "Beasts_Elephant/Tufts.png",
   "_tintable": true
 }

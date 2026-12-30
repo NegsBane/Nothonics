@@ -77,7 +77,7 @@ def strip(name, rows, material, uv=None):
     u = np.concatenate(uv); o = new(name, V, F, material, [u[k] for q in F for k in q]); o.data.shade_smooth(); return o
 def eyeball(E, r, name='Eyes', material='Eye@eyes', glow=0):
     """The front half of an eye. The iris is in the middle of the picture; its width is that of the ball."""
-    rows = [[E + r * np.array([math.sin(a) * math.sin(b), math.cos(a) * (1 + .0), math.sin(a) * math.cos(b)]) for b in np.linspace(0, math.tau, 17)] for a in np.radians([0, 9, 18, 27, 34, 46, 62, 84])]; uv = [np.array([[.5 + .5 * a / 90 * math.sin(b), .5 + .5 * a / 90 * math.cos(b)] for b in np.linspace(0, math.tau, 17)]) for a in (0, 9, 18, 27, 34, 46, 62, 84)]; o = strip(name, rows, material, uv); z = (co(o)[:, 2] - E[2]) / r; paint(o, 1 - .55 * smooth(z, .02, .42) - .15 * smooth(-z, .25, .5)); return o
+    rows = [[E + r * np.array([math.sin(a) * math.sin(b), math.cos(a) * (1 + .0), math.sin(a) * math.cos(b)]) for b in np.linspace(0, math.tau, 17)] for a in np.radians([0, 9, 18, 27, 34, 46, 62, 84])]; uv = [np.array([[.5 + .5 * a / 90 * math.sin(b), .5 + .5 * a / 90 * math.cos(b)] for b in np.linspace(0, math.tau, 17)]) for a in (0, 9, 18, 27, 34, 46, 62, 84)]; o = strip(name, rows, material, uv); o.data.flip_normals(); z = (co(o)[:, 2] - E[2]) / r; paint(o, 1 - .55 * smooth(z, .02, .42) - .15 * smooth(-z, .25, .5)); return o
 def lashes(q, n, side):
     """A soft fringe at the upper lid, a card of fine hair."""
     L = lm(q); u = np.linspace(-.86, 1.03, 11); up, _ = lid_lines(q, u); t = math.radians(q['tilt']); r0 = L['lid'] - .0002; ln = .0024 + .0018 * min(q['lash'], 2.); rows = [[], []]

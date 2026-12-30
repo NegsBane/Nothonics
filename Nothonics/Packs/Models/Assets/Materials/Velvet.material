@@ -4,6 +4,8 @@
   "baseColorTexture": "Velvet/Color.jpg",
   "metalRoughTexture": "Velvet/ORM.jpg",
   "normalTexture": "Velvet/Normal.jpg",
+  "tuftTexture": "Velvet/Tufts.png",
+  "drawn": "plain",
   "uvScale": 2,
   "_tintable": true
 }

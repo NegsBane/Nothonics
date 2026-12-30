@@ -26,7 +26,8 @@ namespace sandbox {
 //
 // For pictures (see Main.cpp: --smoke, --pictures): +sandbox.galleryShow=Trees/Oak +sandbox.galleryVersion=2, and
 // galleryYaw, galleryPitch (degrees), galleryZoom (notches of the wheel), galleryTurn, galleryGrid, galleryPerson,
-// gallerySky (0 or 1) and galleryPart (0 outside, 1 with rooms, 2 from afar).
+// gallerySky (0 or 1), galleryPart (0 outside, 1 with rooms, 2 from afar) galleryStyle (Realistic or Anime) and
+// galleryCoat (a color such as 76543f: that of a beast's fur, whose pictures are pale so that games can color them).
 class GalleryDemo final : public WorldDemo {
 public:
     GalleryDemo() : WorldDemo("Gallery") {}

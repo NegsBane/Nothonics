@@ -4,6 +4,7 @@
   "baseColorTexture": "Creatures_Wing/Color.png",
   "metalRoughTexture": "Creatures_Wing/ORM.jpg",
   "normalTexture": "Creatures_Wing/Normal.jpg",
+  "tuftTexture": "Creatures_Wing/Tufts.png",
   "alphaTest": true,
   "doubleSided": true,
   "_tintable": true

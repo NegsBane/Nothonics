@@ -3,5 +3,6 @@
   "roughness": 1,
   "baseColorTexture": "Copper/Color.jpg",
   "metalRoughTexture": "Copper/ORM.jpg",
-  "normalTexture": "Copper/Normal.jpg"
+  "normalTexture": "Copper/Normal.jpg",
+  "drawn": "plain"
 }

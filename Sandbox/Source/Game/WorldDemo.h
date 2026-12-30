@@ -57,6 +57,7 @@ protected:
     // --- Things to build with, besides those of the WorldBuilder
     Entity ground(nt::f32 size, nt::u32 light = 0x9AA3AD, nt::u32 dark = 0x7C8590); // tiles of 1 m, at height 0
     void setSun(nt::f32 elevation, nt::f32 azimuth, nt::f32 lux = 100000.0f, nt::u32 srgb = 0xFFFAF2);
+    void setHour(nt::f32 hour, bool dull);
 
     // --- The models of the Models pack. Each is made when a demo first asks for it. Nothing waits for files: who is dressed
     // and what is placed can be used at once, and is seen as soon as it has arrived.

@@ -4,6 +4,7 @@
   "baseColorTexture": "Beasts_Fur/Color.png",
   "metalRoughTexture": "Beasts_Fur/ORM.jpg",
   "normalTexture": "Beasts_Fur/Normal.jpg",
+  "tuftTexture": "Beasts_Fur/Tufts.png",
   "alphaTest": true,
   "doubleSided": true,
   "_tintable": true

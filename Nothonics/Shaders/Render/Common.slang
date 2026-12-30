@@ -20,6 +20,7 @@ static const uint kFrameDecals = 64;
 static const uint kFrameSsr = 128;
 static const uint kFrameProbe = 256;
 static const uint kFrameTemporal = 512;
+static const uint kFrameAnime = 1024;
 
 struct FrameConstants {
     float4x4 view;
@@ -60,6 +61,7 @@ struct FrameConstants {
     uint giWrap;
     uint padding1;
     uint padding2;
+    float4 anime[5]; // the art style Anime: Anime.slang and Ink.slang; the last one: AnimeSky.slang, Water.slang and heightFog
 };
 
 static const uint kLightDirectional = 0;
@@ -108,6 +110,13 @@ static const uint kMaterialTransparent = 2;
 static const uint kMaterialUnlit = 4;
 static const uint kMaterialDoubleSided = 8;
 static const uint kMaterialLeaf = 16;
+static const uint kMaterialPlant = 256;
+static const uint kMaterialGround = 512;
+// What a drawn style takes the material for (Drawn in Scene.h): flags >> 5 & 7. 0: shapes
+static const uint kDrawnPlain = 1;
+static const uint kDrawnSkin = 2;
+static const uint kDrawnEye = 3;
+static const uint kDrawnHair = 4;
 
 struct GpuMaterial {
     float4 baseColor;
@@ -128,7 +137,7 @@ struct GpuMaterial {
     float4 custom0;
     float4 custom1;
     float displacement; // how far the vertex function moves the surface at most
-    float padding0;
+    uint tuftTexture;   // hair in drawn styles
     float padding1;
     float padding2;
 };

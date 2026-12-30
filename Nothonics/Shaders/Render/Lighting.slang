@@ -14,6 +14,7 @@ struct Surface {
     float3 emissive;
     float alpha;
     float4 baked; // diffuse light over pi that was computed before; a: 1 if there is some, instead of the sky's and the probes'
+    bool skin;    // for drawn styles: light and shadow only, nothing between (kDrawnSkin)
 };
 
 // --- BRDF ----------------------------------------------------------------------------------------
@@ -338,14 +339,23 @@ float4 heightFog(float3 position) {
     const float startDensity = gFrame.fog.x * exp(-falloff * (eye.y - gFrame.fog.z));
     const float dy = ray.y;
     const float integral = abs(dy) > 1e-3 ? (1.0 - exp(-falloff * dy)) / (falloff * dy) : 1.0;
-    const float transmittance = max(exp(-startDensity * distance * integral), 1.0 - gFrame.fog.w);
+    float transmittance = max(exp(-startDensity * distance * integral), 1.0 - gFrame.fog.w);
+    float3 thick = gFrame.fogColor.rgb;
+    if ((gFrame.flags & kFrameAnime) != 0) {
+        // In flat layers one behind the other, in a deeper color: how the far hills of a painting stand apart
+        const float layers = 6.0, at = (1.0 - transmittance) * layers;
+        transmittance = lerp(transmittance, 1.0 - (floor(at) + smoothstep(0.25, 0.75, frac(at))) / layers, gFrame.anime[4].z);
+        thick = saturateColor(thick, 1.0 + 0.35 * gFrame.anime[4].z);
+    }
     const float3 V = ray / max(distance, 1e-4);
     const float g = gFrame.fogColor.w;
     const float cosTheta = dot(V, gFrame.sunDirection.xyz);
     const float phase = (1.0 - g * g) / (4.0 * kPi * pow(1.0 + g * g - 2.0 * g * cosTheta, 1.5));
-    const float3 color = gFrame.fogColor.rgb + gFrame.sunColor.rgb * gFrame.sunDirection.w * phase;
+    const float3 color = thick + gFrame.sunColor.rgb * gFrame.sunDirection.w * phase;
     return float4(color * (1.0 - transmittance), transmittance);
 }
+
+#include "Render/Anime.slang"
 
 // --- Everything ------------------------------------------------------------------------------------
 
@@ -354,6 +364,7 @@ float3 shadeSurface(inout Surface s, float2 pixel, float viewDepth) {
     const float2 uv = pixel * gFrame.viewport.zw;
     const uint cluster = clusterIndex(pixel, viewDepth);
     applyDecals(s, cluster);
+    if ((gFrame.flags & kFrameAnime) != 0) return shadeAnime(s, pixel, viewDepth, cluster);
     float3 color = s.emissive;
     // Sun (the directional light of the frame constants).
     if (gFrame.sunDirection.w > 0.0) {

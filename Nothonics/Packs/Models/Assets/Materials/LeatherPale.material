@@ -4,6 +4,7 @@
   "baseColorTexture": "LeatherPale/Color.jpg",
   "metalRoughTexture": "LeatherPale/ORM.jpg",
   "normalTexture": "LeatherPale/Normal.jpg",
+  "drawn": "plain",
   "uvScale": 2,
   "_tintable": true
 }

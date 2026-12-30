@@ -3,5 +3,6 @@
   "roughness": 1,
   "baseColorTexture": "Steel/Color.jpg",
   "metalRoughTexture": "Steel/ORM.jpg",
-  "normalTexture": "Steel/Normal.jpg"
+  "normalTexture": "Steel/Normal.jpg",
+  "drawn": "plain"
 }

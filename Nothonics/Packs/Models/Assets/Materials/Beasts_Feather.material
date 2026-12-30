@@ -4,6 +4,7 @@
   "baseColorTexture": "Beasts_Feather/Color.png",
   "metalRoughTexture": "Beasts_Feather/ORM.jpg",
   "normalTexture": "Beasts_Feather/Normal.jpg",
+  "tuftTexture": "Beasts_Feather/Tufts.png",
   "alphaTest": true,
   "doubleSided": true,
   "leaf": true,

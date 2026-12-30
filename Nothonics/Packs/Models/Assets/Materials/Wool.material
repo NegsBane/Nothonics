@@ -4,6 +4,8 @@
   "baseColorTexture": "Wool/Color.jpg",
   "metalRoughTexture": "Wool/ORM.jpg",
   "normalTexture": "Wool/Normal.jpg",
+  "tuftTexture": "Wool/Tufts.png",
+  "drawn": "plain",
   "uvScale": 2,
   "_tintable": true
 }

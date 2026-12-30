@@ -17,7 +17,7 @@
 
 namespace nt::runtime {
 
-// picture:   vsync, resolution, shadows, ambientOcclusion, reflections, bloom, motionBlur, brightness
+// picture:   vsync, resolution, artStyle, shadows, ambientOcclusion, reflections, bloom, motionBlur, brightness
 // sound:     volume, and <bus>Volume for each bus there is: "musicVolume" for "Music"
 // interface: language (if there is more than one), interfaceSize (with `game`), subtitles, subtitleSize, captions, colorVision
 // What the game has set until now is the standard. The options must not be used after the engine has gone.

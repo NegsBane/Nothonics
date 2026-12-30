@@ -454,6 +454,7 @@ bool loadMaterial(RenderMaterial& material, LoadContext& context) {
     take(material.emissive, file.emissive);
     take(material.normal, file.normal);
     take(material.metalRough, file.metalRough);
+    take(material.tufts, file.tufts);
     take(material.shader, file.shader);
     for (u32 i = 0; i < 2; ++i) {
         if (file.custom[i].data) take(material.customData[i], file.custom[i].texture);
@@ -472,6 +473,7 @@ bool finishMaterial(RenderMaterial& material, void* user) {
     d.emissiveTexture = id(material.emissive);
     d.normalTexture = id(material.normal);
     d.metalRoughTexture = id(material.metalRough);
+    d.tuftTexture = id(material.tufts);
     for (u32 i = 0; i < 2; ++i) d.customTextures[i] = material.customData[i] ? id(material.customData[i]) : id(material.customColors[i]);
     if (material.shader.get()) d.shader = material.shader.get()->material;
     material.id = scene->addMaterial(d);

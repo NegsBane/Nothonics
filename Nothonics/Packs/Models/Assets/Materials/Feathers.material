@@ -4,6 +4,7 @@
   "baseColorTexture": "Feathers/Color.jpg",
   "metalRoughTexture": "Feathers/ORM.jpg",
   "normalTexture": "Feathers/Normal.jpg",
+  "tuftTexture": "Feathers/Tufts.png",
   "uvScale": 2,
   "_tintable": true
 }

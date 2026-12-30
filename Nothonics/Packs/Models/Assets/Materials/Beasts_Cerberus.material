@@ -3,5 +3,6 @@
   "roughness": 0.8,
   "baseColorTexture": "Beasts_Cerberus/Color.jpg",
   "normalTexture": "Beasts_Cerberus/Normal.jpg",
+  "tuftTexture": "Beasts_Cerberus/Tufts.png",
   "_tintable": true
 }

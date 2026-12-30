@@ -3,5 +3,6 @@
   "roughness": 0.8,
   "baseColorTexture": "Beasts_Chimera/Color.jpg",
   "normalTexture": "Beasts_Chimera/Normal.jpg",
+  "tuftTexture": "Beasts_Chimera/Tufts.png",
   "_tintable": true
 }

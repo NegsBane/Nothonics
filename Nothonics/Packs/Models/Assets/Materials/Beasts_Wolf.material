@@ -3,5 +3,6 @@
   "roughness": 0.8,
   "baseColorTexture": "Beasts_Wolf/Color.jpg",
   "normalTexture": "Beasts_Wolf/Normal.jpg",
+  "tuftTexture": "Beasts_Wolf/Tufts.png",
   "_tintable": true
 }

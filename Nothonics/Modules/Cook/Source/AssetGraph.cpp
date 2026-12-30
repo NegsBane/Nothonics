@@ -295,9 +295,10 @@ void AssetGraph::connectText(u32 index, Array<String>& problems) {
     };
     noteMember(root["normalTexture"], TextureUse::Normal);
     noteMember(root["metalRoughTexture"], TextureUse::Data);
+    noteMember(root["tuftTexture"], TextureUse::Data);
     noteMember(root["baseColorTexture"], TextureUse::Color);
     noteMember(root["emissiveTexture"], TextureUse::Color);
-    constexpr const char* kPictures[] = {"normalTexture", "metalRoughTexture", "baseColorTexture", "emissiveTexture"};
+    constexpr const char* kPictures[] = {"normalTexture", "metalRoughTexture", "baseColorTexture", "emissiveTexture", "tuftTexture"};
     for (const char* const picture : kPictures) {
         if (!root["_atlas"].asBool() || !root[picture].isString()) continue;
         const StringView path = assetReference(root[picture]);

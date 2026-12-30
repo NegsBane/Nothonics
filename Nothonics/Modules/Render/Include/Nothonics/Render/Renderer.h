@@ -9,6 +9,7 @@
 //
 // The path and features follow the device tier and RenderSettings (see QualityPreset).
 
+#include <Nothonics/Render/ArtStyle.h>
 #include <Nothonics/Render/Camera.h>
 #include <Nothonics/Render/FrameGraph.h>
 #include <Nothonics/Render/GpuProfiler.h>
@@ -25,12 +26,18 @@ enum class RenderPath : u8 {
 };
 
 enum class QualityPreset : u8 { Low, Medium, High, Ultra };
-enum class Tonemapper : u8 { Aces, AgX, PbrNeutral, None };
+// Flat keeps colors as they are, and only what is too bright for the display is brought back, in its own hue: for drawn styles.
+enum class Tonemapper : u8 { Aces, AgX, PbrNeutral, None, Flat };
 enum class AmbientOcclusionMode : u8 { Off, ScreenSpace, RayTraced };
 enum class ReflectionMode : u8 { Off, ScreenSpace, RayTraced };
 enum class ShadowMode : u8 { Off, Maps, RayTraced }; // sun shadows (local lights always use maps)
 
 struct RenderSettings {
+    // How everything is drawn (ArtStyle.h). Anime draws without reflections, motion blur, film grain and chromatic aberration,
+    // and with tone mapping that leaves flat colors alone, whatever is set for those here.
+    ArtStyle style = ArtStyle::Realistic;
+    AnimeLook anime;
+
     RenderPath path = RenderPath::Auto;
     f32 renderScale = 1.0f; // < 1: render smaller and upscale temporally (TAAU)
     bool gpuCulling = true;

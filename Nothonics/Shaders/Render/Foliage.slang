@@ -128,6 +128,8 @@ FoliageOut foliageVertex(uint vertexId : SV_VertexID, uint instanceIndex : SV_In
     out.normal = normalize(float3(sin(yaw), 0.6, cos(yaw)));
     out.height = t;
     out.variation = instance.scale.y;
+    // Drawn grass is lighter and darker in clumps, not blade by blade
+    if ((gFrame.flags & kFrameAnime) != 0) out.variation = 0.85 * drawnChance(instance.positionYaw.xz * 0.6) + 0.15 * instance.scale.y;
     out.position = gFoliagePush.mode == 1 ? mul(gShadowMatrices[gFoliagePush.shadowLayer], float4(world, 1.0))
                                           : mul(gFrame.viewProjection, float4(world, 1.0));
     out.current = mul(gFrame.unjitteredViewProjection, float4(world, 1.0));
@@ -137,6 +139,7 @@ FoliageOut foliageVertex(uint vertexId : SV_VertexID, uint instanceIndex : SV_In
 
 Surface foliageSurface(FoliageOut input, bool frontFacing) {
     Surface s;
+    s.skin = false;
     s.position = input.world;
     s.normal = normalize(frontFacing ? input.normal : -input.normal);
     s.normal = normalize(s.normal + float3(0.0, 0.8, 0.0)); // grass reads as a lit canopy, not cards
@@ -145,6 +148,13 @@ Surface foliageSurface(FoliageOut input, bool frontFacing) {
     s.metallic = 0.0;
     s.roughness = gFoliage.baseColor.w;
     s.occlusion = lerp(0.35, 1.0, input.height);
+    if ((gFrame.flags & kFrameAnime) != 0) {
+        // Drawn blades have three greens, are lit as the ground they grow on, and begin in about its color
+        const float up = 0.15 + 0.30 * step(0.28, input.height) + 0.30 * step(0.68, input.height) + 0.25 * smoothstep(0.42, 0.46, input.variation) - 0.05 * (1.0 - smoothstep(0.36, 0.40, input.variation));
+        s.albedo = lerp(gFoliage.baseColor.rgb, gFoliage.tipColor.rgb, saturate(up));
+        s.normal = float3(0.0, 1.0, 0.0);
+        s.occlusion = 1.0;
+    }
     s.emissive = float3(0.0);
     s.alpha = 1.0;
     s.baked = float4(0.0);
@@ -154,7 +164,7 @@ Surface foliageSurface(FoliageOut input, bool frontFacing) {
 [shader("fragment")]
 float4 foliageDepthNormalFragment(FoliageOut input, bool frontFacing : SV_IsFrontFace) : SV_Target {
     const Surface s = foliageSurface(input, frontFacing);
-    return float4(encodeOctahedral(s.normal), s.roughness, s.metallic);
+    return float4(encodeOctahedral(s.normal), s.roughness, (gFrame.flags & kFrameAnime) != 0 ? 1.0 : s.metallic); // 1: no lines (Ink.slang)
 }
 
 [shader("fragment")]
@@ -171,7 +181,7 @@ FoliageTargets foliageForwardFragment(FoliageOut input, bool frontFacing : SV_Is
     const float viewDepth = -mul(gFrame.view, float4(input.world, 1.0)).z;
     float3 color = shadeSurface(s, input.position.xy, viewDepth);
     // Light through the blade from behind.
-    const float back = saturate(dot(-s.view, gFrame.sunDirection.xyz));
+    const float back = (gFrame.flags & kFrameAnime) != 0 ? 0.0 : saturate(dot(-s.view, gFrame.sunDirection.xyz));
     color += s.albedo * gFrame.sunColor.rgb * gFrame.sunDirection.w * (back * back * gFoliage.tipColor.w / kPi) * input.height;
     const float4 fog = heightFog(input.world);
     FoliageTargets out;

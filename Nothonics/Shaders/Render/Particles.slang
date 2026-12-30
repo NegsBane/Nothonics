@@ -145,7 +145,8 @@ struct ParticleTargets {
 };
 
 ParticleTargets shadeParticle(ParticleOut input, bool additive) {
-    float alpha = input.color.a * saturate(1.0 - dot(input.corner, input.corner));
+    const float round = saturate(1.0 - dot(input.corner, input.corner));
+    float alpha = input.color.a * ((gFrame.flags & kFrameAnime) != 0 ? drawnPuff(round, input.color.a) : round);
     // Soft particles: fade where the billboard nears the scene behind it.
     const float sceneDepth = gSceneDepth.Load(int3(int2(input.position.xy), 0));
     if (sceneDepth > 0.0 && input.softness > 0.0) {

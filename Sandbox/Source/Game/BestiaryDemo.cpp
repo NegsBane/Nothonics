@@ -3,6 +3,7 @@
 #include <Nothonics/Core/CVar.h>
 #include <Nothonics/Core/Json.h>
 #include <Nothonics/Core/Log.h>
+#include <Nothonics/Core/Number.h>
 #include <Nothonics/Core/Time.h>
 #include <Nothonics/Math/Scalar.h>
 
@@ -19,6 +20,7 @@ CVar<i32> gMood("sandbox.bestiaryMood", 0, "Bestiary demo: 1 they walk, 2 they f
 CVar<f32> gNear("sandbox.bestiaryNear", 8.8f, "Bestiary demo: how far away the camera begins, m");
 CVar<bool> gGrown("sandbox.bestiaryGrown", false, "Bestiary demo: bodies that the engine grows, instead of the models");
 CVar<i32> gOne("sandbox.bestiaryOne", -1, "Bestiary demo: show this one of the page alone");
+CVar<String> gView("sandbox.bestiaryView", "", "Bestiary demo: with bestiaryOne, where the camera stays, as \"yaw distance height\" with the height of the middle after that: degrees around them and meters");
 CVar<String> gModel("sandbox.bestiaryModel", "", "Bestiary demo: beasts wear this model instead of their own, such as Cow or Goat");
 CVar<String> gWords("sandbox.bestiaryWords", "", "Bestiary demo: how they look, as the entries of this file say it (JSON), instead of their own words");
 
@@ -153,6 +155,19 @@ void BestiaryDemo::frame(f32 dt) {
         NT_LOG_INFO("Bestiary", "%s %s in %.2f s", kPages[m_page].name, m_modeled ? "came" : "grew", m_grew);
     }
     if (gOne.get() >= 0) free = false, look = Transform{Vec3{0.0f, 1.25f, 2.7f}, Quat::fromAxisAngle({1, 0, 0}, -0.16f), Vec3{1.0f}};
+    if (gOne.get() >= 0 && !gView.get().empty()) {
+        f32 numbers[4] = {0, 1, 1.6f, 1.6f};
+        const StringView text = gView.get();
+        usize at = 0;
+        for (u32 i = 0; i < 4 && at < text.size(); ++i, ++at) {
+            const usize from = at;
+            while (at < text.size() && text[at] != ' ') ++at;
+            static_cast<void>(parseF32(StringView(text.data() + from, at - from), numbers[i]));
+        }
+        const f32 yaw = numbers[0] * kDegreesToRadians;
+        look.translation = {numbers[1] * sin(yaw), numbers[2], numbers[1] * cos(yaw)};
+        look.rotation = Quat::lookRotation(Vec3{0, numbers[3], 0} - look.translation);
+    }
     for (UniquePtr<Shown>& one : m_shown) {
         if (one->human) continue;
         Creature& c = one->creature;

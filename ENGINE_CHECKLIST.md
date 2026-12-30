@@ -405,6 +405,15 @@
 - [x] 2D lighting
 - [x] Outlines and selection highlights
 - [x] Custom post-processing passes
+- [x] Art styles (the whole picture drawn another way, shapes and materials unchanged)
+  - [x] Realistic
+  - [x] Anime
+    - [x] Lines, tones and textures of solid things
+    - [x] Beasts and creatures (fur, manes, feathers, scales, skin)
+    - [x] People (faces, hair, cloth, metal)
+    - [x] Sky, clouds, stars, haze, water
+    - [x] Trees, grass, ground, buildings
+    - [x] Fire, smoke, sparks
 - [x] Shader hot reload
 - [x] Frame passes split into separate units
 

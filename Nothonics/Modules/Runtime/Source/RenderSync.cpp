@@ -3,6 +3,7 @@
 #include "Editing.h"
 
 #include <Nothonics/Core/Algorithm.h>
+#include <Nothonics/Core/CVar.h>
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Math/Scalar.h>
 
@@ -12,6 +13,8 @@ using namespace render;
 using ecs::QueryDesc;
 
 namespace {
+
+CVar<String> gStyle("render.style", "", "The art style of everything, whatever the game has set: Realistic or Anime. Empty: the game's");
 
 Transform placed(const WorldTransform& world) { return Transform::fromMat4(world.matrix.toMat4()); }
 
@@ -381,6 +384,7 @@ void RenderSync::render(rhi::CommandList* commands, rhi::Texture* target, rhi::R
         rhi::cmdEndRendering(commands);
         clear = false;
     }
+    if (const String style(gStyle.get()); !style.empty()) (void)findArtStyle(style.view(), renderer.settings.style);
     if (!m_views.empty()) renderer.render(commands, m_views.span(), dt);
     if (sprites || clear) drawSprites(commands, target, clear, clearColor);
     if (state != rhi::ResourceState::ColorAttachment) rhi::cmdBarrier(commands, rhi::TextureBarrier{target, rhi::ResourceState::ColorAttachment, state});

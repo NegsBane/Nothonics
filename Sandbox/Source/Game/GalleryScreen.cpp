@@ -20,6 +20,7 @@ constexpr f32 kTurnsBy = 0.35f;      // of the turntable, radians per second
 constexpr Color kBack = Color::hex(0x0E1018); // of the window, behind the panels
 
 const char* const kPartNames[] = {"5 Outside", "5 With rooms", "5 From afar"};
+const char* const kStyleNames[render::kArtStyles] = {"6 Realistic", "6 Anime"};
 
 // 12345 -> "12,345"
 String counted(u32 number) {
@@ -117,6 +118,7 @@ const char* GalleryScreen::switchName(u32 which) const {
     case kTurn: return "3 Turn";
     case kSky: return "4 Sky";
     case kPart: return kPartNames[static_cast<u32>(m_shown.part)];
+    case kStyle: return kStyleNames[static_cast<u32>(artStyle)];
     default: return "0 Reset view";
     }
 }
@@ -128,6 +130,7 @@ bool GalleryScreen::switchOn(u32 which) const {
     case kTurn: return turns;
     case kSky: return sky;
     case kPart: return m_shown.part != Part::Outside;
+    case kStyle: return artStyle != render::ArtStyle::Realistic;
     default: return false;
     }
 }
@@ -143,6 +146,7 @@ void GalleryScreen::toggle(u32 which) {
         else if (m_shown.part == Part::WithRooms) m_shown.part = m_hasFar ? Part::Far : Part::Outside;
         else m_shown.part = Part::Outside;
         break;
+    case kStyle: artStyle = static_cast<render::ArtStyle>((static_cast<u32>(artStyle) + 1) % render::kArtStyles); break;
     default: resetView(); break;
     }
 }
@@ -180,6 +184,7 @@ void GalleryScreen::key(const platform::KeyEvent& event) {
     case Key::Num3: toggle(kTurn); break;
     case Key::Num4: toggle(kSky); break;
     case Key::Num5: toggle(kPart); break;
+    case Key::Num6: toggle(kStyle); break;
     case Key::Num0: toggle(kReset); break;
     default:
         if (pressed >= Key::A && pressed <= Key::Z) find(static_cast<char>('a' + (static_cast<u32>(pressed) - static_cast<u32>(Key::A))));
@@ -318,6 +323,8 @@ void GalleryScreen::arrange(ui::Context& ui, Vec2 extent, const Facts& facts) {
         f32 wide = ui::measureText(textStyle(ui, 12.5f * u), switchName(i)).x;
         if (i == kPart) {
             for (const char* const name : kPartNames) wide = max(wide, ui::measureText(textStyle(ui, 12.5f * u), name).x);
+        } else if (i == kStyle) {
+            for (const char* const name : kStyleNames) wide = max(wide, ui::measureText(textStyle(ui, 12.5f * u), name).x);
         }
         wide += 18.0f * u;
         if (at.x + wide > m_view.max.x - inset && at.x > m_view.min.x + inset) at = {m_view.min.x + inset, at.y + (kSwitchHigh + kSwitchGap) * u};

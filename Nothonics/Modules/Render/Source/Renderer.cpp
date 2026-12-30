@@ -35,6 +35,8 @@
 #include "Probes.updateProbes.h"
 #include "ProbesBindless.traceProbes.h"
 #include "ProbesHardware.traceProbes.h"
+#include "Ink.inkFragment.h"
+#include "Ink.inkVertex.h"
 #include "IBL.integrateBrdf.h"
 #include "IBL.prefilterEnvironment.h"
 #include "IBL.projectIrradiance.h"
@@ -347,6 +349,8 @@ Result<void> Renderer::initialize(Device* device, const RendererDesc& desc) {
         texture(7, TextureType::Texture3D),
     };
     r.fogLayout = makeLayout(device, fogEntries, "Volumetric fog");
+    const BindGroupLayoutEntry inkEntries[] = {texture(0, TextureType::Texture2D, TextureSampleType::UnfilterableFloat), texture(1, TextureType::Texture2D)};
+    r.inkLayout = makeLayout(device, inkEntries, "Ink");
     const BindGroupLayoutEntry deferredEntries[] = {
         texture(0, TextureType::Texture2D), texture(1, TextureType::Texture2D), texture(2, TextureType::Texture2D),
         texture(3, TextureType::Texture2D), texture(4, TextureType::Texture2D, TextureSampleType::UnfilterableFloat),
@@ -364,6 +368,8 @@ Result<void> Renderer::initialize(Device* device, const RendererDesc& desc) {
     r.clusterPipelineLayout = makePipelineLayout(device, cluster, sizeof(ClusterPush), "Clusters");
     BindGroupLayout* sky[] = {r.frameLayout, r.sceneLayout, r.skyLayout};
     r.skyPipelineLayout = makePipelineLayout(device, sky, sizeof(CapturePush), "Atmosphere");
+    BindGroupLayout* ink[] = {r.frameLayout, r.sceneLayout, r.inkLayout};
+    r.inkPipelineLayout = makePipelineLayout(device, ink, 0, "Ink");
     BindGroupLayout* ibl[] = {r.iblLayout};
     r.iblPipelineLayout = makePipelineLayout(device, ibl, sizeof(IblPush), "IBL");
     BindGroupLayout* post[] = {r.postLayout};
@@ -454,6 +460,20 @@ Result<void> Renderer::initialize(Device* device, const RendererDesc& desc) {
     applyFog.colorTargets = {&fogTarget, 1};
     applyFog.debugName = "Apply fog";
     r.applyFogPipeline = keep(createGraphicsPipeline(device, applyFog));
+    BlendState inkBlend; // darkens what is there
+    inkBlend.enable = true;
+    inkBlend.srcColor = BlendFactor::Zero;
+    inkBlend.dstColor = BlendFactor::SrcColor;
+    inkBlend.srcAlpha = BlendFactor::Zero;
+    inkBlend.dstAlpha = BlendFactor::One;
+    const ColorTargetState inkTarget{kHdrFormat, inkBlend};
+    GraphicsPipelineDesc inkDraw;
+    inkDraw.layout = r.inkPipelineLayout;
+    inkDraw.vertex = shader(kInk_inkVertex);
+    inkDraw.fragment = shader(kInk_inkFragment);
+    inkDraw.colorTargets = {&inkTarget, 1};
+    inkDraw.debugName = "Ink";
+    r.inkPipeline = keep(createGraphicsPipeline(device, inkDraw));
     r.deferredPipeline = keep(createComputePipeline(device, {r.deferredPipelineLayout, shader(kDeferred_deferredLighting), "Deferred lighting"}));
     r.histogramPipeline = keep(createComputePipeline(device, {r.postComputePipelineLayout, shader(kPost_luminanceHistogram), "Luminance histogram"}));
     r.exposurePipeline = keep(createComputePipeline(device, {r.postComputePipelineLayout, shader(kPost_averageExposure), "Exposure"}));
@@ -672,7 +692,7 @@ void Renderer::shutdown() {
     for (ShaderModule* s : r.shaders) destroyShaderModule(d, s);
     rhi::PipelineLayout* const layouts[] = {r.drawLayout, r.cullPipelineLayout, r.hizPipelineLayout, r.clusterPipelineLayout,
                                             r.skyPipelineLayout, r.iblPipelineLayout, r.postPipelineLayout, r.postComputePipelineLayout,
-                                            r.effectPipelineLayout, r.rtPipelineLayout, r.fogPipelineLayout, r.deferredPipelineLayout,
+                                            r.effectPipelineLayout, r.rtPipelineLayout, r.fogPipelineLayout, r.inkPipelineLayout, r.deferredPipelineLayout,
                                             r.tiledPipelineLayout, r.meshletPipelineLayout, r.blitPipelineLayout, r.resolvePipelineLayout,
                                             r.displayPipelineLayout, r.probePipelineLayouts[0], r.probePipelineLayouts[1], r.probePipelineLayouts[2]};
     for (rhi::PipelineLayout* l : layouts) {
@@ -681,7 +701,7 @@ void Renderer::shutdown() {
     destroyBindGroup(d, r.emptyGroup);
     BindGroupLayout* const groupLayouts[] = {r.frameLayout, r.litFrameLayout, r.sceneLayout,  r.textureArrayLayout, r.emptyLayout,       r.cullLayout,  r.hizLayout,
                                              r.clusterFrameLayout, r.clusterOutLayout, r.skyLayout, r.iblLayout, r.postLayout,
-                                             r.postComputeLayout, r.effectLayout, r.rtLayout, r.raySceneLayout, r.probeLayout, r.probeHardwareLayout, r.fogLayout, r.deferredLayout,
+                                             r.postComputeLayout, r.effectLayout, r.rtLayout, r.raySceneLayout, r.probeLayout, r.probeHardwareLayout, r.fogLayout, r.inkLayout, r.deferredLayout,
                                              r.tiledLayout, r.meshletLayout, r.blitLayout, r.resolveLayout, r.displayLayout};
     for (BindGroupLayout* l : groupLayouts) {
         if (l) destroyBindGroupLayout(d, l);

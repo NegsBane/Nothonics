@@ -18,6 +18,7 @@ inline constexpr f32 kChunkSize = kTile * static_cast<f32>(kLandChunk);
 
 enum class Biome : u8 { Ocean, Coast, Grass, Forest, Hills, Mountains, Desert, Swamp, Tundra, Count };
 Biome biomeNamed(StringView name);
+u32 woodOf(Biome biome); // the cell of what grows tall in such a country, for PlacePlan::wood: "tree", "pine", "cactus"
 
 struct LandTile {
     Biome biome = Biome::Grass;

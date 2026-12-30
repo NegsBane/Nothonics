@@ -18,7 +18,7 @@ struct Emitter {
     float4 colorStart; // linear rgb (times intensity), alpha
     float4 colorEnd;
     float4 gravity;    // xyz, collision plane height (w; very low: none)
-    float4 shift;      // the origin has moved by this since the last frame
+    float4 shift;      // the origin has moved by this since the last frame; w: fades out this near to the eye (m), 0: never
     uint offset;       // first slot in the particle buffer
     uint capacity;
     uint spawnStart;   // ring slots [spawnStart, spawnStart + spawnCount) respawn this frame
@@ -132,6 +132,10 @@ ParticleOut particleVertex(uint vertexId : SV_VertexID, uint instance : SV_Insta
     out.position = mul(gFrame.viewProjection, float4(world, 1.0));
     out.color = lerp(e.colorStart, e.colorEnd, t);
     out.viewDepth = -mul(gFrame.view, float4(world, 1.0)).z;
+    if (e.shift.w > 0.0) {
+        const float near = saturate(-mul(gFrame.view, float4(p.position, 1.0)).z / e.shift.w * 1.5 - 0.5); // gone at a third of it
+        out.color.a *= near;
+    }
     return out;
 }
 

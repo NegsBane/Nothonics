@@ -533,3 +533,230 @@ NT_TEST(Leader, TheViewStaysWhenAnotherOneIsLed) {
     NT_EXPECT_NEAR(leader.camera.angles.yaw, -1.0f, 1e-4f);
     other.destroy(), again.destroy();
 }
+
+// Whoever falls lies on the ground, not half a meter above it, and stands on it again when they are helped up
+NT_TEST(Fray, TheFallenLieOnTheGround) {
+    Field field;
+    NT_REQUIRE(field.ready);
+    Fighter hero, guard;
+    hero.create(field.engine, field.person, field.sword(), {0, 0.05f, 6}, 0.0f), guard.create(field.engine, field.person, field.sword(), {0, 0.05f, 0}, 0.0f);
+    field.leader.lead(field.fray.add(hero, 0));
+    const u32 id = field.fray.add(guard, 0);
+    field.run(0.5f);
+    field.fray.wound(id, 0.0f);
+    field.run(2.0f);
+    NT_EXPECT(field.fray.find(id)->down);
+    NT_EXPECT_NEAR(guard.person.feet().y, 0.0f, 0.03f);
+    field.fray.heal(id, 0.3f);
+    field.run(1.0f);
+    NT_EXPECT(!field.fray.find(id)->down && abs(guard.person.feet().y) < 0.06f);
+    hero.destroy(), guard.destroy();
+}
+
+// --- Hunters, errands and the end of the world --------------------------------------------------------------------------------------
+
+// Whoever hunts comes from far away, without having seen anybody, and nobody is in a fight until they are there. An ordinary
+// foe stays where it is
+NT_TEST(Fray, HuntersComeFromFarAwayAndOthersDoNot) {
+    Field field;
+    NT_REQUIRE(field.ready);
+    field.harm = 0.0f;
+    Fighter hero, raider, idler;
+    hero.create(field.engine, field.person, field.sword(), {0, 0.05f, 20}, 0.0f);
+    raider.create(field.engine, field.person, field.sword(), {0, 0.05f, -30}, 0.0f); // looks the other way
+    idler.create(field.engine, field.person, field.sword(), {12, 0.05f, -30}, 0.0f);
+    raider.speeds.runCost = 0.0f; // it has a long way to run
+    field.leader.lead(field.fray.add(hero, 0));
+    const u32 hunts = field.fray.add(raider, 1), stays = field.fray.add(idler, 1);
+    field.fray.find(hunts)->hunts = true;
+    field.run(3.0f);
+    NT_EXPECT(raider.person.feet().z > -26.0f);
+    NT_EXPECT(!field.fray.fighting(0) && !field.fray.find(hunts)->awake);
+    field.run(14.0f);
+    NT_EXPECT(distance(raider.person.feet(), hero.person.feet()) < 4.0f);
+    NT_EXPECT(field.fray.fighting(0) && field.hits > 0);
+    NT_EXPECT(distance(idler.person.feet(), {12, 0, -30}) < 1.0f && !field.fray.find(stays)->awake);
+    // They are gone from its sight, far away: it is no fight any more, but it comes after them
+    hero.person.teleport({-40, 0.05f, -45}, 0.0f);
+    field.run(1.5f);
+    NT_EXPECT(!field.fray.fighting(0));
+    field.run(24.0f);
+    NT_EXPECT(distance(raider.person.feet(), hero.person.feet()) < 4.0f);
+    hero.destroy(), raider.destroy(), idler.destroy();
+}
+
+// Those who are ahead wait for the others by walking: they arrive together
+NT_TEST(Fray, HuntersComeAsABand) {
+    Field field;
+    NT_REQUIRE(field.ready);
+    Fighter hero, band[4];
+    hero.create(field.engine, field.person, field.sword(), {0, 0.05f, 45}, 0.0f);
+    field.leader.lead(field.fray.add(hero, 0));
+    for (u32 i = 0; i < 4; ++i) {
+        band[i].create(field.engine, field.person, field.sword(), {static_cast<f32>(i) * 1.2f, 0.05f, i ? -30.0f : -50.0f}, 0.0f);
+        field.fray.find(field.fray.add(band[i], 1))->hunts = true;
+    }
+    const auto off = [&](u32 i) { return distance(band[i].person.feet(), hero.person.feet()); };
+    NT_EXPECT(off(0) - off(1) > 18.0f);
+    for (u32 i = 0; i < 40 && off(1) > 16.0f; ++i) field.run(1.0f);
+    NT_EXPECT(off(1) < 17.0f);
+    NT_EXPECT(off(0) - off(1) < 10.0f);
+    hero.destroy();
+    for (Fighter& f : band) f.destroy();
+}
+
+// Where there is no way, whoever is on it stands still instead of running at the wall
+NT_TEST(Fray, NobodyRunsWhereThereIsNoWay) {
+    struct Closed final : FrayRules {
+        f32 worth(const Strike&) override { return 0.0f; }
+        void falls(FrayMember&, const Strike&) override {}
+        bool sees(Vec3, Vec3) const override { return false; }
+        Vec3 way(const FrayMember&, Vec3 from, Vec3) override { return from; }
+    };
+    Field field;
+    NT_REQUIRE(field.ready);
+    Closed rules;
+    Fray fray;
+    fray.create(field.engine, rules, 5);
+    Fighter hero, raider;
+    hero.create(field.engine, field.person, field.sword(), {0, 0.05f, 9}, 0.0f), raider.create(field.engine, field.person, field.sword(), {0, 0.05f, -9}, kPi);
+    fray.find(fray.add(hero, 0))->led = true;
+    fray.find(fray.add(raider, 1))->hunts = true;
+    for (u32 i = 0; i < 180; ++i) fray.update(1.0f / 60.0f), fray.step(1.0f / 60.0f), field.engine.update(1.0 / 60.0), fray.late();
+    NT_EXPECT(distance(raider.person.feet(), {0, 0, -9}) < 0.3f);
+    fray.clear(), hero.destroy(), raider.destroy();
+}
+
+// Somebody with an errand walks there by themselves, and goes back when they were pushed away
+NT_TEST(Fray, WorkersWalkToTheirPlaceAndComeBackToIt) {
+    Field field;
+    NT_REQUIRE(field.ready);
+    Fighter hero, worker;
+    hero.create(field.engine, field.person, field.sword(), {15, 0.05f, 15}, 0.0f), worker.create(field.engine, field.person, field.sword(), {0, 0.05f, 0}, 0.0f);
+    field.leader.lead(field.fray.add(hero, 0));
+    field.fray.befriend(0, 2);
+    FrayMember& who = *field.fray.find(field.fray.add(worker, 2));
+    who.peaceful = true, who.post = {-12, 0, 4}, who.goes = true;
+    who.work.clip = String("TreeChopping_Loop"), who.work.at = {-13.5f, 0, 4};
+    field.run(1.5f);
+    NT_EXPECT(who.goes && worker.person.feet().x < -1.0f);
+    field.run(8.0f);
+    NT_EXPECT(!who.goes && distance(worker.person.feet(), who.post) < 0.8f);
+    worker.person.teleport({-6, 0.05f, 4}, 0.0f);
+    field.run(6.0f);
+    NT_EXPECT(distance(worker.person.feet(), who.post) < 0.8f);
+    hero.destroy(), worker.destroy();
+}
+
+// The end of the world is said once for each push, after a moment, and not to somebody who slides along it
+NT_TEST(Leader, PushesAtTheEndOfTheWorldAreToldOnce) {
+    constexpr u32 kUnseen = 4;
+    Field field;
+    NT_REQUIRE(field.ready);
+    Fighter hero;
+    hero.create(field.engine, field.person, field.sword(), {0, 0.05f, 0}, 0.0f);
+    field.leader.lead(field.fray.add(hero, 0));
+    Collider wall{Shape::makeBox({20, 5, 0.3f}), {}, {}, false};
+    wall.filter.layers = kUnseen;
+    field.engine.world().create(LocalTransform{Transform::fromTranslation({0, 4, -4})}, wall);
+    u32 told = 0;
+    Vec3 beyond;
+    const auto go = [&](Vec2 way, f32 seconds) {
+        for (u32 i = 0; i < static_cast<u32>(seconds * 60.0f); ++i) {
+            field.leader.wish.move = way;
+            field.run(1.0f / 60.0f + 1e-4f);
+            told += field.leader.pushes(kUnseen, 1.0f / 60.0f, beyond);
+        }
+    };
+    go({0, 1}, 0.4f);
+    NT_EXPECT_EQ(told, 0u); // on the way there
+    go({0, 1}, 4.0f);
+    NT_EXPECT_EQ(told, 1u);
+    NT_EXPECT(beyond.z < -4.0f);
+    go({0, 0}, 1.0f), go({0, 1}, 1.0f);
+    NT_EXPECT_EQ(told, 2u);
+    go({0, 0}, 1.0f), go({0.9f, 0.4f}, 2.0f); // along it
+    NT_EXPECT_EQ(told, 2u);
+    go({0, -1}, 1.0f);
+    NT_EXPECT_EQ(told, 2u);
+    hero.destroy();
+}
+
+// Whoever holds a post fights those who come near it, and is not lured away from it. Held by a snare, nobody hops
+NT_TEST(Fray, GuardsHoldTheirPosts) {
+    Field field;
+    NT_REQUIRE(field.ready);
+    field.harm = 0.0f;
+    Fighter guard, bait;
+    guard.create(field.engine, field.person, field.sword(), {0, 0.05f, 0}, 0.0f), bait.create(field.engine, field.person, field.sword(), {0, 0.05f, -7}, kPi);
+    FrayMember& who = *field.fray.find(field.fray.add(guard, 0));
+    who.holds = 8.0f;
+    FrayMember& foe = *field.fray.find(field.fray.add(bait, 1));
+    foe.led = true;
+    field.run(4.0f);
+    NT_EXPECT(who.awake && distance(guard.person.feet(), bait.person.feet()) < 3.0f);
+    bait.person.teleport({0, 0.05f, -16}, kPi); // away from the post, and still in sight
+    field.run(9.0f);
+    NT_EXPECT(distance(guard.person.feet(), {0, 0, 0}) < 2.5f);
+    // Caught: it wants to go on, but does not jump for it
+    foe.led = false, foe.hunts = true, foe.swift = 0.05f;
+    bait.speeds.walk = bait.speeds.run = bait.speeds.sprint = 0.07f;
+    f32 highest = 0.0f;
+    for (u32 i = 0; i < 180; ++i) field.run(1.0f / 60.0f + 1e-4f), highest = max(highest, bait.person.feet().y);
+    NT_EXPECT(highest < 0.1f);
+    guard.destroy(), bait.destroy();
+}
+
+// An order to go somewhere comes first while there is no way to those it sees
+NT_TEST(Fray, WhoeverSeesFoesBehindBarsGoesWhereTheyAreSent) {
+    struct Barred final : FrayRules {
+        f32 worth(const Strike&) override { return 0.0f; }
+        void falls(FrayMember&, const Strike&) override {}
+        bool sees(Vec3, Vec3) const override { return true; }
+        Vec3 way(const FrayMember&, Vec3 from, Vec3 to) override { return to.z > 0.0f ? from : to; } // nobody gets to the south
+    };
+    Field field;
+    NT_REQUIRE(field.ready);
+    Barred rules;
+    Fray fray;
+    fray.create(field.engine, rules, 5);
+    Fighter hero, raider;
+    hero.create(field.engine, field.person, field.sword(), {0, 0.05f, 4}, 0.0f), raider.create(field.engine, field.person, field.sword(), {0, 0.05f, -4}, kPi);
+    fray.find(fray.add(hero, 0))->led = true;
+    FrayMember& who = *fray.find(fray.add(raider, 1));
+    const auto run = [&](f32 seconds) {
+        for (u32 i = 0; i < static_cast<u32>(seconds * 60.0f); ++i) fray.update(1.0f / 60.0f), fray.step(1.0f / 60.0f), field.engine.update(1.0 / 60.0), fray.late();
+    };
+    run(2.0f);
+    NT_EXPECT(who.awake && distance(raider.person.feet(), {0, 0, -4}) < 0.6f);
+    who.post = {6, 0, -2}, who.goes = true;
+    run(6.0f);
+    NT_EXPECT(!who.goes && distance(raider.person.feet(), who.post) < 0.8f);
+    fray.clear(), hero.destroy(), raider.destroy();
+}
+
+// Somebody who keeps the leader company stays beside them, where one sees them, also when they run
+NT_TEST(Fray, CompanyWalksBesideTheLeader) {
+    Field field;
+    NT_REQUIRE(field.ready);
+    Fighter hero, friends[2];
+    hero.create(field.engine, field.person, field.sword(), {0, 0.05f, 40}, 0.0f);
+    const u32 led = field.fray.add(hero, 0);
+    for (u32 i = 0; i < 2; ++i) {
+        friends[i].create(field.engine, field.person, field.sword(), {static_cast<f32>(i), 0.05f, 43}, 0.0f);
+        FrayMember& who = *field.fray.find(field.fray.add(friends[i], 0));
+        who.leader = led, who.place = i, who.beside = true;
+    }
+    field.leader.lead(led);
+    field.leader.wish.move = {0, 1};
+    field.run(5.0f);
+    const Vec3 at = hero.person.feet();
+    NT_EXPECT(at.z < 25.0f);
+    for (const Fighter& f : friends) {
+        const Vec3 off = f.person.feet() - at;
+        NT_EXPECT(abs(off.x) > 1.0f && abs(off.x) < 2.8f && off.z < 1.5f && off.z > -2.0f);
+    }
+    NT_EXPECT((friends[0].person.feet().x - at.x) * (friends[1].person.feet().x - at.x) < 0.0f); // one on each side
+    hero.destroy();
+    for (Fighter& f : friends) f.destroy();
+}

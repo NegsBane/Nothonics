@@ -114,6 +114,35 @@ NT_TEST(Overlay, DrawsOverWhatTheCameraSees) {
     NT_EXPECT_EQ(draw(), 0u);
 }
 
+// Something out of the picture is pointed at from its edge, on the side where it is, also when it is behind the camera
+NT_TEST(Overlay, PointsAtWhatIsOutOfThePicture) {
+    Headless h;
+    NT_REQUIRE(h.world);
+    CameraView view;
+    view.lens.fovY = kPi * 0.5f;
+    h.world->create(LocalTransform{Transform::fromTranslation({0, 1, 5})}, move(view));
+    h.run(2);
+    const Vec2 screen{1280, 720};
+    const ui::Rect free{{0.1f, 0.2f}, {0.9f, 0.55f}}; // panels lie below it
+    Vec2 pixel, toward;
+    const auto edge = [&](Vec3 at) { return Overlay::edgeOf(h.engine, at, screen, free, pixel, toward); };
+    NT_EXPECT(edge({1, 1, 0}));
+    NT_EXPECT_NEAR(pixel.x, 712.0f, 0.1f);
+    NT_EXPECT(!edge({40, 1, 0}));
+    NT_EXPECT_NEAR(pixel.x, 1280.0f * 0.9f, 0.5f);
+    NT_EXPECT(toward.x > 0.99f);
+    NT_EXPECT(!edge({-5, 1, 30})); // behind, to the left
+    NT_EXPECT_NEAR(pixel.x, 128.0f, 0.5f);
+    NT_EXPECT(!edge({0, 0, 30})); // right behind, and lower
+    NT_EXPECT(toward.y > 0.9f && pixel.y <= 397.0f && (pixel.x < 129.0f || pixel.x > 1151.0f)); // not below what is free, nor in the middle of the picture
+    ui::DrawList list;
+    list.begin(nullptr, {{0, 0}, screen});
+    Overlay::drawEdgeMark(h.engine, list, *h.engine.ui().fontFamily(), {1, 1, 0}, "Gate   5 m", screen);
+    NT_EXPECT_EQ(list.quads().size(), 0u);
+    Overlay::drawEdgeMark(h.engine, list, *h.engine.ui().fontFamily(), {40, 1, 0}, "Gate   40 m", screen);
+    NT_EXPECT(list.quads().size() > 0u);
+}
+
 NT_TEST(Flicker, BurnsUntilItIsPutOut) {
     Headless h;
     NT_REQUIRE(h.world);

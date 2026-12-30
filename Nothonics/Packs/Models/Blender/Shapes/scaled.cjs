@@ -1,4 +1,4 @@
-// scaled.cjs: shared helpers of croc, lizard, dragon, drake, zmey, ape, tortoise, toad and seal beside it. Millimeters, as in ../Sculpt.cjs. How to build one again:
+// scaled.cjs: shared helpers of croc, lizard, dragon, drake, hydra, ape, tortoise, toad and seal beside it. Millimeters, as in ../Sculpt.cjs. How to build one again:
 //   CAD=<the script that starts the modeling program> SHAPES=<a folder for the pieces> node Shapes/toad.cjs; bash bl.sh BeastShape.py pack toad <that folder>/toad
 const S = require('../Sculpt.cjs'), path = require('path'), { ball, limb, cut } = S;
 const out = kind => path.join(process.env.SHAPES || path.join(require('os').tmpdir(), 'shapes'), kind);

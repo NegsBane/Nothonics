@@ -425,6 +425,7 @@ void Fray::go(FrayMember& who, Vec3 to, f32 near, bool runs, f32 dt) {
     who.walks = false;
     if (distance(flat(to), flat(feet)) <= near && abs(to.y - feet.y) < 1.5f) return void(who.stuck = 0.0f); // (not on another floor)
     who.next = m_rules->way(who, feet, to);
+    if (lengthSquared(who.next - feet) < 1e-6f) return void(who.stuck = 0.0f); // no way, or none further
     Vec3 way = unit(flat(who.next - feet), who.facing());
     for (const UniquePtr<FrayMember>& other : m_members) {
         if (other->down || other.get() == &who) continue;
@@ -438,7 +439,7 @@ void Fray::go(FrayMember& who, Vec3 to, f32 near, bool runs, f32 dt) {
     who.goal = unit(way, who.facing());
     who.walks = true, who.runs = runs;
     // Stands in front of something: over it, or somewhere else
-    who.stuck = distance(flat(feet), flat(who.was)) < 0.35f * dt ? who.stuck + dt : max(who.stuck - dt, 0.0f);
+    who.stuck = distance(flat(feet), flat(who.was)) < 0.35f * dt && who.swift > 0.5f ? who.stuck + dt : max(who.stuck - dt, 0.0f); // (or something holds it: that is no reason to jump)
     if (who.stuck > 0.7f) {
         who.stuck = 0.2f, who.circle = -who.circle;
         if (who.fighter) who.command.jump = true;
@@ -455,15 +456,25 @@ void Fray::think(FrayMember& who, f32 dt) {
 
     // Whom to fight
     FrayMember* target = who.target ? find(who.target) : nullptr;
-    if (target && (target->down || !hostile(who.side, target->side) || distance(target->feet(), feet) > who.sight * 2.2f)) target = nullptr, who.target = 0;
+    const auto leaves = [&](const FrayMember& other) { return who.holds > 0.0f && distance(flat(other.feet()), flat(who.post)) > who.holds; }; // the post, for them
+    if (target && leaves(*target)) target = nullptr, who.target = 0;
+    if (target && (target->down || !hostile(who.side, target->side) || (!who.hunts && distance(target->feet(), feet) > who.sight * 2.2f))) target = nullptr, who.target = 0;
     if (who.choose <= 0.0f) {
         who.choose = 0.35f + 0.4f * chance();
         FrayMember* best = nullptr;
         f32 least = 1e9f;
+        bool found = !who.hunts; // seen, or near enough: a hunter goes for those whom it has yet to see, too
         for (UniquePtr<FrayMember>& other : m_members) {
             if (other->down || !hostile(who.side, other->side)) continue;
+            if (who.hunts) {
+                const f32 off = distance(other->feet(), feet);
+                const bool seen = off < who.sight * 1.6f && m_rules->sees(eyes, other->middle());
+                const f32 cost = off + 1.6f * static_cast<f32>(attackersOf(*other, who)) - (other.get() == target ? 3.0f : 0.0f) + (seen ? 0.0f : 8.0f);
+                if (cost < least) least = cost, best = other.get(), found = seen;
+                continue;
+            }
             // Companions of a player do not wake what sleeps
-            if (leader && !other->awake) continue;
+            if ((leader && !other->awake) || leaves(*other)) continue;
             const Vec3 to = other->feet() - feet;
             const f32 off = length(to);
             f32 sight = who.awake || leader ? who.sight * 1.4f : who.sight;
@@ -478,7 +489,9 @@ void Fray::think(FrayMember& who, f32 dt) {
         }
         if (best) {
             target = best, who.target = best->id;
-            if (!who.awake) {
+            // Those it came for are far away again: nobody is in a fight for that, but it goes on after them
+            if (who.hunts && who.awake && !found && distance(best->feet(), feet) > who.sight * 2.2f) who.awake = false;
+            if (!who.awake && found) {
                 who.awake = true, who.react = 0.25f + 0.5f * chance();
                 m_rules->wakes(who);
                 for (UniquePtr<FrayMember>& other : m_members) { // and tells the others
@@ -492,7 +505,16 @@ void Fray::think(FrayMember& who, f32 dt) {
     // Does not leave the leader for long
     if (leader && target && distance(leader->feet(), feet) > 13.0f) target = nullptr, who.target = 0;
 
-    if (target && who.awake | (leader != nullptr)) {
+    // Sent somewhere, and there is no way to those whom it sees: it goes there first
+    const bool sent = target && who.goes && !leader && (!who.awake || (distance(flat(target->feet()), flat(feet)) > who.radius() + target->radius() + 1.2f && lengthSquared(m_rules->way(who, feet, target->feet()) - feet) < 1e-6f));
+    if (sent && !who.hunts) target = nullptr;
+    if (target && who.hunts && !who.awake) {
+        // On the way to them, as a loose band: whoever is far ahead waits for the others by walking
+        const f32 far = distance(target->feet(), feet);
+        bool ahead = false;
+        for (const UniquePtr<FrayMember>& other : m_members) ahead |= other.get() != &who && !other->down && other->hunts && other->side == who.side && distance(other->feet(), feet) < 30.0f && distance(other->feet(), target->feet()) > far + 6.0f;
+        go(who, target->feet(), 0.6f, !ahead, dt);
+    } else if (target && who.awake | (leader != nullptr)) {
         const f32 far = max(distance(flat(target->feet()), flat(feet)) - target->radius() - who.radius(), 0.0f);
         const bool sees = m_rules->sees(eyes, target->middle());
         if (who.fighter) thinkFighter(who, target, far, sees, dt);
@@ -503,13 +525,38 @@ void Fray::think(FrayMember& who, f32 dt) {
         const Vec3 ahead = leader->facing(), right{-ahead.z, 0, ahead.x};
         const Vec3 at = leader->feet() - ahead * (0.35f + 1.2f * row) + right * (side * (1.15f + 0.55f * row));
         const f32 off = distance(flat(leader->feet()), flat(feet));
-        if (off > 2.6f || distance(flat(at), flat(feet)) > 1.2f || length(leader->fighter ? leader->fighter->person.velocity() : Vec3{}) > 0.5f) go(who, m_rules->sees(leader->middle(), at + Vec3{0, 0.8f, 0}) ? at : leader->feet(), 0.45f, off > 4.2f, dt);
-        who.command.sprint = off > 7.5f;
+        if (who.beside && off < 9.0f) {
+            // Abreast, and as fast as the leader goes. Where there is a wall on that side, on the other one, or behind
+            const Vec3 speed = flat(leader->fighter ? leader->fighter->person.velocity() : Vec3{});
+            const f32 fast = length(speed);
+            const auto abreast = [&](f32 s) { return leader->feet() + ahead * 0.5f + right * (s * (1.75f + 0.6f * row)) + speed * 0.35f; };
+            Vec3 to = abreast(side);
+            if (!m_rules->sees(leader->middle(), to + Vec3{0, 0.8f, 0})) to = abreast(-side);
+            if (!m_rules->sees(leader->middle(), to + Vec3{0, 0.8f, 0})) to = at;
+            const f32 behind = distance(flat(to), flat(feet));
+            if (behind > (fast > 0.5f ? 0.3f : 1.5f)) go(who, to, 0.3f, fast > 2.9f || behind > 2.2f, dt);
+            who.command.sprint = who.walks && who.runs && behind > 2.6f;
+        } else if (off > 2.6f || distance(flat(at), flat(feet)) > 1.2f || length(leader->fighter ? leader->fighter->person.velocity() : Vec3{}) > 0.5f) go(who, m_rules->sees(leader->middle(), at + Vec3{0, 0.8f, 0}) ? at : leader->feet(), 0.45f, off > 4.2f, dt);
+        if (!who.beside) who.command.sprint = off > 7.5f;
         who.command.crouch = leader->fighter && leader->fighter->person.crouches() && off < 6.0f;
-    } else if (who.awake) {
+    } else if (who.awake && !who.goes) {
         // Lost them: back to the post after a while
         if (distance(feet, who.post) > 1.5f) go(who, who.post, 1.0f, false, dt);
         else who.awake = false;
+    } else if (who.goes) {
+        // To its post, or as near as there is room when others stand there
+        const f32 off = distance(flat(who.post), flat(feet));
+        go(who, who.post, 0.35f, false, dt);
+        if (!who.walks || (off < 1.6f && who.stuck > 0.4f)) who.goes = false, who.walks = false, who.command = {}, who.roam = 0.4f;
+    } else if (!who.work.clip.empty() && who.fighter) {
+        // Pushed away: back to it. Else another round of it after a rest
+        if (distance(flat(who.post), flat(feet)) > 1.8f) who.goes = true;
+        else if (who.fighter->works()) who.roam = who.work.rest * (0.5f + chance());
+        else if (who.roam <= 0.0f && who.fighter->act() == Fighter::Act::Ready) {
+            const Vec3 to = flat(who.work.at - feet);
+            who.fighter->work(who.work.clip.view(), length(to) > 0.3f ? yawOf(to) : who.fighter->person.yaw, who.work.times * (0.7f + 0.6f * chance()), who.work.speed, who.work.grip);
+            who.roam = who.work.rest; // also when they could not: not in each frame
+        }
     } else if (who.roams > 0.0f) {
         if (who.roam <= 0.0f) {
             who.roam = 3.0f + 5.0f * chance();
@@ -531,7 +578,7 @@ void Fray::think(FrayMember& who, f32 dt) {
             }
         }
     }
-    if (who.walks) who.command.move = who.goal * (who.runs || who.creature ? 1.0f : 0.95f), who.command.run = who.runs;
+    if (who.walks) who.command.move = who.goal * (who.runs || (who.creature && !who.hunts && !who.goes) ? 1.0f : who.creature ? 0.6f : 0.95f), who.command.run = who.runs;
     who.was = feet;
 }
 
@@ -709,7 +756,7 @@ void Fray::step(f32 dt) {
         }
         const f32 toYaw = who.target && !who.creature->busy() && length(who.command.move) < 0.55f ? yawOf(unit(flat(who.next - who.feet()), who.facing())) : length(who.command.move) > 0.05f ? yawOf(who.command.move) : who.target ? yawOf(unit(flat(who.next - who.feet()), who.facing())) : who.creature->yaw;
         // It goes where its nose is
-        const Vec3 move = who.command.move * (who.swift * (who.awake ? 1.0f : 0.55f));
+        const Vec3 move = who.command.move * (who.swift * (who.awake || who.hunts ? 1.0f : 0.55f));
         const f32 straight = saturate(0.35f + 0.65f * dot(unit(move, who.facing()), who.facing()));
         who.creature->walk(move * (length(who.command.move) > 0.55f ? straight : 1.0f), toYaw, dt);
     }

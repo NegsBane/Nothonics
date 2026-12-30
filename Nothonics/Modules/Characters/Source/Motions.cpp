@@ -282,6 +282,14 @@ void Walker::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bo
     for (Transform& joint : m_local) joint.rotation = normalize(joint.rotation);
     m_local[kHips].translation = m_local[kHips].translation / max(total, 1e-3f);
     stands[0] /= max(total, 1e-3f), stands[1] /= max(total, 1e-3f);
+    // The arms a little off the body, the elbows more than the fists
+    if (const f32 out = settings.arms * saturate(moving / max(total, 1e-3f)) * lerp(0.5f, 1.0f, saturate((speed - 0.8f) / 2.0f)); out > 1e-3f) {
+        for (u32 side = 0; side < 2; ++side) {
+            const f32 way = side ? out : -out;
+            Quat& shoulder = m_local[side ? kShoulderR : kShoulderL].rotation;
+            shoulder = about({0, 0, 1}, way) * about(kUp, -0.8f * way) * shoulder;
+        }
+    }
     // Footfalls, for whoever counts steps
     for (u32 side = 0; side < 2; ++side) {
         const bool touched = touches[side] / max(total, 1e-3f) > 0.5f;

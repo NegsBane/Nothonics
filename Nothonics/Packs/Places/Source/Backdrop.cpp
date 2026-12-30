@@ -351,6 +351,8 @@ void Backdrop::build(Engine& engine, PlaceKit& kit, const BackdropPlan& plan) {
     Array<Tree> all;
     trees(plan, all);
     geometry::Mesh mesh;
+    Array<u32> sorts[models::ModelLibrary::kLeaves]; // the triangles by the sort of leaves: each has a material, which snow makes white
+    Array<u32>* indices = &sorts[0];
     const Vec2 middle{(plan.low.x + plan.high.x) * 0.5f, (plan.low.z + plan.high.z) * 0.5f};
     // `narrow`: how much of its width is left at the top
     const auto quad = [&](Vec3 foot, Vec3 along, f32 from, f32 to, f32 bottom, f32 top, Vec2 uvLow, Vec2 uvHigh, Vec3 toTown, Vec3 color, f32 narrow = 1.0f) {
@@ -364,10 +366,11 @@ void Backdrop::build(Engine& engine, PlaceKit& kit, const BackdropPlan& plan) {
             mesh.uvs.push(Vec2{right ? uvHigh.x : uvLow.x, up ? uvHigh.y : uvLow.y});
             mesh.colors.push(Vec4{color.x, color.y, color.z, 1.0f});
         }
-        mesh.indices.pushAll(first, first + 1, first + 3), mesh.indices.pushAll(first, first + 3, first + 2);
+        indices->pushAll(first, first + 1, first + 3), indices->pushAll(first, first + 3, first + 2);
     };
     for (const Tree& tree : all) {
         const FarTree& far = kTrees[tree.kind].versions[tree.version - 1];
+        indices = &sorts[models::ModelLibrary::leavesOf(treeName(tree.kind))];
         const Vec3 along{cos(tree.yaw), 0, sin(tree.yaw)}, across{-along.z, 0, along.x};
         const Vec3 toTown = normalize(Vec3{middle.x - tree.at.x, 0, middle.y - tree.at.z});
         // No two are quite the same green
@@ -385,12 +388,20 @@ void Backdrop::build(Engine& engine, PlaceKit& kit, const BackdropPlan& plan) {
         const f32 thick = clamp(0.55f * far.trunk, 0.14f, 0.3f) * s, top = (far.along.bottom + 0.8f * (far.along.top - far.along.bottom)) * s;
         quad(tree.at, side, -thick, thick, -0.5f, top, {far.u, far.v}, {far.u, far.v}, toTown, Vec3{0.2f, 0.15f, 0.11f} * shade, 0.2f);
     }
+    MeshRenderer shown;
+    for (const Array<u32>& sort : sorts) {
+        if (sort.empty()) continue;
+        StringView kind;
+        for (u32 k = 0; k < treeKinds(); ++k) kind = &sorts[models::ModelLibrary::leavesOf(treeName(k))] == &sort ? StringView(treeName(k)) : kind;
+        mesh.submeshes.push(geometry::Submesh{mesh.indices.size(), sort.size(), shown.materials.size()});
+        for (const u32 index : sort) mesh.indices.push(index);
+        shown.materials.push(kit.library.farTrees(kind));
+        ++m_draws;
+    }
     if (!mesh.indices.empty()) {
         m_mesh = engine.scene().addMesh(mesh, "Backdrop");
-        MeshRenderer shown(m_mesh, kit.library.material("Plants_TreesFar"));
-        shown.castShadows = false;
+        shown.mesh = m_mesh, shown.castShadows = false;
         m_trees = world.create(LocalTransform{}, move(shown));
-        ++m_draws;
     }
 
     // The sea, where the country has it

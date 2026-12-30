@@ -982,7 +982,7 @@ void SpellShow::clear() {
 // By day a spell has to outshine the sun, and its light is lost in it; in the dark a little is a lot
 SpellLook SpellShow::lit(const SpellLook& look) const {
     SpellLook out = look;
-    const f32 lux = m_engine->renderer().settings.autoExposure ? m_engine->scene().sun.illuminance : 0.0f;
+    const f32 lux = m_engine->renderer().settings.autoExposure ? m_engine->scene().daylight() : 0.0f;
     out.nits *= clamp(pow(lux / 90000.0f, 0.6f), 0.04f, 1.0f); // a night of 900 lux: a sixteenth, which is still six times as bright against it
     return out;
 }
@@ -1009,7 +1009,7 @@ void SpellShow::flash(const SpellLight& light, Vec3 at) {
         if (world.alive(m_lights[0].entity)) world.destroy(m_lights[0].entity);
         m_lights.removeAt(0);
     }
-    const f32 lux = m_engine->renderer().settings.autoExposure ? m_engine->scene().sun.illuminance : 0.0f;
+    const f32 lux = m_engine->renderer().settings.autoExposure ? m_engine->scene().daylight() : 0.0f;
     runtime::LightSource source;
     source.light.color = light.color, source.light.range = light.range, source.light.intensity = 0.0f, source.light.castShadows = false;
     Light made;
@@ -1033,7 +1033,7 @@ void SpellShow::gather(u32 who, const SpellLook& look, Vec3 at) {
     Gathering g;
     g.who = who, g.effect = m_engine->effects().play(makeSpellCharge(shown, m_parts), at);
     if (const SpellLight light = lightOfFlight(look); light.candela > 0.0f) {
-        const f32 lux = m_engine->renderer().settings.autoExposure ? m_engine->scene().sun.illuminance : 0.0f;
+        const f32 lux = m_engine->renderer().settings.autoExposure ? m_engine->scene().daylight() : 0.0f;
         runtime::LightSource source;
         source.light.color = light.color, source.light.range = light.range, source.light.intensity = 0.0f, source.light.castShadows = false;
         g.light = world.create(runtime::LocalTransform{Transform::fromTranslation(at)}, source);
@@ -1063,7 +1063,7 @@ SpellShow::Flight SpellShow::fly(const SpellLook& look, Vec3 from, Vec3 to, f32 
     if (!m_engine || m_engine->headless()) return out;
     const SpellLook shown = lit(look);
     const SpellLight light = lightOfFlight(look);
-    const f32 lux = m_engine->renderer().settings.autoExposure ? m_engine->scene().sun.illuminance : 0.0f;
+    const f32 lux = m_engine->renderer().settings.autoExposure ? m_engine->scene().daylight() : 0.0f;
     ecs::World& world = m_engine->world();
     runtime::LightSource source;
     source.light.color = light.color, source.light.range = light.range, source.light.castShadows = false;

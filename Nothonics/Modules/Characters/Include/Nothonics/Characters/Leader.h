@@ -48,6 +48,10 @@ public:
     f32 mostTurn = 1.5f;
     FrayMember* meant() const { return m_fray ? m_fray->find(m_meant) : nullptr; } // the enemy who would be struck
     Vec3 aim() const;               // where a shot would go, from the middle of the picture
+    // Whether the one who is led pushes against something that nobody sees, bodies on these layers: at the end of the
+    // world, say, which a game wants to give a reason for. Ask each frame, after update(). True once for each push, after a
+    // moment, and not while they slide along it. beyond: a point on the other side of it
+    bool pushes(u32 layers, f32 dt, Vec3& beyond);
 
 private:
     void clearView(Vec3 eye);
@@ -61,6 +65,9 @@ private:
     Vec3 m_from{}, m_wanted{};
     Vec3 m_kick{}, m_kickSpeed{};   // of the camera, by blows: a spring
     bool m_gallops = false, m_jumps = false;
+    f32 m_pushed = 0.0f, m_free = 9.0f; // seconds of the push, and since the last one
+    bool m_told = false;                // of this push
+    Vec3 m_goes{};                      // the way they want to go, up to 1 long
 };
 
 } // namespace nt::characters

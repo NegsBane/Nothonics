@@ -23,6 +23,7 @@ struct Site {
     f32 water = 99.0f;  // m to the next river, pond or sea; 0: in it
     f32 surface = 0.0f; // how high that water stands, m
     f32 road = 99.0f;   // m to the next road or pavement; 0: on it
+    f32 floor = 99.0f;  // m to the next floor that somebody laid: no plant is so wide that it reaches over it
     f32 woods = 0.0f;   // how close the trees stand: 0 open country, 1 deep forest
     f32 snow = 0.0f;    // how much lies, 0 to 1
     bool free = false;  // something can grow or stand here: no sea, no house, nothing built

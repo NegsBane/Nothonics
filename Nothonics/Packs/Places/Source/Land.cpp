@@ -56,6 +56,16 @@ Biome biomeNamed(StringView name) {
     return Biome::Grass;
 }
 
+u32 woodOf(Biome biome) {
+    switch (biome) {
+    case Biome::Hills:
+    case Biome::Mountains:
+    case Biome::Tundra: return placeCell("pine");
+    case Biome::Desert: return placeCell("cactus");
+    default: return placeCell("tree");
+    }
+}
+
 void Land::tileAt(Vec3 place, i32& x, i32& y) { x = below(place.x / kTile), y = below(place.z / kTile); }
 
 Land::Chunk* Land::chunk(i32 x, i32 y) const {

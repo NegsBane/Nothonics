@@ -98,6 +98,27 @@ Vec3 Leader::aim() const {
     return m_engine->physics().raycast(from, way, 40.0f, hit, filter) ? hit.position : from + way * 40.0f;
 }
 
+bool Leader::pushes(u32 layers, f32 dt, Vec3& beyond) {
+    const FrayMember* const who = member();
+    const f32 much = length(m_goes);
+    bool meets = false, against = false;
+    if (who && !who->down && much > 0.3f) {
+        const Vec3 way = m_goes * (1.0f / much), from = (m_mount ? m_mount->animal()->feet() : who->feet()) + Vec3{0, 0.9f, 0};
+        physics::QueryFilter filter;
+        filter.dynamics = filter.kinematics = false, filter.layers = layers;
+        physics::RayHit hit;
+        if (m_engine->physics().raycast(from, way, (m_mount ? m_mount->animal()->radius() + 0.9f : who->radius()) + 0.4f, hit, filter)) {
+            meets = true, against = -dot(way, hit.normal) > 0.8f; // else they slide along it
+            beyond = hit.position + way * 1.5f;
+        }
+    }
+    m_free = meets ? 0.0f : m_free + dt;
+    if (m_free > 0.6f) m_told = false; // they have let go of it, or are elsewhere
+    m_pushed = against ? m_pushed + dt : 0.0f;
+    if (m_told || m_pushed < 0.3f) return false;
+    return m_told = true;
+}
+
 void Leader::update(f32 dt) {
     FrayMember* const who = member();
     const f32 turn = length(wish.look);
@@ -106,6 +127,7 @@ void Leader::update(f32 dt) {
     Fighter& fighter = *who->fighter;
     const f32 much = min(length(wish.move), 1.0f);
     const Vec3 wanted = camera.ahead() * wish.move.y + camera.right() * wish.move.x;
+    m_goes = wanted;
 
     if (m_mount && !m_mount->rider()) m_mount = nullptr; // it threw them off
     if (wish.mount) {

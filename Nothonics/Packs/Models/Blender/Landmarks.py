@@ -33,30 +33,39 @@ def hull_hit(points, faces):
 def rocks_(spots, m='RockCliff'):
     """Rocks that nobody walks through."""
     rocks(spots, m); [P.hit([(x - s * .3, y - s * .3, -.2), (x + s * .3, y - s * .3, -.2), (x + s * .3, y + s * .3, -.2), (x - s * .3, y + s * .3, -.2)], [(x - s * .22, y - s * .22, s * .55), (x + s * .22, y - s * .22, s * .55), (x + s * .22, y + s * .22, s * .55), (x - s * .22, y + s * .22, s * .55)]) for x, y, s in spots if s > .45]
-def ring(points, h, **k):
-    """Town walls around, against the clock as seen from above, so that the outer side is outside."""
-    for a, b in zip(points, points[1:] + points[:1]): curtain(a, b, h, **k); t = k.get('thick', .7) + .28; box((t, t, h + .12), (*a, 0), m=k.get('m', 'StoneBlocks'), top=.92)
+def ring(points, h, gate=0, **k):
+    """Town walls around, against the clock as seen from above, so that the outer side is outside. gate: half as wide as the way in, which the front leaves open."""
+    for a, b in zip(points, points[1:] + points[:1]):
+        if gate and a[0] < -gate and b[0] > gate: curtain(a, (-gate, a[1]), h, **k); curtain((gate, b[1]), b, h, **k)
+        else: curtain(a, b, h, **k)
+        t = k.get('thick', .7) + .28; box((t, t, h + .12), (*a, 0), m=k.get('m', 'StoneBlocks'), top=.92)
+def leaves_(w, h, to):
+    """The two leaves of a town's gate, shut: iron bands and a bar over the boards that arch(back='Planks') or a box has there."""
+    if P.far: return
+    with at(to):
+        box((.07, .08, h * .93), (0, -.05, .04), m='WoodDark')
+        for s in (-1, 1): [box((w * .43, .05, .13), (s * w * .245, -.05, z), m='Iron') for z in (h * .16, h * .52)]; box((.09, .07, .3), (s * .2, -.07, h * .33), m='Iron')
 # ---------------------------------------------------------------- City: 16 wide, front wall near y = 0, houses behind
 def city(n):
     def build():
         P.detail = 1; M = []
         if n == 1:  # timber town: a stone foot, a palisade on it, painted beams everywhere
-            pts = [(-7.6, -.2), (7.6, -.2), (7.2, 6.8), (-7.2, 6.8)]; ring(pts, 1.1, m='StoneRubble', teeth=False, thick=.8, string=None)
+            pts = [(-7.6, -.2), (7.6, -.2), (7.2, 6.8), (-7.2, 6.8)]; ring(pts, 1.1, gate=1.3, m='StoneRubble', teeth=False, thick=.8, string=None)
             with at((0, 0, 1.0)): stakes([(-7.5, -.2), (-1.7, -.2)], 1.9, .12, step=D(.25, .62), sides=5); stakes([(1.7, -.2), (7.5, -.2)], 1.9, .12, step=D(.25, .62), sides=5); [stakes([(s * 7.5, -.1), (s * 7.2, 6.8)], 1.7, .17, step=D(.36, .9), sides=4) for s in (-1, 1)]; stakes([(7.2, 6.8), (-7.2, 6.8)], 1.6, .17, step=D(.4, 1.1), sides=4)
             for s in (-1, 1): box((1.5, 1.7, 3.3), (s * 2.0, 0, 0), m='StoneRubble', top=.92); box((1.75, 1.95, 1.5), (s * 2.0, 0, 3.3), m='Planks', floor=True); window(s * 2.0, -1.0, 3.8, .5, .5, shut=False); slab_roof(1.95, 1.75, 1.7, (s * 2.0, 0, 4.75), 'RoofShingle', .3, .2, ends=.25); P.far or [beam((s * 2 + q * .9, -1.0, 3.3), (s * 2 + q * .9, -1.0, 4.8), .13) for q in (-1, 1)] + [beam((s * 2 - .9, -1.0, z), (s * 2 + .9, -1.0, z), .13) for z in (3.35, 4.75)]
-            box((2.8, 1.3, 1.15), (0, 0, 3.0), m='Planks', floor=True); slab_roof(2.9, 1.3, .8, (0, 0, 4.15), 'RoofShingle', .3, 0); arch(2.2, 2.8, 1.0, (0, -.2, 0), 'WoodDark', .2, blocks=False); window(-.5, -.67, 3.35, .4, .45, shut=False); window(.5, -.67, 3.35, .4, .45, shut=False)
+            box((2.8, 1.3, 1.15), (0, 0, 3.0), m='Planks', floor=True); slab_roof(2.9, 1.3, .8, (0, 0, 4.15), 'RoofShingle', .3, 0); arch(2.2, 2.8, 1.0, (0, -.2, 0), 'WoodDark', .2, blocks=False, back='Planks'); leaves_(2.2, 2.8, (0, -.2, 0)); window(-.5, -.67, 3.35, .4, .45, shut=False); window(.5, -.67, 3.35, .4, .45, shut=False)
             for (x, y, w, d, h, t, r, u) in ((-5.6, 1.9, 2.3, 1.9, 2.6, 90, 'RoofTile', 2), (-3.4, 2.4, 2.2, 1.8, 3.2, 0, 'RoofShingle', 2), (4.0, 2.2, 2.4, 1.9, 3.0, 0, 'RoofTile', 2), (6.1, 2.6, 2.2, 1.7, 2.6, 90, 'RoofShingle', 2), (-5.8, 4.9, 2.3, 2.0, 3.4, 0, 'RoofShingle', 2), (-2.8, 5.2, 2.2, 1.9, 3.9, 90, 'RoofTile', 2), (3.4, 5.2, 2.3, 2.0, 3.8, 90, 'RoofShingle', 2), (5.9, 5.3, 2.0, 1.8, 3.0, 0, 'RoofTile', 1), (-1.1, 2.6, 1.6, 1.6, 2.5, 0, 'RoofTile', 1), (1.6, 2.7, 1.7, 1.5, 2.7, 90, 'RoofShingle', 1)): M += [house((x, y, 0), w, d, h, t, 1.35, pick('Plaster', 'PlasterOld'), pick('WoodDark', 'WoodRed'), r, .22, floors=u, jut=.08, chimney=pick(-1, 1), doors=False)]
             M += [house((.2, 4.9, 0), 3.8, 2.7, 4.3, 0, 1.75, 'Plaster', 'WoodDark', 'RoofShingle', .3, floors=2, jut=.12, chimney=-1, doors=False, cap='WoodDark')]; box((1.0, 1.0, 1.5), (.2, 4.9, 6.1), m='Planks'); turned([(.95, 7.5), (.5, 8.1), (.12, 9.6), (0, 10.1)], 4, (.2, 4.9, 0), 'RoofShingle', math.pi / 4); banner((.2, 4.9, 9.9), 1.); [window(.2, 4.38, 6.5, .4, .6, shut=False)]
         if n == 2:  # fortress: high walls, round towers, a keep
-            pts = [(-7.2, 0), (7.2, 0), (7.0, 6.6), (-7.0, 6.6)]; ring(pts, 3.7); [tower((x, y, 0), r, h, rm='RoofSlate', roof=k, rh=2.6, flag_=f) for x, y, r, h, k, f in ((-7.1, .1, 1.0, 5.0, 'inner', 0), (7.1, .1, 1.0, 5.0, 'inner', 0), (-6.9, 6.5, .9, 5.2, 'flat', 0), (6.9, 6.5, .9, 5.2, 'flat', 0), (-2.15, -.25, .95, 5.6, 'inner', 1), (2.15, -.25, .95, 5.6, 'inner', 1))]
-            box((2.6, 1.3, 1.6), (0, -.1, 3.1), m='StoneBlocks', floor=True); merlons((-1.2, -.65), (1.2, -.65), 4.7, .24, 'StoneBlocks'); arch(2.1, 2.7, 1.5, (0, -.3, 0), 'StoneRough', .3); P.far or [rod((x, -.75, .0), (x, -.75, 2.6), .03, 'IronRust', 5) for x in (-.8, -.4, 0, .4, .8)] + [rod((-1.0, -.75, z), (1.0, -.75, z), .03, 'IronRust', 5) for z in (.9, 1.5, 2.1)]
+            pts = [(-7.2, 0), (7.2, 0), (7.0, 6.6), (-7.0, 6.6)]; ring(pts, 3.7, gate=1.3); [tower((x, y, 0), r, h, rm='RoofSlate', roof=k, rh=2.6, flag_=f) for x, y, r, h, k, f in ((-7.1, .1, 1.0, 5.0, 'inner', 0), (7.1, .1, 1.0, 5.0, 'inner', 0), (-6.9, 6.5, .9, 5.2, 'flat', 0), (6.9, 6.5, .9, 5.2, 'flat', 0), (-2.15, -.25, .95, 5.6, 'inner', 1), (2.15, -.25, .95, 5.6, 'inner', 1))]
+            box((2.6, 1.3, 1.6), (0, -.1, 3.1), m='StoneBlocks', floor=True); merlons((-1.2, -.65), (1.2, -.65), 4.7, .24, 'StoneBlocks'); arch(2.1, 2.7, 1.5, (0, -.3, 0), 'StoneRough', .3, back='Planks'); leaves_(2.1, 2.7, (0, -.3, 0)); P.far or [rod((x, -.75, .0), (x, -.75, 2.6), .03, 'IronRust', 5) for x in (-.8, -.4, 0, .4, .8)] + [rod((-1.0, -.75, z), (1.0, -.75, z), .03, 'IronRust', 5) for z in (.9, 1.5, 2.1)]
             for i in (-1, 0, 1): P.far or box((.3, .5, .3), (i * .8, -.85, 3.1), m='StoneRough')
             tower((.3, 4.6, 0), 1.55, 7.6, square=True, roof='flat', flare_=1.1, slits=0); [window(.3 + q * .7, 3.0, z, .35, .7, shut=False) for q in (-1, 1) for z in (4.2, 5.9)]; tower((1.75, 5.9, 0), .62, 9.0, roof='cone', rh=1.9, flag_=True, slits=0); tower((-3.0, 5.4, 0), .85, 6.4, roof='cone', rh=2.6, slits=2)
             for (x, y, w, d, h, t) in ((-4.9, 2.2, 2.6, 1.9, 3.7, 0), (4.3, 2.3, 2.7, 2.0, 3.9, 0), (4.9, 4.9, 2.4, 2.1, 4.6, 90), (-5.3, 4.6, 2.3, 1.9, 4.0, 90), (-1.9, 2.1, 1.8, 1.6, 3.4, 90)): M += [house((x, y, 0), w, d, h, t, 1.5, 'StoneBlocks', None, 'RoofSlate', .18, floors=2, chimney=pick(-1, 1), doors=False)]
         if n == 3:  # south: pale walls, flat roofs, domes
             W = 'PlasterOld'; pts = [(-7.3, 0), (7.3, 0), (7.0, 6.6), (-7.0, 6.6)]; ring(pts, 3.1, m=W, foot=True, string='StonePale'); [tower((x, y, 0), 1.0, 4.6, W, 'flat', square=True, flare_=1.12, trim='StonePale', slits=2) for x, y in ((-7.1, 0), (7.1, 0), (-6.8, 6.5), (6.8, 6.5))]
             for s in (-1, 1): tower((s * 2.1, -.1, 0), .85, 5.2, W, 'dome', 'Copper', 2.0, square=False, sides=D(12, 6), flare_=1.12, trim='StonePale', slits=2)
-            box((3.2, 1.5, 4.0), (0, -.2, 0), m=W); merlons((-1.3, -.85), (1.3, -.85), 4.0, .24, W); arch(1.9, 2.9, .5, (0, -1.0, 0), 'StonePale', .3); P.far or box((3.0, .1, .5), (0, -.97, 3.4), m='Glaze@main')
+            box((3.2, 1.5, 4.0), (0, -.2, 0), m=W); merlons((-1.3, -.85), (1.3, -.85), 4.0, .24, W); arch(1.9, 2.9, .5, (0, -1.0, 0), 'StonePale', .3, back='Planks'); leaves_(1.9, 2.9, (0, -1.0, 0)); P.far or box((3.0, .1, .5), (0, -.97, 3.4), m='Glaze@main')
             for (x, y, w, d, h, r) in ((-5.0, 2.0, 2.6, 1.9, 3.5, 0), (-2.6, 2.4, 1.7, 1.7, 4.2, 0), (3.0, 2.2, 2.1, 1.8, 3.6, 1), (5.3, 2.4, 1.9, 2.1, 4.4, 0), (-5.2, 4.7, 2.2, 2.1, 4.9, 2), (4.6, 5.0, 2.4, 2.0, 5.2, 2), (-2.7, 5.3, 1.9, 1.7, 5.3, 1)):
                 box((w, d, h), (x, y, 0), m=W); [window(x + q * w * .28, y - d / 2 - .02, h - z, .34, .55, shut=False, wood='WoodPainted@trim') for q in (-1, 1) for z in D((.95, 1.9), (.95,))]; window(x + w / 2 + .02, y, h - 1., .34, .55, 'right', False); window(x - w / 2 - .02, y, h - 1., .34, .55, 'left', False)
                 if r == 1: slab_roof(w, d, .55, (x, y, h - .02), 'RoofTile', .2, .15)
@@ -66,7 +75,7 @@ def city(n):
             for i in range(D(8, 0)): a = i / 8 * math.tau + .39; box((.26, .1, .5), (.2 + 1.37 * math.cos(a), 4.7 + 1.37 * math.sin(a), 5.35), (0, 0, math.degrees(a) + 90), 'Coal')
             tower((-.6 - 2.5 + 1.0, 3.6, 0), .42, 7.4, W, 'dome', 'Copper', 1.3, sides=D(10, 5), flare_=1.3, trim='StonePale', slits=3); banner((7.1, 0, 5.3), 1.); rod((7.1, 0, 4.4), (7.1, 0, 5.9), .035, 'WoodDark', D(5, 3)); banner((-7.1, 0, 5.3), 1.); rod((-7.1, 0, 4.4), (-7.1, 0, 5.9), .035, 'WoodDark', D(5, 3))
         if n == 4:  # north: field stone and great steep halls
-            pts = [(-7.4, 0), (-4, -.5), (4, -.5), (7.4, 0), (7.0, 6.7), (-7.0, 6.7)]; ring(pts, 1.9, m='StoneRubble', teeth=False, thick=1.0, string=None); [stakes([(a[0], a[1]), (b[0], b[1])], 3.0, .12, 'WoodDark', step=D(.5, 1.0), rail=False) for a, b in zip(pts, pts[1:] + pts[:1]) if not (a == (-4, -.5))]; [stakes([(s * 3.9, -.5), (s * 1.75, -.5)], 3.0, .12, 'WoodDark', step=D(.5, 1.0), rail=False) for s in (-1, 1)]
+            pts = [(-7.4, 0), (-4, -.5), (4, -.5), (7.4, 0), (7.0, 6.7), (-7.0, 6.7)]; ring(pts, 1.9, gate=1.1, m='StoneRubble', teeth=False, thick=1.0, string=None); [stakes([(a[0], a[1]), (b[0], b[1])], 3.0, .12, 'WoodDark', step=D(.5, 1.0), rail=False) for a, b in zip(pts, pts[1:] + pts[:1]) if not (a == (-4, -.5))]; [stakes([(s * 3.9, -.5), (s * 1.75, -.5)], 3.0, .12, 'WoodDark', step=D(.5, 1.0), rail=False) for s in (-1, 1)]
             def hall(x, y, w, d, h, t, tiers=1, m='RoofShingle'):
                 with at((x, y, 0), t):
                     box((w, d, h), m='WoodDark'); P.far or box((w + .16, d + .16, .7), m='StoneRubble', wear=.02); rh = d * 1.15; gables(w, d, rh, h, 'Planks'); slab_roof(w, d, rh, (0, 0, h), m, .42, .38, .12, .12, .2, cap='WoodOld')
@@ -78,7 +87,7 @@ def city(n):
                     if tiers > 1: z = h + rh * .62; box((w * .42, d * .42, 1.3), m='WoodDark', to=(0, 0, z)); slab_roof(w * .42, d * .42, d * .62, (0, 0, z + 1.3), m, .28, .22, .1, .06, .15, ends=.8); window(-.0, -d * .21 - .02, z + .75, .5, .4, shut=False)
             hall(.1, 4.4, 4.6, 2.9, 2.6, 0, 2); hall(-4.6, 2.3, 3.1, 2.0, 2.0, 0); hall(4.7, 2.2, 2.9, 1.9, 2.1, 0, 1, 'RoofThatch'); hall(-5.0, 5.0, 2.6, 2.0, 2.4, 90); hall(4.9, 5.1, 2.7, 2.1, 2.5, 90); hall(-1.6, 1.8, 1.7, 1.3, 1.9, 90, 1, 'RoofThatch'); hall(2.0, 1.9, 1.7, 1.3, 1.9, 90)
             for s in (-1, 1): box((1.35, 1.5, 4.0), (s * 1.75, -.6, 0), m='StoneRubble', top=.85); box((1.5, 1.6, .9), (s * 1.75, -.6, 4.0), m='WoodDark', floor=True); slab_roof(1.6, 1.5, 1.9, (s * 1.75, -.6, 4.85), 'RoofShingle', .3, .25, cap='WoodOld'); window(s * 1.75, -1.42, 4.25, .5, .4, shut=False)
-            beam((-2.0, -.9, 3.2), (2.0, -.9, 3.2), .34, 'WoodOak'); beam((-2.0, -.9, 3.75), (2.0, -.9, 3.75), .28, 'WoodOak'); P.far or [rod((x, -.95, 3.2), (x, -.95, 3.75), .06, 'WoodOak', 6) for x in (-.7, 0, .7)]; box((2.3, .2, 3.0), (0, -.55, 0), m='Coal'); [box((1.0, .12, 2.7), (s * 1.0, -1.15, 0), (0, 0, s * 62), 'WoodOld') for s in (-1, 1)]; banner((-1.75, -.6, 6.7), .9); rod((-1.75, -.6, 6.4), (-1.75, -.6, 7.4), .03, 'WoodDark', D(5, 3)); banner((1.75, -.6, 6.7), .9); rod((1.75, -.6, 6.4), (1.75, -.6, 7.4), .03, 'WoodDark', D(5, 3))
+            beam((-2.0, -.9, 3.2), (2.0, -.9, 3.2), .34, 'WoodOak'); beam((-2.0, -.9, 3.75), (2.0, -.9, 3.75), .28, 'WoodOak'); P.far or [rod((x, -.95, 3.2), (x, -.95, 3.75), .06, 'WoodOak', 6) for x in (-.7, 0, .7)]; box((2.3, .2, 3.0), (0, -.55, 0), m='Planks'); leaves_(2.2, 3.0, (0, -.65, 0)); banner((-1.75, -.6, 6.7), .9); rod((-1.75, -.6, 6.4), (-1.75, -.6, 7.4), .03, 'WoodDark', D(5, 3)); banner((1.75, -.6, 6.7), .9); rod((1.75, -.6, 6.4), (1.75, -.6, 7.4), .03, 'WoodDark', D(5, 3))
         if P.kind == 'solid': town_solid(pts, *((1.1, -.2, -.85, 2.75), (1.05, -.75, -1.2, 3.1), (.95, -1.0, -1.25, 2.95), (1.05, -.65, -1.35, 2.45))[n - 1])
         M = [q for q in M if q][:4]; return (), [('smoke' if i == 0 else f'smoke{i + 1}', q) for i, q in enumerate(M)]
     P.far = False; landmark(f'Landmarks/City_{n}', build, solid=True)

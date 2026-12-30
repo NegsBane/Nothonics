@@ -98,6 +98,9 @@ public:
     f32 heldSeconds() const { return m_held; }
     // The analog level at which a Button action counts as down.
     f32 pressThreshold = 0.5f;
+    // What is held now was meant for something else: the action stays idle until it was let go once. For the click
+    // that captures the mouse, and the key that closed a menu. Can be called from an event, before the update.
+    void waitForRelease() { m_waits = true; }
 
     // Internal (InputSystem).
     void setState(f32 value, Vec2 vector, bool down, f64 deltaSeconds);
@@ -113,6 +116,7 @@ private:
     bool m_down = false;
     bool m_pressed = false;
     bool m_released = false;
+    bool m_waits = false;
     f32 m_held = 0;
 };
 

@@ -27,6 +27,9 @@ render::EffectDesc makeSparkBurst(); // a lot of sparks that bounce around, and 
 render::EffectDesc makeSplinters(LinearColor color, u32 count, f32 size, f32 speed, f32 nits = 26.0f);
 void addDust(render::EffectDesc& effect, LinearColor color, u32 count, f32 size, f32 wide, f32 seconds, f32 opacity, f32 nits = 9.0f);
 render::EffectDesc makeFootDust();   // lit by the sky
+// Fog that stands over a square of ground so wide, a few large soft clouds that hardly move: several side by side hide what is
+// behind them. Lit by the sky, so it is gray by day and dark at night. parting: what is left of it once it lifts, a few seconds
+render::EffectDesc makeFogBank(f32 wide, bool parting = false);
 render::EffectDesc makeExplosion(render::MeshId piece, render::MaterialId material); // pieces fly out of it, bounce and spark
 render::EffectDesc makeGunBlast(f32 size = 1.0f); // a cannon that fires towards +y: a flash, and smoke that rolls away and hangs there
 

@@ -1,8 +1,8 @@
-// The zmey: the hydra after hydra.webp, with three heads. Its body, legs, claws and heads are those of Shapes/zmey.npz and Shapes/hydra.npz (five heads); the necks of both were
-// made longer and more curved later (CURVE in BeastHydra.py has their line), by a state of this script that is lost. So keep those two files: packed over them, this would make other
-// animals, whose picture and weights do not fit.
+// The hydra with five heads, and the zmey, the same animal with three, after hydra.webp: node Shapes/hydra.cjs hydra|zmey [skin,claws]
+// Every head sits on the bones of the engine: BeastHydra.py has the same roots, and CURVE there is the line of NECK here. Shapes/hydra.npz and zmey.npz were made by an older state of the necks, which was lost;
+// these were measured on them (nearly everywhere within 2 mm, at the root of a neck up to 25). Pack over them only to change the animal, and then make its models and their picture anew.
 const { ball, limb, cut, floor, loft, foot, group, build, P } = require('./scaled.cjs');
-const OUT = require('./scaled.cjs').out('zmey');
+const KIND = process.argv[2] === 'zmey' ? 'zmey' : 'hydra', OUT = require('./scaled.cjs').out(KIND);
 const H = 1700, Y = u => (.8 - u) * H, at = (x, u, v) => [x, Y(u), v * H], row = r => r.map(([u, t, b, w]) => [Y(u), t * H, b * H, w]);
 const trunk = loft(row([[1.15, .455, .33, 150], [1.08, .485, .255, 205], [1.0, .495, .213, 235], [.92, .49, .192, 250], [.84, .48, .192, 264], [.76, .468, .205, 260], [.68, .452, .212, 226], [.6, .42, .21, 184], [.52, .368, .202, 150], [.44, .298, .172, 118], [.36, .232, .12, 94], [.28, .17, .082, 72], [.2, .124, .064, 54], [.12, .101, .062, 36], [.04, .088, .068, 16], [.012, .082, .072, 8]]), {}, 34);
 const chest = [ball(at(0, 1.055, .40), [410, 280, 360], { blend: 120 }), ball(at(214, 1.01, .355), [216, 290, 290], { pair: true, blend: 70 })];
@@ -13,11 +13,13 @@ const palms = [limb([at(362, 1.02, .055), [362, Y(1.085), 50]], [[140, 132, 96],
 // ---- one neck with its head, in its own place: f forward from its root, z up from there. up: how steep (the bones of the engine), L: how long
 const L = 770, two = fn => [fn(1), fn(-1)], p = (x, f, z) => [x, -f, z];
 const line = [[85, 18], [115, 8], [145, -8], [175, -22], [205, -34], [235, -44], [265, -54], [290, -60], [312, -63], [345, -64]];
+// the S of a neck: how far along it, how far it stands out to the throat, how wide it is and how thick. Those of five are slimmer: they have less room
+const NECK = KIND === 'zmey' ? [[-0.34, 0, 250, 255], [-0.14, 38, 235, 238], [0.06, 67, 250, 263], [0.24, 82, 215, 240], [0.43, 59, 192, 196], [0.61, -20, 182, 188], [0.77, -78, 160, 170], [0.90, -70, 152, 165], [1, -18, 150, 166]]
+    : [[-0.34, -2, 249, 254], [-0.14, 102, 247, 244], [0.06, 66, 228, 243], [0.24, 76, 185, 212], [0.43, 59, 153, 156], [0.61, -20, 140, 146], [0.77, -78, 160, 170], [0.90, -70, 152, 165], [1, -18, 150, 166]];
 const neck = up => { const JF = Math.cos(up) * L, JZ = Math.sin(up) * L, n = [Math.sin(up), -Math.cos(up)], q = (t, s) => p(0, JF * t + n[0] * s, JZ * t + n[1] * s), h = (x, f, z) => p(x, JF + f, JZ + z);
-    const bow = 1 - (up - .85); // the steeper neck bends less
     const loftH = (rows, qq) => limb(rows.map(([f, t, b]) => h(0, f, (t + b) / 2)), rows.map(([, t, b, w], i) => [w * 2, i === rows.length - 1 ? 22 : 60, t - b]), qq);
     return [
-        limb([q(-.22, 0), q(0, 18 * bow), q(.2, 40 * bow), q(.42, 26 * bow), q(.65, -14 * bow), q(.85, -26 * bow), q(1.0, -8), h(0, 60, -4)], [[250, 260, 250], [226, 226, 226], [196, 200, 200], [178, 182, 182], [166, 172, 172], [158, 168, 168], [150, 150, 164], [150, 120, 160]], { blend: 60 }),
+        limb([...NECK.map(([t, s]) => q(t, s)), h(0, 60, -4)], [...NECK.map(([, , w, d]) => [w, d, d]), [150, 120, 160]], { blend: 60 }),
         loftH([[-20, 66, -84, 66], [40, 86, -92, 86], [90, 93, -92, 93], [135, 87, -91, 83], [180, 62, -91, 67], [225, 27, -93, 54], [262, 11, -94, 47], [290, 0, -90, 42], [308, -24, -76, 27]], { blend: 26 }),
         ...two(s => limb([h(s * 62, 45, 66), h(s * 74, 105, 60), h(s * 64, 158, 45), h(s * 42, 202, 24), h(s * 32, 226, 14)], [[20, 40, 18], [38, 56, 36], [38, 46, 28], [22, 34, 17], [10, 20, 8]], { blend: 16 })), // brows
         ...two(s => limb([h(s * 68, 45, 6), h(s * 78, 95, 14), h(s * 60, 160, 0), h(s * 45, 222, -24), h(s * 36, 268, -40)], [[18, 40, 18], [36, 50, 34], [28, 40, 24], [18, 34, 18], [11, 26, 12]], { blend: 20 })), // the cheek, down to the lip
@@ -27,7 +29,7 @@ const neck = up => { const JF = Math.cos(up) * L, JZ = Math.sin(up) * L, n = [Ma
         ...two(s => cut(ball(h(s * 70, 178, 28), [30, 42, 27]), { blend: 4 })),
         ...two(s => limb([h(s * 68, 160, 27), h(s * 69, 178, 17), h(s * 58, 196, 21)], [[7, 10, 7], [8, 11, 8], [7, 10, 7]], { blend: 3 })),
     ]; };
-const CH = 310 * .55, half = 361, RZ = 740, spread = .825, all = [];
-for (const [k, up] of [[1, .85], [0, 1.10], [-1, .85]]) all.push(group(neck(up), { at: [Math.sin(k * spread) * CH, -(half + 310 * .12), RZ], turn: [0, 0, k * spread * 180 / Math.PI], blend: 46 }));
-const mouths = [[1, .85], [0, 1.10], [-1, .85]].map(([k, up]) => ({ line: line.map(([f, z]) => [-(half + 310 * .12) - Math.cos(up) * L - f, RZ + Math.sin(up) * L + z]), wide: 260, thick: 3, at: [Math.sin(k * spread) * CH, -(half + 310 * .12)], yaw: k * spread * 180 / Math.PI }));
-build(OUT, { skin: { shapes: [trunk, ...chest, leg, arm, ...palms, ...F.skin, ...B.skin, ...all, floor()], detail: 7, triangles: 56000 }, claws: { shapes: [...F.claws, ...B.claws], detail: 3, triangles: 900 } }, { mouths, only: process.argv[2] && process.argv[2].split(',') });
+const CH = 310 * .55, half = 361, RZ = 740, HEADS = KIND === 'zmey' ? [[.825, .85], [0, 1.10], [-.825, .85]] : [[1.1, .85], [.55, 1.10], [0, .85], [-.55, 1.10], [-1.1, .85]]; // each: turned how far to the side, and how steep
+const root = yaw => [Math.sin(yaw) * CH, -(half + 310 * .12)], all = HEADS.map(([yaw, up]) => group(neck(up), { at: [...root(yaw), RZ], turn: [0, 0, yaw * 180 / Math.PI], blend: KIND === 'zmey' ? 58 : 49 }));
+const mouths = HEADS.map(([yaw, up]) => ({ line: line.map(([f, z]) => [root(yaw)[1] - Math.cos(up) * L - f, RZ + Math.sin(up) * L + z]), wide: 260, thick: 3, at: root(yaw), yaw: yaw * 180 / Math.PI }));
+build(OUT, { skin: { shapes: [trunk, ...chest, leg, arm, ...palms, ...F.skin, ...B.skin, ...all, floor()], detail: 7, triangles: 56000 }, claws: { shapes: [...F.claws, ...B.claws], detail: 3, triangles: 900 } }, { mouths, only: process.argv[3] && process.argv[3].split(',') });

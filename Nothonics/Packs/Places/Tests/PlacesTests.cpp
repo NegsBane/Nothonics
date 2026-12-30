@@ -1,4 +1,6 @@
+#include <Nothonics/Packs/Places/Cover.h>
 #include <Nothonics/Packs/Places/Land.h>
+#include <Nothonics/Packs/Places/Pond.h>
 #include <Nothonics/Packs/Places/Weather.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Test/Test.h>
@@ -191,6 +193,7 @@ NT_TEST(Places, TheLandAroundATownBeginsWhereItsCellsEnd) {
 
 NT_TEST(Places, RainFallsInStreaksAndSnowInFlakes) {
     NT_EXPECT(weatherOf(Falling::Rain).stretch > 0.0f && weatherOf(Falling::Snow).stretch == 0.0f);
+    NT_EXPECT(weatherOf(Falling::Snow).nearFade > 1.0f); // no flake right before the eye
     NT_EXPECT(!weatherOf(Falling::Nothing).enabled && weatherOf(Falling::Rain, 2.0f).rate > weatherOf(Falling::Rain).rate);
 }
 
@@ -512,7 +515,7 @@ NT_TEST(Places, AChestThatIsOpenedLiftsItsLidAndStaysOpen) {
     // It is still open when its part of the place is made anew
     place.change(2, 2, placeCell("table"));
     settle(4);
-    NT_EXPECT(!chestAt(1).isNull() && chestAt(1) != chest && things.opened(chestAt(1)) && things.opened(chestAt(3)));
+    NT_EXPECT(chestAt(1) == chest && things.opened(chestAt(1)) && things.opened(chestAt(3)));
     // One that was smashed has no lid to lift: its cell is told all the same
     engine.destructibleOf(chestAt(5))->shatter();
     settle(2);
@@ -532,7 +535,7 @@ PlacePlan planOf(Span<const char* const> rows, bool inside, u32 seed) {
     for (u32 y = 0; y < plan.height; ++y) {
         for (u32 x = 0; x < plan.width; ++x) {
             const char c = rows[y][x];
-            plan.set(x, y, placeCell(c == '#' ? "wall" : c == 'H' ? "timber_wall" : c == 'W' ? "wall_torch" : c == 'D' ? "door" : c == 'I' ? "iron_door" : c == ',' ? "grass" : c == 'l' ? "lever" : c == 'q' ? "pulled_lever" : "floor"));
+            plan.set(x, y, placeCell(c == '#' ? "wall" : c == 'H' ? "timber_wall" : c == 'W' ? "wall_torch" : c == 'D' ? "door" : c == 'I' ? "iron_door" : c == ',' ? "grass" : c == 'l' ? "lever" : c == 'q' ? "pulled_lever" : c == 'E' ? "exit" : c == 'T' ? "tree" : c == 'P' ? "planks" : c == 'd' ? "dirt" : c == '*' ? "snow" : c == 'm' ? "mist" : c == 'M' ? "masonry" : c == ' ' ? "void" : "floor"));
         }
     }
     return plan;
@@ -631,6 +634,560 @@ NT_TEST(Places, AllWindowsAndDoorsOfAHouseAreOfOneMake) {
     place.build(engine, kit, things, planOf(kHalls, true, 5));
     NT_REQUIRE(place.openings().size() == 3);
     NT_EXPECT(place.openings()[0].version == place.openings()[2].version && place.openings()[0].luck == place.openings()[1].luck && place.openings()[1].version == place.openings()[2].version);
+    place.clear();
+    engine.shutdown();
+}
+
+// A house that somebody broke into stays the house it was: its roof, its windows and their colors, whether it happens before
+// one's eyes or one comes back later. The wall goes on above the hole. So it is with a doorway that has no door
+NT_TEST(Places, AHouseWithAHoleInItsWallKeepsItsRoofAndItsWindows) {
+    Engine engine;
+    packs::medieval::MedievalKit things;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)) && things.make(engine));
+    PlaceKit kit;
+    kit.create(engine);
+    Place place;
+    struct Hole {
+        u32 x, y;
+        i32 roomX, roomY;
+    };
+    // In the twin house, in its corner room, in the one of timber, in the vault, and in the small one
+    constexpr Hole kHoles[] = {{3, 1, 3, 3}, {1, 3, 2, 3}, {18, 1, 17, 3}, {25, 3, 30, 3}, {42, 3, 40, 3}};
+    constexpr const char* kLeft[] = {"rubble", "grass", "floor"};
+    const auto same = [](const Array<Place::Opening>& before, const Array<Place::Opening>& after, u32 x, u32 y) { // all but one on that cell
+        u32 kept = 0, were = 0;
+        for (const Place::Opening& a : before) {
+            if (a.x == static_cast<i32>(x) && a.y == static_cast<i32>(y)) continue;
+            ++were;
+            for (const Place::Opening& b : after) kept += a.x == b.x && a.y == b.y && a.kind == b.kind && a.version == b.version && a.luck == b.luck && a.door == b.door;
+        }
+        return kept == were && after.size() == were;
+    };
+    const auto settle = [&] {
+        for (u32 i = 0; i < 30; ++i) place.update(0.1f, {}, place.at(5, 6));
+    };
+    for (u32 seed = 1; seed <= 4; ++seed) {
+        for (const Hole& hole : kHoles) {
+            PlacePlan plan = planOf(kStreet, false, seed);
+            place.build(engine, kit, things, plan);
+            settle();
+            const Array<Place::Opening> made = place.openings();
+            const f32 edge = place.roofEdge(place.at(hole.roomX, hole.roomY));
+            NT_REQUIRE(edge > 0.0f && whatIs(plan.at(static_cast<i32>(hole.x), static_cast<i32>(hole.y))) == What::Wall);
+            place.change(hole.x, hole.y, placeCell("rubble"));
+            settle();
+            NT_EXPECT(same(made, place.openings(), hole.x, hole.y));
+            NT_EXPECT(place.roofed(place.at(hole.roomX, hole.roomY)) && place.roofEdge(place.at(hole.roomX, hole.roomY)) == edge);
+            NT_EXPECT(place.open(static_cast<i32>(hole.x), static_cast<i32>(hole.y)) && place.houseAt(5, 6) == 0);
+            // Whoever comes back finds it like that, also where the wall was taken down and the ground is bare
+            for (const char* const left : kLeft) {
+                plan.set(hole.x, hole.y, placeCell(left));
+                place.build(engine, kit, things, plan);
+                settle();
+                NT_EXPECT(same(made, place.openings(), hole.x, hole.y) && place.roofEdge(place.at(hole.roomX, hole.roomY)) == edge);
+            }
+            // The wall is mended
+            place.change(hole.x, hole.y, planOf(kStreet, false, seed).at(static_cast<i32>(hole.x), static_cast<i32>(hole.y)));
+            settle();
+            NT_EXPECT(place.openings().size() == made.size() && place.roofEdge(place.at(hole.roomX, hole.roomY)) == edge);
+        }
+        // Where half of the walls are gone nothing carries a roof
+        PlacePlan plan = planOf(kStreet, false, seed);
+        for (u32 x = 38; x <= 42; ++x) plan.set(x, 1, placeCell("rubble"));
+        for (u32 y = 2; y <= 4; ++y) plan.set(38, y, placeCell("rubble"));
+        place.build(engine, kit, things, plan);
+        NT_EXPECT(!place.roofed(place.at(40, 3)) && place.houseAt(40, 3) == 0 && place.houseAt(17, 3) != 0);
+    }
+    // An alley between two houses is no room, and neither is a yard with ruins
+    constexpr const char* kAlley[] = {".............", ".#####.#####.", ".#...#.#...#.", ".#...#.#...#.", ".##D##.##D##.", "............."};
+    place.build(engine, kit, things, planOf(kAlley, false, 3));
+    NT_EXPECT(place.houseAt(3, 2) != 0 && place.houseAt(9, 2) != 0 && place.houseAt(3, 2) != place.houseAt(9, 2));
+    for (i32 y = 0; y < 6; ++y) NT_EXPECT(place.houseAt(6, y) == 0 && !place.roofed(place.at(6, y)));
+    // Neither is a square with a wall around it: its way out is no hole, and where trees stand is the open sky
+    constexpr const char* kSquare[] = {"######E######", "#...........#", "#...........#", "#...........#", "#...........#", "#...........#", "#############"};
+    constexpr const char* kYard[] = {",,,,,,,,,,,,,,,", ",#####.#######,", ",#...........#,", ",#.T.......T.#,", ",#...........#,", ",#...........#,", ",#############,", ",,,,,,,,,,,,,,,"};
+    place.build(engine, kit, things, planOf(kSquare, false, 3));
+    NT_EXPECT(place.houseAt(6, 3) == 0 && !place.roofed(place.at(6, 3)));
+    place.build(engine, kit, things, planOf(kYard, false, 3));
+    NT_EXPECT(place.houseAt(6, 4) == 0 && !place.roofed(place.at(6, 4)));
+    place.clear();
+    engine.shutdown();
+}
+
+// Whoever builds a house has a roof over it as soon as its last wall stands, and none once a wall too many is gone. A house
+// next to it keeps the roof it has: only what changed is made anew. A floor of bare earth is a floor
+NT_TEST(Places, AHouseThatIsBuiltGetsItsRoofAtOnce) {
+    Engine engine;
+    packs::medieval::MedievalKit things;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)) && things.make(engine));
+    PlaceKit kit;
+    kit.create(engine);
+    Place place;
+    // The left one lacks its door, the right one is finished
+    constexpr const char* kYards[] = {",,,,,,,,,,,,,,,,", ",HHHHH,,,#####,,", ",HdddH,,,#...#,,", ",HdddH,,,#...#,,", ",HHdHH,,,##D##,,", ",,,,,,,,,,,,,,,,", ",,,,,,,,,,,,,,,,"};
+    PlacePlan plan = planOf(kYards, false, 5);
+    for (i32 x = 2; x <= 4; ++x) plan.set(static_cast<u32>(x), 4, placeCell("dirt"));
+    place.build(engine, kit, things, plan);
+    const auto bodies = [&] {
+        u32 count = 0;
+        engine.world().query(ecs::QueryDesc().read<Collider>()).each<const Collider>([&](Entity, const Collider&) { ++count; });
+        return count;
+    };
+    NT_EXPECT(!place.roofed(place.at(3, 2)) && place.houseAt(3, 2) == 0);
+    NT_REQUIRE(place.roofed(place.at(11, 2)));
+    const f32 other = place.roofEdge(place.at(11, 2));
+    place.change(2, 4, placeCell("timber_wall")), place.change(4, 4, placeCell("timber_wall"));
+    place.change(3, 4, placeCell("door"));
+    NT_EXPECT(place.roofed(place.at(3, 2)) && place.houseAt(3, 2) != 0); // on bare earth, and before the next frame
+    NT_EXPECT(place.roofed(place.at(11, 2)) && place.roofEdge(place.at(11, 2)) == other);
+    place.update(0.1f, {}, place.at(3, 5));
+    const u32 whole = bodies();
+    // The ceiling came with it, and goes with it: nothing of an old roof stays in the air
+    for (u32 y = 1; y <= 3; ++y) place.change(1, y, placeCell("grass"));
+    place.change(2, 1, placeCell("grass"));
+    NT_EXPECT(!place.roofed(place.at(3, 2)) && place.houseAt(3, 2) == 0 && place.roofed(place.at(11, 2)));
+    for (u32 y = 1; y <= 3; ++y) place.change(1, y, placeCell("timber_wall"));
+    place.change(2, 1, placeCell("timber_wall"));
+    place.update(0.1f, {}, place.at(3, 5));
+    NT_EXPECT(place.roofed(place.at(3, 2)));
+    NT_EXPECT_EQ(bodies(), whole);
+    // Streets of earth between walls are no house
+    constexpr const char* kLane[] = {"#######", "#,,d,,#", "#,,d,,#", "#,,d,,#", "###D###"};
+    place.build(engine, kit, things, planOf(kLane, false, 5));
+    NT_EXPECT(!place.roofed(place.at(3, 2)));
+    place.clear();
+    engine.shutdown();
+}
+
+// The ground below a thing is the floor that was said to lie there; else, in a room, the floor of that room, and in the open
+// what lies around it: snow under mushrooms and boulders, too
+NT_TEST(Places, ThingsStandOnTheFloorThatLiesUnderThem) {
+    Engine engine;
+    packs::medieval::MedievalKit things;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)) && things.make(engine));
+    PlaceKit kit;
+    kit.create(engine);
+    Place place;
+    constexpr const char* kCamp[] = {"***********", "*HHHHH*****", "*HPPPH*****", "*H*PPH*****", "*HPPPH*****", "*HHDHH*****", "***********", "***********"};
+    PlacePlan plan = planOf(kCamp, false, 5);
+    plan.around = Ground::Snow;
+    plan.set(2, 2, placeCell("table")), plan.set(7, 2, placeCell("fungus")), plan.set(8, 2, placeCell("tree")), plan.set(8, 3, placeCell("rock")), plan.set(8, 4, placeCell("table"));
+    plan.lay(8, 4, placeCell("cobbles"));
+    plan.set(8, 6, placeCell("timber_steps")), plan.set(9, 7, placeCell("rock"));
+    place.build(engine, kit, things, plan);
+    NT_EXPECT(place.groundOn(2, 2) == Ground::Planks); // though a bare cell is as near as the planks
+    NT_EXPECT(place.groundOn(2, 3) == Ground::Snow);   // where no floor was laid there is none
+    NT_EXPECT(place.groundOn(7, 2) == Ground::Snow && place.groundOn(8, 2) == Ground::Snow && place.groundOn(8, 3) == Ground::Snow);
+    NT_EXPECT(place.groundOn(8, 4) == Ground::Cobbles);
+    NT_EXPECT(place.groundOn(9, 7) == Ground::Snow); // not on the boards of the stairs beside it
+    // A floor reaches straight under the wall beside it: not under that of the cell across from it. (5, 3) is the wall east of (4, 3)
+    place.change(4, 3, placeCell("mosaic"));
+    NT_EXPECT(place.groundUnder(5, 3, 0) == Ground::Mosaic && place.groundUnder(5, 3, 2) == Ground::Mosaic); // both quarters on its side
+    NT_EXPECT(place.groundUnder(5, 2, 2) == Ground::Planks && place.groundUnder(5, 4, 0) == Ground::Planks); // and none beyond it
+    NT_EXPECT(place.groundUnder(5, 3, 1) == Ground::Snow); // outside it stays as it is
+    NT_EXPECT(place.groundUnder(5, 1, 2) == Ground::Planks); // the corner of the room
+    place.change(4, 3, placeCell("planks"));
+    place.change(2, 4, placeCell("mosaic")), place.change(3, 4, placeCell("cobbles"));
+    NT_EXPECT(place.groundUnder(2, 5, 1) == Ground::Mosaic); // beside a door too: not what lies before the door
+    place.change(2, 4, placeCell("planks")), place.change(3, 4, placeCell("planks"));
+    // A thing that is set down keeps the floor that was told with it, and leaves none behind
+    place.change(3, 3, placeCell("table"), placeCell("mosaic"));
+    NT_EXPECT(place.plan().underAt(3, 3) == placeCell("mosaic") && place.groundOn(3, 3) == Ground::Mosaic && place.roofed(place.at(3, 3)));
+    place.change(3, 3, placeCell("planks"));
+    NT_EXPECT(place.plan().underAt(3, 3) == 0 && place.groundOn(3, 3) == Ground::Planks);
+    // The same thing on another floor
+    place.change(8, 4, placeCell("table"), placeCell("planks"));
+    NT_EXPECT(place.groundOn(8, 4) == Ground::Planks && place.leaving() == 0);
+    place.change(8, 4, placeCell("table"));
+    NT_EXPECT(place.groundOn(8, 4) == Ground::Planks); // nothing new was said
+    // Mushrooms in a cave stand on the ground of the cave
+    constexpr const char* kCave[] = {"#####", "#...#", "#...#", "#####"};
+    PlacePlan cave = planOf(kCave, true, 5);
+    cave.set(2, 1, placeCell("fungus"));
+    place.build(engine, kit, things, cave);
+    NT_EXPECT(place.groundOn(2, 1) == Ground::Cave);
+    place.clear();
+    engine.shutdown();
+}
+
+// An arch stands across the way through it, wherever it is: also at the corner of a plan, where the open country begins right
+// behind it. And whoever stands in it has room
+NT_TEST(Places, ArchesStandAcrossTheWay) {
+    Engine engine;
+    packs::medieval::MedievalKit things;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)) && things.make(engine));
+    PlaceKit kit;
+    kit.create(engine);
+    Place place;
+    constexpr const char* kWest[] = {"  ,,,,,,", "  ,,,,,,", "###,,,,,", "E,,,,,,,", "########"}; // out of the lower left corner
+    place.build(engine, kit, things, planOf(kWest, false, 5));
+    NT_EXPECT(place.wayAlongX(0, 3));
+    constexpr const char* kSouth[] = {"  #,,,,,", "  #,,,,,", "###,,,,,", "#,,,,,,,", "#E######"}; // and down out of the same corner
+    place.build(engine, kit, things, planOf(kSouth, false, 5));
+    NT_EXPECT(!place.wayAlongX(1, 4));
+    constexpr const char* kWide[] = {",,,,,,", ",,,,,,", "##EE##", "      "}; // two cells wide
+    place.build(engine, kit, things, planOf(kWide, false, 5));
+    NT_EXPECT(!place.wayAlongX(2, 2) && !place.wayAlongX(3, 2));
+    constexpr const char* kEast[] = {"#####", ",,,,#", ",,,,E", ",,,##"};
+    place.build(engine, kit, things, planOf(kEast, false, 5));
+    NT_EXPECT(place.wayAlongX(4, 2));
+    constexpr const char* kHall[] = {"####", "#..#", "#..E", "####"}; // under the earth
+    place.build(engine, kit, things, planOf(kHall, true, 5));
+    NT_EXPECT(place.wayAlongX(3, 2));
+    place.clear();
+    engine.shutdown();
+}
+
+// Where a round wall goes on slantwise its pieces meet: nobody sees, shoots or squeezes through between two of them
+NT_TEST(Places, WallsThatMeetAtACornerAreClosed) {
+    Engine engine;
+    packs::medieval::MedievalKit things;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)) && things.make(engine));
+    PlaceKit kit;
+    kit.create(engine);
+    Place place;
+    constexpr const char* kRound[] = {"       ", " ##,,,,", ",,,#,,,", ",,,,#,,", ",,,,#,,", ",,,,,,,"};
+    constexpr const char* kBlocks[] = {"       ", " MM,,,,", ",,,M,,,", ",,,,M,,", ",,,,M,,", ",,,,,,,"};
+    for (u32 thick = 0; thick < 2; ++thick) {
+        PlacePlan plan = thick ? planOf(kBlocks, false, 5) : planOf(kRound, false, 5);
+        place.build(engine, kit, things, plan);
+        NT_EXPECT(place.joinsAtCorner(2, 1, 1, 1) && place.joinsAtCorner(3, 2, -1, -1) && place.joinsAtCorner(3, 2, 1, 1) && !place.joinsAtCorner(4, 3, 1, 1) && !place.joinsAtCorner(4, 3, 0, 1));
+        for (u32 i = 0; i < 3; ++i) engine.update(1.0 / 60.0);
+        for (i32 at = 2; at <= 3; ++at) { // across the corner between this cell and the next, and a little beside it
+            const Vec3 corner{static_cast<f32>(at + 1) * kCell, 1.2f, static_cast<f32>(at) * kCell}, across = normalize(Vec3{1, 0, -1}), along = normalize(Vec3{1, 0, 1});
+            for (f32 off = -1.2f; off < 1.3f; off += 0.3f) {
+                const Vec3 from = corner + along * off - across * 2.5f, to = corner + along * off + across * 2.5f;
+                physics::QueryFilter walls;
+                physics::RayHit hit;
+                NT_EXPECT(engine.physics().raycast(from, across, 5.0f, hit, walls));
+                NT_EXPECT(!place.sees(from, to));
+            }
+        }
+    }
+    // Boulders lie as they lie
+    PlacePlan plan = planOf(kRound, false, 5);
+    for (u8& cell : plan.cells) cell = cell == placeCell("wall") ? static_cast<u8>(placeCell("rock")) : cell;
+    place.build(engine, kit, things, plan);
+    NT_EXPECT(!place.joinsAtCorner(2, 1, 1, 1));
+    place.clear();
+    engine.shutdown();
+}
+
+// Water in open ground is a pond: its bank begins at the height of the ground beside it, cells of it are one water without a step
+// between them, and its corners are round. Beside a street it has a wall, and nobody walks into it anywhere
+NT_TEST(Places, WaterInOpenGroundIsAPondWithSoftBanks) {
+    constexpr const char* kPond[] = {",,,,,,,", ",~~,,~,", ",~~~,,,", ",,~~___", ",,,,___"};
+    PlacePlan plan;
+    plan.resize(7, 5, false);
+    for (u32 y = 0; y < 5; ++y) {
+        for (u32 x = 0; x < 7; ++x) plan.set(x, y, placeCell(kPond[y][x] == '~' ? "water" : kPond[y][x] == '_' ? "path" : "grass"));
+    }
+    NT_EXPECT(shoreAt(plan, 0, 0) == Shore::Soft && shoreAt(plan, 1, 1) == Shore::Water && shoreAt(plan, 4, 3) == Shore::Hard && shoreAt(plan, -1, 2) == Shore::Soft);
+    u32 wet = 0;
+    for (i32 y = 0; y < 5; ++y) {
+        for (i32 x = 0; x < 7; ++x) {
+            if (shoreAt(plan, x, y) != Shore::Water) continue;
+            ++wet;
+            for (f32 off = 0.0f; off <= kCell + 0.01f; off += 0.25f) {
+                const Vec2 north{static_cast<f32>(x) * kCell + off, static_cast<f32>(y) * kCell}, west{static_cast<f32>(x) * kCell, static_cast<f32>(y) * kCell + off};
+                const Shore above = shoreAt(plan, x, y - 1), left = shoreAt(plan, x - 1, y);
+                if (above == Shore::Soft) NT_EXPECT(pondDepth(plan, x, y, north) == 0.0f);
+                if (left == Shore::Soft) NT_EXPECT(pondDepth(plan, x, y, west) == 0.0f);
+                if (above == Shore::Water) NT_EXPECT(abs(pondDepth(plan, x, y, north) - pondDepth(plan, x, y - 1, north)) < 0.001f);
+                if (left == Shore::Water) NT_EXPECT(abs(pondDepth(plan, x, y, west) - pondDepth(plan, x - 1, y, west)) < 0.001f);
+            }
+        }
+    }
+    NT_EXPECT_EQ(wet, 8u);
+    // A single cell of it is water in the middle and land in its corners
+    PondBank bank;
+    pondBank(plan, 5, 1, bank);
+    NT_REQUIRE(!bank.at.empty() && !bank.indices.empty());
+    for (const Vec3& p : bank.at) {
+        const f32 off = length(Vec2{p.x - 5.5f * kCell, p.z - 1.5f * kCell});
+        NT_EXPECT(p.y <= 0.0f && (off > 0.5f || p.y < kPondLevel) && (off < 1.7f || p.y > kPondLevel));
+    }
+    for (const Vec3& n : bank.normals) NT_EXPECT(n.y > 0.3f);
+    // Up to the street it is deep, and the street has a wall there
+    NT_EXPECT(pondDepth(plan, 3, 3, {4.0f * kCell, 3.6f * kCell}) > 0.4f);
+}
+
+// Wild ground that has to be cleared stands in the way: nobody walks through it, and people see and shoot over it. What grows on
+// sand stands on sand, wherever it is in the plan, and the mist has the trees of its country
+NT_TEST(Places, WildGroundIsInTheWayAndStandsOnTheGroundOfItsCountry) {
+    Engine engine;
+    packs::medieval::MedievalKit things;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)) && things.make(engine));
+    PlaceKit kit;
+    kit.create(engine);
+    Place place;
+    constexpr const char* kFlat[] = {".........", ".........", ".........", ".........", ".........", "........."};
+    constexpr const char* kWild[] = {"shrubs", "cactus", "reeds", "drift", "tar_pool"};
+    const Ground grounds[] = {Ground::Sand, Ground::Snow, Ground::Grass};
+    for (const Ground around : grounds) {
+        PlacePlan plan = planOf(kFlat, false, 5);
+        const char* const floor = around == Ground::Sand ? "sand" : around == Ground::Snow ? "snow" : "grass";
+        for (u8& cell : plan.cells) cell = static_cast<u8>(placeCell("meadow")); // away from every cleared cell
+        for (u32 x = 0; x < 3; ++x) plan.set(x, 5, placeCell(floor));
+        for (u32 i = 0; i < 5; ++i) plan.set(2 + i, 2, placeCell(kWild[i]));
+        plan.set(6, 4, placeCell("roots"));
+        plan.around = around;
+        place.build(engine, kit, things, plan);
+        for (u32 i = 0; i < 3; ++i) place.update(1.0f / 60.0f, {}, place.at(4, 4)), engine.update(1.0 / 60.0);
+        NT_EXPECT(place.groundOn(8, 0) == around && place.groundOn(6, 4) == around && place.groundOn(1, 1) == around);
+        for (i32 i = 0; i < 5; ++i) {
+            NT_EXPECT(!place.open(2 + i, 2) && place.sees(place.at(2 + i, 0) + Vec3{0, 1, 0}, place.at(2 + i, 4) + Vec3{0, 1, 0}));
+            NT_EXPECT(place.groundOn(2 + i, 2) == (i == 4 ? Ground::Water : around));
+            physics::QueryFilter all, bodies;
+            bodies.layers = ~Place::kBarrierLayer;
+            physics::RayHit hit;
+            NT_EXPECT(engine.physics().raycast(place.at(2 + i, 4) + Vec3{0, 1, 0}, {0, 0, -1}, 5.5f, hit, all));
+            NT_EXPECT(!engine.physics().raycast(place.at(2 + i, 4) + Vec3{0, 1, 0}, {0, 0, -1}, 5.5f, hit, bodies));
+        }
+        place.change(5, 2, placeCell(floor));
+        place.update(1.0f / 60.0f, {}, place.at(4, 4));
+        NT_EXPECT(place.open(5, 2));
+    }
+    // A drift rises out of the ground, and two beside each other are one
+    PlacePlan plan = planOf(kFlat, false, 5);
+    plan.set(3, 3, placeCell("drift")), plan.set(4, 3, placeCell("drift"));
+    PondBank bank;
+    driftBank(plan, 3, 3, bank);
+    f32 top = 0.0f;
+    for (const Vec3& p : bank.at) {
+        top = max(top, p.y);
+        if (p.x < 9.01f || p.z < 9.01f || p.z > 11.99f) NT_EXPECT(p.y == 0.0f);
+    }
+    NT_EXPECT(top > 0.8f && top < 1.7f);
+    for (f32 z = 9.0f; z <= 12.0f; z += 0.3f) NT_EXPECT(abs(driftHeight(plan, 3, 3, {12.0f, z}) - driftHeight(plan, 4, 3, {12.0f, z})) < 0.001f);
+    NT_EXPECT(driftHeight(plan, 3, 3, {12.0f, 10.5f}) > 0.8f);
+    NT_EXPECT(woodOf(Biome::Tundra) == placeCell("pine") && woodOf(Biome::Mountains) == placeCell("pine") && woodOf(Biome::Forest) == placeCell("tree") && woodOf(Biome::Desert) == placeCell("cactus"));
+    place.clear();
+    kit.library.clear();
+    engine.shutdown();
+}
+
+// No tuft of grass reaches over a floor that somebody laid, and none grows there after a floor was laid where it stood
+NT_TEST(Places, PlantsKeepOffFloors) {
+    Engine engine;
+    packs::medieval::MedievalKit things;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)) && things.make(engine));
+    PlaceKit kit;
+    kit.create(engine);
+    Place place;
+    constexpr const char* kYard[] = {",,,,,,,,,,,,", ",,,PPP,,,,,,", ",,,P,P,,,,,,", ",,,PPP,,,,,,", ",,,,,,,,,,,,", ",,,,,,,,,,,,", ",,,,,,,,,,,,", ",,,,,,,,,,,,"};
+    PlacePlan plan = planOf(kYard, false, 5);
+    plan.set(4, 2, placeCell("table")), plan.lay(4, 2, placeCell("planks"));
+    place.build(engine, kit, things, plan);
+    NT_EXPECT(place.toFloor(13.5f, 7.5f) == 0.0f && abs(place.toFloor(8.5f, 7.5f) - 0.5f) < 0.001f && place.toFloor(30.0f, 20.0f) > 90.0f);
+    const auto site = [&](f32 x, f32 z, Site& s) {
+        s = {};
+        s.biome = Biome::Grass, s.free = true, s.road = 3.0f, s.floor = place.toFloor(x, z);
+        return true;
+    };
+    const auto reaches = [&](u32& all) { // how many of them reach over a floor
+        u32 over = 0;
+        Array<Cover::Plant> plants;
+        for (i32 z = 0; z < 2; ++z) {
+            for (i32 x = 0; x < 3; ++x) Cover::grow(x, z, true, true, 1.0f, site, plants);
+        }
+        all = plants.size();
+        for (const Cover::Plant& p : plants) {
+            const Aabb box = packs::models::boundsOf(packs::models::findKind(Cover::kindName(p.kind)), p.version);
+            over += place.toFloor(p.at.x, p.at.z) < max(max(box.max.x, -box.min.x), max(box.max.z, -box.min.z)) * p.scale;
+        }
+        return over;
+    };
+    u32 before = 0, after = 0;
+    NT_EXPECT_EQ(reaches(before), 0u);
+    for (u32 x = 7; x < 10; ++x) place.change(x, 5, placeCell("planks"));
+    NT_EXPECT_EQ(reaches(after), 0u);
+    NT_EXPECT(before > 100u && after < before);
+    place.clear();
+    engine.shutdown();
+}
+
+// Whatever can be pushed stands still for good until somebody does: beside walls, in corners, in the open, on every ground, on
+// terraces and slopes, and while a wall beside it is taken out or a floor is laid. It is not put back when its neighbors change
+NT_TEST(Places, WhatNobodyPushesStandsStill) {
+    Engine engine;
+    packs::medieval::MedievalKit things;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)) && things.make(engine));
+    PlaceKit kit;
+    kit.create(engine);
+    Place place;
+    constexpr const char* kThings[] = {"table", "stool", "crate", "barrel", "box", "vase", "urn", "chest", "shelf", "bookshelf", "brazier"};
+    constexpr const char* kFloors[] = {"planks", "floor", "dirt", "snow"};
+    constexpr const char* kWalls[] = {"timber_wall", "masonry"};
+    struct Stand {
+        Entity entity;
+        Vec3 at;
+    };
+    const auto standing = [&] {
+        Array<Stand> all;
+        engine.world().query(ecs::QueryDesc().read<LocalTransform>()).each<const LocalTransform>([&](Entity e, const LocalTransform& t) {
+            if (const packs::medieval::Kind kind = things.kindOf(e); kind != packs::medieval::Kind::Count && kind != packs::medieval::Kind::Torch) all.push({e, t.value.translation});
+        });
+        return all;
+    };
+    const auto step = [&](u32 frames) {
+        for (u32 i = 0; i < frames; ++i) {
+            place.update(1.0f / 60.0f, {}, place.at(5, 5));
+            if (i < 4) engine.assets().finishLoading();
+            engine.update(1.0 / 60.0);
+        }
+    };
+    const auto moved = [&](const Array<Stand>& before) { // the farthest that any went, m
+        f32 most = 0.0f;
+        for (const Stand& s : before) {
+            const LocalTransform* const now = engine.world().alive(s.entity) ? engine.world().get<LocalTransform>(s.entity) : nullptr;
+            most = max(most, now ? distance(now->value.translation, s.at) : 99.0f);
+        }
+        return most;
+    };
+    const auto resting = [&](const Array<Stand>& all) {
+        u32 rest = 0;
+        for (const Stand& s : all) {
+            const physics::Destructible* const body = engine.destructibleOf(s.entity);
+            rest += body && body->groupCount() == 1 && !engine.physics().awake(body->body(0));
+        }
+        return rest;
+    };
+    for (u32 seed = 1; seed <= 8; ++seed) {
+        for (u32 turn = 0; turn < 2; ++turn) {
+            const bool hills = turn != 0;
+            // Rooms of 3 by 3 cells side by side, a thing in each corner and one in the middle; then all of them in the open
+            PlacePlan plan;
+            plan.resize(24, 14, false), plan.seed = seed, plan.around = Ground::Snow;
+            for (u8& cell : plan.cells) cell = static_cast<u8>(placeCell("snow"));
+            u32 next = seed;
+            for (u32 room = 0; room < 5; ++room) {
+                for (u32 y = 0; y < 5; ++y) {
+                    for (u32 x = 0; x < 5; ++x) {
+                        const bool wall = x == 0 || y == 0 || x == 4 || y == 4, corner = (x == 1 || x == 3) && (y == 1 || y == 3), middle = x == 2 && y == 2;
+                        const u32 cell = placeCell(wall ? (x == 2 && y == 4 ? "door" : kWalls[(room + seed) % 2]) : corner || middle ? kThings[next % 11] : kFloors[(room + seed) % 4]);
+                        plan.set(room * 4 + 1 + x, 2 + y, cell);
+                        if (!wall && (corner || middle)) ++next, plan.lay(room * 4 + 1 + x, 2 + y, placeCell(kFloors[(room + seed) % 4]));
+                    }
+                }
+            }
+            for (u32 i = 0; i < 11; ++i) plan.set(1 + 2 * i, 10, placeCell(kThings[i]));
+            if (hills) {
+                for (u32 y = 8; y < 14; ++y) {
+                    for (u32 x = 0; x < 24; ++x) plan.raise(x, y, static_cast<i32>(x / 3 % 3));
+                }
+            }
+            place.build(engine, kit, things, plan);
+            const Array<Stand> placed = standing();
+            step(180);
+            NT_EXPECT(moved(placed) < 0.03f); // nothing was set down inside something else, and pushed out
+            const Array<Stand> before = standing();
+            NT_EXPECT(before.size() == placed.size() && before.size() >= 36);
+            NT_EXPECT_EQ(resting(before), before.size());
+            step(1800);
+            NT_EXPECT(moved(before) < 1e-4f);
+            // A wall is taken out, another mended, floors are laid beside them
+            place.change(3, 2, placeCell("snow")), place.change(1, 4, placeCell("rubble")), place.change(7, 3, placeCell("planks")), place.change(10, 11, placeCell("cobbles")), place.change(11, 6, placeCell("snow"));
+            step(3);
+            NT_EXPECT(moved(before) < 0.005f);
+            step(120), place.change(3, 2, placeCell("timber_wall")), step(120);
+            NT_EXPECT(moved(before) < 0.005f);
+            const Array<Stand> after = standing();
+            step(3600);
+            NT_EXPECT(moved(after) < 1e-4f && after.size() == before.size());
+            NT_EXPECT_EQ(resting(after), after.size());
+        }
+    }
+    // On a slope that one can walk up
+    PlacePlan plan;
+    plan.resize(16, 8, false), plan.around = Ground::Grass;
+    for (u8& cell : plan.cells) cell = static_cast<u8>(placeCell("grass"));
+    for (u32 y = 0; y < 8; ++y) {
+        for (u32 x = 0; x < 16; ++x) plan.raise(x, y, static_cast<i32>(min(x / 2, 7u)));
+    }
+    place.build(engine, kit, things, plan);
+    step(3);
+    Array<Entity> own;
+    constexpr packs::medieval::Kind kKinds[] = {packs::medieval::Kind::Table, packs::medieval::Kind::Stool, packs::medieval::Kind::Crate, packs::medieval::Kind::Box, packs::medieval::Kind::Chest, packs::medieval::Kind::Shelf};
+    for (u32 i = 0; i < 6; ++i) {
+        const f32 x = 6.0f + 6.0f * static_cast<f32>(i), z = 6.0f + 2.0f * static_cast<f32>(i % 4);
+        own.push(things.place(kKinds[i], {x, place.floorAt({x, 0, z}, 1.2f) + 0.02f, z}, 0.4f * static_cast<f32>(i), Aabb::empty(), i + 1));
+    }
+    step(600);
+    const Array<Stand> before = standing();
+    NT_EXPECT(before.size() == 6);
+    step(3600);
+    NT_EXPECT(moved(before) < 0.001f);
+    for (const Entity e : own) engine.world().destroyRecursive(e);
+    place.clear();
+    kit.library.clear();
+    engine.shutdown();
+}
+
+// A watchtower stands on its legs or on its piers: whoever keeps it stands on its cell, and people walk through below it from any
+// side. The one of stone is another model, and else the same
+NT_TEST(Places, PeopleWalkThroughBelowWatchtowers) {
+    Engine engine;
+    packs::medieval::MedievalKit things;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)) && things.make(engine));
+    PlaceKit kit;
+    kit.create(engine);
+    Place place;
+    constexpr const char* kYard[] = {"*****", "*****", "*****", "*****", "*****"};
+    NT_EXPECT(kit.kindFor(placeCell("watchtower"), 1) == packs::models::findKind("Works/Watchtower") && kit.kindFor(placeCell("stone_watchtower"), 1) == packs::models::findKind("Works/StoneWatchtower"));
+    NT_REQUIRE(packs::models::versionsOf(packs::models::findKind("Works/StoneWatchtower")) == 3);
+    constexpr const char* kTowers[] = {"watchtower", "stone_watchtower"};
+    constexpr f32 kSides[] = {-0.3f, 0.0f, 0.3f}, kHeights[] = {0.4f, 1.9f};
+    for (const char* const name : kTowers) {
+        for (u32 seed = 1; seed <= 8; ++seed) { // of every version
+            PlacePlan plan = planOf(kYard, false, seed);
+            plan.around = Ground::Snow;
+            plan.set(2, 2, placeCell(name));
+            place.build(engine, kit, things, plan);
+            for (u32 i = 0; i < 4; ++i) place.update(1.0f / 60.0f, {}, place.at(2, 3)), engine.assets().finishLoading(), engine.update(1.0 / 60.0);
+            NT_EXPECT(place.open(2, 2) && place.groundOn(2, 2) == Ground::Snow && !place.roofed(place.at(2, 2)));
+            physics::QueryFilter all;
+            physics::RayHit hit;
+            for (const f32 side : kSides) { // the width of somebody, at the knee and at the head. (Before one side of the timber one stands its ladder)
+                for (const f32 high : kHeights) NT_EXPECT(!engine.physics().raycast(place.at(2, 2) + Vec3{-2.4f, high, side}, {1, 0, 0}, 4.8f, hit, all));
+            }
+            NT_EXPECT(engine.physics().raycast(place.at(2, 2) + Vec3{0, 1.0f, 0}, {0, 1, 0}, 3.0f, hit, all)); // under its floor
+        }
+    }
+    place.clear();
+    kit.library.clear();
+    engine.shutdown();
+}
+
+// What nobody has explored: nobody goes in or looks through, it makes no room and no way, and it opens cell by cell
+NT_TEST(Places, HiddenCountryIsShutUntilItOpens) {
+    Engine engine;
+    packs::medieval::MedievalKit things;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)) && things.make(engine));
+    PlaceKit kit;
+    kit.create(engine);
+    Place place;
+    constexpr const char* kBase[] = {"mmmmmmmmmm", "mmmmmmmmmm", "mm*****mmm", "mm*****mmm", "mm*****mmm", "mmmmmmmmmm", "mmmmmmmmmm", "mmmmmmmmmm", "mmmmmmmmmm"};
+    PlacePlan plan = planOf(kBase, false, 5);
+    plan.around = Ground::Snow;
+    place.build(engine, kit, things, plan);
+    NT_EXPECT(!place.open(1, 3) && !place.sees(place.at(3, 3) + Vec3{0, 1, 0}, place.at(0, 3) + Vec3{0, 1, 0}) && place.sees(place.at(2, 3) + Vec3{0, 1, 0}, place.at(6, 3) + Vec3{0, 1, 0}));
+    NT_EXPECT(place.groundOn(1, 3) == Ground::Snow && !place.roofed(place.at(3, 3)));
+    // Somebody who walks against it is stopped at its edge
+    for (u32 i = 0; i < 3; ++i) engine.update(1.0 / 60.0);
+    physics::QueryFilter all;
+    physics::RayHit hit;
+    NT_EXPECT(engine.physics().raycast(place.at(3, 3) + Vec3{0, 1, 0}, {-1, 0, 0}, 9.0f, hit, all) && abs(hit.position.x - 2.0f * kCell) < 0.05f);
+    // Fog stands over its first two rows where somebody is, and only there
+    place.update(0.1f, {}, place.at(4, 3));
+    const u32 fogs = place.fogs();
+    NT_EXPECT(fogs > 30 && fogs < 60);
+    place.change(1, 3, placeCell("meadow"));
+    place.update(0.1f, {}, place.at(4, 3));
+    NT_EXPECT(place.open(1, 3) && place.sees(place.at(3, 3) + Vec3{0, 1, 0}, place.at(1, 3) + Vec3{0, 1, 0}) && place.groundOn(1, 3) == Ground::Snow);
+    NT_EXPECT(place.leaving() == 0); // its trees do not fall
+    place.update(0.5f, {}, place.at(4, 3) + Vec3{500, 0, 0});
+    NT_EXPECT_EQ(place.fogs(), 0u);
     place.clear();
     engine.shutdown();
 }

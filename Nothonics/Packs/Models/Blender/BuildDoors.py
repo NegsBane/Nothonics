@@ -119,8 +119,10 @@ def DoorFrame(v):
             bx((2.9, .2, .11), (0, y * .38, 3.07), mat='StonePale', c=.025, cuts=2, wear=.002, end='StonePale'); [prism([(-.07, 0), (.07, 0), (.09, .2), (-.09, .2)], .16, mat='StonePale', c=.012, p=(s * 1.15, y * .37, 2.83)) for s in (-1, 1)]; lat([(0, 0), (.11, 0), (.12, .02), (.07, .035), (.05, .06), (0, .065)], 12, (0, y * .4, 2.82), (90 if y < 0 else -90, 0, 0), 'StonePale'); [blk((.42, .16, .3), (s * 1.17, y * .36, .15), mat='StoneCut', c=.02, rough=.004) for s in (-1, 1)]
         for s in (-1, 1): bx((.05, .6, 2.6), (s * 1.012, 0, 1.3), mat='StonePale', along='z', c=0, cuts=1, wear=0)
         bx((2.1, .6, .05), (0, 0, 2.63), mat='StonePale', c=0, cuts=1, wear=0)
-def glowstrip(y, z, w, d):
-    with part('glow', (0, y, z)): bx((w, d, .012), (0, y, z), mat='Glow@glow', c=0, cuts=0, wear=0)
+def sill():
+    """The worn stones between the feet of an arch: they lie a thumb's breadth over the ground, and people walk over them."""
+    x = -.93
+    for w in (.58, .7, .56): blk((w, .44 + rnd(-.03, .03), .12), (x + w / 2, rnd(-.02, .02), -.025), mat='StoneRough', c=.02, rough=.008); x += w + .01
 def Arch(v):
     """3.0 x 3.15 x 0.55 with a way of 2.1 through it."""
     if v == 1:
@@ -145,7 +147,7 @@ def Arch(v):
         r = 1.05
         for i in range(9): a, b = [math.pi * q / 9 for q in (i, i + 1)]; d = -.09 if i == 5 else 0; prism([(R * math.cos(q), 1.93 + d + (R * math.sin(q)) * .88) for R, q in ((r, a + .008), (r + .33, a + .008), (r + .33, b - .008), (r, b - .008))], .5 + rnd(-.04, .04), mat='StoneMossy' if i % 3 else 'StoneRough', c=.03)
         [rk((.36, .3, .24), (x, y, 0), mat='StoneMossy', tris=70) for x, y in ((-1.3, -.2), (1.38, -.18))]; straws(24, lambda: ((pick(-1, 1) * rnd(1.05, 1.45), -.26, 0), (0, -.2, 1)), .2, .009, 'Moss')
-    glowstrip(0, .012, 1.8, .5)
+    sill()
 def StairsUp(v):
     """Five steps, 0.24 high and 0.5 deep, from y = -1.35 to 1.15. People walk on them: the tops must stay where they are."""
     def top(i): return .24 * (i + 1)
@@ -169,7 +171,6 @@ def StairsUp(v):
             while x < 1.18: w = min(rnd(.36, .62), 1.2 - x); w = 1.2 - x if 1.2 - x - w < .25 else w; d = .54 if i < 4 else .5; bx((w - .02, d, .24), (x + w / 2, y0(i) + d / 2, top(i) - .12), mat=('StoneRough', 'StoneMossy', 'StoneRough', 'RockGranite')[rng.randint(4)], along='x', c=.04, cuts=0, wear=0, end='StoneRough'); x += w
             if i: core(2.34, .44, .24 * i, (0, y0(i) + .27, 0), 'StoneRubble', rough=.01, caps=(False, True))
         [rk(rnd(.14, .3), (s * rnd(1.12, 1.2), y, 0), mat='StoneMossy', tris=60) for s in (-1, 1) for y in (-1.0, -.3, .5)]; straws(30, lambda: ((pick(-1, 1) * 1.2, rnd(-1.2, 1.1), 0), (0, 0, 1)), .16, .008, 'Moss')
-    glowstrip(.9, 1.219 if v != 4 else 1.226, 1.6, .3)
 def shaft(v):
     """There is no hole in the floor, so the way down is drawn as a relief: every step is less wide, less deep and darker than the one before, the walls
     beside them come together, and at the end is a black opening. All of it lies between the floor and the top of the low walls."""

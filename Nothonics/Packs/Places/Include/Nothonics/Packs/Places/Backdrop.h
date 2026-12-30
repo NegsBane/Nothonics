@@ -4,8 +4,8 @@
 
 // The far country around a place under the sky. A town stands on level ground that ends where one leaves it; beyond that
 // the land rolls on, rises into hills with woods on them and into mountains at the horizon, or falls to the sea, as the
-// country is in each direction. Nobody gets there: it has no bodies. It is three things to draw (the ground, all its
-// trees in one mesh, the sea if there is one), it stands still, and fog, rain, night and snow come over it as over all else.
+// country is in each direction. Nobody gets there: it has no bodies. It is a few things to draw (the ground, all its
+// trees in one mesh with a part for each sort of leaves, the sea if there is one), it stands still, and fog, rain, night and snow come over it as over all else.
 //
 //   BackdropPlan plan;
 //   plan.low = {0, 0, 0}, plan.high = {width * kCell, 0, height * kCell}, plan.seed = 7;

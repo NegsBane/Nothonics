@@ -1,4 +1,5 @@
 #include <Nothonics/Packs/Places/Place.h>
+#include <Nothonics/Packs/Places/Pond.h>
 
 #include <Nothonics/Math/Scalar.h>
 
@@ -12,6 +13,7 @@ constexpr f32 kThin = 0.25f; // half of a wall of a house
 constexpr f32 kWallAbove = 1.2f, kEaves = 0.45f; // walls outdoors are higher than a room, and roofs reach out over them
 constexpr u32 kSteps = 5; // of a stair: from the front, m
 constexpr f32 kStepFront = 1.35f, kStepDeep = 0.5f, kStepHigh = 0.24f;
+constexpr i32 kGapMost = 2; // cells: a wall that is open further is no wall any more
 constexpr i32 kAround[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
 u32 chanceAt(i32 x, i32 y, u32 seed) {
     u32 h = static_cast<u32>(x) * 73856093u ^ static_cast<u32>(y) * 19349663u ^ seed * 83492791u;
@@ -35,6 +37,33 @@ struct Parts {
         groups.push(Group{material, {}});
         return groups.back().indices;
     }
+    // A piece of ground, with light on it as on the pieces beside it
+    void ground(render::MaterialId material, const Relief::Quad& q) {
+        const u32 first = mesh.positions.size();
+        const bool level = abs(q.normal[0].y) > 0.6f;
+        const Vec3 along = level ? Vec3{1, 0, 0} : normalize(cross(Vec3{0, 1, 0}, q.normal[0])), up = level ? Vec3{0, 0, 1} : Vec3{0, -1, 0};
+        for (u32 i = 0; i < 4; ++i) {
+            const Vec3 t = normalize(along - q.normal[i] * dot(along, q.normal[i]));
+            mesh.positions.push(q.at[i]), mesh.normals.push(q.normal[i]), mesh.uvs.push(Vec2{dot(q.at[i], along), dot(q.at[i], up)}), mesh.tangents.push(Vec4{t.x, t.y, t.z, level ? -1.0f : 1.0f});
+        }
+        Array<u32>& into = of(material);
+        const bool front = dot(cross(q.at[1] - q.at[0], q.at[2] - q.at[0]), q.normal[0]) > 0.0f;
+        for (u32 i = 1; i < 3; ++i) {
+            if (lengthSquared(cross(q.at[i] - q.at[0], q.at[i + 1] - q.at[0])) < 1e-8f) continue;
+            if (front) into.pushAll(first, first + i, first + i + 1);
+            else into.pushAll(first, first + i + 1, first + i);
+        }
+    }
+    // A flat strip that lies on the ground: a, b, c, d around it as it does, from so far above it to so far
+    void strip(render::MaterialId material, const Vec3 (&p)[4], f32 low, f32 high) {
+        const Vec3 up{0, 1, 0};
+        quad(material, p[0] + up * high, p[1] + up * high, p[2] + up * high, p[3] + up * high, up);
+        const Vec3 middle = (p[0] + p[1] + p[2] + p[3]) * 0.25f;
+        for (u32 i = 0; i < 4; ++i) {
+            const Vec3 a = p[i], b = p[(i + 1) % 4], along = normalize(b - a), out = normalize(cross(along, up));
+            quad(material, a + up * low, b + up * low, b + up * high, a + up * high, dot(out, a - middle) > 0.0f ? out : -out);
+        }
+    }
     // a, b, c, d around it, seen from the side of the normal. sloped: its picture runs across the slope and down it, as courses
     // of tiles do, whichever way the slope looks
     void quad(render::MaterialId material, Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 normal, bool sloped = false) {
@@ -49,6 +78,12 @@ struct Parts {
         else into.pushAll(first, first + 2, first + 1), into.pushAll(first, first + 3, first + 2);
     }
     void flat(render::MaterialId material, f32 x0, f32 z0, f32 x1, f32 z1, f32 y, bool up = true) { quad(material, {x0, y, z0}, {x0, y, z1}, {x1, y, z1}, {x1, y, z0}, {0, up ? 1.0f : -1.0f, 0}); }
+    void bank(render::MaterialId material, const PondBank& bank, f32 y) {
+        const u32 first = mesh.positions.size();
+        for (u32 i = 0; i < bank.at.size(); ++i) mesh.positions.push(bank.at[i] + Vec3{0, y, 0}), mesh.normals.push(bank.normals[i]), mesh.uvs.push(Vec2{bank.at[i].x, bank.at[i].z}), mesh.tangents.push(Vec4{1, 0, 0, -1.0f});
+        Array<u32>& into = of(material);
+        for (const u32 i : bank.indices) into.push(first + i);
+    }
     void box(render::MaterialId material, Vec3 low, Vec3 high, u32 sides = 0x3F) {
         if (sides & 1) quad(material, {low.x, low.y, low.z}, {high.x, low.y, low.z}, {high.x, high.y, low.z}, {low.x, high.y, low.z}, {0, 0, -1});
         if (sides & 2) quad(material, {high.x, low.y, low.z}, {high.x, low.y, high.z}, {high.x, high.y, high.z}, {high.x, high.y, low.z}, {1, 0, 0});
@@ -71,10 +106,48 @@ struct Parts {
     }
 };
 
+// What somebody has laid: in a house things stand on it, and it makes a room of four walls. Of bare earth only the floor is
+bool laid(u32 cell) {
+    static const u32 dirt = placeCell("dirt");
+    const Ground g = groundOf(cell);
+    return g == Ground::Flags || g == Ground::Planks || g == Ground::Mosaic || g == Ground::Cobbles || g == Ground::Paving || cell == dirt;
+}
+bool solidRim(u32 cell) { // a pond that somebody has built, in whatever ground
+    static const u32 built = placeCell("ornamental_pond");
+    return cell == built;
+}
+bool arch(StringView name) { return name == "exit" || name == "entrance" || name == "tunnel"; }
 bool solid(StringView name) { return name == "rock" || name == "masonry" || name == "warped"; }
+bool treeLike(StringView name) { return name == "tree" || name == "ornamental_tree" || name == "pine" || name == "palm" || name == "fruit_tree"; }
+bool fenceLike(StringView name) { return name == "hedge" || name == "fence" || name == "stone_fence"; }
+// What stands on any slope as it is. All else gets level ground
+bool onSlopes(StringView name) { return treeLike(name) || fenceLike(name) || name == "flowers" || name == "rubble" || name == "meadow" || name == "mist" || name == "lantern_post" || name == "signpost" || name == "berry_bushes" || name == "shrubs" || name == "cactus" || name == "reeds" || name == "drift"; }
 } // namespace
 
 bool Place::wallish(i32 x, i32 y) const { return whatIs(m_plan.at(x, y)) == What::Wall; }
+bool Place::joinsAtCorner(i32 x, i32 y, i32 dx, i32 dy) const {
+    static const u32 rock = placeCell("rock"); // (boulders are no wall)
+    const auto stands = [&](i32 ax, i32 ay) { return wallish(ax, ay) && m_plan.at(ax, ay) != rock; };
+    const auto shut = [&](i32 ax, i32 ay) { const What w = whatIs(m_plan.at(ax, ay)); return w == What::Wall || w == What::Door; };
+    return !m_plan.inside && stands(x, y) && stands(x + dx, y + dy) && !shut(x + dx, y) && !shut(x, y + dy);
+}
+
+// From where people walk to where they walk on, which under the sky is also the open country beyond the plan, and between what
+// stands at both sides. A gate of several cells is one: beside each other they are no way
+bool Place::wayAlongX(i32 x, i32 y) const {
+    const u32 self = m_plan.at(x, y);
+    const auto way = [&](i32 dx, i32 dy) {
+        u32 good = 0;
+        for (i32 side = -1; side <= 1; side += 2) {
+            const u32 on = m_plan.at(x + side * dx, y + side * dy), beside = m_plan.at(x + side * dy, y + side * dx);
+            if (on != self) good += walkable(on) ? 5u : !m_plan.inside && whatIs(on) == What::Nothing ? 3u : 0u;
+            good += beside == self || whatIs(beside) == What::Wall || whatIs(beside) == What::Door ? 1u : 0u;
+        }
+        return good;
+    };
+    return way(1, 0) > way(0, 1);
+}
+
 bool Place::isLocked(i32 x, i32 y) const { return m_locked.size() && [&] {
     for (const u32 c : m_locked) {
         if (c == static_cast<u32>(y) * m_plan.width + static_cast<u32>(x)) return true;
@@ -108,16 +181,25 @@ void Place::clear() {
     const auto drop = [&](Entity entity) { this->drop(entity); };
     for (Section& section : m_sections) {
         for (const Entity e : section.entities) drop(e);
+        if (section.ground) m_retired.push(Retired{move(section.ground), 4});
     }
-    m_homes.clear(), m_taken.clear();
-    for (Roof& roof : m_roofs) drop(roof.entity);
+    for (const Stood& stood : m_stood) {
+        for (const Entity e : stood.entities) drop(e);
+    }
+    m_stood.clear();
+    m_homes.clear(), m_taken.clear(), m_lots.clear(), m_relief.clear(), m_bent.clear(), m_leveled.clear();
+    for (Roof& roof : m_roofs) dropRoof(roof);
+    for (const Mist& mist : m_mists) {
+        if (mist.effect != render::kInvalidEffect) m_engine->effects().remove(mist.effect);
+    }
+    m_mists.clear(), m_misty = false, m_mistStale = true, m_mistDue = 0.0f;
     for (const Entity e : m_others) drop(e);
-    drop(m_marks), m_marks = {};
+    drop(m_marks), m_marks = {}, drop(m_bottom), m_bottom = {};
     for (Plan& plan : m_plans) dropPlan(plan);
     for (const Leaving& gone : m_leaving) drop(gone.entity);
     m_plans.clear(), m_leaving.clear();
     m_sections.clear(), m_doors.clear(), m_roofs.clear(), m_others.clear(), m_routes.clear(), m_locked.clear(), m_chests.clear();
-    m_levers.clear(), m_openings.clear(), m_house.clear(), m_looks.clear();
+    m_levers.clear(), m_openings.clear(), m_house.clear(), m_looks.clear(), m_gaps.clear();
     m_torches = 0;
 }
 
@@ -132,15 +214,28 @@ void Place::build(Engine& engine, PlaceKit& kit, medieval::MedievalKit& things, 
     const Vec3 size{static_cast<f32>(plan.width) * kCell, 0, static_cast<f32>(plan.height) * kCell};
     ecs::World& world = engine.world();
     const auto slab = [&](Vec3 at, Vec3 half) { m_others.push(world.create(LocalTransform{Transform::fromTranslation(at)}, Collider{physics::Shape::makeBox(half), {}, {}, false})); };
+    if (plan.inside || m_plan.heights.size() != m_plan.cells.size()) m_plan.heights.clear();
+    findHouses(), levelHomes(), bend();
+    const f32 deepest = m_relief.low(), highest = m_relief.high();
     if (!plan.inside) { // the land goes on
         Parts land;
         const render::MaterialId grass = kit.ground(plan.around, 0, plan.seed);
         const f32 low = plan.around >= Ground::Water ? -0.22f : 0.0f; // as deep as cells of it
-        const f32 kFar = plan.beyond;
-        land.flat(grass, -kFar, -kFar, size.x + kFar, 0, low), land.flat(grass, -kFar, size.z, size.x + kFar, size.z + kFar, low), land.flat(grass, -kFar, 0, 0, size.z, low), land.flat(grass, size.x, 0, size.x + kFar, size.z, low);
+        const f32 kFar = plan.beyond, rim = m_relief.beyond() ? static_cast<f32>(Relief::kMargin) * kCell : 0.0f;
+        land.flat(grass, -kFar, -kFar, size.x + kFar, -rim, low), land.flat(grass, -kFar, size.z + rim, size.x + kFar, size.z + kFar, low), land.flat(grass, -kFar, -rim, -rim, size.z + rim, low), land.flat(grass, size.x + rim, -rim, size.x + kFar, size.z + rim, low);
+        if (m_relief.beyond()) { // ground that is higher or lower at the edge comes back to that beyond it
+            Array<Relief::Quad> quads;
+            const i32 w = static_cast<i32>(plan.width), h = static_cast<i32>(plan.height);
+            for (i32 y = -Relief::kMargin; y < h + Relief::kMargin; ++y) {
+                for (i32 x = -Relief::kMargin; x < w + Relief::kMargin; ++x) {
+                    if (!plan.has(x, y)) m_relief.cell(x, y, quads, false);
+                }
+            }
+            for (const Relief::Quad& q : quads) land.ground(grass, q);
+        }
         m_others.push(land.show(engine, m_meshes));
     }
-    slab({size.x * 0.5f, -1.0f, size.z * 0.5f}, {size.x * 0.5f + 8.0f, 1.0f, size.z * 0.5f + 8.0f});
+    layBottom();
     if (plan.inside) slab({size.x * 0.5f, tall() + 1.0f, size.z * 0.5f}, {size.x * 0.5f, 1.0f, size.z * 0.5f});
     // Nobody walks off the edge
     const auto edge = [&](Vec3 at, Vec3 half) {
@@ -148,10 +243,89 @@ void Place::build(Engine& engine, PlaceKit& kit, medieval::MedievalKit& things, 
         wall.filter.layers = kBarrierLayer;
         m_others.push(world.create(LocalTransform{Transform::fromTranslation(at)}, wall));
     };
-    edge({size.x * 0.5f, 4, -0.5f}, {size.x * 0.5f, 5, 0.5f}), edge({size.x * 0.5f, 4, size.z + 0.5f}, {size.x * 0.5f, 5, 0.5f}), edge({-0.5f, 4, size.z * 0.5f}, {0.5f, 5, size.z * 0.5f}), edge({size.x + 0.5f, 4, size.z * 0.5f}, {0.5f, 5, size.z * 0.5f});
-    findHouses();
+    const f32 middle = 4.0f + 0.5f * (deepest + highest), tallest = 5.0f + 0.5f * (highest - deepest);
+    edge({size.x * 0.5f, middle, -0.5f}, {size.x * 0.5f, tallest, 0.5f}), edge({size.x * 0.5f, middle, size.z + 0.5f}, {size.x * 0.5f, tallest, 0.5f}), edge({-0.5f, middle, size.z * 0.5f}, {0.5f, tallest, size.z * 0.5f}), edge({size.x + 0.5f, middle, size.z * 0.5f}, {0.5f, tallest, size.z * 0.5f});
+    for (const u8 cell : m_plan.cells) m_misty = m_misty || hidden(cell);
+    findWood();
     for (u32 i = 0; i < m_sections.size(); ++i) buildSection(i % m_across, i / m_across);
     if (!plan.inside) buildRoofs(), buildHomes();
+}
+
+// A whole house stands level, and its lot with it: on the lower side that is a wall under it, on the higher one it stands in the
+// slope
+void Place::levelHomes() {
+    if (m_plan.heights.empty()) return;
+    m_lots.resize(m_plan.cells.size());
+    for (u8& l : m_lots) l = 0;
+    for (const PlacePlan::Home& home : m_plan.homes) {
+        if (home.kind == models::kNoKind || !m_plan.has(home.x, home.y) || !m_plan.has(home.x + home.w - 1, home.y + home.h - 1)) continue;
+        const i32 across = (home.w - 1) / 2, down = (home.h - 1) / 2;
+        const i32 fronts[4][2] = {{home.x + across, home.y + home.h}, {home.x + home.w, home.y + down}, {home.x + across, home.y - 1}, {home.x - 1, home.y + down}};
+        const i32 front = m_plan.levelAt(fronts[home.door % 4][0], fronts[home.door % 4][1]);
+        i32 sum = 0;
+        for (i32 i = 0; i < home.w * home.h; ++i) sum += m_plan.levelAt(home.x + i % home.w, home.y + i / home.w);
+        // As its lot lies on the whole, but one walks from the street to its door
+        const i32 level = clamp(static_cast<i32>(floor(static_cast<f32>(sum) / static_cast<f32>(home.w * home.h) + 0.5f)), front - Relief::kWalkUp, front + Relief::kWalkUp);
+        for (i32 y = home.y; y < home.y + home.h; ++y) {
+            for (i32 x = home.x; x < home.x + home.w; ++x) m_plan.raise(static_cast<u32>(x), static_cast<u32>(y), level), m_lots[static_cast<u32>(y) * m_plan.width + static_cast<u32>(x)] = 1;
+        }
+    }
+}
+
+void Place::bend() {
+    if (m_plan.heights.empty()) return m_relief.clear();
+    static const Array<u8> kMade = [] { // of each kind of cell, once
+        Array<u8> made;
+        for (u32 cell = 0; cell < placeCells(); ++cell) {
+            const What what = whatIs(cell);
+            const StringView name = placeCellName(cell);
+            const bool level = what == What::Door || what == What::Hazard || (what == What::Wall && !solid(name)) || ((what == What::Thing || what == What::Ornament) && !onSlopes(name));
+            made.push(static_cast<u8>((name == "steps" || name == "timber_steps" ? Relief::Stairs : level ? Relief::Level : Relief::Loose) | (walkable(cell) ? 0 : Relief::Shut)));
+        }
+        return made;
+    }();
+    Array<u8> kinds;
+    kinds.resize(m_plan.cells.size());
+    for (u32 i = 0; i < kinds.size(); ++i) {
+        kinds[i] = kMade[min(static_cast<u32>(m_plan.cells[i]), kMade.size() - 1)];
+        // Floors of a house are level, and so is the lot of a whole one
+        if (!m_lots.empty() && m_lots[i]) kinds[i] = Relief::Level | Relief::Shut;
+        else if (((!m_house.empty() && m_house[i]) || (!m_gaps.empty() && m_gaps[i])) && !(kinds[i] & Relief::Stairs)) kinds[i] = static_cast<u8>(kinds[i] | Relief::Level);
+    }
+    // After a change nearly all of it is as it was
+    bool whole = m_relief.flat() || m_bent.size() != kinds.size();
+    for (u32 i = 0, changed = 0; i < kinds.size() && !whole; ++i) {
+        if (kinds[i] == m_bent[i] && m_plan.heights[i] == m_leveled[i]) continue;
+        whole = ++changed > 200 || !m_relief.change(static_cast<i32>(i % m_plan.width), static_cast<i32>(i / m_plan.width), m_plan.heights[i], kinds[i]);
+    }
+    if (whole) m_relief.make(m_plan.width, m_plan.height, m_plan.heights, kinds);
+    m_bent = move(kinds), m_leveled = m_plan.heights;
+}
+
+void Place::raise(u32 x, u32 y, i32 level) {
+    if (m_plan.inside || !m_plan.has(static_cast<i32>(x), static_cast<i32>(y)) || m_plan.levelAt(static_cast<i32>(x), static_cast<i32>(y)) == level) return;
+    const bool was = m_relief.flat();
+    m_plan.raise(x, y, level);
+    if (m_lots.empty()) m_lots.resize(m_plan.cells.size());
+    bend(), buildRoofs();
+    m_routes.clear();
+    for (i32 dy = -2; dy <= 2; ++dy) {
+        for (i32 dx = -2; dx <= 2; ++dx) {
+            const i32 nx = static_cast<i32>(x) + dx, ny = static_cast<i32>(y) + dy;
+            if (m_plan.has(nx, ny)) m_sections[static_cast<u32>(ny) / kSection * m_across + static_cast<u32>(nx) / kSection].stale = true;
+        }
+    }
+    layBottom();
+    if (!was) return;
+    for (Section& section : m_sections) section.stale = true; // from now on the ground has bodies of its own
+}
+
+// Flat ground is this one body. Where it has heights each section has its own, and this is below all of them
+void Place::layBottom() {
+    drop(m_bottom);
+    const Vec3 size{static_cast<f32>(m_plan.width) * kCell, 0, static_cast<f32>(m_plan.height) * kCell};
+    const f32 top = m_relief.flat() ? 0.0f : m_relief.low() - 0.5f;
+    m_bottom = m_engine->world().create(LocalTransform{Transform::fromTranslation({size.x * 0.5f, top - 1.0f, size.z * 0.5f})}, Collider{physics::Shape::makeBox({size.x * 0.5f + 8.0f, 1.0f, size.z * 0.5f + 8.0f}), {}, {}, false});
 }
 
 void Place::buildHomes() {
@@ -173,7 +347,7 @@ void Place::buildHomes() {
         const u32 version = fitting[models::mixLuck(home.luck, 0x401E) % fitting.size()];
         const Aabb box = models::boundsOf(home.kind, version);
         const Quat turn = Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(home.door % 4) * kHalfPi);
-        const Vec3 lot{(static_cast<f32>(home.x) + 0.5f * static_cast<f32>(home.w)) * kCell, 0, (static_cast<f32>(home.y) + 0.5f * static_cast<f32>(home.h)) * kCell};
+        const Vec3 lot{(static_cast<f32>(home.x) + 0.5f * static_cast<f32>(home.w)) * kCell, m_relief.floor(home.x, home.y), (static_cast<f32>(home.y) + 0.5f * static_cast<f32>(home.h)) * kCell};
         const Vec3 middle = lot + turn.rotate({-box.center().x, 0, deep * 0.5f - kYard - box.max.z});
         const u32 number = m_homes.add(home.kind, home.luck, Transform{middle, turn, Vec3{1.0f}}, {.version = version});
         for (i32 y = home.y; y < home.y + home.h; ++y) {
@@ -190,8 +364,19 @@ void Place::mark(Span<const Mark> marks) {
         const Vec3 c = at(m.x, m.y);
         const render::MaterialId glow = m_kit->glow(m.color);
         constexpr f32 kOut = kCell * 0.5f - 0.08f, kIn = kOut - 0.09f, kLow = 0.02f, kHigh = 0.06f;
-        frames.box(glow, c + Vec3{-kOut, kLow, -kOut}, c + Vec3{kOut, kHigh, -kIn}, 0x1F), frames.box(glow, c + Vec3{-kOut, kLow, kIn}, c + Vec3{kOut, kHigh, kOut}, 0x1F);
-        frames.box(glow, c + Vec3{-kOut, kLow, -kIn}, c + Vec3{-kIn, kHigh, kIn}, 0x1F), frames.box(glow, c + Vec3{kIn, kLow, -kIn}, c + Vec3{kOut, kHigh, kIn}, 0x1F);
+        if (m_relief.flat() || m_relief.way(m.x, m.y) >= 0) {
+            frames.box(glow, c + Vec3{-kOut, kLow, -kOut}, c + Vec3{kOut, kHigh, -kIn}, 0x1F), frames.box(glow, c + Vec3{-kOut, kLow, kIn}, c + Vec3{kOut, kHigh, kOut}, 0x1F);
+            frames.box(glow, c + Vec3{-kOut, kLow, -kIn}, c + Vec3{-kIn, kHigh, kIn}, 0x1F), frames.box(glow, c + Vec3{kIn, kLow, -kIn}, c + Vec3{kOut, kHigh, kIn}, 0x1F);
+            continue;
+        }
+        // On a slope it lies as the ground does
+        const auto on = [&](f32 dx, f32 dz) { return Vec3{c.x + dx, m_relief.at(c.x + dx, c.z + dz), c.z + dz}; };
+        constexpr f32 kSigns[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+        for (u32 k = 0; k < 4; ++k) {
+            const f32* const a = kSigns[k], *const b = kSigns[(k + 1) % 4];
+            const Vec3 bar[4] = {on(a[0] * kOut, a[1] * kOut), on(b[0] * kOut, b[1] * kOut), on(b[0] * kIn, b[1] * kIn), on(a[0] * kIn, a[1] * kIn)};
+            frames.strip(glow, bar, kLow, kHigh);
+        }
     }
     m_marks = frames.show(*m_engine, m_meshes);
     // What a mark shows stays while the mark is the same: a model takes a moment to come, and would flicker
@@ -227,6 +412,7 @@ void Place::showPlan(Plan& plan) {
     const u32 cell = plan.mark.cell, was = m_plan.at(x, y);
     const What what = whatIs(cell);
     const Vec3 middle = at(x, y);
+    const auto stepsSide = [&](StringView steps) { return steps == "timber_steps" ? m_kit->library.material("WoodDark") : m_kit->wall(placeCell("masonry"), 0, m_plan.seed); };
     Section made;
     if (what == What::Wall || what == What::Door) {
         // Its outline, turned as its neighbors stand, in the color of its frame: one sees through a wall that is not there yet
@@ -249,11 +435,31 @@ void Place::showPlan(Plan& plan) {
             piece.box(glow, top + Vec3{side * reach.x - kBar, -kBar, -reach.z}, top + Vec3{side * reach.x + kBar, kBar, reach.z});
         }
         made.entities.push(piece.show(*m_engine, m_meshes));
+    } else if (const StringView name = placeCellName(cell); !m_relief.flat() && (name == "steps" || name == "timber_steps")) { // the stairs, as high and turned as they would be
+        Relief there;
+        Array<i8> levels;
+        Array<u8> kinds;
+        for (i32 i = 0; i < 25; ++i) {
+            const i32 cx = x + i % 5 - 2, cy = y + i / 5 - 2;
+            levels.push(static_cast<i8>(m_plan.levelAt(cx, cy))), kinds.push(static_cast<u8>((i == 12 || m_relief.way(cx, cy) >= 0 ? Relief::Stairs : Relief::Loose) | (open(cx, cy) ? 0 : Relief::Shut)));
+        }
+        there.make(5, 5, levels, kinds);
+        Array<Relief::Quad> quads;
+        if (there.way(2, 2) >= 0) there.cell(2, 2, quads, false);
+        Parts piece;
+        for (Relief::Quad& q : quads) {
+            if (q.x != 2 || q.y != 2) continue;
+            for (Vec3& p : q.at) p += Vec3{static_cast<f32>(x - 2) * kCell, 0.04f, static_cast<f32>(y - 2) * kCell};
+            piece.ground(q.skin == Relief::Skin::Tread ? m_kit->ground(groundOf(cell), 0, m_plan.seed) : stepsSide(name), q);
+        }
+        made.entities.push(piece.show(*m_engine, m_meshes));
     } else if (what == What::Floor || what == What::Hazard) { // a patch of that ground
         const Ground ground = groundOf(cell) == Ground::Count ? Ground::Flags : groundOf(cell);
         constexpr f32 kPatch = kCell * 0.5f - 0.3f;
         Parts piece;
-        piece.flat(m_kit->ground(ground, 0, m_plan.seed), middle.x - kPatch, middle.z - kPatch, middle.x + kPatch, middle.z + kPatch, 0.03f);
+        const auto on = [&](f32 dx, f32 dz) { return Vec3{middle.x + dx, m_relief.at(middle.x + dx, middle.z + dz), middle.z + dz}; };
+        const Vec3 patch[4] = {on(-kPatch, -kPatch), on(kPatch, -kPatch), on(kPatch, kPatch), on(-kPatch, kPatch)};
+        piece.strip(m_kit->ground(ground, 0, m_plan.seed), patch, 0.0f, 0.03f);
         made.entities.push(piece.show(*m_engine, m_meshes));
     } else if (what != What::Nothing) { // the thing itself, as if it stood there
         m_plan.set(static_cast<u32>(x), static_cast<u32>(y), cell), m_planning = true;
@@ -283,11 +489,11 @@ void Place::leave(u32 x, u32 y) {
     const StringView name = placeCellName(was);
     const What what = whatIs(was);
     const bool boulder = !m_plan.inside && name == "rock";
-    if ((what != What::Thing && what != What::Ornament && !boulder) || brokenAs(was) >= 0) return;
+    if ((what != What::Thing && what != What::Ornament && !boulder) || brokenAs(was) >= 0 || hidden(was)) return;
     Section& section = m_sections[y / kSection * m_across + x / kSection];
     if (section.stale) return; // (changed twice in a moment: nothing of it is there yet)
     ecs::World& world = m_engine->world();
-    const bool tree = name == "tree" || name == "ornamental_tree" || name == "pine" || name == "palm";
+    const bool tree = treeLike(name);
     const f32 turn = static_cast<f32>(chanceAt(static_cast<i32>(x), static_cast<i32>(y), m_plan.seed + 3) % 628) * 0.01f;
     const f32 left = static_cast<f32>(x) * kCell, top = static_cast<f32>(y) * kCell;
     for (u32 i = section.entities.size(); i-- > 0;) {
@@ -305,13 +511,18 @@ void Place::leave(u32 x, u32 y) {
     if (!m_engine->headless()) m_engine->effects().play(tree ? m_things->splinters : m_things->dust, middle + Vec3{0, tree ? 0.9f : 0.4f, 0}), m_engine->effects().play(m_things->cloud, middle + Vec3{0, 0.3f, 0});
 }
 
-void Place::change(u32 x, u32 y, u32 cell) {
-    if (!m_plan.has(static_cast<i32>(x), static_cast<i32>(y)) || m_plan.at(static_cast<i32>(x), static_cast<i32>(y)) == cell) return;
+void Place::change(u32 x, u32 y, u32 cell, u32 under) {
+    if (!m_plan.has(static_cast<i32>(x), static_cast<i32>(y))) return;
+    const bool same = m_plan.at(static_cast<i32>(x), static_cast<i32>(y)) == cell;
+    if (same && (!under || under == m_plan.underAt(static_cast<i32>(x), static_cast<i32>(y)))) return;
     // A chest is opened: its lid goes up, and everything else stays as it is. If somebody has smashed it, there is no lid
     if (const Section& section = m_sections[y / kSection * m_across + x / kSection]; !section.stale && cell == placeCell("open_chest") && m_plan.at(static_cast<i32>(x), static_cast<i32>(y)) == placeCell("chest")) {
         m_plan.set(x, y, cell);
         for (const Chest& chest : m_chests) {
             if (chest.x == static_cast<i32>(x) && chest.y == static_cast<i32>(y)) m_things->open(chest.entity);
+        }
+        for (Stood& stood : m_stood) {
+            if (stood.x == static_cast<i32>(x) && stood.y == static_cast<i32>(y)) stood.cell = cell;
         }
         return;
     }
@@ -326,9 +537,17 @@ void Place::change(u32 x, u32 y, u32 cell) {
         return;
     }
     // Where something is set up on free ground, dust rises: it is there all at once
-    if (const What now = whatIs(cell); !m_engine->headless() && walkable(m_plan.at(static_cast<i32>(x), static_cast<i32>(y))) && (now == What::Thing || now == What::Wall || now == What::Door)) m_engine->effects().play(m_things->dust, at(static_cast<i32>(x), static_cast<i32>(y)) + Vec3{0, 0.5f, 0});
-    leave(x, y);
-    m_plan.set(x, y, cell);
+    if (const What now = whatIs(cell); !same && !m_engine->headless() && !hidden(cell) && walkable(m_plan.at(static_cast<i32>(x), static_cast<i32>(y))) && (now == What::Thing || now == What::Wall || now == What::Door)) m_engine->effects().play(m_things->dust, at(static_cast<i32>(x), static_cast<i32>(y)) + Vec3{0, 0.5f, 0});
+    if (!same) leave(x, y);
+    for (u32 i = m_stood.size(); !same && i-- > 0;) { // what could be pushed goes with its cell, wherever it stands
+        if (m_stood[i].x != static_cast<i32>(x) || m_stood[i].y != static_cast<i32>(y)) continue;
+        for (const Entity e : m_stood[i].entities) drop(e);
+        m_stood.removeAt(i);
+    }
+    const bool opens = hidden(m_plan.at(static_cast<i32>(x), static_cast<i32>(y))) && !hidden(cell);
+    if (opens && !m_engine->headless()) m_engine->effects().play(m_kit->parting, at(static_cast<i32>(x), static_cast<i32>(y)));
+    m_plan.set(x, y, cell), m_plan.lay(x, y, under);
+    if (opens || hidden(cell)) m_misty = true, m_mistStale = true, m_mistDue = 0.0f;
     m_routes.clear();
     if (!m_plan.inside) { // a house may have become another: its windows and doors are made anew, of its make
         const Array<u32> houses = move(m_house);
@@ -344,15 +563,17 @@ void Place::change(u32 x, u32 y, u32 cell) {
                 }
             }
         }
+        bend(), buildRoofs();
     }
     if (const u32 cellHere = y * m_plan.width + x; !m_taken.empty() && m_taken[cellHere] && !walkable(cell)) { // somebody builds there: the house makes room
         const u8 home = m_taken[cellHere];
         m_homes.remove(home - 1u);
         for (u8& t : m_taken) t = t == home ? u8{0} : t;
     }
-    // Walls join those beside them
-    for (i32 dy = -1; dy <= 1; ++dy) {
-        for (i32 dx = -1; dx <= 1; ++dx) {
+    // Walls join those beside them, things stand on the ground of their neighbors, and the first trees in the mist are further in now
+    const i32 far = opens || hidden(cell) ? 3 : m_relief.flat() ? 1 : 2;
+    for (i32 dy = -far; dy <= far; ++dy) {
+        for (i32 dx = -far; dx <= far; ++dx) {
             const i32 nx = static_cast<i32>(x) + dx, ny = static_cast<i32>(y) + dy;
             if (m_plan.has(nx, ny)) m_sections[static_cast<u32>(ny) / kSection * m_across + static_cast<u32>(nx) / kSection].stale = true;
         }
@@ -374,32 +595,94 @@ void Place::lock(u32 x, u32 y, bool locked) {
     if (!locked && !door->bolt.isNull()) world.destroy(door->bolt), door->bolt = {};
 }
 
+// A flight of stairs is a thing of its own: nothing beside it stands on its boards
+static bool isStairs(u32 cell) { const StringView name = placeCellName(cell); return name == "steps" || name == "timber_steps"; }
+
 // What lies below things that have no ground of their own is that of the nearest neighbor. Under the sky the land around goes
 // on where the plan has nothing, and beyond it: a town has no rim of another look.
 Ground Place::groundOn(i32 x, i32 y) const {
     const u32 cell = m_plan.at(x, y);
-    if (whatIs(cell) == What::Nothing) return m_plan.inside ? Ground::Count : m_plan.around;
-    if (const Ground own = groundOf(cell); own != Ground::Count) {
+    const What what = whatIs(cell);
+    if (what == What::Nothing) return m_plan.inside ? Ground::Count : m_plan.around;
+    if (hidden(cell)) return m_plan.inside ? Ground::Cave : m_plan.around;
+    const bool stands = what == What::Thing || what == What::Ornament;
+    Ground own = groundOf(cell);
+    if (const Ground floor = groundOf(m_plan.underAt(x, y)); stands && m_plan.underAt(x, y) && floor < Ground::Water) own = floor;
+    else if (stands && (own == Ground::Count || own == Ground::Grass || own == Ground::Cave) && houseAt(x, y)) {
+        // In a room with a floor: on that floor, of which there is most around it
+        for (i32 r = 1; r < 5; ++r) {
+            u32 votes[static_cast<u32>(Ground::Count)] = {}, most = 0;
+            Ground best = Ground::Count;
+            for (i32 i = 0; i < (2 * r + 1) * (2 * r + 1); ++i) {
+                const i32 dx = i % (2 * r + 1) - r, dy = i / (2 * r + 1) - r;
+                const u32 beside = m_plan.at(x + dx, y + dy);
+                if (max(abs(dx), abs(dy)) != r || houseAt(x + dx, y + dy) != houseAt(x, y) || whatIs(beside) != What::Floor || !laid(beside) || isStairs(beside)) continue;
+                const u32 g = static_cast<u32>(groundOf(beside));
+                if ((votes[g] += dx == 0 || dy == 0 ? 3 : 2) > most) most = votes[g], best = groundOf(beside);
+            }
+            if (best != Ground::Count) return best;
+        }
+    }
+    // Under the sky mushrooms and roots bring no cave with them
+    if (stands && own == Ground::Cave && !m_plan.inside) own = Ground::Count;
+    if (own != Ground::Count) {
         if (own != Ground::Grass || m_plan.inside) return own;
-        // Under trees and hedges it is as white as beside them, and sand where they stand in nothing but sand
+        // Under trees and hedges it is as white as beside them, and sand where they stand in nothing but sand, or in a sandy country
         bool grass = whatIs(cell) == What::Floor, sand = false;
         for (i32 i = 0; i < 9; ++i) {
             const u32 beside = m_plan.at(x + i % 3 - 1, y + i / 3 - 1);
             if (groundOf(beside) == Ground::Snow) return Ground::Snow;
             grass = grass || (groundOf(beside) == Ground::Grass && whatIs(beside) == What::Floor), sand = sand || groundOf(beside) == Ground::Sand;
         }
-        return m_plan.around == Ground::Snow ? Ground::Snow : sand && !grass ? Ground::Sand : own;
+        return m_plan.around == Ground::Snow ? Ground::Snow : (sand || m_plan.around == Ground::Sand) && !grass ? Ground::Sand : own;
     }
     for (i32 r = 1; r < 5; ++r) {
         for (i32 dy = -r; dy <= r; ++dy) {
             for (i32 dx = -r; dx <= r; ++dx) {
                 if (max(abs(dx), abs(dy)) != r) continue;
-                const Ground g = groundOf(m_plan.at(x + dx, y + dy));
-                if (g < Ground::Water && !(r > 1 && wallish(x, y))) return g;
+                const u32 beside = m_plan.at(x + dx, y + dy);
+                Ground g = groundOf(beside);
+                if ((r > 1 && wallish(x, y)) || isStairs(beside)) continue;
+                if (!m_plan.inside) { // a tree beside it may stand in snow, and what is planted or grows in caves is no ground to go on
+                    if (g == Ground::Grass) g = groundOn(x + dx, y + dy);
+                    if (g == Ground::Soil || g == Ground::Cave) continue;
+                }
+                if (g < Ground::Water) return g;
             }
         }
     }
     return m_plan.inside ? Ground::Flags : m_plan.around < Ground::Water ? m_plan.around : Ground::Grass;
+}
+
+// A floor goes on straight under the wall beside it, up to the middle. Only in the corner of a room, where the wall goes on to
+// both sides, is it the one across the corner
+Ground Place::groundUnder(i32 x, i32 y, u32 corner) const {
+    const i32 dx = corner & 1 ? 1 : -1, dy = corner & 2 ? 1 : -1;
+    const auto free = [&](i32 ax, i32 ay) { // of the wall, and of the doors and gaps in it
+        const What what = whatIs(m_plan.at(ax, ay));
+        return what != What::Wall && what != What::Door && (m_gaps.empty() || !m_plan.has(ax, ay) || !m_gaps[static_cast<u32>(ay) * m_plan.width + static_cast<u32>(ax)]);
+    };
+    const bool side = free(x + dx, y), ahead = free(x, y + dy), across = free(x + dx, y + dy);
+    if (side != ahead) return side ? groundOn(x + dx, y) : groundOn(x, y + dy);
+    if (across) return groundOn(x + dx, y + dy);
+    return side ? groundOn(x + dx, y) : Ground::Count;
+}
+
+f32 Place::toFloor(f32 x, f32 z) const {
+    const i32 cx = static_cast<i32>(floor(x / kCell)), cy = static_cast<i32>(floor(z / kCell));
+    f32 near = 99.0f;
+    for (i32 y = cy - 1; y <= cy + 1; ++y) {
+        for (i32 a = cx - 1; a <= cx + 1; ++a) {
+            const u32 cell = m_plan.at(a, y);
+            const What what = whatIs(cell);
+            if (what == What::Nothing || what == What::Wall || what == What::Hazard) continue;
+            const Ground g = what == What::Thing || what == What::Ornament ? groundOn(a, y) : Ground::Count; // (what lies under a table)
+            if (!laid(cell) && !(g == Ground::Planks || g == Ground::Flags || g == Ground::Mosaic || g == Ground::Cobbles || g == Ground::Paving)) continue;
+            const f32 left = static_cast<f32>(a) * kCell, top = static_cast<f32>(y) * kCell;
+            near = min(near, length(Vec2{max(max(left - x, x - left - kCell), 0.0f), max(max(top - z, z - top - kCell), 0.0f)}));
+        }
+    }
+    return near;
 }
 
 void Place::buildSection(u32 sx, u32 sy) {
@@ -407,6 +690,7 @@ void Place::buildSection(u32 sx, u32 sy) {
     ecs::World& world = m_engine->world();
     for (const Entity e : section.entities) drop(e);
     section.entities.clear();
+    if (section.ground) m_retired.push(Retired{move(section.ground), 4});
     section.stale = false;
     const i32 x0 = static_cast<i32>(sx * kSection), y0 = static_cast<i32>(sy * kSection), x1 = min(x0 + static_cast<i32>(kSection), static_cast<i32>(m_plan.width)), y1 = min(y0 + static_cast<i32>(kSection), static_cast<i32>(m_plan.height));
     for (u32 i = m_doors.size(); i-- > 0;) {
@@ -425,11 +709,24 @@ void Place::buildSection(u32 sx, u32 sy) {
     const u32 plain = placeCell("wall");
     Parts parts;
     const auto groundAt = [&](i32 x, i32 y) { return groundOn(x, y); };
+    const auto gapOn = [&](i32 x, i32 y) { return m_gaps.empty() || !m_plan.has(x, y) ? 0u : static_cast<u32>(m_gaps[static_cast<u32>(y) * m_plan.width + static_cast<u32>(x)]); };
     const auto wallOf = [&](u32 cell) { const StringView name = placeCellName(cell); return m_kit->wall(name == "wall_torch" ? plain : cell, name == "wall" || name == "wall_torch" || name == "rock" ? m_plan.walls : 0, m_plan.seed); };
     const auto collide = [&](Vec3 low, Vec3 up, u32 layer = 0) {
         Collider box{physics::Shape::makeBox((up - low) * 0.5f), {}, {}, false};
         if (layer) box.filter.layers = layer;
         section.entities.push(world.create(LocalTransform{Transform::fromTranslation((low + up) * 0.5f)}, box));
+    };
+    // A piece of wall from the middle of a cell to its corner. pillar: over that corner instead, as wide as it is long
+    const auto slantwise = [&](render::MaterialId material, Vec3 from, i32 dx, i32 dy, f32 top, bool pillar = false) {
+        const Vec3 way = normalize(Vec3{static_cast<f32>(dx), 0, static_cast<f32>(dy)}), side{-way.z, 0, way.x};
+        const f32 far = pillar ? 0.6f : 0.5f * kCell * 1.41421356f, half = pillar ? 0.6f : kThin;
+        const Vec3 near = pillar ? from - way * far : from, to = from + way * far, up{0, top, 0};
+        const Vec3 a = near - side * half, b = to - side * half, c = to + side * half, d = near + side * half;
+        parts.quad(material, a, b, b + up, a + up, -side), parts.quad(material, d, c, c + up, d + up, side);
+        if (pillar) parts.quad(material, b, c, c + up, b + up, way), parts.quad(material, a, d, d + up, a + up, -way);
+        parts.quad(material, a + up, b + up, c + up, d + up, {0, 1, 0});
+        const Vec3 middle = (near + to + up) * 0.5f;
+        section.entities.push(world.create(LocalTransform{Transform{middle, Quat::fromAxisAngle({0, 1, 0}, atan2(way.x, way.z)), Vec3{1.0f}}}, Collider{physics::Shape::makeBox({half, 0.5f * top, 0.5f * distance(near, to)}), {}, {}, false}));
     };
     // A wall that is told to have a torch, `wall_torch`: one torch on its face, a head high, which looks away from the wall. It hangs
     // on the side of a room of a house if there is one, and else on the first side where the wall is free: a corridor, a street.
@@ -451,19 +748,93 @@ void Place::buildSection(u32 sx, u32 sy) {
         section.entities.push(m_things->place(medieval::Kind::Torch, at(x, y) + way * half + Vec3{0, 1.75f, 0}, atan2(way.x, way.z), Aabb{{-0.2f, -0.4f, -0.05f}, {0.2f, 0.4f, 0.05f}}));
         ++m_torches;
     };
+    const bool hilly = !m_relief.flat();
+    Array<Relief::Quad> quads;
+    Array<Vec3> stood;
+    Array<u32> standing;
+    // Rock that breaks off is not even: it bulges between the corners of the cells, most at its foot, and stones lie before it
+    const auto crag = [&](const Relief::Quad& q) {
+        const render::MaterialId rock = m_kit->wall(placeCell("rock"), 0, m_plan.seed);
+        const f32 high = max(q.at[3].y - q.at[0].y, q.at[2].y - q.at[1].y), wide = distance(Vec3{q.at[0].x, 0, q.at[0].z}, Vec3{q.at[1].x, 0, q.at[1].z});
+        if (high < 0.5f || wide < 1.0f) return parts.ground(rock, q);
+        constexpr u32 kAlong = 6, kUp = 3;
+        Vec3 net[kUp + 1][kAlong + 1];
+        for (u32 j = 0; j <= kUp; ++j) {
+            for (u32 i = 0; i <= kAlong; ++i) {
+                const f32 s = static_cast<f32>(i) / kAlong, t = static_cast<f32>(j) / kUp;
+                const Vec3 p = lerp(lerp(q.at[0], q.at[1], s), lerp(q.at[3], q.at[2], s), t);
+                const u32 own = chanceAt(static_cast<i32>(floor(p.x * 7.0f)), static_cast<i32>(floor(p.z * 7.0f)) + static_cast<i32>(floor(p.y * 5.0f)) * 911, m_plan.seed);
+                const f32 bulge = sqrt(max(sin(kPi * s), 0.0f)) * (1.0f - t * t) * (0.12f + 0.3f * static_cast<f32>(own % 100) * 0.01f) * min(high, 1.0f);
+                net[j][i] = p + q.normal[0] * bulge;
+            }
+        }
+        for (u32 j = 0; j < kUp; ++j) {
+            for (u32 i = 0; i < kAlong; ++i) {
+                const Vec3 a = net[j][i], b = net[j][i + 1], c = net[j + 1][i + 1], d = net[j + 1][i];
+                const Vec3 n = cross(c - a, d - b);
+                if (lengthSquared(n) < 1e-9f) continue;
+                parts.quad(rock, a, b, c, d, dot(n, q.normal[0]) > 0.0f ? normalize(n) : -normalize(n));
+            }
+        }
+        const Vec3 foot = (q.at[0] + q.at[1]) * 0.5f, before = foot + q.normal[0] * 0.5f;
+        const i32 bx = static_cast<i32>(floor(before.x / kCell)), by = static_cast<i32>(floor(before.z / kCell));
+        if (m_engine->headless() || !open(bx, by) || whatIs(m_plan.at(bx, by)) != What::Floor || m_relief.way(bx, by) >= 0) return;
+        const u32 luck = chanceAt(bx * 5 + static_cast<i32>(q.normal[0].x), by * 5 + static_cast<i32>(q.normal[0].z), m_plan.seed + 41);
+        for (u32 i = 0; i < luck % 3; ++i) {
+            const u32 own = models::mixLuck(luck, 5 + i);
+            const Vec3 spot = lerp(q.at[0], q.at[1], 0.1f + 0.008f * static_cast<f32>(own % 100)) + q.normal[0] * (0.12f + 0.004f * static_cast<f32>(own / 100 % 100));
+            const f32 size = (0.26f + 0.003f * static_cast<f32>(own / 7 % 100)) * min(high, 1.4f);
+            const char* const kind = m_plan.around == Ground::Snow ? "Rocks/SnowRock" : m_plan.around == Ground::Sand ? "Rocks/DesertRock" : "Rocks/Boulder";
+            section.entities.push(m_kit->library.place(kind, own, Transform{{spot.x, m_relief.at(spot.x, spot.z) - 0.05f, spot.z}, Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(own / 3 % 628) * 0.01f), Vec3{size}}, {.collides = false}));
+        }
+    };
+    // The ground of a cell where the place has heights, and what holds it. Bodies stand on the same
+    const auto bed = [&](i32 x, i32 y, render::MaterialId ground, bool shown, bool body) {
+        quads.clear();
+        m_relief.cell(x, y, quads, !m_plan.crags);
+        for (const Relief::Quad& q : quads) {
+            const bool top = q.skin == Relief::Skin::Ground, coping = q.skin == Relief::Skin::Coping, stairs = m_relief.way(q.x, q.y) >= 0;
+            if (body && (!coping || stairs)) {
+                const u32 first = stood.size();
+                const bool front = dot(cross(q.at[1] - q.at[0], q.at[2] - q.at[0]), q.normal[0]) > 0.0f;
+                for (const Vec3& p : q.at) stood.push(p);
+                for (u32 i = 1; i < 3; ++i) {
+                    if (lengthSquared(cross(q.at[i] - q.at[0], q.at[i + 1] - q.at[0])) < 1e-8f) continue;
+                    if (front) standing.pushAll(first, first + i, first + i + 1);
+                    else standing.pushAll(first, first + i + 1, first + i);
+                }
+            }
+            if (!shown || (top && ground == render::kInvalidId)) continue;
+            const u32 owner = m_plan.at(q.x, q.y);
+            if (coping && !stairs && whatIs(owner) == What::Wall) continue; // (a wall stands on it)
+            if (top) parts.ground(ground, q);
+            else if (q.skin == Relief::Skin::Tread) parts.ground(m_kit->ground(groundOf(owner), 0, m_plan.seed), q);
+            else if (stairs && StringView(placeCellName(owner)) == "timber_steps") parts.ground(m_kit->library.material("WoodDark"), q);
+            else if (m_plan.crags && !stairs) crag(q);
+            else parts.ground(m_kit->wall(placeCell("masonry"), 0, m_plan.seed), q);
+        }
+    };
+    for (i32 y = hilly ? y0 - 1 : y1 + 1; y <= y1; ++y) { // (with those beside them: nobody catches on the seam between two sections)
+        for (i32 x = x0 - 1; x <= x1; ++x) {
+            if (x < x0 || y < y0 || x == x1 || y == y1) bed(x, y, render::kInvalidId, false, true);
+        }
+    }
     const u32 torched = placeCell("wall_torch");
     for (i32 y = y0; y < y1; ++y) {
         i32 run = -1; // of solid walls along x: one collider
+        f32 runs = 0.0f; // how high the ground is under it
         for (i32 x = x0; x <= x1; ++x) {
             const u32 cell = x < x1 ? m_plan.at(x, y) : 0;
             const What what = x < x1 ? whatIs(cell) : What::Nothing;
             const bool block = what == What::Wall && (m_plan.inside || solid(placeCellName(cell)));
-            if (!block && run >= 0) collide({static_cast<f32>(run) * kCell, 0, static_cast<f32>(y) * kCell}, {static_cast<f32>(x) * kCell, high, static_cast<f32>(y + 1) * kCell}), run = -1;
+            if (run >= 0 && (!block || (hilly && m_relief.floor(x, y) != runs))) collide({static_cast<f32>(run) * kCell, runs - (hilly ? 2.5f : 0.0f), static_cast<f32>(y) * kCell}, {static_cast<f32>(x) * kCell, runs + high, static_cast<f32>(y + 1) * kCell}), run = -1;
             if (x == x1 || (what == What::Nothing && m_plan.inside)) continue; // under the sky the land goes on where there is nothing
             const f32 l = static_cast<f32>(x) * kCell, t = static_cast<f32>(y) * kCell, r = l + kCell, b = t + kCell;
-            const Vec3 middle = at(x, y);
+            // Walls stand on the level of their cell, whichever way the ground beside them goes
+            const f32 base = hilly ? m_relief.floor(x, y) : 0.0f;
+            const Vec3 middle = block || what == What::Wall ? Vec3{l + 0.5f * kCell, base, t + 0.5f * kCell} : at(x, y);
             if (block) {
-                if (run < 0) run = x;
+                if (run < 0) run = x, runs = base;
                 const render::MaterialId material = wallOf(cell);
                 u32 sides = 0, bare = 0; // bare: towards nothing, which is open land under the sky
                 for (u32 k = 0; k < 4; ++k) {
@@ -474,7 +845,8 @@ void Place::buildSection(u32 sx, u32 sy) {
                     sides |= 1u << k;
                 }
                 if (!m_plan.inside && StringView(placeCellName(cell)) == "rock") { // boulders, not a block. Those in the middle of many are not seen
-                    parts.flat(m_kit->ground(groundAt(x, y), 0, m_plan.seed), l, t, r, b, 0);
+                    if (hilly) bed(x, y, m_kit->ground(groundAt(x, y), 0, m_plan.seed), true, true);
+                    else parts.flat(m_kit->ground(groundAt(x, y), 0, m_plan.seed), l, t, r, b, 0);
                     if (!sides || m_engine->headless()) continue;
                     const u32 luck = chanceAt(x, y, m_plan.seed + 7);
                     const f32 big = 1.0f + 0.004f * static_cast<f32>(luck % 90), turn = static_cast<f32>(luck % 628) * 0.01f;
@@ -487,7 +859,23 @@ void Place::buildSection(u32 sx, u32 sy) {
                     continue;
                 }
                 if (!m_plan.inside) sides |= 16 | bare;
-                if (sides) parts.box(material, {l, 0, t}, {r, high + (m_plan.inside ? 0.0f : kWallAbove), b}, sides);
+                f32 foot = 0.0f;
+                if (hilly) { // it goes down to the lowest ground beside it, and is seen above a lower piece of itself
+                    bed(x, y, render::kInvalidId, true, true);
+                    foot = base;
+                    for (u32 k = 0; k < 4; ++k) {
+                        foot = min(foot, min(m_relief.corner(x, y, k), m_relief.floor(x + kAround[k][0], y + kAround[k][1])));
+                        if (m_relief.floor(x + kAround[k][0], y + kAround[k][1]) < base) sides |= 1u << k;
+                    }
+                    foot -= 0.3f;
+                }
+                if (sides) parts.box(material, {l, foot, t}, {r, base + high + (m_plan.inside ? 0.0f : kWallAbove), b}, sides);
+                for (i32 dx = -1; dx <= 1 && !m_plan.inside; dx += 2) { // two that touch at a corner: a pillar over it, from one to the other
+                    const bool next = joinsAtCorner(x, y, dx, 1);
+                    if (!next || !solid(placeCellName(m_plan.at(x + dx, y + 1)))) continue;
+                    const f32 other = m_relief.floor(x + dx, y + 1), low = min(base, other) - (hilly ? 0.3f : 0.0f);
+                    slantwise(material, {middle.x + 0.5f * kCell * static_cast<f32>(dx), low, middle.z + 0.5f * kCell}, dx, 1, max(base, other) - low + high + kWallAbove, true);
+                }
                 if (cell == torched) torchOn(x, y, 0.5f * kCell);
                 continue;
             }
@@ -497,25 +885,30 @@ void Place::buildSection(u32 sx, u32 sy) {
                 const render::MaterialId material = wallOf(cell);
                 for (u32 q = 0; q < 4; ++q) {
                     const i32 dx = q & 1 ? 1 : -1, dy = q & 2 ? 1 : -1;
-                    Ground g = Ground::Count;
-                    const i32 tries[3][2] = {{x + dx, y + dy}, {x + dx, y}, {x, y + dy}};
-                    for (const i32* const c : tries) {
-                        if (g == Ground::Count && !wallish(c[0], c[1])) g = groundAt(c[0], c[1]); // (where there is nothing: the land around)
-                    }
-                    if (g >= Ground::Water) g = Ground::Grass;
-                    parts.flat(m_kit->ground(g, 0, m_plan.seed), dx < 0 ? l : middle.x, dy < 0 ? t : middle.z, dx < 0 ? middle.x : r, dy < 0 ? middle.z : b, 0);
+                    Ground g = groundUnder(x, y, q);
+                    if (g >= Ground::Water) g = m_plan.around < Ground::Water ? m_plan.around : Ground::Grass;
+                    parts.flat(m_kit->ground(g, 0, m_plan.seed), dx < 0 ? l : middle.x, dy < 0 ? t : middle.z, dx < 0 ? middle.x : r, dy < 0 ? middle.z : b, base);
                 }
-                const auto joins = [&](i32 ax, i32 ay) { const What w = whatIs(m_plan.at(ax, ay)); return w == What::Wall || w == What::Door; };
-                const bool n = joins(x, y - 1), e = joins(x + 1, y), s = joins(x, y + 1), w = joins(x - 1, y);
+                if (hilly) bed(x, y, render::kInvalidId, true, true);
+                const auto joins = [&](i32 ax, i32 ay, u32 along) { const What w = whatIs(m_plan.at(ax, ay)); return w == What::Wall || w == What::Door || gapOn(ax, ay) == along || (arch(placeCellName(m_plan.at(ax, ay))) && wayAlongX(ax, ay) == (along == 2)); }; // (over a gap the wall goes on, and it goes up to an arch)
+                const bool n = joins(x, y - 1, 2), e = joins(x + 1, y, 1), s = joins(x, y + 1, 2), w = joins(x - 1, y, 1);
                 const auto piece = [&](Vec3 low, Vec3 up) { parts.box(material, low, up, 0x1F), collide(low, up); };
-                piece({w ? l : middle.x - kThin, 0, middle.z - kThin}, {e ? r : middle.x + kThin, high, middle.z + kThin});
-                if (n) piece({middle.x - kThin, 0, t}, {middle.x + kThin, high, middle.z - kThin});
-                if (s) piece({middle.x - kThin, 0, middle.z + kThin}, {middle.x + kThin, high, b});
+                piece({w ? l : middle.x - kThin, base, middle.z - kThin}, {e ? r : middle.x + kThin, base + high, middle.z + kThin});
+                if (n) piece({middle.x - kThin, base, t}, {middle.x + kThin, base + high, middle.z - kThin});
+                if (s) piece({middle.x - kThin, base, middle.z + kThin}, {middle.x + kThin, base + high, b});
+                // Where the wall goes on slantwise, half of the way to the next piece of it. That one makes the other half
+                bool slants = false;
+                for (u32 q = 0; q < 4; ++q) {
+                    const i32 dx = q & 1 ? 1 : -1, dy = q & 2 ? 1 : -1;
+                    if (!joinsAtCorner(x, y, dx, dy)) continue;
+                    slants = true;
+                    slantwise(material, middle, dx, dy, high);
+                }
                 if (cell == torched) torchOn(x, y, kThin);
                 // A window, where a wall has a room of a house on one side and the open on the other: not between two rooms, and
                 // not in a wall that stands alone. All windows of a house are of one make and one color: see findHouses()
                 const u32 one = (w && e && !n && !s) ? houseAt(x, y - 1) : (n && s && !w && !e) ? houseAt(x - 1, y) : 0u, other = (w && e && !n && !s) ? houseAt(x, y + 1) : (n && s && !w && !e) ? houseAt(x + 1, y) : 0u;
-                if (const StringView name = placeCellName(cell); (one != 0) != (other != 0) && name != "glass_wall" && name != "crystal_wall" && name != "wall_torch" && chanceAt(x, y, m_plan.seed) % 5 < 2) {
+                if (const StringView name = placeCellName(cell); (one != 0) != (other != 0) && !slants && name != "glass_wall" && name != "crystal_wall" && name != "wall_torch" && chanceAt(x, y, m_plan.seed) % 5 < 2) {
                     const Look& look = m_looks[one ? one : other];
                     const u32 kind = models::findKind("Buildings/Window");
                     const f32 out = kThin + 0.005f;
@@ -531,15 +924,46 @@ void Place::buildSection(u32 sx, u32 sy) {
             const Ground ground = groundAt(x, y);
             if (ground >= Ground::Water) {
                 const f32 deep = ground == Ground::Ice ? -0.03f : ground == Ground::Pit ? -2.5f : -0.22f;
-                parts.flat(m_kit->ground(ground, 0, m_plan.seed), l, t, r, b, deep);
+                if (hilly) bed(x, y, render::kInvalidId, true, true);
+                parts.flat(StringView(placeCellName(cell)) == "tar_pool" ? m_kit->plain(0x0B0A08, 0.16f) : m_kit->ground(ground, 0, m_plan.seed), l, t, r, b, middle.y + deep);
+                // Water in open ground is a pond with soft banks; beside what somebody has laid it has a wall of stone
+                const bool pond = !m_plan.inside && ground == Ground::Water && !solidRim(m_plan.at(x, y));
+                if (pond) {
+                    PondBank bank;
+                    pondBank(m_plan, x, y, bank);
+                    Ground shore = Ground::Count;
+                    for (i32 i = 0; i < 9 && shore == Ground::Count; ++i) { // of the land that is nearest: straight on first
+                        constexpr i32 kNear[9][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}, {0, 0}};
+                        const i32 nx = x + kNear[i][0], ny = y + kNear[i][1];
+                        if (shoreAt(m_plan, nx, ny) == Shore::Soft) shore = groundAt(nx, ny);
+                    }
+                    if (shore < Ground::Water && !bank.indices.empty()) {
+                        parts.bank(m_kit->ground(shore, 0, m_plan.seed), bank, middle.y);
+                        // A few stones lie along it
+                        for (u32 i = 0; i < 5 && !m_engine->headless(); ++i) {
+                            const u32 own = models::mixLuck(chanceAt(x, y, m_plan.seed + 31), i);
+                            const Vec3 spot = bank.at[own % bank.at.size()];
+                            if (spot.y > -0.08f || spot.y < kPondLevel - 0.12f) continue;
+                            const f32 size = 0.3f + 0.004f * static_cast<f32>(own / 131 % 100);
+                            section.entities.push(m_kit->library.place("Rocks/Stone", own, Transform{spot + Vec3{0, middle.y - 0.03f, 0}, Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(own / 7 % 628) * 0.01f), Vec3{size}}, {.collides = false}));
+                        }
+                    }
+                }
                 for (u32 k = 0; k < 4; ++k) {
                     const u32 beside = m_plan.at(x + kAround[k][0], y + kAround[k][1]);
                     if (!m_plan.inside && m_plan.around == ground && whatIs(beside) == What::Nothing) continue; // it goes on
                     if (groundOf(beside) == ground && whatIs(beside) == What::Hazard) continue;
                     const Vec3 way{static_cast<f32>(kAround[k][0]), 0, static_cast<f32>(kAround[k][1])}, side{-way.z, 0, way.x}, rim = middle + way * (kCell * 0.5f);
+                    const bool wet = !m_plan.inside && ground == Ground::Water;
+                    if (pond && shoreAt(m_plan, x + kAround[k][0], y + kAround[k][1]) != Shore::Hard) continue;
+                    if (wet) { // the stones along its edge
+                        const Vec3 one = rim - side * 1.5f - way * 0.28f, other = rim + side * 1.5f + way * 0.04f;
+                        parts.box(m_kit->library.material("StoneCut"), min(one, other) + Vec3{0, deep, 0}, max(one, other) + Vec3{0, solidRim(m_plan.at(x, y)) ? 0.22f : 0.05f, 0}, 0x1F);
+                        continue;
+                    }
                     parts.quad(m_kit->ground(Ground::Soil, 0, m_plan.seed), rim - side * 1.5f, rim + side * 1.5f, rim + side * 1.5f + Vec3{0, deep, 0}, rim - side * 1.5f + Vec3{0, deep, 0}, -way);
                 }
-                collide({l + 0.1f, 0, t + 0.1f}, {r - 0.1f, 3.0f, b - 0.1f}, kBarrierLayer);
+                collide({l + 0.1f, middle.y, t + 0.1f}, {r - 0.1f, middle.y + 3.0f, b - 0.1f}, kBarrierLayer);
                 if (ground == Ground::Lava && chanceAt(x, y, 3) % 4 == 0) {
                     LightSource light;
                     light.light.color = {1, 0.4f, 0.12f, 1}, light.light.range = 7.0f, light.light.intensity = 260.0f, light.light.castShadows = false;
@@ -547,7 +971,24 @@ void Place::buildSection(u32 sx, u32 sy) {
                 }
                 continue;
             }
-            parts.flat(m_kit->ground(ground, ground == Ground::Flags ? m_plan.floors : 0, m_plan.seed), l, t, r, b, 0);
+            if (hilly) bed(x, y, m_kit->ground(ground, ground == Ground::Flags ? m_plan.floors : 0, m_plan.seed), true, true);
+            else parts.flat(m_kit->ground(ground, ground == Ground::Flags ? m_plan.floors : 0, m_plan.seed), l, t, r, b, 0);
+            // A gap in the wall of a house is as high as a door. Above it the wall goes on, as it is beside the gap
+            if (const u32 gap = gapOn(x, y)) {
+                constexpr f32 kGap = 2.3f;
+                u32 beside = placeCell("timber_wall");
+                for (i32 far = 1; far <= 2 * kGapMost; ++far) { // the nearest one
+                    const i32 off = far % 2 ? far / 2 + 1 : -far / 2;
+                    if (const u32 one = m_plan.at(gap == 1 ? x + off : x, gap == 2 ? y + off : y); whatIs(one) == What::Wall) {
+                        beside = one;
+                        break;
+                    }
+                }
+                const bool thick = solid(placeCellName(beside));
+                const f32 half = thick ? 0.5f * kCell : kThin;
+                const Vec3 low{gap == 1 ? l : middle.x - half, middle.y + kGap, gap == 2 ? t : middle.z - half}, up{gap == 1 ? r : middle.x + half, middle.y + high + (thick ? kWallAbove : 0.0f), gap == 2 ? b : middle.z + half};
+                parts.box(wallOf(beside), low, up, 0x3F), collide(low, up);
+            }
             if (what == What::Door) addDoor(section, x, y);
             else if (what != What::Floor && what != What::Nothing) addThing(section, x, y);
             // Torches along the walls of a dungeon, not too near to each other
@@ -562,6 +1003,10 @@ void Place::buildSection(u32 sx, u32 sy) {
                 }
             }
         }
+    }
+    if (!stood.empty()) {
+        section.ground = makeUnique<physics::TriangleMeshData>();
+        if (section.ground->build(stood, standing)) section.entities.push(world.create(LocalTransform{}, Collider{physics::Shape::makeTriangleMesh(*section.ground), {}, {}, false}));
     }
     section.entities.push(parts.show(*m_engine, m_meshes));
 }
@@ -592,6 +1037,7 @@ void Place::addDoor(Section& section, i32 x, i32 y) {
     const char* const kind = name == "portcullis" ? "Buildings/Portcullis" : name == "gate" ? "Buildings/Gate" : name == "iron_door" ? "Buildings/DoorIron" : name == "reinforced_door" ? "Buildings/DoorReinforced" : "Buildings/Door";
     if (const u32 model = models::findKind(kind); model != models::kNoKind) m_openings.push(Opening{x, y, model, models::versionBy(model, luck), luck, true});
     if (!m_engine->headless()) {
+        constexpr f32 kFaces[] = {-1.0f, 1.0f};
         const Quat turn = Quat::fromAxisAngle({0, 1, 0}, across ? -kHalfPi : 0.0f);
         const auto put = [&](const char* model, const Transform& at, Entity parent = {}, u32 version = 0) { return m_kit->library.place(model, luck, at, {.version = version, .collides = false, .parent = parent}); };
         section.entities.push(put("Buildings/DoorFrame", Transform{middle, turn, Vec3{1.0f}}, {}, look.frame));
@@ -600,9 +1046,25 @@ void Place::addDoor(Section& section, i32 x, i32 y) {
             door.gate = put(kind, Transform{middle, turn, Vec3{1.0f}});
             section.entities.push(door.gate);
         } else {
+            // And narrow stops at its frame and on its sill, where the leaves hang and where they end over the floor
+            const render::MaterialId stop = m_kit->library.material(name == "iron_door" ? "Iron" : "WoodDark");
+            Parts rim;
+            for (const f32 face : kFaces) {
+                const f32 near = min(0.03f * face, 0.055f * face), far = max(0.03f * face, 0.055f * face);
+                for (const f32 at : kFaces) rim.box(stop, middle + min(turned({at, 0, near}), turned({at * 0.95f, 2.32f, far})), middle + max(turned({at, 0, near}), turned({at * 0.95f, 2.32f, far})));
+                rim.box(stop, middle + min(turned({-1.0f, 2.25f, near}), turned({1.0f, 2.32f, far})), middle + max(turned({-1.0f, 2.25f, near}), turned({1.0f, 2.32f, far})));
+            }
+            rim.box(stop, middle + turned({-1.0f, 0, -0.06f}), middle + turned({1.0f, 0.028f, 0.06f}));
+            section.entities.push(rim.show(*m_engine, m_meshes));
             for (u32 side = 0; side < 2; ++side) { // the second is the first, turned around
                 door.leaf[side] = world.create(LocalTransform{Transform::fromTranslation(middle)});
                 put(kind, Transform{{}, Quat::fromAxisAngle({0, 1, 0}, side ? kPi : 0.0f), Vec3{1.0f}}, door.leaf[side]);
+                // A strip along its free edge covers the slit between the two, one from inside and one from outside: no daylight
+                // shines through a door that is shut
+                Parts strip;
+                const f32 to = side ? -1.0f : 1.0f; // where the free edge is
+                strip.box(stop, {min(0.955f * to, 1.012f * to), 0.02f, side ? -0.05f : 0.028f}, {max(0.955f * to, 1.012f * to), 2.32f, side ? -0.028f : 0.05f});
+                ecs::setParent(world, strip.show(*m_engine, m_meshes), door.leaf[side]);
                 section.entities.push(door.leaf[side]);
             }
         }
@@ -645,16 +1107,17 @@ Entity Place::leverOn(i32 x, i32 y) const {
 }
 
 f32 Place::floorAt(Vec3 place, f32 radius) const {
-    if (const u32 home = m_homes.at(place); home != models::Houses::kNone) return m_homes.floorAt(home, place);
+    if (const u32 home = m_homes.at(place); home != models::Houses::kNone) return m_homes.floorAt(home, {place.x, max(place.y, m_relief.at(place.x, place.z)), place.z});
     const i32 x = static_cast<i32>(floor(place.x / kCell)), y = static_cast<i32>(floor(place.z / kCell));
-    if (StringView(placeCellName(m_plan.at(x, y))) != "stairs_up") return 0.0f;
+    const f32 ground = m_relief.at(place.x, place.z, radius);
+    if (StringView(placeCellName(m_plan.at(x, y))) != "stairs_up") return ground;
     f32 yaw = 0.0f;
     backed(x, y, yaw);
     const Vec3 on = Quat::fromAxisAngle({0, 1, 0}, -yaw).rotate(place - at(x, y));
-    if (abs(on.x) > 1.2f + radius) return 0.0f;
+    if (abs(on.x) > 1.2f + radius) return ground;
     // The highest step under any part of them
     const f32 step = floor((kStepFront - (on.z - radius)) / kStepDeep);
-    return step < 0.0f ? 0.0f : kStepHigh * (min(step, static_cast<f32>(kSteps - 1)) + 1.0f);
+    return ground + (step < 0.0f ? 0.0f : kStepHigh * (min(step, static_cast<f32>(kSteps - 1)) + 1.0f));
 }
 
 void Place::addThing(Section& section, i32 x, i32 y) {
@@ -668,7 +1131,17 @@ void Place::addThing(Section& section, i32 x, i32 y) {
     const bool backed = this->backed(x, y, yaw);
     const Vec3 back = backed ? Vec3{-sin(yaw), 0, -cos(yaw)} : Vec3{};
     const bool passes = whatIs(cell) == What::Ornament;
-    if (name == "rail" || name == "minecart" || name == "bridge" || name == "entrance" || name == "exit" || name == "tunnel") yaw = walkable(m_plan.at(x - 1, y)) && walkable(m_plan.at(x + 1, y)) && !(walkable(m_plan.at(x, y - 1)) && walkable(m_plan.at(x, y + 1))) ? kHalfPi : 0.0f;
+    if (arch(name)) yaw = wayAlongX(x, y) ? kHalfPi : 0.0f;
+    if (name == "cart" || name == "wagon" || name == "wheelbarrow" || name == "haystack" || name == "trough" || name == "sacks" || name == "signpost" || name == "beehives") yaw = kHalfPi * static_cast<f32>(luck / 5 % 4) + 0.012f * static_cast<f32>(luck / 23 % 40) - 0.24f; // as somebody left it
+    if ((name == "notice_board" && !backed) || name == "market_stall") { // its papers look to where people pass, and so do wares
+        i32 best = -1;
+        constexpr u32 kFirst[] = {2, 1, 3, 0};
+        for (const u32 k : kFirst) {
+            const u32 beside = m_plan.at(x + kAround[k][0], y + kAround[k][1]);
+            if (const i32 good = walkable(beside) ? laid(beside) ? 2 : 1 : 0; good > best) best = good, yaw = atan2(static_cast<f32>(kAround[k][0]), static_cast<f32>(kAround[k][1]));
+        }
+    }
+    if (name == "rail" || name == "minecart" || name == "bridge") yaw = walkable(m_plan.at(x - 1, y)) && walkable(m_plan.at(x + 1, y)) && !(walkable(m_plan.at(x, y - 1)) && walkable(m_plan.at(x, y + 1))) ? kHalfPi : 0.0f;
     const auto collide = [&](Vec3 half) {
         if (m_planning) return; // (a plan of it: it has no body)
         section.entities.push(world.create(LocalTransform{Transform{middle + Vec3{0, half.y, 0}, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}}}, Collider{physics::Shape::makeBox(half), {}, {}, false}));
@@ -680,23 +1153,99 @@ void Place::addThing(Section& section, i32 x, i32 y) {
         section.entities.push(world.create(LocalTransform{Transform::fromTranslation(middle + at)}, lamp));
     };
     const Quat turn = Quat::fromAxisAngle({0, 1, 0}, yaw);
-    // From the middle to a wall behind it: its face is at the edge of the cell, or for thin ones in the middle of the next
-    const f32 behind = m_plan.inside ? kCell * 0.5f : kCell - kThin;
+    const f32 behind = backed ? faceOf(x, y, yaw) : 0.0f; // from the middle to the face of the wall behind it
 
-    if (name == "tree" || name == "ornamental_tree" || name == "pine" || name == "palm") {
-        const bool small = name == "ornamental_tree", white = groundOf(m_plan.at(x - 1, y)) == Ground::Snow || groundOf(m_plan.at(x + 1, y)) == Ground::Snow || m_plan.around == Ground::Snow;
+    if (hidden(cell)) {
+        // Trees that stand close at its edge, half in the fog: behind the first rows nobody sees any. They are those that a tree
+        // of this place on this cell would be, so that nothing changes where the cell opens and there is one. In a country
+        // without trees nothing stands in the first row, where it would be missed, and dark shapes further in
+        const u32 deep = mistAt(x, y);
+        if (!m_planning && deep) section.entities.push(world.create(LocalTransform{Transform::fromTranslation(middle + Vec3{0, 2.5f, 0})}, [&] {
+            Collider stop{physics::Shape::makeBox({kCell * 0.5f, 2.5f, kCell * 0.5f}), {}, {}, false};
+            stop.filter.layers = kBarrierLayer;
+            return stop;
+        }()));
+        const u32 often = m_woodSeen ? (deep == 1 ? 55u : 80u) : deep == 1 ? 0u : deep == 2 ? 30u : 45u;
+        if (m_plan.inside || !deep || luck / 7 % 100 >= often) return;
+        const bool was = m_planning;
+        m_plan.set(static_cast<u32>(x), static_cast<u32>(y), m_wood), m_planning = true; // (without bodies of their own)
+        addThing(section, x, y);
+        m_plan.set(static_cast<u32>(x), static_cast<u32>(y), cell), m_planning = was;
+        return;
+    }
+    if (name == "shrubs" || name == "cactus" || name == "reeds" || name == "drift") {
+        if (!m_planning) {
+            Collider stop{physics::Shape::makeBox({1.35f, 1.5f, 1.35f}), {}, {}, false};
+            stop.filter.layers = kBarrierLayer;
+            section.entities.push(world.create(LocalTransform{Transform::fromTranslation(middle + Vec3{0, 1.5f, 0})}, stop));
+        }
+        const bool sand = groundOn(x, y) == Ground::Sand;
+        if (name == "drift") {
+            PondBank heap;
+            driftBank(m_plan, x, y, heap);
+            Parts made;
+            made.bank(m_kit->ground(sand ? Ground::Sand : Ground::Snow, 0, m_plan.seed), heap, 0.0f);
+            for (Vec3& p : made.mesh.positions) p = Vec3{p.x - middle.x, p.y + m_relief.at(p.x, p.z) - middle.y + 0.01f, p.z - middle.z}; // (around its middle: it sinks by itself when it is cleared)
+            section.entities.push(made.show(*m_engine, m_meshes));
+            if (LocalTransform* const stands = section.entities.back().isNull() ? nullptr : world.getMut<LocalTransform>(section.entities.back())) stands->value.translation = middle;
+            return;
+        }
+        const auto put = [&](const char* kind, u32 own, f32 dx, f32 dz, f32 size) {
+            const Vec3 spot{middle.x + dx, 0, middle.z + dz};
+            section.entities.push(m_kit->library.place(kind, own, Transform{{spot.x, m_relief.at(spot.x, spot.z) - 0.04f, spot.z}, Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(own / 3 % 628) * 0.01f), Vec3{size}}, {.collides = false}));
+        };
+        const f32 first = static_cast<f32>(luck % 628) * 0.01f;
+        if (name == "shrubs") { // three that grow into each other
+            for (u32 i = 0; i < 3; ++i) {
+                const u32 own = models::mixLuck(luck, 61 + i);
+                const f32 a = first + 2.1f * static_cast<f32>(i), far = 0.5f + 0.004f * static_cast<f32>(own % 100);
+                put(sand ? "Plants/DesertShrub" : "Plants/Bush", own, far * sin(a), far * cos(a), 0.8f + 0.004f * static_cast<f32>(own / 100 % 100));
+            }
+        } else if (name == "cactus") { // a tall one, and young ones at its foot
+            put("Plants/Cactus", luck, 0.2f * sin(first), 0.2f * cos(first), 1.0f + 0.003f * static_cast<f32>(luck / 7 % 100));
+            for (u32 i = 0; i < 2; ++i) {
+                const u32 own = models::mixLuck(luck, 67 + i);
+                put(i ? "Plants/DesertShrub" : "Plants/Cactus", own, 1.0f * sin(first + 1.5f + 2.2f * static_cast<f32>(i)), 1.0f * cos(first + 1.5f + 2.2f * static_cast<f32>(i)), i ? 0.6f : 0.45f);
+            }
+        } else { // as thick as a wall
+            for (u32 i = 0; i < 12; ++i) {
+                const u32 own = models::mixLuck(luck, 71 + i);
+                put(own / 13 % 4 == 0 ? "Plants/Cattail" : "Plants/Reeds", own, (static_cast<f32>(i % 4) - 1.5f) * 0.75f + 0.003f * static_cast<f32>(own % 100) - 0.15f, (static_cast<f32>(i / 4) - 1.0f) * 0.95f + 0.004f * static_cast<f32>(own / 100 % 100) - 0.2f, 0.95f + 0.004f * static_cast<f32>(own / 7 % 100));
+            }
+        }
+        return;
+    }
+    if (name == "meadow") {
+        // Tall grass, shoulder to shoulder, with flowers in it: it plainly could be cut
+        const u32 grass = models::findKind("Plants/Meadow"), bloom = models::findKind("Plants/WildFlowers");
+        const bool sand = groundOn(x, y) == Ground::Sand; // there it is dry and pale, and hardly anything blooms
+        const models::Tint tint[] = {{Name("grass"), sand ? 0xC8B070u : 0x9EAD80u}};
+        constexpr u32 kAcross = 4;
+        for (u32 i = 0; i < kAcross * kAcross; ++i) {
+            const u32 own = models::mixLuck(luck, 41 + i);
+            const f32 off = kCell / static_cast<f32>(kAcross), jitter = off * 0.35f;
+            Vec3 spot{(static_cast<f32>(i % kAcross) + 0.5f) * off - 0.5f * kCell + jitter * (static_cast<f32>(own % 200) * 0.01f - 1.0f), -0.03f, (static_cast<f32>(i / kAcross) + 0.5f) * off - 0.5f * kCell + jitter * (static_cast<f32>(own / 200 % 200) * 0.01f - 1.0f)};
+            const bool flowers = !sand && own / 7 % 4 == 0;
+            spot.y += m_relief.at(middle.x + spot.x, middle.z + spot.z) - middle.y;
+            section.entities.push(m_kit->library.place(flowers ? bloom : grass, own, Transform{middle + spot, Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(own / 3 % 628) * 0.01f), Vec3{1.35f, flowers ? 1.5f : 1.9f + 0.006f * static_cast<f32>(own / 11 % 100), 1.35f}}, {.tints = {tint, 1}, .collides = false}));
+        }
+        return;
+    }
+    if (treeLike(name)) {
+        const bool small = name == "ornamental_tree" || name == "fruit_tree", white = groundOf(m_plan.at(x - 1, y)) == Ground::Snow || groundOf(m_plan.at(x + 1, y)) == Ground::Snow || m_plan.around == Ground::Snow;
         // Beside a house there is only room for a slender one
         bool narrow = false;
         for (i32 dy = -2; dy <= 2 && !narrow; ++dy) {
             for (i32 dx = -2; dx <= 2 && !narrow; ++dx) narrow = leansOn(m_plan.at(x + dx, y + dy));
         }
         const u32 kind = white && name != "palm" ? models::findKind("Trees/SnowPine") : narrow && name == "tree" ? models::findKind("Trees/Birch") : m_kit->kindFor(cell, luck);
-        const Vec3 at = middle + Vec3{0.4f * sin(static_cast<f32>(luck % 63)), -0.05f, 0.4f * cos(static_cast<f32>(luck % 63))};
+        Vec3 at = middle + Vec3{0.4f * sin(static_cast<f32>(luck % 63)), 0, 0.4f * cos(static_cast<f32>(luck % 63))};
+        at.y = m_relief.at(at.x, at.z) - 0.05f - 0.3f * length(m_relief.slope(at.x, at.z)); // (its foot is in the ground on the lower side as well)
         const f32 size = small ? 1.0f : (white || narrow ? 0.62f : 0.86f) + 0.002f * static_cast<f32>(luck / 63 % 100); // one can walk below them
         section.entities.push(m_kit->library.place(kind, luck, Transform{at, Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(luck % 628) * 0.01f), Vec3{size}}, {.version = narrow && name == "tree" && !white ? 1u + luck % 3u : 0u, .collides = false}));
         return collide({0.35f, 2.0f, 0.35f});
     }
-    if (name == "hedge" || name == "fence") {
+    if (fenceLike(name)) {
         // A line of them is one wall: each reaches to the next one, around corners too
         // All of one line look alike: chance is that of where the line begins
         i32 fx = x, fy = y;
@@ -714,8 +1263,12 @@ void Place::addThing(Section& section, i32 x, i32 y) {
         const auto joins = [&](i32 dx, i32 dy) { const u32 beside = m_plan.at(x + dx, y + dy); return beside == cell || whatIs(beside) == What::Wall || whatIs(beside) == What::Door; };
         const bool west = joins(-1, 0), east = joins(1, 0), north = joins(0, -1), south = joins(0, 1);
         const auto piece = [&](f32 from, f32 to, bool alongZ) {
+            // It leans as the ground does, so that it meets the next one
+            const auto on = [&](f32 far) { const Vec3 p = middle + (alongZ ? Vec3{0, 0, far} : Vec3{far, 0, 0}); return m_relief.at(p.x, p.z); };
+            const f32 low = on(from * 0.999f), high = on(to * 0.999f), lean = atan2(high - low, to - from);
             const Vec3 off = alongZ ? Vec3{0, 0, 0.5f * (from + to)} : Vec3{0.5f * (from + to), 0, 0};
-            section.entities.push(m_kit->library.place(kind, luck, Transform{middle + off, Quat::fromAxisAngle({0, 1, 0}, alongZ ? kHalfPi : 0.0f), Vec3{(to - from) / length, 1, 1}}, {.version = version, .collides = !m_planning}));
+            const Quat turned = alongZ ? Quat::fromAxisAngle({1, 0, 0}, -lean) * Quat::fromAxisAngle({0, 1, 0}, kHalfPi) : Quat::fromAxisAngle({0, 0, 1}, lean);
+            section.entities.push(m_kit->library.place(kind, luck, Transform{Vec3{middle.x + off.x, 0.5f * (low + high) - (lean != 0.0f ? 0.04f : 0.0f), middle.z + off.z}, turned, Vec3{(to - from) / length / cos(lean), 1, 1}}, {.version = version, .collides = !m_planning}));
         };
         const f32 half = kCell * 0.5f;
         const bool alongX = west || east, alongZ = north || south;
@@ -731,7 +1284,8 @@ void Place::addThing(Section& section, i32 x, i32 y) {
         for (u32 i = 0; i < heaps; ++i) {
             const u32 own = models::mixLuck(luck, 17 + i);
             const f32 a = static_cast<f32>(own % 628) * 0.01f, far = (i ? 0.75f : 0.35f) + 0.004f * static_cast<f32>(own / 7 % 100), size = (i ? 0.5f : 0.8f) + 0.004f * static_cast<f32>(own / 11 % 100);
-            section.entities.push(m_kit->library.place(kind, own, Transform{middle + Vec3{sin(a) * far, -0.02f, cos(a) * far}, Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(own / 3 % 628) * 0.01f), Vec3{size}}, {.collides = false}));
+            const Vec3 spot = middle + Vec3{sin(a) * far, 0, cos(a) * far};
+            section.entities.push(m_kit->library.place(kind, own, Transform{{spot.x, m_relief.at(spot.x, spot.z) - 0.02f, spot.z}, Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(own / 3 % 628) * 0.01f), Vec3{size}}, {.collides = false}));
         }
         return;
     }
@@ -766,20 +1320,33 @@ void Place::addThing(Section& section, i32 x, i32 y) {
     if (const i32 kind = brokenAs(cell); kind >= 0 && !m_planning) {
         // Things that break: one or a few of them
         const medieval::Kind which = static_cast<medieval::Kind>(kind);
+        const bool chest = which == medieval::Kind::Chest;
+        // They stand already, and only what is around them has changed: nothing puts them back to where they were set down
+        for (u32 i = m_stood.size(); i-- > 0;) {
+            Stood& stood = m_stood[i];
+            if (stood.x != x || stood.y != y) continue;
+            if (stood.cell == cell && stood.floor == middle.y) {
+                if (chest) m_chests.push(Chest{x, y, stood.entities.back()});
+                return;
+            }
+            for (const Entity e : stood.entities) drop(e);
+            m_stood.removeAt(i);
+        }
+        Stood stood{x, y, cell, middle.y, {}};
         const Aabb box = m_things->boundsOf(which, luck);
         const Vec3 size = box.max - box.min;
         const bool many = which == medieval::Kind::Crate || which == medieval::Kind::Barrel || which == medieval::Kind::Vase || which == medieval::Kind::Urn || which == medieval::Kind::Box;
-        const bool chest = which == medieval::Kind::Chest;
-        const Vec3 near = middle + (backed ? back * (behind - size.z * 0.5f - (chest ? 0.24f : 0.08f)) : Vec3{}); // (a lid needs room to go up)
+        const Vec3 near = middle + (backed ? back * (behind + box.min.z - (chest ? 0.24f : 0.08f)) : Vec3{}); // (a lid needs room to go up)
         const u32 count = many ? 1 + luck % 3 : 1;
         for (u32 i = 0; i < count; ++i) {
-            const f32 a = static_cast<f32>(i) * 2.2f + static_cast<f32>(luck % 7), out = many && count > 1 ? 0.62f * max(size.x, size.z) + 0.05f : 0.0f;
-            section.entities.push(m_things->place(which, many ? middle + Vec3{sin(a) * out, 0, cos(a) * out} : near, many ? a : yaw, Aabb::empty(), luck + i * 31u));
+            const f32 a = static_cast<f32>(i) * 2.2f + static_cast<f32>(luck % 7), out = many && count > 1 ? (which == medieval::Kind::Crate || which == medieval::Kind::Box ? 0.74f : 0.62f) * max(size.x, size.z) + 0.05f : 0.0f; // (corners need room)
+            stood.entities.push(m_things->place(which, many ? middle + Vec3{sin(a) * out, 0, cos(a) * out} : near, many ? a : yaw, Aabb::empty(), luck + i * 31u));
         }
         if (chest) { // it can be opened later: change()
-            m_chests.push(Chest{x, y, section.entities.back()});
-            if (name == "open_chest") m_things->open(section.entities.back(), 0.0f);
+            m_chests.push(Chest{x, y, stood.entities.back()});
+            if (name == "open_chest") m_things->open(stood.entities.back(), 0.0f);
         }
+        m_stood.push(move(stood));
         return;
     }
     if (const render::MeshId mesh = m_kit->drawn(cell); mesh != render::kInvalidMesh) {
@@ -789,13 +1356,13 @@ void Place::addThing(Section& section, i32 x, i32 y) {
     }
     if (const u32 kind = m_kit->kindFor(cell, luck); kind != models::kNoKind) {
         models::Wish wish;
-        wish.version = models::versionBy(kind, luck);
+        wish.version = name == "notice_board" ? 1u + luck % 2u : models::versionBy(kind, luck); // (its third stands in the woods: papers on the trunk of a dead tree)
         const Aabb box = models::boundsOf(kind, wish.version);
         const bool slim = name == "lantern_post" || name == "banner" || name == "rally_point"; // arms and cloth are above everybody
         wish.collides = !m_planning && !slim && (!passes || models::hasExtra(kind, wish.version, models::Solid)) && name != "bedroll" && name != "clay_pit";
         wish.lit = !m_planning;
         wish.ceiling = m_plan.inside || houseAt(x, y) ? tall() - 0.02f : 0.0f; // under the earth or a roof no smoke rises: models::Wish
-        section.entities.push(m_kit->library.place(kind, luck, Transform{middle + (backed && leansOn(cell) ? back * (behind + box.min.z - 0.03f) : Vec3{}), turn, Vec3{1.0f}}, wish));
+        section.entities.push(m_kit->library.place(kind, luck, Transform{middle + (backed && leansOn(cell) ? back * (behind + box.min.z - 0.03f) : Vec3{}), turn, Vec3{arch(name) ? 1.07f : 1.0f, 1.0f, 1.0f}}, wish)); // (an arch reaches into the walls beside it: no slits)
         if (slim && !passes) collide({0.2f, 1.2f, 0.2f});
     } else if (!passes) collide({1.1f, 1.0f, 0.3f});
     if (name == "warding") light({0, 1.0f, 0}, {0.55f, 0.85f, 1}, 120.0f, 6.0f);
@@ -832,52 +1399,110 @@ f32 Place::roofEdge(Vec3 place) const {
 }
 
 // The cells of the room at x, y: all that is reached from there without passing a wall or a door. False: it is no room of a house
-// but a street, a yard or a field: it reaches the edge of the plan or of the place, has more bare ground than floor, or is too large
+// but a street, a yard or a field: it reaches the edge of the plan or of the place, has more bare ground than floor, is too large,
+// or has more gaps than a quarter of its walls. Gaps count as walls where m_gaps has them. With a gap and a tree it is a yard
 bool Place::room(i32 x, i32 y, Array<u8>& seen, Array<u32>& cells) const {
     const i32 w = static_cast<i32>(m_plan.width);
     const auto index = [&](i32 ax, i32 ay) { return static_cast<u32>(ay * w + ax); };
     const auto shut = [&](i32 ax, i32 ay) { const What what = whatIs(m_plan.at(ax, ay)); return what == What::Wall || what == What::Door; };
-    u32 floors = 0, others = 0;
-    bool edge = false;
+    u32 floors = 0, others = 0, walls = 0, gaps = 0;
+    bool edge = false, grows = false;
     cells.clear();
     cells.push(index(x, y)), seen[index(x, y)] = 1;
     for (u32 i = 0; i < cells.size(); ++i) {
         const i32 cx = static_cast<i32>(cells[i]) % w, cy = static_cast<i32>(cells[i]) / w;
-        const Ground g = groundOf(m_plan.at(cx, cy));
-        const bool laid = g == Ground::Flags || g == Ground::Planks || g == Ground::Mosaic || g == Ground::Cobbles || g == Ground::Paving;
-        floors += laid, others += g != Ground::Count && !laid;
+        const What here = whatIs(m_plan.at(cx, cy));
+        const bool stands = here == What::Thing || here == What::Ornament;
+        const u32 below = stands && m_plan.underAt(cx, cy) ? m_plan.underAt(cx, cy) : m_plan.at(cx, cy); // the floor counts, not what stands on it
+        const Ground g = groundOf(below);
+        floors += laid(below), others += g != Ground::Count && !laid(below);
+        grows |= g == Ground::Grass && here == What::Thing;
         for (const auto& d : kAround) {
             const i32 nx = cx + d[0], ny = cy + d[1];
-            if (!m_plan.has(nx, ny) || whatIs(m_plan.at(nx, ny)) == What::Nothing) {
+            if (!m_plan.has(nx, ny) || whatIs(m_plan.at(nx, ny)) == What::Nothing || hidden(m_plan.at(nx, ny))) {
                 edge = true;
                 continue;
             }
-            if (seen[index(nx, ny)] || shut(nx, ny)) continue;
+            const bool gap = m_gaps[index(nx, ny)] != 0, wall = shut(nx, ny);
+            walls += wall, gaps += gap;
+            if (seen[index(nx, ny)] || wall || gap) continue;
             seen[index(nx, ny)] = 1, cells.push(index(nx, ny));
         }
     }
-    return !edge && floors > others && cells.size() <= 700;
+    return !edge && floors > others && cells.size() <= 700 && walls >= 3 * gaps && !(gaps && grows);
+}
+
+// A gap in a wall: one or two cells wide, with the wall going on at both ends, and open on both of its sides. It is no gap but an
+// alley or a narrow room, if it goes on as narrow before or behind it. Rubble is what is left of a wall that was broken
+// through: that is a gap also in a narrow room, and beside a corner that is cut off. A way out is a gate and no gap
+u32 Place::gapAt(i32 x, i32 y) const {
+    const auto shut = [&](i32 ax, i32 ay) { const What what = whatIs(m_plan.at(ax, ay)); return what == What::Wall || what == What::Door; };
+    // Trees, hedges and water stand in no wall
+    const auto open = [&](i32 ax, i32 ay) { const u32 cell = m_plan.at(ax, ay); const What what = whatIs(cell); return what == What::Floor || what == What::Ornament || (what == What::Thing && groundOf(cell) == Ground::Count); };
+    const StringView name = placeCellName(m_plan.at(x, y));
+    if (arch(name)) return 0;
+    const bool broken = name == "rubble";
+    const auto narrow = [&](i32 ax, i32 ay, i32 dx, i32 dy, bool corners) {
+        const auto ends = [&](i32 bx, i32 by) { return shut(bx, by) || (corners && (shut(bx + dy, by + dx) || shut(bx - dy, by - dx))); };
+        if (!open(ax, ay)) return false;
+        i32 wide = 1;
+        for (i32 way = 1; way >= -1; way -= 2) {
+            i32 far = 1;
+            while (far <= kGapMost && open(ax + way * dx * far, ay + way * dy * far) && !ends(ax + way * dx * far, ay + way * dy * far)) ++far, ++wide;
+            if (!ends(ax + way * dx * far, ay + way * dy * far)) return false;
+        }
+        return wide <= kGapMost;
+    };
+    for (u32 along = 1; along <= 2; ++along) {
+        const i32 dx = along == 1, dy = along == 2;
+        if (!narrow(x, y, dx, dy, broken) || shut(x + dy, y + dx) || shut(x - dy, y - dx)) continue;
+        if (broken || !(narrow(x + dy, y + dx, dx, dy, false) || narrow(x - dy, y - dx, dx, dy, false))) return along;
+    }
+    return 0;
 }
 
 // Which rooms are one house, and what its windows and doors are. Rooms that share a wall or a door are one house: from the
-// street it is one wall. Chance chooses for each house, from where its first room lies: the same plan gives the same houses
+// street it is one wall. Chance chooses for each house, from where its first room lies: the same plan gives the same houses.
+// What is open to the street through a gap in its wall is looked at again with the gap shut: a house that somebody broke into
+// stays the house it was
 void Place::findHouses() {
-    m_house.clear(), m_looks.clear();
+    m_house.clear(), m_looks.clear(), m_gaps.clear();
     if (m_plan.inside) return;
     const i32 w = static_cast<i32>(m_plan.width), h = static_cast<i32>(m_plan.height);
-    m_house.resize(m_plan.width * m_plan.height);
-    Array<u8> seen;
-    seen.resize(m_house.size());
-    for (u32 i = 0; i < m_house.size(); ++i) m_house[i] = 0, seen[i] = 0;
+    m_house.resize(m_plan.width * m_plan.height), m_gaps.resize(m_house.size());
+    Array<u8> seen, gaps;
+    seen.resize(m_house.size()), gaps.resize(m_house.size());
+    for (u32 i = 0; i < m_house.size(); ++i) m_house[i] = 0, seen[i] = 0, m_gaps[i] = 0, gaps[i] = 0;
     const auto shut = [&](i32 x, i32 y) { const What what = whatIs(m_plan.at(x, y)); return what == What::Wall || what == What::Door; };
     Array<u32> first, cells, head; // first: where each room begins. Rooms count from 1
-    head.push(0u);
-    for (i32 y = 0; y < h; ++y) {
-        for (i32 x = 0; x < w; ++x) {
-            if (seen[static_cast<u32>(y * w + x)] || shut(x, y) || whatIs(m_plan.at(x, y)) == What::Nothing || !room(x, y, seen, cells)) continue;
-            first.push(cells[0]), head.push(first.size());
-            for (const u32 c : cells) m_house[c] = first.size();
+    u32 found = 0;
+    const auto search = [&] {
+        for (i32 y = 0; y < h; ++y) {
+            for (i32 x = 0; x < w; ++x) {
+                const u32 at = static_cast<u32>(y * w + x);
+                if (seen[at] || shut(x, y) || m_gaps[at] || whatIs(m_plan.at(x, y)) == What::Nothing) continue;
+                const bool is = room(x, y, seen, cells);
+                found += is;
+                for (const u32 c : cells) {
+                    if (is) m_house[c] = found;
+                    else gaps[c] = static_cast<u8>(gapAt(static_cast<i32>(c) % w, static_cast<i32>(c) / w));
+                }
+            }
         }
+    };
+    search();
+    for (u32 i = 0; i < m_house.size(); ++i) seen[i] = m_house[i] != 0, m_gaps[i] = gaps[i];
+    search();
+    // They count from the top of the plan down, however they were found: the first room of a house names it
+    Array<u32> number;
+    number.resize(found + 1);
+    for (u32& n : number) n = 0;
+    head.push(0u);
+    for (u32 i = 0; i < m_house.size(); ++i) {
+        if (!m_house[i]) continue;
+        u32& n = number[m_house[i]];
+        if (!n) first.push(i), n = first.size(), head.push(n);
+        m_house[i] = n;
     }
     // A house is called by its first room
     const auto top = [&](u32 r) {
@@ -886,7 +1511,7 @@ void Place::findHouses() {
     };
     for (i32 y = 0; y < h; ++y) {
         for (i32 x = 0; x < w; ++x) {
-            if (!shut(x, y)) continue;
+            if (!shut(x, y) && !m_gaps[static_cast<u32>(y * w + x)]) continue;
             u32 one = 0;
             for (i32 i = 0; i < 9; ++i) {
                 u32 r = houseAt(x + i % 3 - 1, y + i / 3 - 1);
@@ -898,6 +1523,14 @@ void Place::findHouses() {
         }
     }
     for (u32& r : m_house) r = top(r);
+    // A gap between two rooms is part of the house. One in a wall that has no room behind it is none
+    for (u32 i = 0; i < m_gaps.size(); ++i) {
+        if (!m_gaps[i]) continue;
+        const i32 x = static_cast<i32>(i) % w, y = static_cast<i32>(i) / w, dx = m_gaps[i] == 2, dy = m_gaps[i] == 1;
+        const u32 one = houseAt(x - dx, y - dy), other = houseAt(x + dx, y + dy);
+        if (one && other) m_house[i] = one;
+        if ((one != 0) == (other != 0)) m_gaps[i] = 0;
+    }
     // What its walls are mostly made of, and whether it is shut with iron: a cell, a vault, a jail
     enum Made : u32 { Stone, Timber, Iron, Glass, Mades };
     struct Walls {
@@ -947,21 +1580,55 @@ Place::Look Place::lookAt(i32 x, i32 y) const {
     return look;
 }
 
+void Place::dropRoof(Roof& roof) {
+    drop(roof.entity);
+    for (const Entity e : roof.others) drop(e);
+}
+
 // Every house gets a roof that sits on its walls and rises evenly from its eaves, whatever its shape, and a ceiling below it.
 // It is one roof over all rooms of the house (findHouses()), of one covering. The roof has the thickness of what it is covered
-// with, and its edge is closed all around
+// with, and its edge is closed all around. After a change only the houses that are not as they were get another one
 void Place::buildRoofs() {
     const i32 w = static_cast<i32>(m_plan.width), h = static_cast<i32>(m_plan.height);
     Array<u8> under; // the cells of the rooms that are roofed now
     under.resize(m_plan.width * m_plan.height);
     for (u8& u : under) u = 0;
-    for (u32 house = 1; house < m_looks.size(); ++house) {
-        {
-            Array<u32> cells;
-            for (u32 c = 0; c < m_house.size(); ++c) {
-                if (m_house[c] == house) cells.push(c);
+    Array<Array<u32>> houses;
+    houses.resize(m_looks.size());
+    for (u32 c = 0; c < m_house.size(); ++c) {
+        if (m_house[c]) houses[m_house[c]].push(c);
+    }
+    // What a roof depends on
+    Array<u32> made;
+    made.resize(houses.size());
+    for (u32 house = 0; house < houses.size(); ++house) {
+        u32 sum = 2166136261u;
+        const auto mix = [&](u32 v) { sum = (sum ^ v) * 16777619u; };
+        for (const u32 c : houses[house]) {
+            mix(c), mix(StringView(placeCellName(m_plan.cells[c])) == "hearth"), mix(static_cast<u32>(m_plan.levelAt(static_cast<i32>(c) % w, static_cast<i32>(c) / w)));
+            for (const auto& d : kAround) {
+                const u32 beside = m_plan.at(static_cast<i32>(c) % w + d[0], static_cast<i32>(c) / w + d[1]);
+                mix(whatIs(beside) == What::Wall ? solid(placeCellName(beside)) ? 2u : 1u : 0u);
             }
+        }
+        made[house] = sum;
+    }
+    for (u32 i = m_roofs.size(); i-- > 0;) {
+        bool stays = false;
+        for (u32 house = 1; house < houses.size() && !stays; ++house) {
+            stays = made[house] == m_roofs[i].made && houses[house].size() == m_roofs[i].cells.size() && houses[house][0] == m_roofs[i].cells[0];
+            if (stays) houses[house].clear();
+        }
+        if (!stays) dropRoof(m_roofs[i]), m_roofs[i] = move(m_roofs.back()), m_roofs.pop();
+    }
+    for (u32 house = 1; house < houses.size(); ++house) {
+        {
+            Array<u32>& cells = houses[house];
             if (cells.empty()) continue;
+            Roof one;
+            one.made = made[house];
+            f32 foot = m_relief.floor(static_cast<i32>(cells[0]) % w, static_cast<i32>(cells[0]) / w); // the level it stands on: the highest of its rooms
+            for (const u32 c : cells) foot = max(foot, m_relief.floor(static_cast<i32>(c) % w, static_cast<i32>(c) / w));
             // Walls of stone fill their cells and stand higher; thin ones stand in the middle of theirs
             u32 thick = 0, thin = 0;
             for (const u32 c : cells) {
@@ -1017,7 +1684,7 @@ void Place::buildRoofs() {
             // The eaves reach out over the walls. From there the roof rises evenly, and its boards lie on the outer edge of the walls
             constexpr f32 kBoard = 0.04f, kLip = 0.06f, kHang = 0.1f; // the board along the eaves; how far the covering reaches over it; how far it hangs below the roof
             const f32 over = blocks ? kEaves : kEaves - 0.5f * kCell + kThin; // from the edge of the cells out to the eaves
-            const f32 eaves = tall() + (blocks ? kWallAbove : 0.0f) - look.pitch * kEaves;
+            const f32 eaves = foot + tall() + (blocks ? kWallAbove : 0.0f) - look.pitch * kEaves;
             const auto below = [&](i32 a, i32 b) { // the boards under the covering
                 const u32 i = corner(a, b);
                 return Vec3{static_cast<f32>(lx) * kCell + static_cast<f32>(a) * kStep + outs[i].x * over, eaves + (heights[i] == 0.0f ? 0.0f : look.pitch * (heights[i] * kCell + over)), static_cast<f32>(ly) * kCell + static_cast<f32>(b) * kStep + outs[i].y * over};
@@ -1073,13 +1740,13 @@ void Place::buildRoofs() {
                 const f32 fx = clamp(stack.x / kStep - static_cast<f32>(lx * kFine), 0.0f, static_cast<f32>(fw) - 0.001f), fz = clamp(stack.z / kStep - static_cast<f32>(ly * kFine), 0.0f, static_cast<f32>(fh) - 0.001f);
                 const i32 a = static_cast<i32>(fx), b = static_cast<i32>(fz);
                 const f32 high = lerp(lerp(above(a, b).y, above(a + 1, b).y, fx - static_cast<f32>(a)), lerp(above(a, b + 1).y, above(a + 1, b + 1).y, fx - static_cast<f32>(a)), fz - static_cast<f32>(b));
-                m_others.push(m_kit->library.place("Buildings/Chimney", chanceAt(cx, cy, m_plan.seed + 11), Transform{{stack.x, high - 0.55f, stack.z}, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}}, {.collides = false}));
+                one.others.push(m_kit->library.place("Buildings/Chimney", chanceAt(cx, cy, m_plan.seed + 11), Transform{{stack.x, high - 0.55f, stack.z}, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}}, {.collides = false}));
             }
             const f32 edge = look.thick - look.pitch * (kBoard + kLip) + kHang; // from the lower edge of the board to the top of the covering
             // A ceiling of boards on beams, so that nobody inside looks at the sky. It reaches to the walls: thin ones stand in the
             // middle of their cells. And it is solid: nobody jumps through it, and a camera that follows somebody in the room
             // stays below its beams and comes nearer to them instead (Engine::cameraBlocked)
-            const f32 ceiling = tall() + (blocks ? 0.25f : -0.02f), reach = blocks ? 0.0f : 0.5f * kCell - kThin;
+            const f32 ceiling = foot + tall() + (blocks ? 0.25f : -0.02f), reach = blocks ? 0.0f : 0.5f * kCell - kThin;
             for (const u32 c : cells) under[c] = 1;
             const auto roomAt = [&](u32 c, i32 dx, i32 dy) { return under[static_cast<u32>(static_cast<i32>(c) + dy * w + dx)] != 0; }; // (a room with a roof never lies at the edge of the plan)
             const auto rowsOf = [&](u32 c) { return (roomAt(c, 0, -1) ? 1u : 0u) | (roomAt(c, 0, 1) ? 2u : 0u); };
@@ -1093,15 +1760,78 @@ void Place::buildRoofs() {
                 u32 last = c;
                 while (roomAt(last, 1, 0) && rowsOf(last + 1) == rowsOf(c)) ++last;
                 const f32 end = static_cast<f32>(last % m_plan.width + 1) * kCell + (roomAt(last, 1, 0) ? 0.0f : reach);
-                m_others.push(m_engine->world().create(LocalTransform{Transform::fromTranslation({0.5f * (l + end), ceiling, 0.5f * (t + b)})}, Collider{physics::Shape::makeBox({0.5f * (end - l), 0.2f, 0.5f * (b - t)}), {}, {}, false}));
+                one.others.push(m_engine->world().create(LocalTransform{Transform::fromTranslation({0.5f * (l + end), ceiling, 0.5f * (t + b)})}, Collider{physics::Shape::makeBox({0.5f * (end - l), 0.2f, 0.5f * (b - t)}), {}, {}, false}));
             }
             for (const u32 c : cells) under[c] = 0;
-            Roof made;
-            made.edge = edge;
-            made.entity = roof.show(*m_engine, m_meshes);
-            made.cells = move(cells);
-            m_roofs.push(move(made));
+            one.edge = edge;
+            one.entity = roof.show(*m_engine, m_meshes);
+            one.cells = move(cells);
+            m_roofs.push(move(one));
         }
+    }
+}
+
+// --- What nobody has explored -------------------------------------------------------------------------------------------------------
+
+// The trees there are most of in the plan, or those that such a country has
+void Place::findWood() {
+    constexpr const char* kWood[] = {"tree", "pine", "palm", "cactus"};
+    u32 count[4] = {}, most = 0;
+    u32 cells[4];
+    for (u32 i = 0; i < 4; ++i) cells[i] = placeCell(kWood[i]);
+    for (const u8 cell : m_plan.cells) {
+        for (u32 i = 0; i < 4; ++i) count[i] += cell == cells[i];
+    }
+    for (u32 i = 1; i < 4; ++i) most = count[i] > count[most] ? i : most;
+    m_woodSeen = count[most] > 0;
+    m_wood = m_woodSeen ? placeCell(kWood[most]) : m_plan.wood ? m_plan.wood : placeCell(m_plan.around == Ground::Sand ? "cactus" : m_plan.around == Ground::Snow ? "pine" : "tree");
+}
+
+u32 Place::mistAt(i32 x, i32 y) const {
+    if (!hidden(m_plan.at(x, y))) return 0;
+    for (i32 r = 1; r <= 3; ++r) {
+        for (i32 dy = -r; dy <= r; ++dy) {
+            for (i32 dx = -r; dx <= r; ++dx) {
+                const u32 beside = m_plan.at(x + dx, y + dy);
+                if (max(abs(dx), abs(dy)) == r && whatIs(beside) != What::Nothing && !hidden(beside)) return static_cast<u32>(r);
+            }
+        }
+    }
+    return 0;
+}
+
+// Fog stands over the first rows of it, near whoever is seen. When a cell opens its fog is not cut off: it is no longer fed,
+// and thins out over some seconds
+void Place::updateMist(f32 dt, Vec3 seen) {
+    if ((m_mistDue -= dt) > 0.0f || (!m_misty && m_mists.empty())) return;
+    m_mistDue = 0.4f;
+    constexpr f32 kNear = 66.0f, kLeft = 74.0f, kAll = 34.0f; // m: from here on it has fog, up to there it keeps it; farther off than the last, every other cell is enough
+    const auto lift = [&](const Mist& mist) {
+        if (mist.on && mist.effect != render::kInvalidEffect) m_engine->effects().stop(mist.effect);
+    };
+    if (m_mistStale) { // a cell has opened: others are at the edge now
+        m_mistStale = false;
+        const Array<Mist> before = move(m_mists);
+        m_mists.clear();
+        for (i32 y = 0; y < static_cast<i32>(m_plan.height); ++y) {
+            for (i32 x = 0; x < static_cast<i32>(m_plan.width); ++x) {
+                if (const u32 deep = mistAt(x, y); deep == 1 || deep == 2) m_mists.push(Mist{x, y, render::kInvalidEffect, false});
+            }
+        }
+        u32 at = 0; // both go row after row
+        for (const Mist& old : before) {
+            while (at < m_mists.size() && (m_mists[at].y < old.y || (m_mists[at].y == old.y && m_mists[at].x < old.x))) ++at;
+            if (at < m_mists.size() && m_mists[at].x == old.x && m_mists[at].y == old.y) m_mists[at] = old;
+            else lift(old);
+        }
+    }
+    for (Mist& mist : m_mists) {
+        const Vec3 m = at(mist.x, mist.y);
+        const f32 off = length(Vec2{m.x - seen.x, m.z - seen.z});
+        if (mist.on && off > kLeft) lift(mist), mist.on = false;
+        if (mist.on || off > kNear || ((mist.x + mist.y) % 2 && off > kAll)) continue;
+        mist.on = true;
+        mist.effect = m_engine->headless() ? render::kInvalidEffect : m_engine->effects().play(m_kit->mist, Mat4::translation(m), chanceAt(mist.x, mist.y, m_plan.seed + 23));
     }
 }
 
@@ -1111,6 +1841,10 @@ void Place::update(f32 dt, Span<const Vec3> walkers, Vec3 seen) {
     ecs::World& world = m_engine->world();
     for (u32 i = 0; i < m_sections.size(); ++i) {
         if (m_sections[i].stale) buildSection(i % m_across, i / m_across);
+    }
+    updateMist(dt, seen);
+    for (u32 i = m_retired.size(); i-- > 0;) {
+        if (m_retired[i].frames-- == 0) m_retired.removeAtSwap(i);
     }
     // What is only planned hovers a little, so that nobody takes it for the thing itself
     for (const Plan& plan : m_plans) {
@@ -1218,11 +1952,16 @@ bool Place::clearLine(Vec3 from, Vec3 to, f32 radius) const {
     if (far < 0.05f) return true;
     const Vec3 step = Vec3{way.x, 0, way.z} * (0.5f / far), side = Vec3{-way.z, 0, way.x} * (radius / far);
     const u32 count = static_cast<u32>(far / 0.5f) + 1;
+    i32 last[2][2] = {}; // the cells before, on both sides
     for (u32 i = 0; i <= count; ++i) {
         const Vec3 p = from + step * min(static_cast<f32>(i), far / 0.5f);
         for (u32 k = 0; k < 2; ++k) {
             const Vec3 q = p + side * (k ? 1.0f : -1.0f);
             const i32 x = static_cast<i32>(floor(q.x / kCell)), y = static_cast<i32>(floor(q.z / kCell));
+            if (!m_relief.flat()) { // over no ledge, and not along the low wall beside stairs
+                if (m_relief.onCheek(q.x, q.z) || (i && (last[k][0] != x || last[k][1] != y) && !m_relief.passes(last[k][0], last[k][1], x, y))) return false;
+                last[k][0] = x, last[k][1] = y;
+            }
             if (open(x, y)) {
                 if (whatIs(m_plan.at(x, y)) != What::Door) continue;
                 // Through the opening, not through its frame
@@ -1238,7 +1977,7 @@ bool Place::clearLine(Vec3 from, Vec3 to, f32 radius) const {
     return true;
 }
 
-void Place::find(Route& route, i32 fx, i32 fy, i32 tx, i32 ty, Vec3 to) {
+void Place::find(Route& route, i32 fx, i32 fy, i32 tx, i32 ty, Vec3 to, bool asNear) {
     // A*: along the grid, and slantwise where both sides are free
     struct Node {
         u32 cell;
@@ -1270,16 +2009,22 @@ void Place::find(Route& route, i32 fx, i32 fy, i32 tx, i32 ty, Vec3 to) {
     const u32 start = static_cast<u32>(fy) * w + static_cast<u32>(fx), goal = static_cast<u32>(ty) * w + static_cast<u32>(tx);
     best[start] = 0.0f, from[start] = start;
     push({start, guess(fx, fy)});
-    route.points.clear();
+    route.points.clear(), route.ends = false;
+    u32 nearest = start; // to the goal, of all that can be reached
+    f32 left = guess(fx, fy);
     while (!heap.empty()) {
         const Node node = pop();
         if (node.cell == goal) break;
         const i32 x = static_cast<i32>(node.cell % w), y = static_cast<i32>(node.cell / w);
         if (node.cost > best[node.cell] + guess(x, y) + 1e-3f) continue;
+        if (const f32 off = guess(x, y); off < left) left = off, nearest = node.cell;
         for (i32 dy = -1; dy <= 1; ++dy) {
             for (i32 dx = -1; dx <= 1; ++dx) {
                 if ((dx == 0 && dy == 0) || !open(x + dx, y + dy)) continue;
                 if (dx != 0 && dy != 0 && (!open(x + dx, y) || !open(x, y + dy) || whatIs(m_plan.at(x + dx, y + dy)) == What::Door || whatIs(m_plan.at(x, y)) == What::Door)) continue;
+                if (!m_relief.passes(x, y, x + dx, y + dy)) continue;
+                // Slantwise past a ledge or stairs a body catches on them
+                if (!m_relief.flat() && dx != 0 && dy != 0 && (m_relief.way(x, y) >= 0 || m_relief.way(x + dx, y + dy) >= 0 || !m_relief.passes(x, y, x + dx, y) || !m_relief.passes(x + dx, y, x + dx, y + dy) || !m_relief.passes(x, y, x, y + dy) || !m_relief.passes(x, y + dy, x + dx, y + dy))) continue;
                 const u32 next = static_cast<u32>(y + dy) * w + static_cast<u32>(x + dx);
                 const f32 cost = best[node.cell] + (dx != 0 && dy != 0 ? 1.41f : 1.0f);
                 if (cost >= best[next]) continue;
@@ -1288,27 +2033,29 @@ void Place::find(Route& route, i32 fx, i32 fy, i32 tx, i32 ty, Vec3 to) {
             }
         }
     }
-    if (best[goal] > 1e8f) return;
+    route.ends = best[goal] > 1e8f;
+    if (route.ends && !asNear) return;
     Array<Vec3> back;
-    back.push(to);
-    for (u32 c = goal; c != start; c = from[c]) back.push(at(static_cast<i32>(c % w), static_cast<i32>(c / w)));
+    if (!route.ends) back.push(to);
+    else if (nearest == start) back.push(at(fx, fy));
+    for (u32 c = route.ends ? nearest : goal; c != start; c = from[c]) back.push(at(static_cast<i32>(c % w), static_cast<i32>(c / w)));
     for (u32 i = back.size(); i-- > 0;) route.points.push(back[i]);
 }
 
-Vec3 Place::way(u32 who, Vec3 from, Vec3 to, f32 radius) {
+Vec3 Place::way(u32 who, Vec3 from, Vec3 to, f32 radius, bool asNear) {
     const u32 here = m_homes.at(from), there = m_homes.at(to);
     Vec3 next = to;
     if (here != models::Houses::kNone) { // through its rooms, or out of the door
         if (m_homes.way(here, from, here == there ? to : m_homes.gate(here), next)) return next;
         return here == there ? to : m_homes.gate(here);
     }
-    if (there == models::Houses::kNone) return wayByCells(who, from, to, radius);
+    if (there == models::Houses::kNone) return wayByCells(who, from, to, radius, asNear);
     const Vec3 gate = m_homes.gate(there);
     if (length(Vec3{gate.x - from.x, 0, gate.z - from.z}) < 0.8f && m_homes.way(there, from, to, next)) return next;
-    return wayByCells(who, from, gate, radius);
+    return wayByCells(who, from, gate, radius, asNear);
 }
 
-Vec3 Place::wayByCells(u32 who, Vec3 from, Vec3 to, f32 radius) {
+Vec3 Place::wayByCells(u32 who, Vec3 from, Vec3 to, f32 radius, bool asNear) {
     if (clearLine(from, to, radius)) return to;
     i32 fx, fy, tx, ty;
     cellAt(from, fx, fy), cellAt(to, tx, ty);
@@ -1318,9 +2065,11 @@ Vec3 Place::wayByCells(u32 who, Vec3 from, Vec3 to, f32 radius) {
     }
     if (!route) m_routes.emplace(), route = &m_routes.back(), route->who = who, route->toX = -1;
     if (route->toX != tx || route->toY != ty || route->age > 1.2f || (route->fromX != fx && route->fromY != fy && route->points.empty())) {
-        if (route->toX != tx || route->toY != ty || route->age > 1.2f) find(*route, fx, fy, tx, ty, to);
+        if (route->toX != tx || route->toY != ty || route->age > 1.2f) find(*route, fx, fy, tx, ty, to, asNear);
         route->toX = tx, route->toY = ty, route->fromX = fx, route->fromY = fy, route->age = 0.0f;
     }
+    // As near as one gets: they stand there, with room for others who came along
+    if (route->ends && !route->points.empty() && distance(Vec3{route->points.back().x, 0, route->points.back().z}, Vec3{from.x, 0, from.z}) < 1.7f) return from;
     // The farthest place on it that can be reached without a turn
     for (u32 i = route->points.size(); i-- > 0;) {
         if (clearLine(from, route->points[i], radius)) return route->points[i];
@@ -1345,7 +2094,14 @@ bool Place::sees(Vec3 from, Vec3 to) const {
         const i32 x = static_cast<i32>(floor(p.x / kCell)), y = static_cast<i32>(floor(p.z / kCell));
         const u32 cell = m_plan.at(x, y);
         const What what = whatIs(cell);
-        if (what == What::Nothing) return false;
+        if (what == What::Nothing || hidden(cell)) return false;
+        if (p.y + 0.3f < m_relief.at(p.x, p.z)) return false; // a hill or a ledge is between them
+        // Two walls that are joined at the nearest corner of the cells: the piece between them reaches over that corner
+        const i32 cx = static_cast<i32>(floor(p.x / kCell + 0.5f)), cy = static_cast<i32>(floor(p.z / kCell + 0.5f));
+        for (i32 down = -1; down <= 1; down += 2) { // down to the right, and down to the left
+            const f32 dx = p.x - static_cast<f32>(cx) * kCell, dz = p.z - static_cast<f32>(cy) * kCell;
+            if (abs(dx - static_cast<f32>(down) * dz) < 0.55f && joinsAtCorner(down > 0 ? cx - 1 : cx, cy - 1, down, 1)) return false;
+        }
         if (what == What::Wall) {
             if (m_plan.inside || solid(placeCellName(cell))) return false;
             const Vec3 m = at(x, y);

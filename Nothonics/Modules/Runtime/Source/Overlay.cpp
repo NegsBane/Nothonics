@@ -29,6 +29,50 @@ void Overlay::update(ecs::World& world, f32 dt) {
     });
 }
 
+bool Overlay::edgeOf(const Engine& engine, Vec3 at, Vec2 screen, const ui::Rect& free, Vec2& pixel, Vec2& toward) {
+    const Vec2 middle = screen * 0.5f;
+    if (engine.pixelOf(at, pixel)) {
+        const Vec2 off = pixel - middle;
+        toward = length(off) > 1e-3f ? off / length(off) : Vec2{0, -1};
+        if (abs(off.x) <= 0.96f * middle.x && abs(off.y) <= 0.96f * middle.y) return true;
+    }
+    // To the right and up as the camera has them: that is right for what is behind it, too
+    const Vec2 low = free.min * screen, high = free.max * screen, from{clamp(middle.x, low.x, high.x), 0.5f * (low.y + high.y)};
+    Ray eye;
+    if (!engine.rayThrough(middle, eye)) return pixel = from, toward = {0, -1}, false;
+    const Vec3 to = at - eye.origin, right = engine.screenRight(), up = cross(right, eye.direction);
+    Vec2 way{dot(to, right), -dot(to, up)};
+    if (dot(to, eye.direction) < 0.0f && abs(way.x) < 1e-3f * length(to)) way.x = 1e-3f * length(to); // right behind: one way or the other
+    const f32 size = length(way);
+    toward = size > 1e-5f ? way / size : Vec2{0, 1};
+    const f32 aside = toward.x > 0.0f ? high.x : low.x;
+    const f32 across = (aside - from.x) / (abs(toward.x) > 1e-4f ? toward.x : 1e-4f), down = ((toward.y > 0.0f ? high.y : low.y) - from.y) / (abs(toward.y) > 1e-4f ? toward.y : 1e-4f);
+    pixel = from + toward * min(abs(across), abs(down));
+    if (toward.y > 0.0f && abs(down) < abs(across)) pixel.x = aside;
+    return false;
+}
+
+void Overlay::drawEdgeMark(const Engine& engine, ui::DrawList& list, const ui::FontFamily& family, Vec3 at, StringView text, Vec2 screen, const EdgeMarkStyle& style) {
+    Vec2 pixel, toward;
+    const bool within = edgeOf(engine, at, screen, style.free, pixel, toward);
+    if (within && !style.always) return;
+    const f32 unit = screen.y / 1080.0f, size = max(style.size * unit, 13.0f); // (to be read in a small window, too)
+    const ui::Color color = style.color.faded(style.alpha), dark = ui::Color::hex(0x14100A, 190).faded(style.alpha);
+    if (within) { // over it: the arrow points down at it
+        toward = {0, 1}, pixel.y -= 30.0f * unit;
+        pixel = clamp(pixel, style.free.min * screen, style.free.max * screen);
+    }
+    // An open arrow, with a dark edge for bright skies and snow
+    const Vec2 side{-toward.y, toward.x}, tip = pixel + toward * (9.0f * unit), a = pixel - toward * (3.0f * unit) + side * (11.0f * unit), b = pixel - toward * (3.0f * unit) - side * (11.0f * unit);
+    const Vec2 corners[] = {a, tip, b};
+    list.lines(corners, dark, 7.0f * unit), list.lines(corners, color, 3.2f * unit);
+    if (text.empty()) return;
+    // The words are on the side of the middle of the picture
+    const Vec2 from = pixel - toward * (24.0f * unit);
+    const bool aside = pixel.x < 0.35f * screen.x || pixel.x > 0.65f * screen.x, flat = aside || abs(toward.x) > 0.5f, toRight = aside ? pixel.x > 0.5f * screen.x : toward.x > 0.0f;
+    ui::drawLabel(list, family, flat ? from : from - Vec2{0, toward.y * 6.0f * unit}, size, text, color, !flat ? ui::TextAlign::Center : toRight ? ui::TextAlign::Right : ui::TextAlign::Left);
+}
+
 void Overlay::draw(Engine& engine, ui::DrawList& list, const ui::FontFamily& family, Vec2 screen) {
     const f32 unit = screen.y / 1080.0f;
     Ray eye;

@@ -251,6 +251,22 @@ EffectDesc makeRedBurst() {
     return effect;
 }
 
+EffectDesc makeFogBank(f32 wide, bool parting) {
+    constexpr LinearColor kFog{0.6f, 0.61f, 0.6f, 0};
+    const auto thick = [&](f32 alpha) { return LinearColor{kFog.r, kFog.g, kFog.b, alpha}; };
+    const Colors stands[] = {{0, thick(0)}, {0.25f, thick(0.62f)}, {0.75f, thick(0.62f)}, {1, thick(0)}}, lifts[] = {{0, thick(0.7f)}, {0.25f, thick(0.5f)}, {1, thick(0)}};
+    EffectDesc effect;
+    effect.loops = !parting;
+    EffectEmitter& fog = effect.emitters.emplace();
+    if (parting) fog.bursts.push({0.0f, 5}), fog.lifetime = {2.2f, 4.0f}, fog.color.set(lifts), fog.gravity = {0, 0.12f, 0};
+    else fog.rate = 0.5f, fog.duration = 10.0f, fog.lifetime = {8.0f, 12.0f}, fog.color.set(stands), fog.gravity = {};
+    fog.capacity = 9, fog.shape = EffectShape::Box, fog.offset = {0, 1.8f, 0}, fog.extent = {wide * 0.42f, 1.5f, wide * 0.42f}, fog.spread = kPi, fog.speed = {0.02f, 0.12f};
+    fog.size = {wide * 1.5f, wide * 1.9f}, fog.spin = {-0.04f, 0.04f}, fog.turbulence = 0.03f, fog.turbulenceScale = 4.0f;
+    fog.additive = false, fog.lit = true, fog.softness = 1.6f;
+    if (parting) fog.bursts[0].count = 9, fog.offset.y = 3.4f, fog.extent.y = 3.2f; // up into the trees: what changes there does so behind it
+    return effect;
+}
+
 EffectDesc makeSwirl() {
     EffectDesc effect;
     effect.loops = true;

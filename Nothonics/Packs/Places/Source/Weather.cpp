@@ -7,7 +7,7 @@ namespace nt::packs::places {
 render::ParticleEmitterDesc weatherOf(Falling what, f32 strength) {
     render::ParticleEmitterDesc d;
     const f32 slant = clamp(strength - 1.0f, 0.0f, 1.5f);
-    d.radius = 10.0f, d.softness = 0.2f, d.additive = false, d.lit = true, d.intensity = 1.0f;
+    d.radius = 10.0f, d.softness = 0.2f, d.nearFade = 2.0f, d.additive = false, d.lit = true, d.intensity = 1.0f;
     d.direction = normalize(Vec3{0.25f * slant, -1, 0.12f * slant});
     if (what == Falling::Snow) {
         d.rate = 2600.0f * strength, d.speedMin = 1.6f, d.speedMax = 2.6f + slant * 3.0f, d.spread = 0.5f, d.drag = 0.0f, d.gravity = {0.5f * slant, 0, 0.3f * slant};

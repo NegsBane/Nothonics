@@ -246,6 +246,23 @@ NT_TEST(Narrowphase, ManifoldsSupportFaces) {
 
 // --- Dynamics ---------------------------------------------------------------------------------------------
 
+// Of many points four are kept, and among them those that touch: not only the ones farthest out, which may hang in the air
+NT_TEST(Narrowphase, WhatIsKeptOfAContactCarries) {
+    collision::ManifoldSet set;
+    const auto foot = [&](f32 x, const f32 (&gaps)[4]) {
+        collision::Manifold m;
+        m.normal = {0, 1, 0}, m.count = 4;
+        for (u32 i = 0; i < 4; ++i) m.points[i] = {{x + (i & 1 ? 0.2f : -0.2f), 0, i & 2 ? 0.5f : -0.5f}, gaps[i]};
+        set.add(m);
+    };
+    foot(-1.0f, {-0.002f, 0.004f, 0.004f, -0.001f}); // each foot stands on two of its corners
+    foot(1.0f, {-0.001f, 0.004f, 0.004f, -0.001f});
+    NT_REQUIRE(set.count == 1 && set.items[0].count == 4);
+    u32 left = 0, right = 0;
+    for (const collision::ManifoldPoint& p : set.items[0].points) left += p.position.x < 0.0f && p.separation <= 0.0f, right += p.position.x > 0.0f && p.separation <= 0.0f;
+    NT_EXPECT(left >= 1 && right >= 2);
+}
+
 NT_TEST(RigidBody, EveryShapeComesToRestOnTheGround) {
     World world;
     addGround(world);
@@ -282,6 +299,35 @@ NT_TEST(RigidBody, ATowerOfTenBoxesStands) {
         NT_EXPECT_NEAR(p.y, 0.5f + static_cast<f32>(i), 0.02f);
         NT_EXPECT(abs(p.x) < 0.01f && abs(p.z) < 0.01f);
         NT_EXPECT(!world.awake(boxes[i]));
+    }
+}
+
+// The feet of a table that somebody made by hand are not quite even. It stands on those that touch, and falls asleep; it does not
+// tip from one to the other for ever and wander off over the floor
+NT_TEST(RigidBody, TablesWithUnevenFeetStandStill) {
+    Pcg32 random(7);
+    for (u32 trial = 0; trial < 24; ++trial) {
+        World world;
+        addGround(world);
+        CompoundData table;
+        table.add(Shape::makeBox(Vec3{0.95f, 0.04f, 0.45f}), Pose{{0, 0.72f, 0}, {}});
+        ConvexHullData legs[4];
+        for (u32 leg = 0; leg < 4; ++leg) { // each foot has eight corners, up to three millimeters apart
+            Array<Vec3> points;
+            for (u32 i = 0; i < 8; ++i) {
+                const f32 a = static_cast<f32>(i) * kTwoPi / 8.0f;
+                points.push(Vec3{0.06f * cos(a), random.nextFloat(0.0f, 0.003f), 0.22f * sin(a)}), points.push(Vec3{0.04f * cos(a), 0.7f, 0.04f * sin(a)});
+            }
+            NT_REQUIRE(legs[leg].build(points.span()));
+            table.add(Shape::makeConvexHull(legs[leg]), Pose{{leg & 1 ? 0.8f : -0.8f, 0, leg & 2 ? 0.2f : -0.2f}, {}});
+        }
+        table.finish();
+        const BodyId id = addBody(world, Shape::makeCompound(table), {0, 0.002f, 0}, 80.0f, Quat::fromAxisAngle({0, 1, 0}, random.nextFloat(0.0f, 3.0f)));
+        run(world, 3.0f);
+        const Vec3 stood = world.position(id);
+        NT_EXPECT(length(Vec3{stood.x, 0, stood.z}) < 0.01f);
+        run(world, 60.0f);
+        NT_EXPECT(!world.awake(id) && distance(world.position(id), stood) < 1e-4f);
     }
 }
 
@@ -805,7 +851,7 @@ NT_TEST(Determinism, SameResultWithAnyThreadCountAndAfterRewinding) {
     }
     NT_EXPECT(serial.statistics().largestIsland > 512u); // large enough to be solved by color
     const u64 expected = serial.stateHash();
-    NT_EXPECT_EQ(expected, 16546116451306702567ull); // the same on every platform; changes when the simulation does
+    NT_EXPECT_EQ(expected, 11725259138973130212ull); // the same on every platform; changes when the simulation does
 #ifdef NT_TEST_JOBS
     jobs::initialize();
     desc.multithreaded = true;

@@ -89,6 +89,8 @@ struct alignas(16) AtmosphereParams {
     Vec4 sunColor;
     Vec4 skybox;
     Vec4 skyboxTint;
+    Vec4 other;
+    Vec4 otherColor;
 };
 
 struct alignas(16) TonemapParams {

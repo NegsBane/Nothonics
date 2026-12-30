@@ -15,6 +15,8 @@ struct AtmosphereParams {
     float4 sunColor;           // rgb, angular radius (w)
     float4 skybox;             // intensity (0: none), sine and cosine of its rotation, mip level of the environment
     float4 skyboxTint;         // rgb, whether the ground below the horizon shows (w)
+    float4 other;              // a second light of the sky, as `sun`: the moon while the sun sets. 0 lux: none
+    float4 otherColor;
 };
 [[vk::binding(0, 2)]] ConstantBuffer<AtmosphereParams> gAtmosphere;
 [[vk::binding(1, 2)]] Texture2D<float4> gTransmittanceLut;
@@ -239,8 +241,11 @@ void skyViewLut(uint3 id : SV_DispatchThreadID) {
     const float2 uv = (float2(id.xy) + 0.5) / float2(kSkyViewSize);
     const float3 origin = viewPosition();
     const float3 direction = skyViewDirection(uv);
+    // For one lux of the brighter light
     float3 transmittance;
-    const float3 luminance = integrateScattering(origin, direction, gAtmosphere.sun.xyz, 30, transmittance);
+    const float most = max(gAtmosphere.sun.w, gAtmosphere.other.w);
+    float3 luminance = integrateScattering(origin, direction, gAtmosphere.sun.xyz, 30, transmittance);
+    if (gAtmosphere.other.w > 0.0) luminance = (luminance * gAtmosphere.sun.w + integrateScattering(origin, direction, gAtmosphere.other.xyz, 30, transmittance) * gAtmosphere.other.w) / most;
     gLutOut.Store(id.xy, float4(luminance, 1.0));
 }
 
@@ -252,21 +257,21 @@ float3 skyboxRadiance(float3 direction, float level) {
     return gSkybox.SampleLevel(gLinearClamp, d, level).rgb * gAtmosphere.skyboxTint.rgb * gAtmosphere.skybox.x;
 }
 
-// Sky radiance in a world direction (the skybox, or the sky-view LUT + sun disc).
+float3 disc(float3 origin, float3 direction, float4 light, float4 color) {
+    const float cosAngle = dot(direction, light.xyz);
+    const float cosRadius = cos(color.w);
+    if (light.w <= 0.0 || cosAngle <= cosRadius || raySphere(origin, direction, bottomRadius()) >= 0.0) return float3(0.0);
+    const float edge = saturate((cosAngle - cosRadius) / (1.0 - cosRadius) * 8.0); // soft limb
+    return color.rgb * light.w * transmittanceToTop(origin.y, direction.y) * gAtmosphere.radii.w * edge;
+}
+
+// Sky radiance in a world direction (the skybox, or the sky-view LUT + the discs of sun and moon).
 float3 skyRadiance(float3 direction, bool sunDisc) {
     if (hasSkybox()) return skyboxRadiance(direction, sunDisc ? 0.0 : gAtmosphere.skybox.w);
     const float3 origin = viewPosition();
     const float2 uv = skyViewUv(direction);
-    float3 radiance = gSkyViewLut.SampleLevel(gLinearClamp, uv, 0).rgb * gAtmosphere.sun.w;
-    if (sunDisc) {
-        const float cosAngle = dot(direction, gAtmosphere.sun.xyz);
-        const float cosRadius = cos(gAtmosphere.sunColor.w);
-        if (cosAngle > cosRadius && raySphere(origin, direction, bottomRadius()) < 0.0) {
-            const float3 sunTransmittance = transmittanceToTop(origin.y, direction.y);
-            const float edge = saturate((cosAngle - cosRadius) / (1.0 - cosRadius) * 8.0); // soft limb
-            radiance += gAtmosphere.sunColor.rgb * gAtmosphere.sun.w * sunTransmittance * gAtmosphere.radii.w * edge;
-        }
-    }
+    float3 radiance = gSkyViewLut.SampleLevel(gLinearClamp, uv, 0).rgb * max(gAtmosphere.sun.w, gAtmosphere.other.w);
+    if (sunDisc) radiance += disc(origin, direction, gAtmosphere.sun, gAtmosphere.sunColor) + disc(origin, direction, gAtmosphere.other, gAtmosphere.otherColor);
     return radiance;
 }
 
@@ -341,7 +346,8 @@ void captureSky(uint3 id : SV_DispatchThreadID) {
     if (direction.y < 0.0 && !hasSkybox()) {
         const float3 origin = viewPosition();
         const float3 sunTransmittance = transmittanceToTop(origin.y, gAtmosphere.sun.y);
-        const float3 ground = gAtmosphere.groundAlbedo.rgb / kPi * gAtmosphere.sun.w * sunTransmittance * saturate(gAtmosphere.sun.y);
+        float3 ground = gAtmosphere.groundAlbedo.rgb / kPi * gAtmosphere.sun.w * sunTransmittance * saturate(gAtmosphere.sun.y);
+        if (gAtmosphere.other.w > 0.0) ground += gAtmosphere.groundAlbedo.rgb / kPi * gAtmosphere.other.w * transmittanceToTop(origin.y, gAtmosphere.other.y) * saturate(gAtmosphere.other.y);
         radiance = lerp(radiance, ground * 0.5 + radiance * 0.5, saturate(-direction.y * 20.0));
     }
     gCubeOut.Store(id, float4(min(radiance, 65000.0), 1.0)); // more would be infinite in this format

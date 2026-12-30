@@ -45,6 +45,10 @@ Binding& Action::bindStick(Control x, Control y) {
 }
 
 void Action::setState(f32 value, Vec2 vector, bool down, f64 deltaSeconds) {
+    if (m_waits) {
+        m_waits = down;
+        value = 0, vector = {}, down = false;
+    }
     m_pressed = down && !m_down;
     m_released = !down && m_down;
     m_held = down ? (m_pressed ? 0.0f : m_held + static_cast<f32>(deltaSeconds)) : 0.0f;
@@ -55,6 +59,7 @@ void Action::setState(f32 value, Vec2 vector, bool down, f64 deltaSeconds) {
 
 void Action::resetState() {
     m_released = m_down;
+    m_waits = false;
     m_pressed = false;
     m_down = false;
     m_value = 0;

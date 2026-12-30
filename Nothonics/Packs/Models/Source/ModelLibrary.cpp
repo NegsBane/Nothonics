@@ -54,6 +54,7 @@ u32 colorFor(StringView base, StringView slot, u32 luck) {
     const u32 chance = mixLuck(luck, hashOf(slot));
     const auto of = [&](Span<const u32> colors) { return colors[chance % static_cast<u32>(colors.size())]; };
     if (base == "Glow") return 0xFFC98A;
+    if (base == "Glass" && slot == "dark") return 0x1C2429; // a window with nobody behind it, by day
     if (base == "Glass" || base == "CrystalClear") return slot == "glass" || slot == "light" ? 0xDDE8E0 : of(kGlasses);
     if (base == "Plants_Bloom" || base == "Plants_Blossom") return slot == "fruit" ? 0xC8402E : of(kBlossoms);
     if (base == "Plants_Mushroom") return of(kCaps);
@@ -119,13 +120,13 @@ u32 versionBy(u32 kind, u32 luck) { return kind < kKindCount ? 1u + mixLuck(luck
 
 // --- Materials ----------------------------------------------------------------------------------------------------------
 
-render::MaterialId ModelLibrary::material(StringView name, u32 color) {
+render::MaterialId ModelLibrary::material(StringView name, u32 color, u32 leaves) {
     if (!m_engine || m_engine->headless()) return {};
     for (const Paint& paint : m_paints) {
-        if (paint.color == color && paint.name.view() == name) return paint.id;
+        if (paint.color == color && paint.leaves == leaves && paint.name.view() == name) return paint.id;
     }
     Paint& paint = m_paints.emplace();
-    paint.name = String(name), paint.color = color;
+    paint.name = String(name), paint.color = color, paint.leaves = leaves;
     render::MaterialDesc plain; // until the pictures are there
     plain.baseColor = times(colorFromHex(color), {0.4f, 0.38f, 0.35f, 1}), plain.roughness = 0.9f;
     paint.id = m_engine->scene().addMaterial(plain);
@@ -142,10 +143,33 @@ render::MaterialId ModelLibrary::materialFor(StringView named, u32 luck, Span<co
     return material(base, colorFor(base, slot, luck));
 }
 
+// What a picture of leaves has to be multiplied with to be white. Each has greens of its own: one factor for all of them would
+// make lilac of the firs, whose needles are nearly white already. False: snow does not lie on it (hair, feathers, a web)
+static bool whitened(StringView name, u32 leaves, LinearColor& by) {
+    static constexpr struct {
+        const char* name;
+        f32 r, g, b; // the mean of what is not a hole in it, linear
+    } kLeaves[] = {{"Plants_Bare", 0.196f, 0.204f, 0.14f}, {"Plants_BeechLeaf", 0.137f, 0.249f, 0.068f}, {"Plants_BirchLeaf", 0.17f, 0.295f, 0.087f}, {"Plants_Bloom", 0.524f, 0.26f, 0.307f},
+                   {"Plants_Blossom", 0.623f, 0.473f, 0.539f}, {"Plants_BushLeaf", 0.144f, 0.239f, 0.062f}, {"Plants_Cactus", 0.207f, 0.278f, 0.122f}, {"Plants_CedarNeedle", 0.076f, 0.114f, 0.066f},
+                   {"Plants_Climber", 0.164f, 0.233f, 0.058f}, {"Plants_Crop", 0.192f, 0.302f, 0.119f}, {"Plants_Frond", 0.178f, 0.23f, 0.062f}, {"Plants_FruitLeaf", 0.14f, 0.251f, 0.07f},
+                   {"Plants_Grain", 0.375f, 0.296f, 0.125f}, {"Plants_Grass", 0.211f, 0.267f, 0.077f}, {"Plants_Heath", 0.275f, 0.215f, 0.188f}, {"Plants_Herb", 0.201f, 0.248f, 0.145f},
+                   {"Plants_OakLeaf", 0.13f, 0.236f, 0.063f}, {"Plants_PalmLeaf", 0.193f, 0.191f, 0.07f}, {"Plants_PineNeedle", 0.099f, 0.142f, 0.066f}, {"Plants_Reed", 0.213f, 0.229f, 0.089f},
+                   {"Plants_SnowNeedle", 0.452f, 0.488f, 0.501f}, {"Plants_SpruceNeedle", 0.058f, 0.094f, 0.045f}, {"Plants_WillowLeaf", 0.233f, 0.285f, 0.084f}};
+    constexpr f32 kWhite[] = {0.56f, 0.59f, 0.62f}; // as snow in the shade of itself
+    // Of the picture of all trees far away, what belongs to one sort of them: broad leaves, willows and palms, needles, bare
+    // trees, and firs that have snow on them already
+    static constexpr f32 kFar[ModelLibrary::kLeaves][3] = {{0.136f, 0.174f, 0.088f}, {0.103f, 0.18f, 0.051f}, {0.16f, 0.187f, 0.058f}, {0.06f, 0.088f, 0.046f}, {0.126f, 0.119f, 0.087f}, {0.304f, 0.33f, 0.337f}};
+    if (name == "Plants_TreesFar") return by = {kWhite[0] / kFar[leaves][0], kWhite[1] / kFar[leaves][1], kWhite[2] / kFar[leaves][2], 1}, true;
+    for (const auto& leaf : kLeaves) {
+        if (name == leaf.name) return by = {kWhite[0] / leaf.r, kWhite[1] / leaf.g, kWhite[2] / leaf.b, 1}, true;
+    }
+    return false;
+}
+
 void ModelLibrary::paint(const Paint& paint) {
     render::MaterialDesc desc = paint.file.get()->desc;
     LinearColor tint = colorFromHex(paint.color);
-    if (m_frost > 0.0f && desc.leaf) tint = {lerp(tint.r, 3.4f, m_frost), lerp(tint.g, 2.6f, m_frost), lerp(tint.b, 5.0f, m_frost), 1}; // green becomes white
+    if (LinearColor white; m_frost > 0.0f && whitened(paint.name.view(), paint.leaves, white)) tint = {lerp(tint.r, white.r, m_frost), lerp(tint.g, white.g, m_frost), lerp(tint.b, white.b, m_frost), 1};
     desc.baseColor = times(desc.baseColor, tint);
     if (desc.emissiveTexture == render::kNoTexture) desc.emissive = times(desc.emissive, tint); // a picture of what glows has its own colors
     for (const Shine& shine : m_shines) {
@@ -159,7 +183,7 @@ void ModelLibrary::frost(f32 much) {
     if (abs(much - m_frost) < 0.004f) return;
     m_frost = much;
     for (const Paint& paint : m_paints) {
-        if (paint.ready && paint.file.get() && paint.file.get()->desc.leaf) this->paint(paint);
+        if (LinearColor white; paint.ready && paint.file.get() && whitened(paint.name.view(), paint.leaves, white)) this->paint(paint);
     }
 }
 
@@ -176,10 +200,32 @@ void ModelLibrary::shine(StringView material, f32 much) {
     }
 }
 
-Array<render::MaterialId> ModelLibrary::looksOf(const Model& model, u32 luck, Span<const Tint> tints) {
+u32 ModelLibrary::leavesOf(StringView kind) {
+    static constexpr struct {
+        const char* kind;
+        u32 leaves;
+    } kTrees[] = {{"Oak", 1}, {"Beech", 1}, {"Birch", 1}, {"FruitTree", 1}, {"OrnamentalTree", 1}, {"Willow", 2}, {"Palm", 2}, {"Pine", 3}, {"Spruce", 3}, {"Cedar", 3}, {"SwampTree", 4}, {"DeadTree", 4}, {"SnowPine", 5}};
+    if (!kind.startsWith("Trees/")) return 0;
+    for (const auto& tree : kTrees) {
+        if (kind.substr(6) == tree.kind) return tree.leaves;
+    }
+    return 0;
+}
+
+Array<render::MaterialId> ModelLibrary::looksOf(const Model& model, u32 luck, Span<const Tint> tints, u32 kind) {
     Array<render::MaterialId> looks;
     if (!m_engine || m_engine->headless()) return looks;
-    for (u32 i = 0; i < model.materialCount(); ++i) looks.push(model.materialName(i).empty() ? render::kInvalidId : materialFor(model.materialName(i), luck, tints));
+    for (u32 i = 0; i < model.materialCount(); ++i) {
+        const StringView named = model.materialName(i);
+        const u32 leaves = kind != kNoKind && baseOf(named) == "Plants_TreesFar" ? leavesOf(kindName(kind)) : 0;
+        if (!leaves) {
+            looks.push(named.empty() ? render::kInvalidId : materialFor(named, luck, tints));
+            continue;
+        }
+        u32 color = slotOf(named).empty() ? 0xFFFFFF : colorFor(baseOf(named), slotOf(named), luck);
+        for (const Tint& tint : tints) color = tint.slot.view() == slotOf(named) ? tint.color : color;
+        looks.push(material(baseOf(named), color, leaves));
+    }
     return looks;
 }
 
@@ -522,7 +568,7 @@ void ModelLibrary::arrive(Placed& placed) {
     const Model& model = *placed.model.get();
     const bool first = !world.has<ModelAsset>(placed.entity);
     ModelAsset shown(placed.model);
-    shown.looks = looksOf(model, placed.luck, placed.tints);
+    shown.looks = looksOf(model, placed.luck, placed.tints, placed.kind);
     shown.castShadows = placed.castShadows;
     world.add(placed.entity, move(shown));
     if (placed.lit && first) light(model, placed);

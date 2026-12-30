@@ -64,11 +64,15 @@ void reduce(const ManifoldPoint* points, u32 count, Vec3 normal, Manifold& out) 
     for (u32 i = 1; i < count; ++i) {
         if (points[i].separation < points[first].separation - 1e-5f) first = i;
     }
-    // Among nearly equally deep points take the extreme one, so the choice does not flicker.
+    // The others lie far out, so that the four carry all that the whole contact would. But a point that is a little farther out
+    // and hangs in the air carries nothing, while the one beside it that touches is left out: a table whose feet are not quite
+    // even would tip from one to the other for ever, and wander. So a gap of two millimeters halves what a point is worth.
+    constexpr f32 kGap = 2e-3f;
+    const auto worth = [&](u32 i) { return kGap / (kGap + max(points[i].separation - points[first].separation, 0.0f)); };
     u32 second = first;
     f32 best = 0.0f;
     for (u32 i = 0; i < count; ++i) {
-        const f32 d = distanceSquared(points[i].position, points[first].position);
+        const f32 d = distance(points[i].position, points[first].position) * worth(i);
         if (d > best) {
             best = d;
             second = i;
@@ -78,7 +82,7 @@ void reduce(const ManifoldPoint* points, u32 count, Vec3 normal, Manifold& out) 
     u32 left = first, right = first;
     f32 low = -1e-6f, high = 1e-6f;
     for (u32 i = 0; i < count; ++i) {
-        const f32 d = dot(side, points[i].position - points[first].position);
+        const f32 d = dot(side, points[i].position - points[first].position) * worth(i);
         if (d < low) {
             low = d;
             left = i;

@@ -111,7 +111,8 @@ def window(x, y, z, w=.42, h=.55, side='front', shut=True, wood='WoodDark', lit=
     """On a wall that looks to -y at depth y; side: 'front', 'back', 'left', 'right'."""
     turn = {'front': 0, 'back': 180, 'left': -90, 'right': 90}[side]
     with at((x, y, z), turn):
-        box((w, .04, h), (0, 0, 0), m='Coal' if not lit else 'Glow@light')
+        # Dark glass, and in every third one the warm pane of the houses, which shines at night (ModelLibrary::shine)
+        box((w, .04, h), (0, 0, 0), m='Glow@light' if lit else 'Works_Pane' if int(abs(x * 7.3 + y * 3.1 + z * 11.7)) % 3 == 0 else 'Glass@dark')
         if P.far: return
         if P.detail < 2: box((w + .16, .12, .07), (0, -.03, -.07), m=wood); box((w + .16, .1, .08), (0, -.02, h), m=wood); box((.04, .05, h), (0, -.02, 0), m=wood); return
         for s in (-1, 1): box((.06, .09, h + .1), (s * (w / 2 + .02), -.02, -.05), m=wood)

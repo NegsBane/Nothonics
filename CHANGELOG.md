@@ -37,6 +37,19 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Asset pack Places:** the cells `lever` and `pulled_lever`. A lever beside a wall is mounted on it at the height of a hand and looks into the room; in the open it stands on the floor on its foot, and people walk past it. `Place::change` from one to the other moves its handle to the other side in a third of a second, where it stays; `Place::pulled` says how far it is over and `leverOn` gives the lever of a cell.
 - **Asset pack Models:** `Works/Lever` (stands on the floor) and `Works/WallLever` (on a wall), three versions each, with the node `handle` that turns around x (`Blender/WorksMachines.py`).
 - **Asset pack Places:** `Place::houseAt` says which house of cells a room belongs to (rooms that share a wall or a door are one house), `openings` lists the windows and doors as they were made, `roofEdge` how thick the edge of a roof is, and `PlaceKit::roofing` what a roof is covered with, how thick that lies and how steep.
+- **Asset pack Places:** heights. `PlacePlan::heights` gives every cell a level, and `Relief` makes ground of it: slopes that can be walked, stone walls and rock banks where it is too steep (`crags`), and the cells for stairs, which turn to the ledge by themselves, take exactly its height and join into one broad flight side by side. Houses level their lot. Feet, sight, ways, marks, plants, water and roofs follow. `Place::raise` changes a level. Without heights a place is flat, as before.
+- **Asset pack Places:** `PlacePlan::under` and `Place::change(x, y, cell, under)`: the floor under a thing that stands on a cell. Without it a thing in a room stands on that room's floor.
+- **Asset pack Places:** new cells: `mist` (ground nobody has explored: thick fog with dark trees of that country, nobody can go in or look through), `meadow`, `shrubs`, `cactus`, `reeds`, `drift`, `tar_pool`, `notice_board` and `stone_watchtower`.
+- **Asset pack Places:** `Pond`: water of single cells in open ground is a pond with soft banks, and neighbors are one.
+- **Asset pack Places:** `Place::lookedAt` and `Gaze` say which cell a view rests on, without flicker at borders.
+- **Asset pack Places:** `Guide` leads the way: lights along the ground around walls and a light over the end (`Place::course`), or a pillar of light in open country. **Runtime:** `Overlay::drawEdgeMark` points to what is out of the picture, within a free part of it.
+- **Asset pack Places:** `Daylight` and `DayClock`: the hour glides to a new one and only runs forward; sun and moon rise and set, and shadows never jump. **Render:** `Scene::skyLights`: a sun below the horizon still lights the sky.
+- **Characters:** in a `Fray` somebody can hunt from anywhere in a place, around walls and up stairs, and somebody can hold a post, or walk to a place and work there. `Leader` can have company beside it.
+- **Asset pack Basics:** `makeFogBank`.
+- **Asset pack Models:** `Works/StoneWatchtower`, three versions.
+- **Render:** `ParticleEmitterDesc::nearFade`: particles fade out right before the eye, so that no snowflake fills the picture.
+- **Characters:** `Walker::settings.arms`: people who walk and run hold their arms a little off the body, more than was recorded.
+- **Input:** `Action::waitForRelease`: an action stays idle until what is held now was let go, so that the click that captures the mouse is not also a blow.
 
 ### Changed
 - **Characters:** `CreatureLook::Proportions` also says how high the saddle lies (`seat`) and where the tail begins (`dock`).
@@ -59,6 +72,8 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Characters:** nobody swims as fast as they run: a `Person` in deep water goes at `swimShare` (0.45) of the speed that is wanted.
 - **Asset pack Places:** the roof of a house of cells has the thickness of its covering: thatch lies thick and steep, shingles, slate and tiles thin. Its edge is closed all around: the cut side of the covering, which reaches out over a board along the eaves, and boards below. A house has one roof over all its rooms, which rises evenly from the eaves and lies on the outer edge of the walls; over a room of one cell it comes to a point instead of a flat top, and courses of tiles run across every slope.
 - **Asset pack Places:** all windows of a house of cells are of one make and one color, which fits its walls: timber or painted ones in timber, three kinds in stone, bars where a door of iron or a portcullis shuts the house, none in glass. So are its doors and their frames. Another house has another make, and the same plan always gives the same. A wall that stands alone and a wall between two rooms have no windows; under the earth all doors of a place are of one make.
+- **Asset pack Places:** a dirt floor counts as a floor for the roof of a house of cells.
+- **Asset pack Places:** things that people moved or smashed stay as they are when a cell nearby changes. All things of a section were made anew.
 
 ### Fixed
 - **Characters:** the legs of riders hang beside their animal. In a fight they stood straight down, inside the horse.
@@ -79,6 +94,16 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Asset pack Places:** a `wall_torch` cell was a wall without a torch. It has one now, a head high on its face, with its fire and a light that casts no shadows: in the room where the wall belongs to a house, else on the first side where the wall is free.
 - **Asset pack Places:** `Land::put` on a tile whose country is already there also clears the trees that reach onto it from the blocks beside it.
 - **Characters:** `Fighter::work` also ends when whoever works sits down, mounts or lies down.
+- **Asset pack Places:** a house of cells whose outer wall is opened stays the house it was. It lost its roof and all its windows as soon as one cell of its wall was broken through or taken down. A gap of one or two cells now counts as part of the wall, which goes on above it as over a door. Houses with a doorway without a door have a roof and windows too.
+- **Asset pack Models:** `Blender/Shapes/hydra.cjs` makes the sculptures of the hydra and the zmey again: the state of it that had made their necks was lost.
+- **Physics:** two bodies that touch at more than four points kept the four farthest out, even if those hung a little in the air, and dropped the ones that touched. A table with feet that are not quite even rocked at every step, crept over the floor and never came to rest. Points that touch count first now.
+- **Asset pack Places:** `Place::change` builds and takes away roofs. A house got its roof only when the whole place was built again.
+- **Asset pack Places:** the arch of a way out stands across the way also in a corner, and walls that meet only at a corner are joined: a rounded town wall has no gaps.
+- **Asset pack Places:** boulders, mushrooms and the like stand on the ground around them, not on green squares in snow or sand, and things beside thick walls no longer stand inside them. Plants keep off laid floors.
+- **Asset pack Models:** no more glowing strips in arches and stairs, and none around closed doors. Towns seen from the road have an open gate with wooden leaves and windows of glass. Thin poles are wood and not bark. Frost makes firs white, not lilac, also far away.
+- **Characters:** the fallen lie on the ground. They lay half a meter above it.
+- **Asset pack Places:** what stands beside a flight of stairs no longer stands on its boards, and an arch reaches into the walls beside it, without a slit.
+- **Asset pack Places:** the floor under a thin wall is that of the cell right beside it (`Place::groundUnder`), not that of the cell across the corner.
 
 ## 2026-12-24: Parties, beasts, mounts and places without an end
 

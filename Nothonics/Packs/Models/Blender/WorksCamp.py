@@ -1,4 +1,4 @@
-"""Camps, markets, fences and roads: Tent, MarketStall, Campfire, CookSpit, Watchtower, Palisade, Fence, FenceGate, StoneFence, Posts, Pier, Cart, Wagon, Wheelbarrow, Fountain, Pond, Milestone, Signpost, Spikes, Bones, Skeleton, Cage, Stocks."""
+"""Camps, markets, fences and roads: Tent, MarketStall, Campfire, CookSpit, Watchtower, StoneWatchtower, Palisade, Fence, FenceGate, StoneFence, Posts, Pier, Cart, Wagon, Wheelbarrow, Fountain, Pond, Milestone, Signpost, Spikes, Bones, Skeleton, Cage, Stocks."""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from WorksKit import *
 import RoomKit
@@ -161,7 +161,7 @@ def Watchtower(v):
         mark('ladder1_a', (0, 2.4, 0), 0); mark('ladder1_b', (0, .85, F), 0); mark('door', (0, 2.7, 0)); hexa([(-.3, 1.9, 0), (.3, 1.9, 0), (.3, 2.0, 0), (-.3, 2.0, 0), (-.3, 1.5, 4.1), (.3, 1.5, 4.1), (.3, 1.6, 4.1), (-.3, 1.6, 4.1)]); [sol((.95, .14, 1.05), (s * .99, 1.42, F + .5)) for s in (-1, 1)]; sol((3.1, .14, 1.05), (0, -1.42, F + .5)); [sol((.14, 3., 1.05), (s * 1.42, 0, F + .5)) for s in (-1, 1)]
     sol((3.1, 3.1, .3), (0, 0, F - .15)); [sol((.24, .24, 5.5), (sx * L, sy * L, 2.75)) for sx in (-1, 1) for sy in (-1, 1)]
 def watchtower(v):
-    m = ('WoodDark', 'WoodOld', 'BarkPine')[v - 1]; L = 1.3
+    m = ('WoodDark', 'WoodOld', 'WoodOak')[v - 1]; L = 1.3 # (the third of peeled poles: on something so thin bark looks like a wall of stones)
     def leg(x, y, h, r=.2): bm((x, y, 0), (x, y, h), r, r, m, cuts=4, wear=.012, c=.022) if v != 3 else log((x, y, 0), (x, y, h), r * .55, r * .48, m, 10, .015, 4)
     [leg(sx * L, sy * L, 4.75 if v != 2 else 4.6) for sx in (-1, 1) for sy in (-1, 1)]; [blk((.42, .42, .16), (sx * L, sy * L, .05), mat='StoneRough', c=.03) for sx in (-1, 1) for sy in (-1, 1)]
     beam = (lambda p, q, r=.13: bm(p, q, r, r, m, cuts=1, wear=.008)) if v != 3 else (lambda p, q, r=.13: log(p, q, r * .5, r * .45, m, 8, .01))
@@ -187,6 +187,47 @@ def watchtower(v):
         for (x, w), mm in zip(((.2, .2), (.62, .45), (.4, .6)), ('Leather', 'FurBrown', 'LeatherDark')): surf(lambda u, t: (-1.75 + 3.5 * (x + .16 * u), -1.95 * (1 - w - .25 * t) - .015, 4.6 + 1.05 * (w + .25 * t) + .0), 3, 3, mm, .012)
         rod([(1.45, -1.45, 4.3), (1.62, -1.62, 4.75)], .03, 6, 'Iron')
     ladder((.0, 1.95 if v != 2 else -1.95, 0), (.0, 1.55 if v != 2 else -1.55, 4.1), .5, .035, .3)
+def StoneWatchtower(v):
+    """Four stone piers with an arch on each side, so that one walks through below as between the legs of the timber one; a wooden top with its floor at 3.3.
+    The ladder stands before the right pier, not in an arch. 1: dressed stone, battlements and shingles; 2: field stones and thatch; 3: an old one, mended with boards."""
+    F = 3.3; L = 1.19; r = .86; z0 = 1.56; body, trim = (('StoneBlocks', 'StoneCut'), ('StoneRubble', 'StoneRough'), ('StoneBlocksMossy', 'StoneMossy'))[v - 1]; wood = ('WoodDark', 'WoodOak', 'WoodOld')[v - 1]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            core(.64, .64, 3.06, (sx * L, sy * L, 0), body, .62, .62, rough=.012 if v == 1 else .025, seg=.3, caps=(False, True)); blk((.76, .76, .24), (sx * L, sy * L, .1), mat=trim, c=.03); blk((.7, .7, .12), (sx * L, sy * L, z0), mat=trim, c=.02)
+            sol((.72, .72, 3.0), (sx * L, sy * L, 1.5))
+    for q in range(4):
+        with at(turn=(0, 0, 90 * q)):
+            A = [math.pi * i / 10 for i in range(11)]; prism([(-(r + .1) * math.cos(a), z0 + (r + .1) * math.sin(a)) for a in A] + [(.96, 3.06), (-.96, 3.06)], .5, mat=body, p=(0, -L - .03, 0))
+            for i in range(9): a, b = [math.pi * k / 9 for k in (i, i + 1)]; R = r + (.3 if i == 4 else .24); prism([(R_ * math.cos(t), z0 + R_ * math.sin(t)) for R_, t in ((r, a + .01), (R, a + .01), (R, b - .01), (r, b - .01))], .58 + rnd(-.02, .02), mat=trim, c=.018, p=(0, -L - .03, 0))
+            n = 5
+            for i in range(n): blk((3.16 / n - .015, .34, .17), (-1.58 + 3.16 * (i + .5) / n, -1.42, 3.14), mat=trim, c=.02)
+    planks((-1.5, -1.5, F - .03), (1.5, -1.5, F - .03), (1.5, 1.5, F - .03), (-1.5, 1.5, F - .03), 12, 'WoodOld' if v != 1 else 'WoodOak', .06, wild=1.1, cuts=1); [bm((x, -1.3, 3.13), (x, 1.3, 3.13), .14, .14, wood, cuts=1) for x in (-.7, 0, .7)]
+    # The breastwork: open where the ladder comes up, x from .72 to 1.28 at the front
+    runs = lambda q: [(-1.5, .7), (1.3, 1.5)] if q == 0 else [(-1.24, 1.24)] if q % 2 else [(-1.5, 1.5)]
+    for q in range(4):
+        with at(turn=(0, 0, 90 * q)):
+            for a, b in runs(q):
+                l = b - a; sol((l, .26, 1.0), ((a + b) / 2, -1.37, F + .5))
+                if v == 3 and q in (1, 2): # it fell down there: a rail of beams instead
+                    [bm((a, -1.37, z), (b, -1.37, z), .1, .08, 'WoodOak', cuts=1) for z in (F + .45, F + .92)]; [bm((x, -1.37, F - .05), (x, -1.37, F + 1.0), .1, .1, 'WoodOak', cuts=1) for x in np.linspace(a + .1, b - .1, 4)]; [rk((.3, .22, .2), (a + l * k, -1.36, F), mat='StoneMossy', tris=60) for k in (.15, .6)]; continue
+                for row in range(3):
+                    n = max(1, round(l / .5)); e = [a + l * (i + (.25 if row % 2 and 0 < i < n else 0)) / n for i in range(n + 1)]
+                    [blk((y - x - .012, .26 + rnd(-.02, .02), .255), ((x + y) / 2, -1.37, F + .13 + .265 * row), mat=trim if v != 1 or (row + i) % 3 == 0 else 'StoneRough', c=.02) for i, (x, y) in enumerate(zip(e, e[1:]))]
+                if v == 1 and l > 1: n = 3 if q else 2; [blk((.46, .28, .3), (a + l * (i + .5) / n, -1.37, F + .95), mat=trim, c=.02) for i in range(n)]
+                elif l > 1: bm((a, -1.37, F + .83), (b, -1.37, F + .83), .3, .07, wood, cuts=2)
+    [bm((sx * 1.2, sy * 1.2, F - .05), (sx * 1.2, sy * 1.2, 5.62), .15, .15, wood, cuts=2, wear=.008) for sx in (-1, 1) for sy in (-1, 1)]
+    for s in (-1, 1): bm((-1.5, s * 1.2, 5.6), (1.5, s * 1.2, 5.6), .14, .14, wood, cuts=1); bm((s * 1.2, -1.5, 5.5), (s * 1.2, 1.5, 5.5), .14, .14, wood, cuts=1); [bm((s * 1.2, t * 1.2, 5.0), (s * 1.2, t * .7, 5.46), .08, .08, wood, cuts=0) for t in (-1, 1)]; [bm((t * 1.2, s * 1.2, 5.0), (t * .7, s * 1.2, 5.52), .08, .08, wood, cuts=0) for t in (-1, 1)]
+    if v == 1:
+        for a in range(4):
+            with at(turn=(0, 0, 90 * a)): V = [Vector((-1.85, -1.85, 5.5)), Vector((1.85, -1.85, 5.5)), Vector((0, 0, 6.85))]; [add([tuple(q - Vector((0, 0, d))) for q in V], [f], [((-1.85, 0), (1.85, 0), (0, 2.3))[k] for k in f], 'WoodOld') for f, d in (((0, 1, 2), .03), ((2, 1, 0), .06))]; [shingles(V[0].lerp(V[2], i / 7), V[1].lerp(V[2], i / 7), V[1].lerp(V[2], (i + 1) / 7), V[0].lerp(V[2], (i + 1) / 7), 1, max(2, 12 - 2 * i + (i % 2)), 'WoodOld', .026) for i in range(7)]; bm(V[1] + Vector((0, 0, .05)), V[2] + Vector((0, 0, .03)), .13, .05, 'WoodOld', cuts=1)
+        ball(.09, (0, 0, 6.9), wood, 7, 1.2)
+    if v == 2: cone(2.08, 1.35, 5.42, t=.2, rows=4, sides=20, n=90)
+    if v == 3:
+        for s in (-1, 1): planks((s * 1.8, s * -1.95, 5.38), (s * -1.8, s * -1.95, 5.38), (s * -1.8, 0, 6.35), (s * 1.8, 0, 6.35), 13, 'WoodOld', .035, wild=1.4, cuts=1); bm((s * 1.2, 0, 5.55), (s * 1.2, 0, 6.28), .1, .1, wood, cuts=0); bm((-1.85, s * .09, 6.4), (1.85, s * .09, 6.4), .2, .035, 'WoodOak', roll=s * 27, cuts=1); [bm((x, s * 1.9, 5.36), (x, 0, 6.29), .08, .08, wood, cuts=0) for x in (-1.3, 0, 1.3)]
+        straws(40, lambda: ((pick(-1, 1) * rnd(.85, 1.5), pick(-1, 1) * 1.56, 0), (0, 0, 1)), .16, .008, 'Moss')
+    ladder((1.0, -1.98, 0), (1.0, -1.62, 4.3), .44, .035, .3); front(y=None)
+    with at(turn=(0, 0, 180)): mark('ladder1_a', (-1.0, 2.4, 0), 0); mark('ladder1_b', (-1.0, .85, F), 0); mark('door', (0, 2.7, 0)); hexa([(-1.25, 1.93, 0), (-.75, 1.93, 0), (-.75, 2.03, 0), (-1.25, 2.03, 0), (-1.25, 1.57, 4.3), (-.75, 1.57, 4.3), (-.75, 1.67, 4.3), (-1.25, 1.67, 4.3)])
+    sol((3.1, 3.1, .3), (0, 0, F - .15)); [sol((1.7, .5, .5), (0, s * L, 2.76)) for s in (-1, 1)]; [sol((.5, 1.7, .5), (s * L, 0, 2.76)) for s in (-1, 1)]
 def Palisade(v):
     """3 m along x."""
     n = 11
@@ -460,4 +501,4 @@ def Stocks(v):
         lat([(0, 0), (.09, 0), (.09, .1), (0, .1)], 12, (0, .02, 1.415), (90, 0, 0), 'Coal', angle=30); [lat([(0, 0), (.045, 0), (.045, .1), (0, .1)], 9, (x, .02, 1.415), (90, 0, 0), 'Coal', angle=30) for x in (-.34, .34)]; bx((1.6, .16, .07), (0, 0, 1.98), mat='WoodDark'); bx((.05, .1, .42), (.56, -.03, 1.415), mat='Iron', c=.006, cuts=0); chain((.56, -.09, 1.2), (.56, -.09, .85), .07, .008)
 
 W = 'Works'
-run({'Tent': (W, Tent, 5), 'MarketStall': (W, Stall, 6), 'Campfire': (W, Campfire, 4), 'CookSpit': (W, CookSpit, 2), 'Watchtower': (W, Watchtower, 3), 'Palisade': (W, Palisade, 4), 'Fence': (W, Fence, 5), 'FenceGate': (W, FenceGate, 2), 'StoneFence': (W, StoneFence, 4), 'Posts': (W, Posts, 3), 'Pier': (W, Pier, 3), 'Cart': (W, Cart, 4), 'Wagon': (W, Wagon, 3), 'Wheelbarrow': (W, Wheelbarrow, 3), 'Fountain': (W, Fountain, 5), 'Pond': (W, Pond, 2), 'Milestone': (W, Milestone, 3), 'Signpost': (W, Signpost, 3), 'Spikes': (W, Spikes, 3), 'Bones': (W, Bones, 4), 'Skeleton': (W, Skeleton, 2), 'Cage': (W, Cage, 3), 'Stocks': (W, Stocks, 2)})
+run({'Tent': (W, Tent, 5), 'MarketStall': (W, Stall, 6), 'Campfire': (W, Campfire, 4), 'CookSpit': (W, CookSpit, 2), 'Watchtower': (W, Watchtower, 3), 'StoneWatchtower': (W, StoneWatchtower, 3), 'Palisade': (W, Palisade, 4), 'Fence': (W, Fence, 5), 'FenceGate': (W, FenceGate, 2), 'StoneFence': (W, StoneFence, 4), 'Posts': (W, Posts, 3), 'Pier': (W, Pier, 3), 'Cart': (W, Cart, 4), 'Wagon': (W, Wagon, 3), 'Wheelbarrow': (W, Wheelbarrow, 3), 'Fountain': (W, Fountain, 5), 'Pond': (W, Pond, 2), 'Milestone': (W, Milestone, 3), 'Signpost': (W, Signpost, 3), 'Spikes': (W, Spikes, 3), 'Bones': (W, Bones, 4), 'Skeleton': (W, Skeleton, 2), 'Cage': (W, Cage, 3), 'Stocks': (W, Stocks, 2)})

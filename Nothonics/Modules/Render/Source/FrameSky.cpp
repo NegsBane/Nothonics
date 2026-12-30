@@ -10,7 +10,8 @@ using namespace rhi;
 void updateAtmosphere(FrameContext& f, CommandList* cmd) {
     Renderer::Internal& r = *f.r;
     const AtmosphereDesc& a = f.scene->atmosphere;
-    const SunDesc& sun = f.scene->sun;
+    const SkyLights& lights = f.scene->skyLights;
+    const SunDesc& sun = lights.own ? lights.lights[0] : f.scene->sun;
     AtmosphereParams p;
     p.rayleighScattering = Vec4{a.rayleighScattering, a.rayleighScaleHeight};
     p.mieScattering = Vec4{a.mieScattering, a.mieScaleHeight};
@@ -20,6 +21,8 @@ void updateAtmosphere(FrameContext& f, CommandList* cmd) {
     p.radii = Vec4{a.bottomRadius, a.topRadius, 0.0f, a.sunDiscIntensity * 1000.0f};
     p.sun = Vec4{normalize(sun.direction), sun.illuminance};
     p.sunColor = Vec4{sun.color.r, sun.color.g, sun.color.b, sun.angularRadius};
+    p.other = lights.own ? Vec4{normalize(lights.lights[1].direction), lights.lights[1].illuminance} : Vec4{0, 1, 0, 0};
+    p.otherColor = lights.own ? Vec4{lights.lights[1].color.r, lights.lights[1].color.g, lights.lights[1].color.b, lights.lights[1].angularRadius} : Vec4{};
     const SkyboxDesc& box = f.scene->skybox;
     rhi::Texture* skybox = f.scene->skyboxTexture();
     const f32 boxLevel = skybox ? max(log2(static_cast<f32>(textureDesc(skybox).width) / static_cast<f32>(kEnvironmentSize)), 0.0f) : 0.0f;
@@ -77,14 +80,20 @@ void updateAtmosphere(FrameContext& f, CommandList* cmd) {
     f.skyGroup = group(f.sceneState->transmittanceLut, f.sceneState->multiScatteringLut, f.sceneState->skyViewLut, nullptr, dummyArray);
 
     // The environment (sky capture, prefiltered mips, irradiance SH) when the sun or sky changes.
+    // It is made again only for changes that somebody could see, not in each frame while a sun wanders: the first is a sixth
+    // of a degree, the second three hundredths.
+    const auto turned = [](Vec4 light) { return Vec3{floor(light.x * 340.0f + 0.5f), floor(light.y * 340.0f + 0.5f), floor(light.z * 340.0f + 0.5f)}; };
+    const auto about = [](f32 much) { return much > 0.0f ? floor(log2(much) * 24.0f + 0.5f) : -1e6f; };
     struct EnvKey {
         Vec3 sun;
         f32 illuminance;
+        Vec3 other;
+        f32 otherIlluminance;
         u64 atmosphere;
         f32 intensity;
         u32 skyboxVersion;
         Vec4 skybox, skyboxTint; // no padding: hashed
-    } key{normalize(sun.direction), sun.illuminance, staticKey, f.scene->environmentIntensity, f.scene->skyboxVersion(), p.skybox, Vec4{p.skyboxTint.xyz(), 1.0f}};
+    } key{turned(p.sun), about(p.sun.w), turned(p.other), about(p.other.w), staticKey, about(f.scene->environmentIntensity), f.scene->skyboxVersion(), Vec4{about(p.skybox.x), p.skybox.y, p.skybox.z, p.skybox.w}, Vec4{p.skyboxTint.xyz(), 1.0f}};
     const u64 envKey = hash64(&key, sizeof(key));
     if (!f.settings.ibl || (f.sceneState->environmentValid && f.sceneState->environmentKey == envKey)) return;
     ScopedMarker marker(cmd, "Environment");

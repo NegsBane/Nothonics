@@ -3,6 +3,7 @@
 #include <Nothonics/Packs/Medieval/Kit.h>
 #include <Nothonics/Packs/Models/Houses.h>
 #include <Nothonics/Packs/Models/ModelLibrary.h>
+#include <Nothonics/Packs/Places/Relief.h>
 #include <Nothonics/Runtime/Engine.h>
 
 // Dungeons and towns from a plan of cells, as generators and editors make them: "wall", "floor", "door", "table". Three people
@@ -27,13 +28,27 @@ What whatIs(u32 cell);
 Ground groundOf(u32 cell);
 bool walkable(u32 cell);
 bool leansOn(u32 cell); // it stands with its back against a wall
+bool hidden(u32 cell);  // "mist": country that nobody has explored. Trees and thick fog, and nobody goes in or looks through
 
 struct PlacePlan {
     u32 width = 0, height = 0; // cells; x goes east (+x), y goes south (+z)
     bool inside = true;        // under the earth, with a ceiling. False: a town under the sky
     u32 seed = 1;
     Array<u8> cells;
+    // The floor that lies under a thing on a cell: a table on planks. Cells of floor, as many as `cells`; empty, or 0 on a cell:
+    // the thing stands on what its neighbors have
+    Array<u8> under;
     u32 walls = 0, floors = 0; // sRGB: other colors than the usual ones
+    // Under the sky: how high each cell lies, in steps of Relief::kStep, as many as `cells`. Empty: all is flat. Neighbors one step
+    // apart are a slope; where it is more a wall holds the higher ground, and a cell of "steps" or "timber_steps" on the lower
+    // side is a flight of stairs up to it, turned and as high as it has to be (Relief). At the edge of a town it should be 0:
+    // so high is the land beyond. Whole houses level their lot, within a
+    // step of the ground before their door
+    Array<i8> heights;
+    bool crags = false; // what holds higher ground is rock, as in the wild, and not a wall that somebody built
+    // What stands in the "mist": a cell like "tree", "pine" or "cactus" (woodOf() of Land.h knows them by the country). It counts
+    // where the plan has no trees to show it. 0: as the ground around it says
+    u32 wood = 0;
     // Under the sky: what goes on beyond the cells, and where a cell is "void". Water for a ship's deck, sand for a town in the desert
     Ground around = Ground::Grass;
     f32 beyond = 400.0f; // m: so far it goes on. Less where a Backdrop takes over (BackdropPlan::apron)
@@ -47,10 +62,20 @@ struct PlacePlan {
     };
     Array<Home> homes;
 
-    void resize(u32 w, u32 h, bool isInside) { width = w, height = h, inside = isInside, cells.clear(), cells.resize(w * h); }
+    void resize(u32 w, u32 h, bool isInside) { width = w, height = h, inside = isInside, cells.clear(), cells.resize(w * h), under.clear(), heights.clear(); }
     bool has(i32 x, i32 y) const { return x >= 0 && y >= 0 && x < static_cast<i32>(width) && y < static_cast<i32>(height); }
     u32 at(i32 x, i32 y) const { return has(x, y) ? cells[static_cast<u32>(y) * width + static_cast<u32>(x)] : 0u; } // 0: nothing
     void set(u32 x, u32 y, u32 cell) { cells[y * width + x] = static_cast<u8>(cell); }
+    u32 underAt(i32 x, i32 y) const { return under.empty() || !has(x, y) ? 0u : under[static_cast<u32>(y) * width + static_cast<u32>(x)]; }
+    void lay(u32 x, u32 y, u32 floor) {
+        if (under.empty() && floor) under.resize(cells.size());
+        if (!under.empty()) under[y * width + x] = static_cast<u8>(floor);
+    }
+    i32 levelAt(i32 x, i32 y) const { return heights.empty() || !has(x, y) ? 0 : heights[static_cast<u32>(y) * width + static_cast<u32>(x)]; }
+    void raise(u32 x, u32 y, i32 level) {
+        if (heights.empty() && level) heights.resize(cells.size());
+        if (!heights.empty()) heights[y * width + x] = static_cast<i8>(level);
+    }
 };
 
 // Materials and models that all places share. luck: which version; the same number gives the same one.
@@ -78,6 +103,7 @@ public:
     void frost(f32 much) { library.frost(much); }
     models::ModelLibrary library;
     render::EffectDesc fire, embers;
+    render::EffectDesc mist, parting; // the fog over one hidden cell, and what is left of it when the cell opens
 
 private:
     struct Plain {
@@ -100,8 +126,10 @@ public:
     void build(runtime::Engine& engine, PlaceKit& kit, medieval::MedievalKit& things, const PlacePlan& plan);
     void clear();
     // A wall that opens, a thing that is built. A "chest" that becomes an "open_chest" lifts its lid, and the handle of a "lever"
-    // that becomes a "pulled_lever" goes over to the other side and stays there
-    void change(u32 x, u32 y, u32 cell);
+    // that becomes a "pulled_lever" goes over to the other side and stays there. Houses get their roof with the last wall that
+    // closes them, and lose it with a wall too many. `under`: the floor below a thing, as PlacePlan::under
+    void change(u32 x, u32 y, u32 cell, u32 under = 0);
+    void raise(u32 x, u32 y, i32 level); // somebody has leveled the ground: a cell is higher or lower now (PlacePlan::heights)
     void lock(u32 x, u32 y, bool locked); // doors stay shut for everybody
     void update(f32 dt, Span<const Vec3> walkers, Vec3 seen);
     const PlacePlan& plan() const { return m_plan; }
@@ -115,9 +143,19 @@ public:
     };
     void mark(Span<const Mark> marks);
     u32 shown() const { return m_plans.size(); }     // marks that show a thing or a bar
+    u32 fogs() const { // hidden cells that have fog over them now
+        u32 on = 0;
+        for (const Mist& mist : m_mists) on += mist.on;
+        return on;
+    }
     u32 leaving() const { return m_leaving.size(); } // things that were taken away and are still falling or sinking
 
-    Vec3 at(i32 x, i32 y) const { return {(static_cast<f32>(x) + 0.5f) * kCell, 0, (static_cast<f32>(y) + 0.5f) * kCell}; }
+    // The middle of a cell, on its ground
+    Vec3 at(i32 x, i32 y) const {
+        const f32 ax = (static_cast<f32>(x) + 0.5f) * kCell, az = (static_cast<f32>(y) + 0.5f) * kCell;
+        return {ax, m_relief.at(ax, az), az};
+    }
+    const Relief& relief() const { return m_relief; }
     void cellAt(Vec3 place, i32& x, i32& y) const; // the nearest one where somebody can stand
     bool open(i32 x, i32 y) const { return m_plan.has(x, y) && walkable(m_plan.at(x, y)) && !isLocked(x, y) && !homeAt(x, y); }
     const models::Houses& homes() const { return m_homes; }
@@ -128,7 +166,8 @@ public:
     bool roofed(Vec3 place) const;
     f32 roofEdge(Vec3 place) const; // how thick the edge of that roof is, all around it: its covering and the board below. 0: no roof
     // Houses of cells: rooms that share a wall or a door are one house, and all its windows and doors are of one make, which
-    // fits its walls. Another house has another, and the same plan always the same. 0: no room of a house is there
+    // fits its walls. Another house has another, and the same plan always the same. 0: no room of a house is there. A wall that
+    // was broken through, or a doorway without a door, leaves the house as it is: its roof, its windows and its colors
     u32 houseAt(i32 x, i32 y) const { return m_house.empty() || !m_plan.has(x, y) ? 0u : m_house[static_cast<u32>(y) * m_plan.width + static_cast<u32>(x)]; }
     struct Opening { // a window or a door as it was made
         i32 x, y;
@@ -140,10 +179,35 @@ public:
     // How far the handle of the one on that cell has gone over, from 0 to 1; less than 0: there is none
     f32 pulled(i32 x, i32 y) const;
     runtime::Entity leverOn(i32 x, i32 y) const;
+    // Which way people go through an arch, a gate of the place without leaves: along x, or along y. It stands across that way,
+    // also in a corner of the plan and where a wall ends beside it
+    bool wayAlongX(i32 x, i32 y) const;
+    // Two walls of houses or of a town that meet only at a corner, as where a round wall goes on slantwise: they are joined there
+    bool joinsAtCorner(i32 x, i32 y, i32 dx, i32 dy) const;
+    // How far it is to the next cell with a floor that somebody laid, planks as well as paving, m; 0: on it. Only near ones count,
+    // farther off than a cell it is 99. For Site::floor: plants keep off it
+    f32 toFloor(f32 x, f32 z) const;
     // What the ground of a cell looks like. Under the sky the land around goes on where the plan has nothing, and beyond it
+    Ground groundUnder(i32 x, i32 y, u32 corner) const; // the quarter of a thin wall's cell in that corner. Bit 0: to the east, bit 1: to the south
     Ground groundOn(i32 x, i32 y) const;
-    // Where to go first on the way there, around all walls. The same place, if there is no way.
-    Vec3 way(u32 who, Vec3 from, Vec3 to, f32 radius = 0.3f);
+    // Where to go first on the way there, around all walls. The same place, if there is no way. asNear: then the way leads as
+    // near to it as one can get, to the wall that is closed, and there it is the same place
+    Vec3 way(u32 who, Vec3 from, Vec3 to, f32 radius = 0.3f, bool asNear = false);
+    // The whole of it, from turn to turn, with both ends, on the ground. False: there is no way, and it has nothing but its ends
+    bool course(Vec3 from, Vec3 to, Array<Vec3>& points, f32 radius = 0.4f);
+    // Where somebody stands who has to do with a cell: in its middle, or on the free one beside it that is nearest to them,
+    // close to it. False: nobody gets to it
+    bool beside(i32 x, i32 y, Vec3 from, Vec3& stands) const;
+    // What an eye looks at that looks along `along`: the cell where its look meets the ground, or what stands there: a wall, a
+    // shut door, a tree, a table. Only what is not nearer to the eye than somebody at `around` counts, and nothing farther than
+    // `reach` from them: who looks beyond gets the farthest cell that way. x is -1 for a look into the sky or out of the plan
+    struct Sight {
+        i32 x = -1, y = -1;
+        Vec3 at{};           // where the look ends
+        bool thing = false;  // on something that stands there, and not on the ground
+        bool operator==(const Sight& o) const { return x == o.x && y == o.y; }
+    };
+    Sight lookedAt(Vec3 eye, Vec3 along, Vec3 around, f32 reach) const;
     bool sees(Vec3 from, Vec3 to) const; // over furniture, but not through walls and shut doors
     f32 tall() const { return m_plan.inside ? 4.0f : 3.2f; }
     u32 torches() const { return m_torches; }
@@ -151,7 +215,12 @@ public:
 private:
     struct Section {
         Array<runtime::Entity> entities;
+        UniquePtr<physics::TriangleMeshData> ground; // what bodies stand on, where the place has heights
         bool stale = true;
+    };
+    struct Retired { // a body may touch it until the engine has taken that away
+        UniquePtr<physics::TriangleMeshData> ground;
+        u32 frames;
     };
     struct Door {
         i32 x, y;
@@ -165,7 +234,9 @@ private:
     };
     struct Roof {
         runtime::Entity entity;
+        Array<runtime::Entity> others; // its chimneys, and the bodies of the ceiling
         Array<u32> cells;
+        u32 made = 0; // what it was made for: the house's cells, its walls and its hearths. While that is the same, it stays
         f32 shown = 1.0f;
         f32 edge = 0.0f; // how high its closed edge is
     };
@@ -186,6 +257,7 @@ private:
         i32 toX, toY, fromX, fromY;
         f32 age;
         Array<Vec3> points;
+        bool ends = false; // before it is there: as near as one gets
     };
     struct Plan { // what a mark shows beside its frame
         Mark mark;
@@ -193,9 +265,20 @@ private:
         Array<f32> heights; // where each of them stands: they hover over that
         runtime::Entity bar;
     };
+    struct Stood { // what somebody can push and break: it stays as it stands, wherever that is by now, when the cells around it change
+        i32 x, y;
+        u32 cell;
+        f32 floor; // how high its cell was, m
+        Array<runtime::Entity> entities;
+    };
     struct Chest { // one that can be opened
         i32 x, y;
         runtime::Entity entity;
+    };
+    struct Mist { // a hidden cell at the edge of what is open, with fog over it if whoever is seen is near
+        i32 x, y;
+        render::EffectId effect;
+        bool on;
     };
     struct Leaving { // something that was taken away: a tree falls, anything else sinks into the ground
         runtime::Entity entity;
@@ -211,33 +294,50 @@ private:
     bool backed(i32 x, i32 y, f32& yaw) const; // by a wall: how a thing turns that stands with its back to it
     f32 faceOf(i32 x, i32 y, f32 yaw) const;   // how far from the middle of the cell the face of that wall is
     bool room(i32 x, i32 y, Array<u8>& seen, Array<u32>& cells) const; // the cells of a room that gets a roof
+    u32 gapAt(i32 x, i32 y) const; // a gap in a wall: 1 in one along x, 2 in one along y. 0: there is none
     void findHouses();
     Look lookAt(i32 x, i32 y) const; // of the house beside a wall or a door; of the whole place under the earth
     bool isLocked(i32 x, i32 y) const;
     bool homeAt(i32 x, i32 y) const { return !m_taken.empty() && m_taken[static_cast<u32>(y) * m_plan.width + static_cast<u32>(x)] != 0; }
     void buildHomes();
-    Vec3 wayByCells(u32 who, Vec3 from, Vec3 to, f32 radius);
+    void bend();                          // the ground, to what stands on it now
+    void levelHomes();                    // the lots of whole houses
+    void layBottom();                     // below all ground: nobody falls out of the world
+    Vec3 wayByCells(u32 who, Vec3 from, Vec3 to, f32 radius, bool asNear);
+    f32 standsHigh(i32 x, i32 y, Vec3 at) const; // of what is on a cell, where somebody looks at that point of it, m. 0: nothing
     bool clearLine(Vec3 from, Vec3 to, f32 radius) const;
     Door* doorAt(i32 x, i32 y);
     void buildSection(u32 sx, u32 sy);
-    void buildRoofs();
+    void buildRoofs(); // those that changed
+    void dropRoof(Roof& roof);
+    u32 mistAt(i32 x, i32 y) const; // how many cells deep in the mist: 1 beside what is open. 0: not in it, or far inside
+    void updateMist(f32 dt, Vec3 seen);
+    void findWood();
     void drop(runtime::Entity entity);
     void addDoor(Section& section, i32 x, i32 y);
     void addThing(Section& section, i32 x, i32 y);
-    void find(Route& route, i32 fx, i32 fy, i32 tx, i32 ty, Vec3 to);
+    void find(Route& route, i32 fx, i32 fy, i32 tx, i32 ty, Vec3 to, bool asNear);
 
     static constexpr u32 kSection = 10; // cells
     runtime::Engine* m_engine = nullptr;
     PlaceKit* m_kit = nullptr;
     medieval::MedievalKit* m_things = nullptr;
     PlacePlan m_plan;
+    Relief m_relief;
+    Array<u8> m_lots; // with heights: for each cell, whether a whole house stands on it
+    Array<u8> m_bent; // what the ground was made for: of each cell its Relief::Kind and its level
+    Array<i8> m_leveled;
+    Array<Retired> m_retired;
+    runtime::Entity m_bottom;
     Array<Section> m_sections;
     u32 m_across = 0;
     Array<Door> m_doors;
     Array<Chest> m_chests;
+    Array<Stood> m_stood;
     Array<Lever> m_levers;
     Array<u32> m_house; // for each cell: 1 + the number of the house whose room it is, or 0
     Array<Look> m_looks; // of the houses
+    Array<u8> m_gaps; // for each cell: whether the outer wall of a house is open there, as gapAt() says it
     Array<Opening> m_openings;
     Array<u32> m_locked; // cells
     Array<Roof> m_roofs;
@@ -248,10 +348,32 @@ private:
     runtime::Entity m_marks;
     Array<Plan> m_plans;
     Array<Leaving> m_leaving;
+    Array<Mist> m_mists;
+    f32 m_mistDue = 0.0f; // s until it is looked at again, which cells have fog
+    bool m_misty = false; // there are hidden cells
+    u32 m_wood = 0;          // what stands in them
+    bool m_woodSeen = false; // the plan has such trees: they stand close. Else they are few, and further in
+    bool m_mistStale = true; // m_mists has to be listed again
     bool m_planning = false; // what is made now is only shown: it has no body and no light
     Array<render::MeshId> m_meshes; // made for this place
     f32 m_time = 0.0f;
     u32 m_torches = 0;
+};
+
+// What somebody looks at, without flicker: between two cells it stays with the one that it was, until the look is well
+// within the other or has rested there for a moment. For building games, where a plan hovers over that cell.
+class Gaze {
+public:
+    static constexpr f32 kOver = 0.3f;  // m beyond the border until it is the next cell
+    static constexpr f32 kRests = 0.1f; // s
+    bool update(const Place& place, Vec3 eye, Vec3 along, Vec3 around, f32 reach, f32 dt); // true: it is another cell now
+    const Place::Sight& now() const { return m_now; }
+    void clear() { m_now = m_next = {}, m_since = 0.0f, m_first = true; }
+
+private:
+    Place::Sight m_now, m_next;
+    f32 m_since = 0.0f;
+    bool m_first = true; // the first look counts at once
 };
 
 } // namespace nt::packs::places

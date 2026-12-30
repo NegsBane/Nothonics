@@ -61,6 +61,8 @@ public:
         bool crouch = false; // goes bent low
         f32 swim = 0.0f;     // 0 to 1: how much of it is swimming. Lies in the water and kicks when it goes somewhere, treads it when not
         f32 afloat = 0.34f;  // meters that the hips of somebody who lies in the water are above those of somebody who treads it
+        f32 arms = 0.24f;    // radians that the arms of somebody who runs are held farther from the body than recorded: people are wider
+                             // in their clothes than those who were recorded. About half of it for a walk, nothing for standing
     } settings;
 
     void use(const MotionSet& set); // which must outlive it

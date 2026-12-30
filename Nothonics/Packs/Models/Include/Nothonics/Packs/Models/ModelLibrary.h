@@ -82,12 +82,17 @@ public:
     f32 lifted(ecs::Entity placed) const;  // how far, from 0 to 1
     void remove(ecs::Entity placed);
     // Of the library, by name ("WoodOak"), times a color. The same one for the same wish.
-    render::MaterialId material(StringView name, u32 color = 0xFFFFFF);
+    render::MaterialId material(StringView name, u32 color = 0xFFFFFF) { return material(name, color, 0); }
+    // The picture that all trees share in the distance (Plants_TreesFar), for one kind of them: oaks and firs have greens of their
+    // own, and each becomes white in winter as it does nearby
+    render::MaterialId farTrees(StringView kind, u32 color = 0xFFFFFF) { return material("Plants_TreesFar", color, leavesOf(kind)); }
+    static u32 leavesOf(StringView kind); // which of its few sorts of leaves "Trees/Oak" has, from 1 on. 0: it is no tree
+    static constexpr u32 kLeaves = 6;     // so many sorts, with 0
     // For a material of a model: its name with the slot, "Cloth@main".
     render::MaterialId materialFor(StringView named, u32 luck, Span<const Tint> tints);
     // To show a model without entities, or many times
     asset::AssetHandle<runtime::Model> load(u32 kind, u32 version, StringView extra = {});
-    Array<render::MaterialId> looksOf(const runtime::Model& model, u32 luck, Span<const Tint> tints = {});
+    Array<render::MaterialId> looksOf(const runtime::Model& model, u32 luck, Span<const Tint> tints = {}, u32 kind = kNoKind); // kind: of a tree, for its leaves far away
 
     u32 waiting() const { return m_waiting; } // models that have not arrived
     u32 painting() const { return m_painting; } // materials whose pictures have not arrived: they are plain until then
@@ -106,9 +111,11 @@ public:
     f32 roomsNear = 26.0f, roomsFar = 40.0f; // where rooms appear and go again, meters from the middle of the building
 
 private:
+    render::MaterialId material(StringView name, u32 color, u32 leaves);
     struct Paint {
         String name;
         u32 color;
+        u32 leaves; // of the trees far away: leavesOf()
         render::MaterialId id;
         asset::AssetHandle<runtime::RenderMaterial> file;
         bool ready = false;

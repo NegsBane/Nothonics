@@ -179,10 +179,10 @@ void Person::lie(bool down, bool forward) {
         crouch(false);
         const Vec3 at = feet();
         m_lies = true, m_forward = forward, m_lieSpeed = 0.6f, m_velocity = {};
-        world.remove<Character>(entity);
-        physics::RayHit hit; // whoever falls in the air lands
+        physics::RayHit hit; // whoever falls in the air lands: on the ground, and not on the body that they still have in this moment
         physics::QueryFilter filter;
-        filter.dynamics = false;
+        filter.dynamics = false, filter.ignore = m_engine->bodyOf(entity), filter.layers = ~m_engine->unseenLayers;
+        world.remove<Character>(entity);
         if (m_engine->physics().raycast(at + Vec3{0, 0.5f, 0}, {0, -1, 0}, 30.0f, hit, filter)) world.getMut<LocalTransform>(entity)->value.translation = hit.position + Vec3{0, height(), 0};
         return;
     }

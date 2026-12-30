@@ -91,6 +91,11 @@ void Cover::grow(i32 px, i32 pz, bool turf, bool rest, f32 density, SiteOf site,
         plant.scale = lerp(row.low, row.high, random.nextFloat());
         plant.at = {x, s.height - row.sink * plant.scale, z}, plant.yaw = random.nextFloat() * kTwoPi;
         plant.slope = {clamp(s.slope.x, -0.7f, 0.7f), clamp(s.slope.y, -0.7f, 0.7f)};
+        if (s.floor < 4.0f) {
+            const Aabb box = models::boundsOf(models::findKind(row.name), plant.version);
+            const f32 wide = max(max(box.max.x, -box.min.x), max(box.max.z, -box.min.z)) * plant.scale;
+            if (s.floor < wide) return;
+        }
         out.push(plant);
     };
     // Three layers: the small ones 1.5 m apart, herbs 3 m, what is large 6 m

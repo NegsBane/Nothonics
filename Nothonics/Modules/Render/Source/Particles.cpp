@@ -205,7 +205,7 @@ void ParticleSystem::prepare(FeatureContext& context) {
         g.colorStart = Vec4{d.colorStart.r * intensity, d.colorStart.g * intensity, d.colorStart.b * intensity, d.colorStart.a};
         g.colorEnd = Vec4{d.colorEnd.r * intensity, d.colorEnd.g * intensity, d.colorEnd.b * intensity, d.colorEnd.a};
         g.gravity = Vec4{d.gravity, d.groundHeight - m_origin.y};
-        g.shift = Vec4{m_shift, 0.0f};
+        g.shift = Vec4{m_shift, d.nearFade};
         g.offset = static_cast<u32>(e.range.offset);
         g.capacity = d.capacity;
         g.spawnStart = e.cursor;

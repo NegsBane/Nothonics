@@ -9,6 +9,8 @@
 // way, and those whom no player leads fight by themselves: they follow their leader, choose somebody, come around him, take
 // turns so that blows come one after the other, block, dodge, make as if to strike, step back out of reach after their
 // blows, beat down a guard that stays up, and keep their distance when they shoot.
+// Some hunt: they come for their enemies from anywhere, as a loose band. Others have an errand: they walk to a place and
+// work there, until somebody disturbs them, and go back to it afterwards.
 //
 //   Fray fray;
 //   fray.create(engine, rules);                     // rules: a FrayRules of the game, who knows what a blow is worth
@@ -46,6 +48,15 @@ struct Shot {
     bool sticks = false;
 };
 
+// Work that somebody does again and again where they stand, with a rest in between: see Fighter::work.
+struct FrayWork {
+    String clip;                // of recorded motion. Empty: none
+    Vec3 at{};                  // what they work on, and turn to
+    f32 times = 4.0f, speed = 1.0f;
+    Quat grip{};                // how the tool is turned in the hand
+    f32 rest = 2.0f;            // seconds until they go on, about
+};
+
 struct FrayMember {
     u32 id = 0, side = 0;
     Fighter* fighter = nullptr; // one of the two
@@ -64,9 +75,16 @@ struct FrayMember {
     f32 pace = 1.0f;            // of its attacks
     u32 leader = 0;             // whom it follows. 0: stays at its post
     u32 place = 0;              // behind the leader
+    bool beside = false;        // keeps abreast of the leader and not behind, so that one sees them: for a while of company
     Vec3 post{};
     f32 roams = 0.0f;           // how far around the post
+    f32 holds = 0.0f;           // not 0: a guard, who fights only those who come so near to the post, m
     bool peaceful = false;      // never begins
+    // Comes for its enemies from anywhere, wherever they are, without having seen them: FrayRules::way leads there. It counts
+    // as awake from when it sees them. Those who hunt together stay together: whoever is far ahead of the others walks
+    bool hunts = false;
+    bool goes = false;          // walks to its post by itself. False again once it is there. Foes it can get to come first
+    FrayWork work;              // of a fighter: done at the post, whenever nothing else is the matter
     bool awake = false;         // has seen somebody
     u32 target = 0;
 
@@ -103,7 +121,8 @@ public:
     virtual void shoots(FrayMember& by, FrayMember* to) { static_cast<void>(by), static_cast<void>(to); }
     virtual void ends(const Shot& shot, Vec3 at) { static_cast<void>(shot), static_cast<void>(at); }
     virtual void wakes(FrayMember& who) { static_cast<void>(who); } // has seen an enemy
-    // Whether nothing is in the way for eyes and arrows, and where to go first on the way there.
+    // Whether nothing is in the way for eyes and arrows, and where to go first on the way there. The place where they are:
+    // there is no way, or none further. They stand there then.
     virtual bool sees(Vec3 from, Vec3 to) const;
     virtual Vec3 way(const FrayMember& who, Vec3 from, Vec3 to) { static_cast<void>(who), static_cast<void>(from); return to; }
     Fray* fray = nullptr;

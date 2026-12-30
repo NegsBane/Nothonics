@@ -199,6 +199,34 @@ Span<const Cell> cells() {
         // On the wall beside it, or standing on the floor: Place::addThing. People walk past it. Pulled: its handle is on the other side
         {"lever", Ornament, kAsAround, "Works/Lever"},
         {"pulled_lever", Ornament, kAsAround, "Works/Lever"},
+        // Stairs up to higher ground, of stone or of timber: PlacePlan::heights. Where there is nothing to climb they are paving
+        {"steps", Floor, G::Paving},
+        {"timber_steps", Floor, G::Planks},
+        // What stands about in streets, yards and fields
+        {"stone_fence", Thing, G::Grass, "Works/StoneFence"},
+        {"fruit_tree", Thing, G::Grass, "Trees/FruitTree"},
+        {"market_stall", Thing, kAsAround, "Works/MarketStall"},
+        {"cart", Thing, kAsAround, "Works/Cart"},
+        {"wagon", Thing, kAsAround, "Works/Wagon"},
+        {"wheelbarrow", Thing, kAsAround, "Works/Wheelbarrow"},
+        {"haystack", Thing, kAsAround, "Works/Haystack"},
+        {"beehives", Thing, kAsAround, "Works/Beehives"},
+        {"trough", Thing, kAsAround, "Works/Trough"},
+        {"sacks", Thing, kAsAround, "Furniture/Sacks"},
+        {"signpost", Thing, kAsAround, "Works/Signpost"},
+        // Ground that nobody has explored: Place::addThing and Place::updateMist make its trees and its fog
+        {"mist", Thing, kAsAround},
+        // A clearing: tall grass and flowers that somebody could cut. Place::addThing
+        {"meadow", Ornament, G::Grass},
+        {"notice_board", Thing, kAsAround, "Furniture/NoticeBoard", true},
+        // As `watchtower`, but on four piers of stone: people walk through under it, too
+        {"stone_watchtower", Ornament, kAsAround, "Works/StoneWatchtower"},
+        // Wild ground that is in the way until somebody clears it: Place::addThing. Nobody walks through, arrows fly over
+        {"shrubs", Thing, kAsAround, "Plants/Bush"},
+        {"cactus", Thing, kAsAround, "Plants/Cactus"},
+        {"reeds", Thing, kAsAround, "Plants/Reeds"},
+        {"drift", Thing, kAsAround}, // a dune on sand, a bank of snow elsewhere: driftBank()
+        {"tar_pool", Hazard, G::Water}, // a pond of black tar
     };
     return kCells;
 }
@@ -222,6 +250,10 @@ bool walkable(u32 cell) {
 i32 brokenAs(u32 cell) { return cells()[min(cell, placeCells() - 1)].thing; }
 
 bool leansOn(u32 cell) { return cells()[min(cell, placeCells() - 1)].leans; }
+bool hidden(u32 cell) {
+    static const u32 mist = placeCell("mist");
+    return cell == mist;
+}
 
 void PlaceKit::create(Engine& engine) {
     m_engine = &engine;
@@ -230,6 +262,7 @@ void PlaceKit::create(Engine& engine) {
     for (render::MeshId& mesh : m_drawn) mesh = render::kInvalidMesh;
     if (!library.create(engine)) NT_LOG_ERROR("Places", "The models are not there: places stay empty");
     fire = basics::makeCampfire(), embers = basics::makeFlames();
+    mist = basics::makeFogBank(kCell), parting = basics::makeFogBank(kCell, true);
     rest();
 }
 

@@ -51,6 +51,15 @@ struct NoteStyle {
     f32 rise = 0.55f;     // m/s
 };
 
+struct EdgeMarkStyle {
+    ui::Color color = ui::Color::hex(0xFFC24A);
+    f32 size = 23.0f;            // of the letters, pixels of a screen that is 1080 high
+    // Where it may be, in parts of the picture from the upper left corner: a game keeps it clear of its own panels
+    ui::Rect free{{0.08f, 0.16f}, {0.92f, 0.84f}};
+    bool always = false;         // also over a place that is in the picture: for one that nobody could make out there
+    f32 alpha = 1.0f;
+};
+
 class Overlay {
 public:
     void note(Vec3 at, StringView text, const NoteStyle& style = {});
@@ -59,6 +68,12 @@ public:
 
     // For programs that have their own ui::Context. Screen in pixels.
     void draw(Engine& engine, ui::DrawList& list, const ui::FontFamily& family, Vec2 screen);
+    // Which way something lies that is out of the picture, also behind the camera. True: it is in the picture, at `pixel`.
+    // False: `pixel` is where the way to it leaves `free` (as in EdgeMarkStyle). What lies behind or below is told at its left or
+    // right side, not in its middle, where a player looks. toward: which way it is, of length 1
+    static bool edgeOf(const Engine& engine, Vec3 at, Vec2 screen, const ui::Rect& free, Vec2& pixel, Vec2& toward);
+    // An arrow there with words beside it, for a goal: "Brannoc   120 m". Nothing while the goal is in the picture
+    static void drawEdgeMark(const Engine& engine, ui::DrawList& list, const ui::FontFamily& family, Vec3 at, StringView text, Vec2 screen, const EdgeMarkStyle& style = {});
 
     bool bars = true; // false: hides all HealthBars, for the settings menu
 

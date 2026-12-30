@@ -364,6 +364,14 @@ bool Scene::setSkybox(const asset::Texture& cube) {
     return true;
 }
 
+f32 Scene::daylight() const {
+    f32 lux = sun.illuminance;
+    for (const SunDesc& light : skyLights.lights) {
+        if (skyLights.own) lux = max(lux, light.illuminance * smoothstep(-0.12f, 0.14f, normalize(light.direction).y));
+    }
+    return lux;
+}
+
 bool Scene::setSkybox(const Image& panorama) {
     Image faces[6];
     // A face shows a quarter of the way around.

@@ -82,6 +82,13 @@ struct SunDesc {
     f32 angularRadius = 0.0047f; // radians
 };
 
+// What lights the sky, where that is not the `sun` that lights the ground. At dusk a sun that has set still does, and the
+// moon does already; which of the two shines on the ground changes while neither of them does. Not for a skybox.
+struct SkyLights {
+    bool own = false;  // false: the scene's sun, alone
+    SunDesc lights[2]; // both may be below the horizon. The first is the brighter one by day
+};
+
 struct AtmosphereDesc {
     Vec3 rayleighScattering{5.802e-3f, 13.558e-3f, 33.1e-3f}; // per km
     f32 rayleighScaleHeight = 8.0f;
@@ -221,6 +228,10 @@ public:
     void removeDecal(DecalId id);
 
     SunDesc sun;
+    SkyLights skyLights;
+    // How much light there is under the open sky, as the lux of a sun high up: for what glows and has to be seen beside it.
+    // The sun alone says little while it changes with the moon
+    f32 daylight() const;
     AtmosphereDesc atmosphere;
     FogDesc fog;
     LinearColor ambient{0.03f, 0.035f, 0.04f, 1}; // without image-based lighting

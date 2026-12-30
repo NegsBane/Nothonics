@@ -80,6 +80,35 @@ NT_TEST(Motions, FeetThatStandDoNotSlide) {
     }
 }
 
+// Elbows stay off the ribs of whoever walks or runs, on both sides alike, and hang as recorded when they stand
+NT_TEST(Motions, ArmsAreHeldOffTheBody) {
+    MotionSet set;
+    NT_REQUIRE(motions(set));
+    const animation::Skeleton skeleton = makeHumanSkeleton();
+    animation::Pose pose;
+    Transform model[kJointCount];
+    const auto elbows = [&](f32 arms, f32 speed) { // how far they are apart, over two seconds
+        Walker walker;
+        walker.use(set);
+        walker.settings.arms = arms;
+        Vec3 at{};
+        walker.reset(at, 0.0f);
+        f32 apart = 0.0f;
+        for (u32 i = 0; i < 240; ++i) {
+            at.z -= speed / 60.0f;
+            walker.update(1.0f / 60.0f, at, 0.0f, {0, 0, -speed}, [](Vec3) { return 0.0f; });
+            walker.pose(skeleton, pose, model);
+            if (i >= 120) apart += (model[kElbowR].translation.x - model[kElbowL].translation.x) / 120.0f;
+        }
+        return apart;
+    };
+    const f32 wide = Walker{}.settings.arms;
+    NT_EXPECT_NEAR(elbows(wide, 0.0f), elbows(0.0f, 0.0f), 1e-3f);
+    const f32 walk = elbows(wide, 1.2f) - elbows(0.0f, 1.2f), run = elbows(wide, 5.0f) - elbows(0.0f, 5.0f);
+    NT_LOG_INFO("Motions", "elbows farther apart: %.3f m walking, %.3f m running", static_cast<f64>(walk), static_cast<f64>(run));
+    NT_EXPECT(walk > 0.02f && run > walk && run < 0.25f);
+}
+
 // A moment of a clip that is held over the standing, as a blow does: the hips go down into the step and come up again, no
 // foot leaves the ground far or goes into it, and a jump in the time is not a jump of the body
 NT_TEST(Motions, AHeldBlowIsAStepAndBack) {

@@ -209,6 +209,37 @@ NT_TEST(Input, ButtonActionsAndHeldTime) {
     NT_EXPECT(save.pressed());
 }
 
+NT_TEST(Input, WaitForRelease) {
+    TestInput t;
+    InputContext& play = t.input.addContext("play");
+    Action& strike = play.addAction("strike", ActionType::Button);
+    strike.bind(Control::key(Key::Space));
+
+    // The press that captured the mouse is not a blow, however long it is held
+    t.key(Key::Space, true);
+    strike.waitForRelease();
+    for (u32 i = 0; i < 3; ++i) {
+        t.step();
+        NT_EXPECT(!strike.pressed() && !strike.down() && !strike.released());
+        NT_EXPECT_NEAR(strike.value(), 0.0f, 1e-6f);
+    }
+    t.key(Key::Space, false);
+    t.step();
+    NT_EXPECT(!strike.released());
+
+    // The next one is
+    t.key(Key::Space, true);
+    t.step();
+    NT_EXPECT(strike.pressed() && strike.down());
+
+    // Asked for while it is down: it ends now, and only once
+    strike.waitForRelease();
+    t.step();
+    NT_EXPECT(strike.released() && !strike.down());
+    t.step();
+    NT_EXPECT(!strike.released() && !strike.down());
+}
+
 NT_TEST(Input, CompositeAxes) {
     TestInput t;
     InputContext& play = t.input.addContext("play");

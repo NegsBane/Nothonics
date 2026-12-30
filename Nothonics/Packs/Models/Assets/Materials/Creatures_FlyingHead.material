@@ -1,0 +1,15 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_FlyingHead/Color.jpg",
+  "metalRoughTexture": "Creatures_FlyingHead/ORM.jpg",
+  "normalTexture": "Creatures_FlyingHead/Normal.jpg",
+  "emissive": [
+    1,
+    1,
+    1
+  ],
+  "emissiveTexture": "Creatures_FlyingHead/Emissive.jpg",
+  "emissiveIntensity": 1000,
+  "_tintable": true
+}

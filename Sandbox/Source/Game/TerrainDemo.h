@@ -32,8 +32,6 @@ private:
     nt::render::FoliageRenderer m_grass;
     Entity m_land, m_water;
     nt::Array<Entity> m_trees, m_crates;
-    nt::Array<nt::render::MaterialId> m_treeMaterials;
-    nt::render::MeshId m_pine = nt::render::kInvalidMesh, m_oak = nt::render::kInvalidMesh;
     nt::input::Action *m_shape = nullptr, *m_less = nullptr;
     nt::u32 m_seed = 3, m_tool = 0, m_treeCount = 0;
     nt::f32 m_radius = 14.0f, m_strength = 12.0f, m_flatHeight = 0.0f;

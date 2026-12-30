@@ -3,6 +3,36 @@ Each is built twice, near and _far.  bash bl.sh Landmarks.py City_1 Ruin"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from Climb import *
 
+def town_solid(pts, way, back, front, jamb, h=7.):
+    """What is solid of a town: all inside its ring of walls as one block as high as its roofs, and its gatehouse, with the way in open as deep as
+    one sees into it. way: half the width of the way in; back: where it ends; front: where the gatehouse begins; jamb: how far the gatehouse reaches to each side."""
+    c = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)); out_ = [(p[0] + .75 * (p[0] - c[0]) / math.hypot(p[0] - c[0], p[1] - c[1]), p[1] + .75 * (p[1] - c[1]) / math.hypot(p[0] - c[0], p[1] - c[1])) for p in pts]
+    def cut(poly, a, b, d):  # the part of a polygon where a * x + b * y <= d
+        q = []
+        for p, n in zip(poly, poly[1:] + poly[:1]):
+            s, t = a * p[0] + b * p[1] - d, a * n[0] + b * n[1] - d
+            if s <= 0: q.append(p)
+            if s * t < 0: q.append((p[0] + (n[0] - p[0]) * s / (s - t), p[1] + (n[1] - p[1]) * s / (s - t)))
+        return q
+    for poly in (cut(out_, 1, 0, -way), cut(out_, -1, 0, -way), cut(cut(cut(out_, -1, 0, way), 1, 0, way), 0, -1, -back)):
+        if len(poly) > 2: P.hit([(*p, -.5) for p in poly], [(*p, h) for p in poly])
+    for s in (-1, 1): q = [(s * way, front), (s * jamb, front), (s * jamb, back + .6), (s * way, back + .6)][::s]; P.hit([(*p, -.5) for p in q], [(*p, h) for p in q])
+def hill_solid(o, mouth, deep=1.7, pieces=34):
+    """What is solid of a hill with a tunnel: the hulls of its parts beside, above and behind the mouth, which stays open as deep as it goes."""
+    x, z, w, h, _ = mouth; me = o.data; c = np.array([o.matrix_world @ v.co for v in me.vertices]); E = np.array([e.vertices[:] for e in me.edges]); a, b = c[E[:, 0]], c[E[:, 1]]; e = 1e-4
+    for axis, at_ in ((0, x - w / 2), (0, x + w / 2), (2, z + h), (1, deep), (1, 2.6)):  # points on the cuts belong to both sides
+        s, t = a[:, axis] - at_, b[:, axis] - at_; k = s * t < 0; c = np.concatenate([c, a[k] + (b[k] - a[k]) * (s[k] / (s[k] - t[k]))[:, None]])
+    X, Y, Z = c[:, 0], c[:, 1], c[:, 2]; mid = np.abs(X - x) <= w / 2 + e
+    for part in (X <= x - w / 2 + e, X >= x + w / 2 - e):
+        for half in (Y <= 2.6 + e, Y >= 2.6 - e): hull_hit(c[part & half], pieces)
+    hull_hit(c[mid & (Z >= z + h - e)], pieces); hull_hit(c[mid & (Z <= z + h + e) & (Y >= deep - e)], pieces)
+def hull_hit(points, faces):
+    if len(points) < 4: return
+    bm = bmesh.new(); [bm.verts.new(p) for p in points]; bmesh.ops.convex_hull(bm, input=bm.verts); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS'); me = bpy.data.meshes.new('h'); bm.to_mesh(me); bm.free(); h = bpy.data.objects.new('h', me); bpy.context.scene.collection.objects.link(h); decimate(h, faces)
+    bm = bmesh.new(); bm.from_mesh(h.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.verts.index_update(); P.hits.append(([v.co.copy() for v in bm.verts], [tuple(v.index for v in f.verts) for f in bm.faces])); bm.free(); bpy.data.objects.remove(h)
+def rocks_(spots, m='RockCliff'):
+    """Rocks that nobody walks through."""
+    rocks(spots, m); [P.hit([(x - s * .3, y - s * .3, -.2), (x + s * .3, y - s * .3, -.2), (x + s * .3, y + s * .3, -.2), (x - s * .3, y + s * .3, -.2)], [(x - s * .22, y - s * .22, s * .55), (x + s * .22, y - s * .22, s * .55), (x + s * .22, y + s * .22, s * .55), (x - s * .22, y + s * .22, s * .55)]) for x, y, s in spots if s > .45]
 def ring(points, h, **k):
     """Town walls around, against the clock as seen from above, so that the outer side is outside."""
     for a, b in zip(points, points[1:] + points[:1]): curtain(a, b, h, **k); t = k.get('thick', .7) + .28; box((t, t, h + .12), (*a, 0), m=k.get('m', 'StoneBlocks'), top=.92)
@@ -49,8 +79,9 @@ def city(n):
             hall(.1, 4.4, 4.6, 2.9, 2.6, 0, 2); hall(-4.6, 2.3, 3.1, 2.0, 2.0, 0); hall(4.7, 2.2, 2.9, 1.9, 2.1, 0, 1, 'RoofThatch'); hall(-5.0, 5.0, 2.6, 2.0, 2.4, 90); hall(4.9, 5.1, 2.7, 2.1, 2.5, 90); hall(-1.6, 1.8, 1.7, 1.3, 1.9, 90, 1, 'RoofThatch'); hall(2.0, 1.9, 1.7, 1.3, 1.9, 90)
             for s in (-1, 1): box((1.35, 1.5, 4.0), (s * 1.75, -.6, 0), m='StoneRubble', top=.85); box((1.5, 1.6, .9), (s * 1.75, -.6, 4.0), m='WoodDark', floor=True); slab_roof(1.6, 1.5, 1.9, (s * 1.75, -.6, 4.85), 'RoofShingle', .3, .25, cap='WoodOld'); window(s * 1.75, -1.42, 4.25, .5, .4, shut=False)
             beam((-2.0, -.9, 3.2), (2.0, -.9, 3.2), .34, 'WoodOak'); beam((-2.0, -.9, 3.75), (2.0, -.9, 3.75), .28, 'WoodOak'); P.far or [rod((x, -.95, 3.2), (x, -.95, 3.75), .06, 'WoodOak', 6) for x in (-.7, 0, .7)]; box((2.3, .2, 3.0), (0, -.55, 0), m='Coal'); [box((1.0, .12, 2.7), (s * 1.0, -1.15, 0), (0, 0, s * 62), 'WoodOld') for s in (-1, 1)]; banner((-1.75, -.6, 6.7), .9); rod((-1.75, -.6, 6.4), (-1.75, -.6, 7.4), .03, 'WoodDark', D(5, 3)); banner((1.75, -.6, 6.7), .9); rod((1.75, -.6, 6.4), (1.75, -.6, 7.4), .03, 'WoodDark', D(5, 3))
+        if P.kind == 'solid': town_solid(pts, *((1.1, -.2, -.85, 2.75), (1.05, -.75, -1.2, 3.1), (.95, -1.0, -1.25, 2.95), (1.05, -.65, -1.35, 2.45))[n - 1])
         M = [q for q in M if q][:4]; return (), [('smoke' if i == 0 else f'smoke{i + 1}', q) for i, q in enumerate(M)]
-    P.far = False; landmark(f'Landmarks/City_{n}', build)
+    P.far = False; landmark(f'Landmarks/City_{n}', build, solid=True)
 
 # ---------------------------------------------------------------- Dungeon: 13.7 wide, the mouth at y = -1
 def dark_hill(size, seed, mouths, tris, m='RockCliff', extra=(), big=.13, green=(.36, 1200), shape=None, calm=False):
@@ -73,7 +104,9 @@ def dark_hill(size, seed, mouths, tris, m='RockCliff', extra=(), big=.13, green=
     g = coat(o, outside, grass_material(), .07, D(green[1], 90), .1, rough=lambda c: fbm(c * 3.2, 4, 2), uv=1.); c = co(o); front = float(c[:, 1].min())
     for x, z, w, h, t in mouths:
         hole = poly_([(-w / 2, -.3), (w / 2, -.3), (w / 2, h - w / 2)] + [(w / 2 * math.cos(a), h - w / 2 + w / 2 * math.sin(a)) for a in np.linspace(.3, math.pi - .3, 7)] + [(-w / 2, h - w / 2)], 12); place(hole, (x, -4.2, z), (0, 0, t)); cut(o, hole); solid_('Coal', [(x - w * .6, 1.7, z - .1), (x + w * .6, 1.7, z - .1), (x + w * .6, 1.7, z + h + .1), (x - w * .6, 1.7, z + h + .1)], [(0, 1, 2, 3)])
-    return [finish(o, m, D(int(tris * .7), 900), 34, 2.6), g]
+    o = finish(o, m, D(int(tris * .7), 900), 34, 2.6)
+    if P.kind == 'solid': hill_solid(o, mouths[0]); return []
+    return [o, g]
 def poly_(pts, thick):
     from Monuments import poly; return poly(pts, thick)
 def torch(p, s=1.):
@@ -90,7 +123,7 @@ def dungeon(n):
             with at((0, -1.0, 0)):
                 for s in (-1, 1): box((.95, 1.9, 1.5), (s * 1.85, 0, 0), m=S, top=.96, wear=.04); box((.86, 1.7, 1.55), (s * 1.83, 0, 1.5), m=S, top=.95, wear=.04); box((1.15, 2.1, .3), (s * 1.85, 0, 0), m=S, wear=.03); box((1.2, 2.6, 1.7), (s * 3.05, .5, 0), (0, 0, s * 14), 'StoneBlocksMossy', wear=.05); box((1.1, 2.4, .35), (s * 3.05, .5, 1.7), (0, 0, s * 14), S, wear=.04)
                 box((5.2, 2.0, .85), (0, 0, 3.05), (0, 1.2, 0), S, floor=True, wear=.05); box((3.6, 1.7, .6), (0, .1, 3.9), (0, -1, 0), S, top=.9, wear=.05); P.far or [box((.36, .12, .36), (x, -1.03, 3.3), (0, 45, 0), 'StoneDark') for x in (-1.6, 0, 1.6)]; steps(3.0, 1.1, .36, 3, (0, -2.1, 0), S)
-            f = [torch((-2.9, -2.6, 0), 1.15), torch((2.9, -2.6, 0), 1.15)]; rocks([(-4.6, -1.7, 1.1), (4.4, -1.9, .9), (-3.9, -2.3, .5), (5.3, -1.2, .7), (3.7, -2.5, .35)], 'RockGranite')
+            f = [torch((-2.9, -2.6, 0), 1.15), torch((2.9, -2.6, 0), 1.15)]; rocks_([(-4.6, -1.7, 1.1), (4.4, -1.9, .9), (-3.9, -2.3, .5), (5.3, -1.2, .7), (3.7, -2.5, .35)], 'RockGranite')
         if n == 2:  # a round gate; its bronze doors stand open
             o = dark_hill((13.0, 7.6, 7.2), 527, [(0, 0, 3.0, 3.6, 0)], 5200, 'RockDark', calm=True, green=(.5, 1400), extra=[place(boulders((5.0, 4.5, 9.3), 528, .05, unit=2.2), (-3.4, 3.4, 0))])
             with at((0, -.95, 0)):
@@ -99,13 +132,13 @@ def dungeon(n):
                     with at((s * 1.32, -.75, 0), s * 68 + (0 if s > 0 else 0)): box((1.25, .14, 2.9), (-s * .62, 0, 0), m='BronzeGreen'); P.far or [box((.14, .24, .14), (-s * (.25 + .38 * i), 0, z), (0, 45, 0), 'Bronze') for i in range(3) for z in (.5, 1.2, 1.9, 2.5)]; P.far or [box((1.2, .2, .08), (-s * .62, 0, z), m='Bronze') for z in (.1, .85, 1.6, 2.3)]
                     turned([(.42, 0), (.42, .25), (.3, .32), (.28, 1.5), (.4, 1.62), (.4, 1.78), (0, 1.78)], D(10, 5), (s * 3.05, -.9, 0), S); turned([(.12, 1.78), (.36, 2.05), (.32, 2.05), (.1, 1.9), (0, 1.9)], D(10, 5), (s * 3.05, -.9, 0), 'Bronze'); turned([(.3, 2.02), (.15, 2.14), (0, 2.18)], D(8, 4), (s * 3.05, -.9, 0), 'Ember'); f.append(where((s * 3.05, -.9, 2.15)))
                 steps(4.6, 1.3, .3, 3, (0, -2.0, 0), S)
-            rocks([(-5.0, -1.4, 1.2), (4.9, -1.6, .8), (5.8, -.7, 1.1), (-4.2, -2.3, .45)], 'RockDark')
+            rocks_([(-5.0, -1.4, 1.2), (4.9, -1.6, .8), (5.8, -.7, 1.1), (-4.2, -2.3, .45)], 'RockDark')
         if n == 3:  # the hill itself has a face: brow, eyes, and teeth of dripstone
             b = [place(boulders((8.6, 3.2, 2.2), 541, .05, unit=2.4), (0, .6, 5.0)), place(boulders((2.0, 2.2, 2.4), 542, .05, unit=1.4), (0, -.5, 3.55)), place(boulders((2.6, 2.6, 4.6), 543, .05, unit=1.8), (-3.6, .3, 0)), place(boulders((2.6, 2.6, 4.4), 544, .05, unit=1.8), (3.6, .3, 0))]
             o = dark_hill((13.4, 8.2, 8.8), 540, [(0, 0, 4.4, 3.3, 0), (-2.1, 4.0, 1.5, 1.35, 6), (2.1, 4.0, 1.5, 1.35, -6)], 6200, extra=b, big=.1, green=(.42, 1300))
             for i, x in enumerate((-1.75, -1.2, -.62, .1, .7, 1.2, 1.72)): l = (.95, 1.3, .6, .4, .55, 1.35, .9)[i]; rod((x, -.75 + rnd(-.2, .2), 3.35 - .25 * abs(x) * .7), (x + rnd(-.08, .08), -.8, 3.35 - .25 * abs(x) * .7 - l), .24, 'RockCliff', D(7, 4), .16, l * .8)
             for i, x in enumerate((-1.9, -1.4, 1.45, 1.95)): l = (.9, .5, .6, 1.0)[i]; rod((x, -1.1, -.1), (x * .97, -1.1, l), .24, 'RockCliff', D(7, 4), .15, l * .8)
-            box((3.4, 2.2, .1), (0, -1.0, -.02), m='StoneRough', wear=.04); steps(2.6, .7, .2, 2, (0, -2.3, 0), S); f = [torch((-3.1, -2.4, 0), 1.2), torch((3.1, -2.4, 0), 1.2)]; rocks([(-5.1, -1.6, 1.0), (5.2, -1.5, 1.2), (4.4, -2.4, .5), (-4.3, -2.5, .4)])
+            box((3.4, 2.2, .1), (0, -1.0, -.02), m='StoneRough', wear=.04); steps(2.6, .7, .2, 2, (0, -2.3, 0), S); f = [torch((-3.1, -2.4, 0), 1.2), torch((3.1, -2.4, 0), 1.2)]; rocks_([(-5.1, -1.6, 1.0), (5.2, -1.5, 1.2), (4.4, -2.4, .5), (-4.3, -2.5, .4)])
         if n == 4:  # a front hewn from the cliff: four columns under a gable
             o = dark_hill((13.6, 7.8, 9.0), 561, [(0, .55, 2.3, 2.9, 0)], 4600, 'RockSandstone', green=(.2, 900), big=.09, shape=lambda c: c + np.stack([0 * c[:, 0], np.maximum(0, .15 - c[:, 1]) * smooth(-np.abs(c[:, 0]), -4.2, -3.6) * smooth(-c[:, 2], -5.9, -5.4), 0 * c[:, 0]], 1))
             Q = 'StonePale'; steps(7.6, 1.2, .55, 4, (0, -2.4, 0), Q); box((7.6, 2.2, .55), (0, -.1, 0), m=Q, wear=.03)
@@ -114,9 +147,9 @@ def dungeon(n):
             box((7.3, 1.1, .5), (0, -.6, 3.75), (0, .6, 0), Q, floor=True, wear=.03); box((7.5, 1.25, .16), (0, -.65, 4.25), (0, .6, 0), Q, floor=True); solid_(Q, [(-3.75, -1.15, 4.42), (3.75, -1.15, 4.42), (.3, -1.15, 5.75), (-.4, -1.15, 5.7), (-3.75, .4, 4.42), (3.75, .4, 4.42), (.3, .4, 5.75), (-.4, .4, 5.7)], [(0, 1, 2, 3), (1, 5, 6, 2), (3, 2, 6, 7), (4, 0, 3, 7)]); P.far or turned([(.52, 0), (.52, .1), (.4, .14), (.36, .05), (0, .05)], 20, (0, 0, 0), Q) if 0 else None
             P.far or [beam((-3.8, -1.2, 4.42), (-.35, -1.2, 5.82), .2, Q, .16), beam((3.8, -1.2, 4.42), (.3, -1.2, 5.86), .2, Q, .16), box((2.5, .3, .4), (0, .02, 3.35), m=Q), box((.35, .3, 2.8), (-1.15, .02, .55), m=Q), box((.35, .3, 2.8), (1.15, .02, .55), m=Q)]
             with at((4.0, -2.35, .28), 24, 1, (0, 90)): turned([(0, -.6), (.26, -.6), (.24, .6), (0, .6)], D(12, 6), m=Q)
-            turned([(.3, 0), (.36, .2), (.3, .22), (0, .2)], D(10, 5), (2.3, -2.7, 0), Q); f = [torch((-1.55, -1.6, .55), .9), torch((1.55, -1.6, .55), .9)]; rocks([(5.2, -1.6, 1.0), (-5.0, -1.5, 1.2), (-4.4, -2.4, .5), (3.4, -2.9, .35)], 'RockSandstone')
+            turned([(.3, 0), (.36, .2), (.3, .22), (0, .2)], D(10, 5), (2.3, -2.7, 0), Q); f = [torch((-1.55, -1.6, .55), .9), torch((1.55, -1.6, .55), .9)]; rocks_([(5.2, -1.6, 1.0), (-5.0, -1.5, 1.2), (-4.4, -2.4, .5), (3.4, -2.9, .35)], 'RockSandstone')
         L = [('fire' if i == 0 else f'fire{i + 1}', q) for i, q in enumerate(f)] + [('gate', (0, -1.0, 0))]; return o, L
-    landmark(f'Landmarks/Dungeon_{n}', build)
+    landmark(f'Landmarks/Dungeon_{n}', build, solid='auto')
 
 # ---------------------------------------------------------------- StoneCircle
 def menhir(p, size, turn, seed, m='RockGranite', tilt=(0, 0), tris=420, green=.3, carved=0):
@@ -306,12 +339,12 @@ def ruin(n):
             def gable(i, k):
                 x = (i + .5) * cu - W / 2; z = (k + .5) * cz; roof_ = 3.4 + (1 - abs(x) / (W / 2)) * 2.6; w = abs(x) < .85 and z > 1.2 and (z - 2.6 < 1.0 * math.sqrt(max(0, 1 - (x / .86) ** 2)) + .3); return z < roof_ - (.9 if x > 1.3 else 0) and not w
             with at((0, 0, 0), 0):
-                with at((3.4, 0, 0), 90): cells(int(W / cu), int(6.2 / cz), gable, lambda i, k, s: (i * cu - W / 2, .3 - .6 * s, k * cz - (.1 if k == 0 else 0)), m, cu, cz)
+                with at((3.4, 0, 0), 90): cells(int(W / cu), int(6.2 / cz), gable, lambda i, k, s: (i * cu - W / 2, -.3 + .6 * s, k * cz - (.1 if k == 0 else 0)), m, cu, cz) # the first side of a wall of cells looks toward -y: the other way round, all its faces look into the wall
                 for s, seed, lo, hi in ((1, 3, 3, 10.5), (-1, 5, 1, 7.5)):
                     t = broken_top(seed, lo, hi, L / .5); N = int(L / cu); win = lambda i, k: (i * f % 4 in (1,)) and 4 <= k * f < 8
-                    cells(N, 12 // f, lambda i, k: k * f < t(i * f) + (4 if i > N * .72 else 0) and not win(i, k), lambda i, k, q: (i * cu - 3.8, s * (W / 2 - .25 + .5 * (1 - q)) if s > 0 else s * (W / 2 - .25 + .5 * q), k * cz - (.1 if k == 0 else 0)), m, cu, cz)
+                    cells(N, 12 // f, lambda i, k: k * f < t(i * f) + (4 if i > N * .72 else 0) and not win(i, k), lambda i, k, q: (i * cu - 3.8, W / 2 - .25 + .5 * q if s > 0 else -(W / 2 + .25 - .5 * q), k * cz - (.1 if k == 0 else 0)), m, cu, cz)
                     [box((.6, .7, 2.6 - i * .5), (3.0 - i * 2.0, s * 2.85, 0), m='StoneRough', top=(1, .7), wear=.03) for i in range(3)]
-                with at((-3.8, 0, 0), 90): cells(int(W / cu), D(6, 3), lambda i, k: k * f < (5.5 if i * f < 2 else 3 if i * f > 6 else 0), lambda i, k, s: (i * cu - W / 2, .25 - .5 * s, k * cz - (.1 if k == 0 else 0)), m, cu, cz)
+                with at((-3.8, 0, 0), 90): cells(int(W / cu), D(6, 3), lambda i, k: k * f < (5.5 if i * f < 2 else 3 if i * f > 6 else 0), lambda i, k, s: (i * cu - W / 2, -.25 + .5 * s, k * cz - (.1 if k == 0 else 0)), m, cu, cz)
                 box((6.6, 4.4, .08), (0, 0, 0), m='Flagstones'); [turned([(.34, 0), (.34, .2), (.25, .3), (.24, h), (0, h)], D(10, 5), (x, y, 0), 'StoneRough') for x, y, h in ((-1.8, 1.0, .8), (-1.8, -1.0, 2.0), (.7, 1.0, 2.6), (.7, -1.0, .5))]; beam((3.2, 0, 5.6), (.9, .1, 4.9), .2, 'WoodOld') if 0 else None; heap(-1.0, 2.6, .9, .4, 7); heap(-2.4, -1.8, .9, .45, 7); beam((-.9, 1.5, .1), (1.3, 2.2, 1.9), .2, 'WoodOld'); beam((1.7, -2.0, .1), (3.0, -1.4, 2.4), .18, 'WoodOld')
         if n == 3:  # the corner of a square keep
             f = D(1, 2); cu, cz = .52 * f, .36 * f

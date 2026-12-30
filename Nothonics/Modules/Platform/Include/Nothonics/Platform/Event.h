@@ -54,7 +54,9 @@ enum class EventType : u8 {
     MouseButtonDown,
     MouseButtonUp,
     MouseWheel,
-    MouseRawMotion, // relative device motion, unaffected by cursor speed or screen edges
+    // Relative device motion, unaffected by cursor speed or screen edges. A single report that is far larger than
+    // the ones around it is a fault of the device or the browser, and left out: a hand speeds up over several.
+    MouseRawMotion,
     MouseEnter,
     MouseLeave,
     TouchBegin,

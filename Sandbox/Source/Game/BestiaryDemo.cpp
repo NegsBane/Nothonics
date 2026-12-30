@@ -17,7 +17,10 @@ CVar<f32> gAside("sandbox.bestiaryAside", 0.0f, "Bestiary demo: and how far to t
 CVar<i32> gPage("sandbox.bestiaryPage", 0, "Bestiary demo: which page is open at the start");
 CVar<i32> gMood("sandbox.bestiaryMood", 0, "Bestiary demo: 1 they walk, 2 they fight, 3 they fall");
 CVar<f32> gNear("sandbox.bestiaryNear", 8.8f, "Bestiary demo: how far away the camera begins, m");
+CVar<bool> gGrown("sandbox.bestiaryGrown", false, "Bestiary demo: bodies that the engine grows, instead of the models");
 CVar<i32> gOne("sandbox.bestiaryOne", -1, "Bestiary demo: show this one of the page alone");
+CVar<String> gModel("sandbox.bestiaryModel", "", "Bestiary demo: beasts wear this model instead of their own, such as Cow or Goat");
+CVar<String> gWords("sandbox.bestiaryWords", "", "Bestiary demo: how they look, as the entries of this file say it (JSON), instead of their own words");
 
 struct Entry {
     const char* name;
@@ -79,6 +82,9 @@ constexpr Entry kOdd[] = {
     {"Shark", false, 1.3f, R"({"plan":"fish","form":"shark","coat":"#5a6a78","light":"#d8dce0"})"},
     {"Tree", false, 1.4f, R"({"plan":"tree","coat":"#5a4430","light":"#4a7a34","eyes":"#f0c040","glowingEyes":true})"},
     {"Ooze", false, 1.1f, R"({"plan":"mound","coat":"#5a8a4a","eyes":"#f0e060"})"},
+    {"Catfish", false, 1.3f, R"({"plan":"fish","form":"catfish","coat":"#5a5a3a","light":"#a8a080","eyes":"#e8d040"})"},
+    {"Angler", false, 1.3f, R"({"plan":"fish","form":"angler","coat":"#3a3a4a","light":"#6a5a5a","eyes":"#e8f0ff"})"},
+    {"Cockatrice", false, 1.2f, R"({"plan":"bird","model":"Cockatrice","coat":"#6a7a3a","light":"#d8c890","eyes":"#e03030"})"},
 };
 constexpr Page kPages[] = {{"Peoples", kPeople}, {"Monsters who walk upright", kUndead}, {"Beasts", kBeasts}, {"Crawlers", kCrawlers}, {"Odd ones", kOdd}};
 } // namespace
@@ -86,8 +92,8 @@ constexpr Page kPages[] = {{"Peoples", kPeople}, {"Monsters who walk upright", k
 bool BestiaryDemo::build() {
     ground(80.0f, 0xA9A08F, 0x9C9382);
     setSun(0.75f, 2.7f, 90000.0f, 0xFFEFD8);
-    camera.place({gAside.get(), 0.9f + 0.17f * gNear.get(), gNear.get()}, {gAside.get(), 0.95f, 0});
     m_walks = gMood.get() == 1, m_fights = gMood.get() == 2;
+    m_modeled = !gGrown.get();
     show(static_cast<u32>(clamp(gPage.get(), 0, static_cast<i32>(Span<const Page>(kPages).size()) - 1)));
     return true;
 }
@@ -95,47 +101,57 @@ bool BestiaryDemo::build() {
 bool BestiaryDemo::framed() const { return gNear.get() == 8.8f; } // no window in pictures from near
 
 void BestiaryDemo::clear() {
-    for (UniquePtr<Shown>& one : m_shown) one->person.destroy(), one->creature.destroy();
+    for (UniquePtr<Shown>& one : m_shown) one->person.destroy(), one->creature.destroy(), wardrobe().forget(&one->folk), wardrobe().forget(&one->kit);
     m_shown.clear();
 }
 
 void BestiaryDemo::show(u32 page) {
     clear();
     m_page = page;
-    const Stopwatch watch;
+    m_since = Stopwatch();
     const Span<const Entry> all = kPages[page].entries;
     f32 wide = 0.0f, x = 0.0f;
-    const auto room = [](const Entry& e) { return e.folk ? 0.75f + 0.55f * e.size : 0.7f + 1.15f * e.size; };
+    // The modeled animals are longer and broader than the grown ones
+    const auto room = [&](const Entry& e) { return e.folk ? 0.75f + 0.55f * e.size : m_modeled ? 0.9f + 1.6f * e.size : 0.7f + 1.15f * e.size; };
     for (u32 i = 0; i < all.size(); ++i) wide += gOne.get() < 0 || static_cast<u32>(gOne.get()) == i ? room(all[i]) : 0.0f;
     x = -0.5f * wide;
+    // Far enough away to see the whole row
+    const f32 away = gNear.get() == 8.8f ? max(8.8f, 0.62f * wide) : gNear.get();
+    camera.place({gAside.get(), 0.9f + 0.17f * away, away}, {gAside.get(), 0.95f, 0});
     for (u32 i = 0; i < all.size(); ++i) {
         const Entry& e = all[i];
         if (gOne.get() >= 0 && static_cast<u32>(gOne.get()) != i) continue;
         UniquePtr<Shown> one = makeUnique<Shown>();
         JsonDocument words(heapAllocator());
-        if (!words.parse(e.words)) NT_LOG_WARNING("Bestiary", "Cannot read %s", e.name);
+        if (!words.parse(gWords.get().empty() ? StringView(e.words) : StringView(gWords.get()))) NT_LOG_WARNING("Bestiary", "Cannot read %s", e.name);
         one->name = e.name, one->human = e.folk;
         one->home = {x + 0.5f * room(e), 0.02f, 0};
         x += room(e);
         if (e.folk) {
             FolkLook look;
             readFolk(words.root(), look);
-            makeFolk(engine(), look, one->folk);
+            if (m_modeled) wardrobe().dress(look, 100 + i, one->folk);
+            else makeFolk(engine(), look, one->folk);
             one->person.create(engine(), one->folk, one->home, kPi + 0.35f, e.size);
         } else {
             CreatureLook look;
             readCreature(words.root(), look);
-            makeCreature(engine(), look, one->kit);
+            if (!gModel.get().empty()) look.model = Name(gModel.get());
+            if (m_modeled) wardrobe().dress(look, 100 + i, one->kit);
+            else makeCreature(engine(), look, one->kit);
             one->creature.create(engine(), one->kit, one->home, kPi + 0.75f, e.size);
         }
         m_shown.push(move(one));
     }
-    m_grew = static_cast<f32>(watch.elapsed().seconds());
-    NT_LOG_INFO("Bestiary", "%s grew in %.2f s", kPages[page].name, m_grew);
+    m_arriving = true;
 }
 
 void BestiaryDemo::frame(f32 dt) {
     m_clock += dt;
+    if (m_arriving && wardrobe().waiting() == 0) {
+        m_arriving = false, m_grew = static_cast<f32>(m_since.elapsed().seconds());
+        NT_LOG_INFO("Bestiary", "%s %s in %.2f s", kPages[m_page].name, m_modeled ? "came" : "grew", m_grew);
+    }
     if (gOne.get() >= 0) free = false, look = Transform{Vec3{0.0f, 1.25f, 2.7f}, Quat::fromAxisAngle({1, 0, 0}, -0.16f), Vec3{1.0f}};
     for (UniquePtr<Shown>& one : m_shown) {
         if (one->human) continue;
@@ -176,7 +192,8 @@ void BestiaryDemo::widgets(ui::Context& ui) {
             if (!one->human) one->creature.die();
         }
     }
-    ui.labelFormat("Grown in %.2f s", m_grew);
+    if (ui.checkbox("From the Models pack", m_modeled)) show(m_page);
+    ui.labelFormat(m_arriving ? "On their way" : m_modeled ? "There in %.2f s" : "Grown in %.2f s", m_grew);
 }
 
 void BestiaryDemo::overlay(ui::Context& ui) {

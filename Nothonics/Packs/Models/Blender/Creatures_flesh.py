@@ -35,8 +35,13 @@ def cells(p, s=0):
 MOST = {'kraken': 12500, 'tree': 12000, 'mound': 11000, 'serpent': 10500, 'serpentwings': 11500, 'bird': 6900, 'bird2': 8000}
 class Body:
     counter = .3  # how much darker the back is than the belly
-    def __init__(s, bones, voxel=.01, seed=1):
-        reset(seed); s.most = MOST.get(bones, 9000); s.fixed = set(); b = BONES[bones]; b = BONES[b] if isinstance(b, str) else b
+    def __init__(s, bones, voxel=.01, seed=1, own=None, tucks=False):
+        """own: {joint: place} for a kind whose joints lie elsewhere than the plan of its body puts them (all versions the same; index.cjs tells the engine).
+        tucks: a bird whose folded wings are a shape of their own, on two joints more: the last two, left (-x) and right. The spread ones, on the usual joints, are not seen while it stands."""
+        reset(seed); s.most = MOST.get(bones, 9000); s.fixed = set(); b = BONES[bones]; b = [list(q) for q in (BONES[b] if isinstance(b, str) else b)]
+        for i, p in (own or {}).items(): b[i][1:] = [float(q) for q in p]
+        s.own = own is not None or tucks; s.tucks = tucks; s.small = set()
+        if tucks: w = len(b) - 4; b += [[0, *b[w][1:]], [0, *b[w + 2][1:]]]; s.small = {w, w + 2}; s.spread = [(w, w + 1), (w + 2, w + 3)]; s.folded = [len(b) - 2, len(b) - 1]
         s.parent = [q[0] for q in b]; s.J = np.array([q[1:] for q in b], float); s.n = len(b); s.v = voxel; s.prims = []; s.parts = []; s.heaps = {}; s.W = {}
     # ---- who moves what
     def weights(s, p, skin, soft=1.):
@@ -329,6 +334,8 @@ def slim(f, body):
             q = j['nodes'][idx['j%03d' % i]]; r = q.get('rotation', [0, 0, 0, 1]); assert abs(abs(r[3]) - 1) < 1e-3, 'the bones are turned: ' + str(r)
             for k in ('rotation', 'scale', 'matrix'): q.pop(k, None)
             q['translation'] = [round(float(x), 5) for x in (J[i] - (J[body.parent[i]] if body.parent[i] >= 0 else 0))]
+            if i in getattr(body, 'small', ()): q['scale'] = [.001] * 3 # not seen at rest: see Body, tucks
+        if getattr(body, 'own', False): j['extras'] = {**j.get('extras', {}), 'own': {'tucks': body.tucks, 'joints': [[round(float(x), 5) for x in q] for q in J]}}
         for sk in j['skins']: M = np.tile(np.eye(4), (len(sk['joints']), 1, 1)); M[:, 3, :3] = [-J[int(j['nodes'][q]['name'][1:])] for q in sk['joints']]; sk['inverseBindMatrices'] = put(M.reshape(-1, 16).astype(np.float32), 5126, 'MAT4')
     j['bufferViews'] = views; j['accessors'] = acc; D = b''.join(out); j['buffers'] = [{'byteLength': len(D)}]; j['extensionsUsed'] = sorted(set(j.get('extensionsUsed', [])) | {'KHR_mesh_quantization'}); j['extensionsRequired'] = ['KHR_mesh_quantization']; t = json.dumps(j, separators=(',', ':')).encode(); t += b' ' * (-len(t) % 4); open(f, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(t) + len(D)) + struct.pack('<II', len(t), 0x4E4F534A) + t + struct.pack('<II', len(D), 0x004E4942) + D)
 

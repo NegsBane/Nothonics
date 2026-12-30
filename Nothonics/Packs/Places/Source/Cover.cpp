@@ -175,7 +175,7 @@ void Cover::clear() {
     if (!m_engine) return;
     renew();
     m_sorts.clear();
-    m_engine = nullptr, m_library = nullptr;
+    m_engine = nullptr, m_library = nullptr, m_growing = 0;
 }
 
 Cover::Sort& Cover::sort(const Plant& plant) {
@@ -235,6 +235,7 @@ void Cover::update(Vec3 seen, SiteOf site) {
     for (const UniquePtr<Patch>& p : m_patches) {
         if (u8* const s = slot(p->x, p->z)) *s = p->turf ? 2 : 1;
     }
+    m_growing = 0;
     for (u32 turn = 0, tried = 0; turn < 2 && tried < 6; ++tried) {
         i32 bx = 0, bz = 0;
         f32 best = 1e9f;
@@ -263,7 +264,7 @@ void Cover::update(Vec3 seen, SiteOf site) {
         const bool small = best <= turf;
         grow(bx, bz, small, fresh, density, site, patch->waiting);
         patch->turf = small, has = small ? 2 : 1;
-        ++turn;
+        ++turn, ++m_growing;
     }
     // Whose models have arrived
     u32 budget = 700;
@@ -272,6 +273,7 @@ void Cover::update(Vec3 seen, SiteOf site) {
             if (!show(*p, p->waiting[k])) continue;
             p->waiting[k] = p->waiting.back(), p->waiting.pop(), --budget;
         }
+        m_growing += p->waiting.size();
     }
 }
 

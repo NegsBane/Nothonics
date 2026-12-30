@@ -3,6 +3,7 @@
 #include <Game/Demo.h>
 
 #include <Nothonics/Core/UniquePtr.h>
+#include <Nothonics/Packs/Models/Wardrobe.h>
 #include <Nothonics/Physics/Hands.h>
 #include <Nothonics/Runtime/Engine.h>
 #include <Nothonics/Runtime/FlyCamera.h>
@@ -26,6 +27,7 @@ public:
     void onRender(DemoContext&, nt::rhi::CommandList*) override {}
     void onUi(DemoContext& context, nt::ui::Context& ui) override;
     void setAutorun(nt::u32 seconds) final { m_unattended = seconds > 0; }
+    bool loading() const override; // people and models are still on their way
 
 protected:
     using Entity = nt::ecs::Entity;
@@ -55,6 +57,12 @@ protected:
     // --- Things to build with, besides those of the WorldBuilder
     Entity ground(nt::f32 size, nt::u32 light = 0x9AA3AD, nt::u32 dark = 0x7C8590); // tiles of 1 m, at height 0
     void setSun(nt::f32 elevation, nt::f32 azimuth, nt::f32 lux = 100000.0f, nt::u32 srgb = 0xFFFAF2);
+
+    // --- The models of the Models pack. Each is made when a demo first asks for it. Nothing waits for files: who is dressed
+    // and what is placed can be used at once, and is seen as soon as it has arrived.
+    nt::packs::models::Wardrobe& wardrobe(); // people by the words of a FolkLook, with recorded motion, and animals
+    nt::packs::models::ModelLibrary& models(); // everything else: models().place("Trees/Oak", luck, where)
+    nt::Vec3 seenFrom{}; // where the player is: buildings near it get their rooms
 
     // --- The camera. While `free` is set, the player flies it; otherwise the demo sets `look`.
     nt::runtime::FlyCamera camera;
@@ -99,6 +107,8 @@ protected:
 private:
     const char* m_title;
     nt::UniquePtr<nt::runtime::Engine> m_engine;
+    nt::UniquePtr<nt::packs::models::Wardrobe> m_wardrobe;
+    nt::UniquePtr<nt::packs::models::ModelLibrary> m_models;
     nt::platform::Window* m_window = nullptr;
     nt::input::InputContext* m_controls = nullptr;
     nt::input::Action* m_turn = nullptr;
@@ -106,6 +116,7 @@ private:
     bool m_unattended = false, m_captured = false, m_wantsCapture = false, m_leaves = false;
     nt::u32 m_frames = 0;
 
+    void dropModels();
     void drag();
     nt::input::Action* m_take = nullptr;
     nt::physics::Grab m_hand;

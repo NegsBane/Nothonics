@@ -1,4 +1,4 @@
-"""Birds and bats. Names as arguments make only those: bl.sh Creatures_flyers.py Eagle_1 Bat"""
+"""The terror bird and bats (the other birds are sculpted after sheets: Creatures_crow.py and its like). Names as arguments make only those: bl.sh Creatures_flyers.py TerrorBird_1 Bat"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from Creatures_flesh import *
 Body.counter = .15
@@ -174,7 +174,7 @@ def bat(n):
     M = B.heap('Creatures_Wing@coat'); t0, t1 = J[11], J[12]; lo_ = 0 if ptero else 1; M.put([J[5] + (0, -.02 - .12 * lo_, -.22 * lo_), t0 + (0, .05, -.26 * lo_), J[8] + (0, -.02 - .12 * lo_, -.22 * lo_), mix(J[6], t1, .45) + (0, .05 * lo_, -.24 * lo_), t1 + (0, .05 + .1 * lo_, -.03 - .3 * lo_), mix(J[9], t1, .45) + (0, .05 * lo_, -.24 * lo_)], [(0, 1, 4, 3), (1, 2, 5, 4)], [(0, 0), (.5, 0), (1, 0), (0, .8), (.5, .8), (1, .8)], [.8, .7, .8, 1, 1, 1], {'chain': (0, 11, 12)}); K.loft(bend([t0 + (0, .08, -.26 * lo_), t0 + (0, 0, -.27 * lo_), t1 + (0, .02 + .1 * lo_, -.02 - .3 * lo_)], 3), np.linspace(.02, .003, 7), 5, {'chain': (0, 11, 12)}, C=.7)
     B.finish('Creatures/Bat_%d' % n, reach=.15, floor=.4)
 
-MAKE = {k: ((lambda n, k=k: bird(k, n)), 3) for k in ('Eagle', 'Crow', 'Vulture', 'Owl', 'TerrorBird', 'Phoenix', 'Cockatrice')}; MAKE.update({'EagleTwoHeaded': (lambda n: bird('Eagle', n, 2), 3), 'Bat': (bat, 3)})
+MAKE = {k: ((lambda n, k=k: bird(k, n)), 3) for k in ('TerrorBird',)}; MAKE.update({'Bat': (bat, 3)})  # the eagles: Creatures_eagle.py; the cockatrice: Creatures_cockatrice.py
 if __name__ == '__main__':
     for k, (f, c) in MAKE.items():
         for i in range(1, c + 1):

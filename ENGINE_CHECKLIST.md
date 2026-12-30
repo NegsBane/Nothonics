@@ -897,5 +897,6 @@
   - [x] Ranger with a bow
   - [x] Party, Halls, Town and Land
   - [x] Bestiary
+  - [x] Gallery of all models
 - [x] Complete small 3D game
 - [x] Complete small 2D game

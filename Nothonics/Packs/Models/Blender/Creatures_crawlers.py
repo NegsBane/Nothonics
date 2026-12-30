@@ -273,7 +273,7 @@ def centipede(n):
         [E.eye(g(s * (.075 + .02 * (i % 2)) * wd, .075 - .024 * (i // 2), .035 - .006 * (i % 2)), .0145 - .002 * (i // 2), (s * .8, .7, .5), 4, pupil=.42) for i in range(4)]
     B.finish('Creatures/Centipede_%d' % n, reach=.18)
 
-MAKE = {'Spider': (spider, 4), 'Scorpion': (scorpion, 3), 'Crab': (crab, 3), 'Centipede': (centipede, 3)}
+MAKE = {'Spider': (spider, 4), 'Scorpion': (scorpion, 3), 'Centipede': (centipede, 3)}  # the crab: Creatures_crab.py
 MAKE.update({k: ((lambda n, k=k: insect(k, n)), 3) for k in ('Ant', 'Beetle', 'Mantis', 'Hornet', 'Firefly')})
 if __name__ == '__main__':
     for k, (f, c) in MAKE.items():

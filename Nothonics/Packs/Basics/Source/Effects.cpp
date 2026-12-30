@@ -199,6 +199,25 @@ EffectDesc makeSplash(f32 size) {
     return effect;
 }
 
+EffectDesc makeSpill(f32 wide) {
+    EffectDesc effect;
+    // Drops that fly out. (They begin inside what breaks, so they cannot ask what is in their way)
+    EffectEmitter& drops = effect.emitters.emplace();
+    drops.bursts.push({0.0f, 56}), drops.capacity = 56, drops.shape = EffectShape::Sphere, drops.extent = {0.4f * wide, 0, 0}, drops.speed = {0.8f, 4.2f}, drops.lifetime = {0.45f, 0.9f}, drops.size = {0.07f, 0.03f}, drops.draw = EffectDraw::Streaks, drops.stretch = 0.05f;
+    drops.color = {LinearColor{0.85f, 0.93f, 0.97f, 0.9f}, LinearColor{0.85f, 0.93f, 0.97f, 0}}, drops.additive = false, drops.lit = true;
+    // The water itself, for the blink of an eye: it sags and goes apart
+    EffectEmitter& gush = effect.emitters.emplace();
+    gush.bursts.push({0.0f, 14}), gush.capacity = 14, gush.shape = EffectShape::Sphere, gush.extent = {0.3f * wide, 0, 0}, gush.speed = {0.3f, 1.8f}, gush.lifetime = {0.25f, 0.5f}, gush.spin = {-1.0f, 1.0f}, gush.gravity = {0, -6.0f, 0};
+    const Sizes growing[] = {{0, 0.45f * wide}, {1, 1.2f * wide}};
+    gush.size.set(growing);
+    const Colors wet[] = {{0, {0.66f, 0.8f, 0.85f, 0.8f}}, {0.5f, {0.78f, 0.88f, 0.92f, 0.45f}}, {1, {0.8f, 0.9f, 0.95f, 0}}};
+    gush.color.set(wet), gush.additive = false, gush.lit = true;
+    EffectEmitter& mist = effect.emitters.emplace();
+    mist.bursts.push({0.04f, 5}), mist.capacity = 5, mist.shape = EffectShape::Sphere, mist.extent = {0.5f * wide, 0, 0}, mist.speed = {0.2f, 0.9f}, mist.lifetime = {0.6f, 1.1f}, mist.size = {0.6f * wide, 1.6f * wide}, mist.drag = 1.5f, mist.gravity = {0, -0.5f, 0};
+    mist.color = {LinearColor{0.85f, 0.92f, 0.95f, 0.16f}, LinearColor{0.85f, 0.92f, 0.95f, 0}}, mist.additive = false, mist.lit = true;
+    return effect;
+}
+
 EffectDesc makeSpray() {
     EffectDesc effect;
     EffectEmitter& spray = effect.emitters.emplace();

@@ -70,7 +70,7 @@ bool DungeonDemo::build() {
     buildMechanism();
     m_glitter = makeGlitter();
 
-    makeKnight(engine(), Knight::Crimson, m_kit);
+    wardrobe().dress(knightLook(Knight::Crimson), 21, m_kit);
     m_gear = makeSwordAndShield(engine());
     m_colors = paint(knightColor(Knight::Crimson), 0.55f);
 

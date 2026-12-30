@@ -275,8 +275,16 @@ struct Beast {
     Tail tail;
     bool squat, longNeck, wings;
     u32 heads, tails;
+    CreatureLook::Proportions own = {}; // if its leg is not 0
 };
 #include "Breeds.inl"
+// Where the joints of creatures lie whose models have bones of their own size
+struct Joints {
+    const char* kind;
+    bool tucks;
+    u32 first, count;
+};
+#include "Joints.inl"
 struct Other {
     const char* kind;
     Plan plan;
@@ -294,15 +302,16 @@ constexpr Other kOthers[] = {
     {"Creatures/RatSwarm", Plan::Swarm, Form::Rat}, {"Creatures/BatSwarm", Plan::Swarm, Form::Bat}, {"Creatures/BugSwarm", Plan::Swarm, Form::Bug}, {"Creatures/CrowSwarm", Plan::Swarm, Form::Crow}, {"Creatures/FishSwarm", Plan::Swarm, Form::Fish}, {"Creatures/SnakeSwarm", Plan::Swarm, Form::Snake}, {"Creatures/WeaselSwarm", Plan::Swarm, Form::Weasel}, {"Creatures/FireflySwarm", Plan::Swarm, Form::Firefly},
     {"Creatures/Flame", Plan::Floater, Form::Flame}, {"Creatures/Wave", Plan::Floater, Form::Wave}, {"Creatures/Cloud", Plan::Floater, Form::Cloud}, {"Creatures/BellSpirit", Plan::Floater, Form::Bell}, {"Creatures/Wisp", Plan::Floater, Form::Wisp},
     {"Creatures/Umbrella", Plan::Spook, Form::Umbrella}, {"Creatures/Lantern", Plan::Spook, Form::Lantern}, {"Creatures/FlyingHead", Plan::Spook, Form::Head}, {"Creatures/SeaMonk", Plan::Spook, Form::Monk}, {"Creatures/ClothSpirit", Plan::Spook, Form::Cloth},
+    {"Creatures/GhostWhale", Plan::Fish, Form::Whale}, // after the living one, which is meant unless this one is named
 };
 
 const char* beastOf(const CreatureLook& look, u32 luck) {
     const auto either = [&](const char* a, const char* b) { return mixLuck(luck, 77) % 2 ? a : b; };
-    const bool horned = look.horns || look.antlers;
+    const bool horned = look.horns || look.antlers || look.horn;
     switch (look.head) {
         case Head::Wolf:
             if (look.heads > 1) return "Cerberus";
-            if (look.tail == Tail::Thin) return look.glowingEyes || look.spines ? "HellHound" : either("HellHound", "Dog");
+            if (look.tail == Tail::Thin) return look.glowingEyes || look.spines ? "HellHound" : "Dog"; // the hound has horns and a collar
             if (look.tail == Tail::Hand) return "Dog";
             return look.mane || look.tail != Tail::Bushy ? "DireWolf" : either("Wolf", "DireWolf");
         case Head::Bear: return "Bear";
@@ -313,7 +322,7 @@ const char* beastOf(const CreatureLook& look, u32 luck) {
         case Head::Lion: return look.wings ? "Manticore" : horned && look.tail == Tail::Lizard ? "Chimera" : "Lion";
         case Head::Eagle: return "Griffin";
         case Head::Lizard:
-            if (look.heads > 1) return "Hydra";
+            if (look.heads > 1) return look.heads > 3 ? "Hydra" : "Zmey"; // the zmey: three heads and wings
             if (look.wings) return "Dragon";
             if (look.longNeck) return "LongNeck";
             return look.mane && horned ? "Stag" : look.squat && !look.spines ? "Lizard" : either("Drake", "Lizard");
@@ -338,10 +347,15 @@ const char* beastOf(const CreatureLook& look, u32 luck) {
 void bonesOf(const Beast& beast, CreatureLook& rig) {
     rig.plan = Plan::Beast, rig.form = Form::Usual, rig.head = beast.head, rig.tail = beast.tail, rig.squat = beast.squat, rig.longNeck = beast.longNeck, rig.heads = beast.heads, rig.tails = beast.tails;
     rig.wings = beast.wings ? (rig.wings ? rig.wings : rig.coat) : 0u;
+    rig.proportions = beast.own.leg > 0.0f ? &beast.own : nullptr;
 }
 void bonesOf(const Other& other, CreatureLook& rig) {
     rig.plan = other.plan, rig.form = other.form, rig.heads = other.heads, rig.tails = 1;
     if (other.plan == Plan::Serpent) rig.wings = other.wings ? (rig.wings ? rig.wings : rig.accent) : 0u;
+    rig.places = nullptr, rig.placeCount = 0, rig.tucks = false;
+    for (const Joints& own : kJoints) {
+        if (StringView(own.kind) == StringView(other.kind)) rig.places = kPlaces + own.first, rig.placeCount = own.count, rig.tucks = own.tucks;
+    }
 }
 
 } // namespace
@@ -418,7 +432,7 @@ void Wardrobe::dress(const CreatureLook& look, u32 luck, CreatureKit& kit) {
     kit.materials.clear();
     makeCreatureRig(rig, kit);
     Order& order = m_orders.emplace();
-    order.creature = &kit, order.luck = luck;
+    order.creature = &kit, order.luck = luck, order.snake = look.tail == CreatureLook::Tail::Serpent;
     const u32 version = versionBy(kind, luck);
     order.pieces.push(Piece{kind, version, m_library.load(kind, version)});
 }
@@ -546,13 +560,13 @@ void Wardrobe::raise(const Order& order) {
     const bool beast = look.plan == CreatureLook::Plan::Beast, reptile = beast && (look.head == CreatureLook::Head::Lizard || look.head == CreatureLook::Head::Croc);
     // Fur has its own shades and is multiplied with these: what is nearly black would lose them all
     const auto lifted = [&](u32 color) {
-        const f32 r = static_cast<f32>(color >> 16 & 255u), g = static_cast<f32>(color >> 8 & 255u), b = static_cast<f32>(color & 255u), most = max(max(r, g), max(b, 1.0f)), least = reptile ? 96.0f : 118.0f;
+        const f32 r = static_cast<f32>(color >> 16 & 255u), g = static_cast<f32>(color >> 8 & 255u), b = static_cast<f32>(color & 255u), most = max(max(r, g), max(b, 1.0f)), least = most < 48.0f ? 84.0f : reptile ? 96.0f : 118.0f; // what is meant to be black stays near it
         if (!beast || most >= least) return color;
         const f32 by = least / most;
         return static_cast<u32>(r * by) << 16 | static_cast<u32>(g * by) << 8 | static_cast<u32>(b * by);
     };
     const auto or_ = [](u32 a, u32 b) { return a ? a : b; };
-    const u32 horn = or_(look.horns, look.antlers), light = or_(look.light, beast ? 0xE0D0B0 : look.coat);
+    const u32 horn = or_(look.horn, or_(look.horns, look.antlers)), light = or_(look.light, beast ? 0xE0D0B0 : look.coat);
     const Tint tints[] = {{Name("coat"), lifted(look.coat)}, {Name("light"), lifted(light)}, {Name("accent"), lifted(look.accent)}, {Name("eyes"), look.eyes}, {Name("horn"), or_(horn, 0xE0D4B8)}, {Name("mane"), lifted(or_(look.mane, look.accent))},
                           {Name("wings"), or_(look.wings, look.coat)}, {Name("spines"), or_(look.spines, horn ? horn : 0xD0C0A0)}, {Name("shell"), or_(look.shell, 0x7A6A4A)}, {Name("growth"), or_(look.growth, 0x5A7A3A)}, {Name("skin"), or_(look.light, 0xD8A880)}, {Name("glow"), light}};
     geometry::Mesh whole;
@@ -560,12 +574,12 @@ void Wardrobe::raise(const Order& order) {
     model->forEachSkinnedPart([&](StringView name, u32, const geometry::Mesh& shape, Span<const render::MaterialId>) {
         if (!look.saddle && name.startsWith("Saddle")) return;
         const bool plain = kind.endsWith("/Lizard") || kind.endsWith("/LongNeck") || kind.endsWith("/Drake");
-        if ((plain && !horn && name == "Horns") || ((plain || kind.endsWith("/Boar")) && !look.spines && name == "Spines") || (kind.endsWith("/Seal") && !look.tusks && name == "Tusks") || (kind.endsWith("/BugBeast") && !look.shell && name == "Shell")
-            || (kind.endsWith("/Tortoise") && !look.growth && name == "Growth")) return;
+        if ((plain && !horn && name == "Horns") || (kind.endsWith("/Bull") && !look.light && name == "Mane") || ((plain || kind.endsWith("/Boar")) && !look.spines && name == "Spines") || (kind.endsWith("/Seal") && !look.tusks && name == "Tusks") || (kind.endsWith("/BugBeast") && !look.shell && name == "Shell")
+            || (kind.endsWith("/Tortoise") && !look.growth && name == "Growth") || (kind.endsWith("/Ape") && !order.snake && name == "Serpent") || (kind.endsWith("/HellHound") && look.spines && (name == "Horns" || name == "Collar")) || (kind.endsWith("/Jackalope") && name == (look.horn ? "Horns" : "Horn"))) return; // a wild one with a crest is nobody's hound
         geometry::Mesh part = shape;
         part.submeshes = shape.resolvedSubmeshes();
         for (geometry::Submesh& piecewise : part.submeshes) {
-            const StringView named = model->materialName(piecewise.material);
+            const StringView own = model->materialName(piecewise.material), named = look.spines && own == "Beasts_HellHound@coat" ? StringView("Beasts_HellHoundPlain@coat") : own; // the cracks glow in a hell hound only
             const render::MaterialId material = (look.glowingEyes || look.glows) && named.endsWith("@eyes") ? m_library.material("Glow", look.eyes) : m_library.materialFor(named, order.luck, tints);
             u32 at = 0;
             while (at < materials.size() && !(materials[at] == material)) ++at;

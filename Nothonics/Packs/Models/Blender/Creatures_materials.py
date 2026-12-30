@@ -37,12 +37,15 @@ def lick(name, hue, glow, most, seed):
 def fire():
     """Fire in three heats, one within the other: red outside, gold in the middle."""
     lick('Creatures_FireRed', (.9, .1, .01), (.2, .012, 0.), .62, 1); lick('Creatures_FireOrange', (1.2, .42, .04), (.34, .06, .003), .8, 2); lick('Creatures_FireGold', (1.3, .95, .3), (.6, .27, .03), .95, 3)
-    feather('Creatures_FireFeather', {'emissive': [.11, .018, .001]})
+def wisp():
+    """Smoke that glows: strands along v, cyan inside, indigo at the edges, thin at both ends."""
+    n = lambda a, b, k: noise(np.stack([u.ravel() * a, v.ravel() * b, u.ravel() * 0 + 5], 1), k).reshape(N, N); x = (u - .5 - .10 * np.sin(v * 7) - .05 * n(2, 3, 4)) * 2; haze = np.clip(1 - np.abs(x) / .85, 0, 1); st = sum(np.exp(-((x - c - .16 * np.sin(v * f + p)) / w) ** 2) * k for c, f, p, w, k in ((-.1, 6, 0, .10, 1.), (.22, 8, 2, .06, .7), (-.38, 7, 4, .05, .55), (.42, 5, 1, .045, .4)))
+    ends = smooth(v, 0, .12) * (1 - smooth(v, .72, 1.)); a = np.clip(.42 * smooth(haze, 0, .8) * (1 + .6 * n(5, 3, 7)) + .34 * st, 0, .8) * ends; t = np.clip(st, 0, 1)[..., None]; write('Creatures_Wisp', np.clip(np.array([.13, .15, .34]) * (1 - t) + np.array([.30, .86, 1.0]) * t, 0, 1), st * 2, .9, a, meters=1, alphaTest=.12, transparent=True, doubleSided=True, emissive=[.03, .15, .21])
 def paper():
     rib = np.abs(np.sin(v * 12 * math.pi)); g = tile(6, 5, 2); fib = noise(np.stack([u.ravel() * 60, v.ravel() * 8, u.ravel() * 0], 1), 3, (60, 8, 9)).reshape(N, N); tear = (tile(4, 4, 15) > .47); stain = smooth(tile(3, 4, 19), .05, .4); c = np.clip(.86 + .1 * g + .04 * fib - .3 * (rib < .16) - .3 * stain, 0, 1); write('Creatures_Paper', np.repeat(c[..., None], 3, -1) * [1, .97, .9], -np.exp(-(rib / .16) ** 2) * -8 + g * 2, .85, (~tear).astype(float), meters=1, tintable=True, alphaTest=.5, doubleSided=True)
 def mist():
     a = tile(4, 4, 31); b = tile(9, 9, 32); c = tile(23, 23, 33); h = a * .6 + b * .3 + c * .15; write('Creatures_Mist', np.repeat(np.clip(.86 + .16 * h, 0, 1)[..., None], 3, -1), h * 7, .97, None, meters=.9, tintable=True)
-ALL = dict(mist=mist, fire=fire, flesh=flesh, fin=fin, wing=wing, leaves=leaves, rag=rag, feather=feather, flame=flame, paper=paper)
+ALL = dict(mist=mist, fire=fire, flesh=flesh, fin=fin, wing=wing, leaves=leaves, rag=rag, feather=feather, flame=flame, wisp=wisp, paper=paper)
 reset()
 for k, f in ALL.items():
     if not ARGS or k in ARGS: f()

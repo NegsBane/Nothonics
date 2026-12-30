@@ -45,7 +45,7 @@ def lonely(n):
             platform(-2.9, 2.9, -2.9, 2.9, L[0], 0, m='Flagstones', joists=None, thick=.3); H = (-2.5, -1.48, -1.42, 1.5)
             for k in (0, 1, 2): flight((-1.99, -1.75, L[k]), (-1.99, 1.5, L[k + 1]), 1.0, k, 'StoneRough' if k == 0 else 'WoodOak', rail=1, solid_steps=k == 0)
             for k in (1, 2): platform(-2.52, 2.52, -2.52, 2.52, L[k], k, H); guard([(-1.44, -1.42), (-1.44, .2), (-1.44, 1.5)], k, L[k])
-            R = 3.3; platform(-R, R, -R, R, L[3], 3, H); guard([(-2.52, 1.5), (-2.52, .02), (-2.52, -1.46), (-1.44, -1.46), (-1.44, .2), (-1.44, 1.5)], 3, L[3]); T = 11.45; q = [(-R, -R), (R, -R), (R, R), (-R, R)]; [box((w, d, .24), (x, y, 8.74), m='WoodDark', floor=True) for w, d, x, y in ((6.6, .8, 0, -2.9), (6.6, .8, 0, 2.9), (.8, 5.0, -2.9, 0), (.8, 5.0, 2.9, 0))]
+            R = 3.3; platform(-R, R, -R, R, L[3], 3, H); guard([(-2.52, 1.5), (-2.52, .02), (-2.52, -1.46), (-1.44, -1.46), (-1.44, .2), (-1.44, 1.5)], 3, L[3]); T = 11.45; q = [(-R, -R), (R, -R), (R, R), (-R, R)]; [box((w, d, .36), (x, y, 8.62), m='WoodDark', floor=True) for w, d, x, y in ((6.6, .74, 0, -2.93), (6.6, .74, 0, 2.93), (.74, 5.12, -2.93, 0), (.74, 5.12, 2.93, 0))] # the beams under what juts out: they hide the joists of the floor, and their inner sides are in the wall
             for i in range(4):
                 a, b = q[i], q[(i + 1) % 4]; ws = [(2.1, .7, 9.95, 10.85, False), (4.5, .7, 9.95, 10.85, False)] if i != 3 else [(3.3, .7, 9.95, 10.85, False)]; wall(a, b, 9.0, T, .14, ws, 'Planks', 'Planks', 'WoodDark', [(9.0, 3), (T, 3)])
                 with at(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0), 90 * i):
@@ -153,7 +153,7 @@ def mill(n):
             N.append(leaf('leaf1', 1.08, 2.12, (0, -2.99, .15))); doorstep(2.0, -4.4, -3.6, -2.9, .15, n=1)
             deck(.15, 3.3, 0, m='Flagstones', under='StoneRough', thick=.25, joists=None); R1, R2 = Ri(3.05), Ri(5.95); helix(A0, A1, L[0], L[1], 1.54, R1, 0, 'WoodOak', thick=.05); helix(A0, A1, L[1], L[2], 1.28, R2, 1, 'WoodOak', thick=.05)
             deck(L[1], R1 + .03, 1, (A0 + 10, A1, 1.54, R1)); guard(arc_(1.49, A0 + 10, A1), 1, L[1]); deck(L[2], R2 + .03, 2, (A0 + 10, A1, 1.28, R2)); guard(arc_(1.23, A0 + 10, A1), 2, L[2]); guard([pol(1.23, A0 + 10), pol(R2, A0 + 10)], 2, L[2])
-            turned([(2.93, 8.5), (2.99, 8.62), (2.77, 9.6), (2.05, 10.85), (.95, 11.65), (0, 11.85)], D(20, 8), m='RoofShingle', soft=True)
+            turned([(2.93, 8.5), (2.99, 8.62), (2.77, 9.6), (2.05, 10.85), (.95, 11.65), (0, 11.85)], D(20, 8), m='RoofShingle', soft=True); turned([(2.5, 8.5), (2.93, 8.5)], D(20, 8), m='WoodDark', soft=False) # the cap is closed below, where it reaches over the wall
             with layer(2): turned([(2.89, 8.62), (2.65, 9.6), (1.95, 10.75), (.9, 11.5), (0, 11.7)][::-1], 20, m='Planks', soft=False); turned([(2.25, 8.55), (2.25, 8.75), (2.87, 8.75)][::-1], 20, m='WoodDark', soft=False); [beam(pol(2.8, a, 8.7), pol(2.0, a, 10.72), .1, 'WoodDark') for a in range(15, 360, 30)]
             box((1.15, 1.35, 1.35), (0, -2.6, 8.62), m='Planks', floor=True)
             with at((0, -2.55, 9.97), 90): slab_roof(1.35, 1.15, .5, (0, 0, 0), 'RoofShingle', .15, .1); gables(1.35, 1.15, .5, 0, 'Planks')

@@ -33,6 +33,7 @@ render::EffectDesc makeGunBlast(f32 size = 1.0f); // a cannon that fires towards
 // --- Water
 render::EffectDesc makeSplash(f32 size = 1.0f); // a column of water that falls back; 1: 3 m high
 render::EffectDesc makeSpray();      // a wave that breaks against something
+render::EffectDesc makeSpill(f32 wide = 0.6f); // what a barrel held, when it breaks: it bursts out, falls and is gone. wide: of the barrel, meters
 
 // --- Magic and prizes
 render::EffectDesc makeGlitter();    // gold that jumps out of a chest

@@ -26,13 +26,14 @@ def tooth_row(b, bone, pts, n, long, r, up=False, big=(), mat='Bone', color=(.9,
     fangs(b, bone, [(p, p + np.array((lean, .12 * long, (1 if up else -1) * long * big.get(i, 1.))), r * (big.get(i, 1.) ** .5)) for i in range(n) for p in [P[int(t[i])]]], color, mat, sides=3, straight=True)
 def tongue(b, bone, a, m, e, wide, thick, color=TONGUE):
     o = tube([Vector(x) for x in curve([a, m, e], 4)], [thick * x for x in (.9, 1, 1, 1, 1, .95, .85, .7, .4)], 8, 'Skin'); c = co(o); c[:, 0] *= wide / thick; cc = np.where((np.abs(c[:, 0]) < wide * .18)[:, None], np.array(color) * .75, np.array(color)); put(o, c); me = o.data; b.thing(o, bone, color=color)
-def paw(b, leg, r, toes=4, claw=.5, claws=(.12, .10, .09), long=1., flat=.5, spread=1., pad=True, splay=0., ccolor=None, bones=True):
-    """r: half the width. Toes with knuckles, and claws. leg: Fr, Br."""
+def paw(b, leg, r, toes=4, claw=.5, claws=(.12, .10, .09), long=1., flat=.5, spread=1., pad=True, splay=0., ccolor=None, bones=True, cthick=1., csides=4, chook=1.):
+    """r: half the width. Toes with knuckles, and claws. leg: Fr, Br. claw: their length in r; cthick: how thick; csides: how round; chook: how much they bend down;
+    splay: how far the toes fan out (below 0: closer). Take them from the sheet: see BEASTS.md, Feet."""
     f = b.p(leg + '.foot'); x, y = f[0], f[1]; B = leg + '.foot'; h = r * .95; b.ball(B, (x, y - r * .1, r * .62), (r * .92, r * 1.15 * long, r * .62), r * .5, mir=True)
     for i in range(toes):
         u = (i - (toes - 1) / 2) / max(1, (toes - 1) / 2); a = u * (.30 + splay); mid = 1 - .28 * u * u; root = np.array((x + u * r * .58 * spread, y + r * .35 * long, r * .72)); d = np.array((math.sin(a), math.cos(a), 0)); kn = root + d * r * .62 * mid * long + (0, 0, -r * .08); tip = root + d * r * 1.12 * mid * long; tip[2] = r * .30; w = r * (1.25 / toes) * spread
         b.cone(B, root, w * .9, kn, w * .98, r * .16, mir=True); b.cone(B, kn, w * .98, tip, w * .82, r * .12, mir=True)
-        if claw: c0 = tip + d * w * .45 + (0, 0, w * .12); b.horn(B, [c0, c0 + d * claw * r * .5 + (0, 0, claw * r * .10), c0 + d * claw * r + (0, 0, -min(claw * r * .42, c0[2] - .001))], [w * .44, w * .32, w * .03], 'Horn', 4, 1, claws)
+        if claw: c0 = tip + d * w * .45 + (0, 0, w * .12); b.horn(B, [c0, c0 + d * claw * r * .5 + (0, 0, claw * r * .10 * chook), c0 + d * claw * r + (0, 0, -min(claw * r * .42 * chook, c0[2] - .001))], [w * .44 * cthick, w * .32 * cthick, w * .03 * (1 + 3 * (cthick - 1))], 'Horn', csides, 1 if csides == 4 else 2, claws)
 def leg_front(b, m=1., elbow=.62, wrist=.36, r=(1.9, 1.05, .62, .55), top=.95, scap=(.5, -.02), k=.9, fwd=.0, mus=1.):
     """From the shoulder blade to the wrist, for paws. r: radii in limbs: shoulder, elbow, wrist, pastern. elbow, wrist: between knee and hip, foot and knee."""
     L = b.limb; h, kn, f = b.p('Fr.hip'), b.p('Fr.knee'), b.p('Fr.foot'); e = kn + (h - kn) * elbow * .5 + (0, -.4 * L, 0); w = f + (kn - f) * wrist; w[1] = f[1] - L * .55; K = L * k

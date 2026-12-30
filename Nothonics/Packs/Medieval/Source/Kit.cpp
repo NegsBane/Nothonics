@@ -37,6 +37,7 @@ bool MedievalKit::make(Engine& engine) {
     clang[0] = basics::makeClang(0.6f, 70), clang[1] = basics::makeClang(1.15f, 71);
     knock = basics::makeKnock(0.8f, 4);
     burning = basics::makeFire();
+    creak = basics::makeCreak(1.5f, 21);
 
     for (SmashStyle& style : styles) style = {};
     const auto noise = [](SmashStyle& style, f32 volume, f32 pitch, bool alone, SmashStyle::When when = SmashStyle::When::Always) -> SmashStyle::Noise& {
@@ -116,6 +117,14 @@ Entity MedievalKit::place(Kind kind, Vec3 at, f32 yaw, const Aabb& anchors, u32 
     }
     if (!thing.light.isNull()) ecs::setParent(world, thing.light, entity); // whoever pushes it pushes its fire
     return entity;
+}
+
+bool MedievalKit::open(Entity chest, f32 seconds) {
+    if (!m_stocked || !m_shapes.open(chest, seconds)) return false;
+    const LocalTransform* const at = m_engine->world().get<LocalTransform>(chest);
+    // The latch, and the hinges
+    if (seconds > 0.0f && at && !m_engine->headless()) m_engine->playAt(at->value.translation, knock, 0.35f, 1.5f), m_engine->playAt(at->value.translation, creak, 0.5f, 1.0f);
+    return true;
 }
 
 Kind MedievalKit::kindOf(Entity entity) const {

@@ -34,7 +34,9 @@ struct PlacePlan {
     u32 seed = 1;
     Array<u8> cells;
     u32 walls = 0, floors = 0; // sRGB: other colors than the usual ones
-    Ground around = Ground::Grass; // under the sky: what goes on beyond the cells. Water for a ship's deck, sand for a town in the desert
+    // Under the sky: what goes on beyond the cells, and where a cell is "void". Water for a ship's deck, sand for a town in the desert
+    Ground around = Ground::Grass;
+    f32 beyond = 400.0f; // m: so far it goes on. Less where a Backdrop takes over (BackdropPlan::apron)
 
     // Whole buildings on free ground, with rooms, stairs and doors of their own. They take their cells: nothing else may be there.
     struct Home {
@@ -59,6 +61,13 @@ public:
     render::MaterialId ground(Ground kind, u32 color = 0, u32 luck = 0);
     render::MaterialId wall(u32 cell, u32 color = 0, u32 luck = 0);
     render::MaterialId roof(u32 luck);
+    // What a roof is covered with: thatch lies thick and steep, slate and tiles thin. Its edge is seen all around a roof
+    struct Roofing {
+        render::MaterialId cover, edge; // edge: of its cut side, above the board along the eaves
+        f32 thick, edgeHigh;            // how far the top lies over the boards below it, and how much of its side is seen, m
+        f32 pitch;                      // how much it rises for each meter
+    };
+    Roofing roofing(u32 luck);
     render::MaterialId plain(u32 color, f32 roughness, f32 nits = 0.0f);
     render::MaterialId glow(u32 color) { return plain(color, 0.5f, 9000.0f); } // of marks on the ground
     u32 kindFor(u32 cell, u32 luck) const; // of the library; models::kNoKind: has none
@@ -90,7 +99,9 @@ public:
 
     void build(runtime::Engine& engine, PlaceKit& kit, medieval::MedievalKit& things, const PlacePlan& plan);
     void clear();
-    void change(u32 x, u32 y, u32 cell); // a wall that opens, a thing that is built
+    // A wall that opens, a thing that is built. A "chest" that becomes an "open_chest" lifts its lid, and the handle of a "lever"
+    // that becomes a "pulled_lever" goes over to the other side and stays there
+    void change(u32 x, u32 y, u32 cell);
     void lock(u32 x, u32 y, bool locked); // doors stay shut for everybody
     void update(f32 dt, Span<const Vec3> walkers, Vec3 seen);
     const PlacePlan& plan() const { return m_plan; }
@@ -112,8 +123,25 @@ public:
     const models::Houses& homes() const { return m_homes; }
     // How high somebody stands there: on the steps of a stair they are set down on them, not in them.
     f32 floorAt(Vec3 place, f32 radius = 0.35f) const;
-    // Under the roof of a house that is built of cells
+    // Under the roof of a house that is built of cells. Its ceiling is solid from wall to wall: nobody jumps through it, and a
+    // camera that follows somebody in the room (Engine::cameraBlocked, characters::Leader) stays below its beams and comes nearer
     bool roofed(Vec3 place) const;
+    f32 roofEdge(Vec3 place) const; // how thick the edge of that roof is, all around it: its covering and the board below. 0: no roof
+    // Houses of cells: rooms that share a wall or a door are one house, and all its windows and doors are of one make, which
+    // fits its walls. Another house has another, and the same plan always the same. 0: no room of a house is there
+    u32 houseAt(i32 x, i32 y) const { return m_house.empty() || !m_plan.has(x, y) ? 0u : m_house[static_cast<u32>(y) * m_plan.width + static_cast<u32>(x)]; }
+    struct Opening { // a window or a door as it was made
+        i32 x, y;
+        u32 kind, version, luck; // of the library; luck chooses its colors
+        bool door;
+    };
+    const Array<Opening>& openings() const { return m_openings; }
+    // Levers: mounted on the wall at the height of a hand where there is one beside them, standing on the floor otherwise.
+    // How far the handle of the one on that cell has gone over, from 0 to 1; less than 0: there is none
+    f32 pulled(i32 x, i32 y) const;
+    runtime::Entity leverOn(i32 x, i32 y) const;
+    // What the ground of a cell looks like. Under the sky the land around goes on where the plan has nothing, and beyond it
+    Ground groundOn(i32 x, i32 y) const;
     // Where to go first on the way there, around all walls. The same place, if there is no way.
     Vec3 way(u32 who, Vec3 from, Vec3 to, f32 radius = 0.3f);
     bool sees(Vec3 from, Vec3 to) const; // over furniture, but not through walls and shut doors
@@ -139,6 +167,19 @@ private:
         runtime::Entity entity;
         Array<u32> cells;
         f32 shown = 1.0f;
+        f32 edge = 0.0f; // how high its closed edge is
+    };
+    struct Look { // of a house: what all its windows and doors are
+        u32 window = 0; // version of the window. 0: it has none
+        u32 frame = 0;  // version of the frames of its doors
+        u32 luck = 0;   // chooses the doors, and the colors of all of them
+    };
+    struct Lever {
+        i32 x, y;
+        runtime::Entity entity;
+        f32 at, to;  // how far the handle is over, and where it goes
+        bool onWall;
+        bool set = false; // the handle of the model stands as `at` says
     };
     struct Route {
         u32 who;
@@ -152,6 +193,10 @@ private:
         Array<f32> heights; // where each of them stands: they hover over that
         runtime::Entity bar;
     };
+    struct Chest { // one that can be opened
+        i32 x, y;
+        runtime::Entity entity;
+    };
     struct Leaving { // something that was taken away: a tree falls, anything else sinks into the ground
         runtime::Entity entity;
         Transform from;
@@ -164,6 +209,10 @@ private:
     bool wallish(i32 x, i32 y) const;
     u32 luckOf(i32 x, i32 y) const;
     bool backed(i32 x, i32 y, f32& yaw) const; // by a wall: how a thing turns that stands with its back to it
+    f32 faceOf(i32 x, i32 y, f32 yaw) const;   // how far from the middle of the cell the face of that wall is
+    bool room(i32 x, i32 y, Array<u8>& seen, Array<u32>& cells) const; // the cells of a room that gets a roof
+    void findHouses();
+    Look lookAt(i32 x, i32 y) const; // of the house beside a wall or a door; of the whole place under the earth
     bool isLocked(i32 x, i32 y) const;
     bool homeAt(i32 x, i32 y) const { return !m_taken.empty() && m_taken[static_cast<u32>(y) * m_plan.width + static_cast<u32>(x)] != 0; }
     void buildHomes();
@@ -185,6 +234,11 @@ private:
     Array<Section> m_sections;
     u32 m_across = 0;
     Array<Door> m_doors;
+    Array<Chest> m_chests;
+    Array<Lever> m_levers;
+    Array<u32> m_house; // for each cell: 1 + the number of the house whose room it is, or 0
+    Array<Look> m_looks; // of the houses
+    Array<Opening> m_openings;
     Array<u32> m_locked; // cells
     Array<Roof> m_roofs;
     Array<Route> m_routes;

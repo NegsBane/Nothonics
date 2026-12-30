@@ -1,0 +1,7 @@
+{
+  "metallic": 0,
+  "roughness": 0.8,
+  "baseColorTexture": "Beasts_Cerberus/Color.jpg",
+  "normalTexture": "Beasts_Cerberus/Normal.jpg",
+  "_tintable": true
+}

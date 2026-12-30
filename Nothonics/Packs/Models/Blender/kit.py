@@ -90,6 +90,8 @@ def mat(name):
     nm = tex('Normal', True)
     if nm: x = t.nodes.new('ShaderNodeNormalMap'); x.inputs['Strength'].default_value = info.get('normalScale', 1.); L(nm.outputs[0], x.inputs['Color']); L(x.outputs[0], b.inputs['Normal'])
     if info.get('emissive') or base.startswith('Glow'): b.inputs['Emission Color'].default_value = (*(c if tint else info.get('emissive', flat)), 1); b.inputs['Emission Strength'].default_value = 3.
+    em = tex('Emissive', False) if info.get('emissive') and (tint or min(info['emissive']) == 1) else None # a picture of what glows has its own colors
+    if em: L(em.outputs[0], b.inputs['Emission Color'])
     m.use_backface_culling = not info.get('doubleSided', False)
     return m
 

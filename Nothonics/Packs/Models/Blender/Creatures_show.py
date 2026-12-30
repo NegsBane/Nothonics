@@ -45,8 +45,11 @@ tiles = []; tmp = tempfile.mkdtemp()
 for f in files:
     nm = os.path.basename(f)[:-4]; kind, _, no = nm.rpartition('_'); no = int(no); lk = LOOKS.get(kind, LOOKS['Spider']); cols_ = lk['colors'][(no - 1) % len(lk['colors'])]
     reset(); kit.TINTS.update({k: tuple(((int(h[i:i + 2], 16) / 255 + .055) / 1.055) ** 2.4 if int(h[i:i + 2], 16) > 10 else 0 for i in (1, 3, 5)) for k, h in cols_.items()})
-    bpy.ops.import_scene.gltf(filepath=f); objs = [o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.name.startswith('Icosphere')]; bones = lk.get('bones', {}).get(str(no)) or lk['rig']; b = BONES[bones]; b = BONES[b] if isinstance(b, str) else b; J = np.array([q[1:] for q in b]); par = [q[0] for q in b]; role = ROLES[lk.get('role', {}).get(str(no)) or lk['roles']]; C = []
+    bpy.ops.import_scene.gltf(filepath=f); objs = [o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.name.startswith('Icosphere')]; bones = lk.get('bones', {}).get(str(no)) or lk['rig']; b = BONES[bones]; b = BONES[b] if isinstance(b, str) else b; d_ = open(f, 'rb').read(); own_ = json.loads(d_[20:20 + int.from_bytes(d_[12:16], 'little')]).get('extras', {}).get('own'); b = [[q[0], *p] for q, p in zip(b, [[x, -z, y] for x, y, z in own_['joints']])] + ([[0, *p] for p in [[x, -z, y] for x, y, z in own_['joints']][len(b):]]) if own_ else b; own = json.loads((lambda d: d[20:20 + int.from_bytes(d[12:16], 'little')])(open(f, 'rb').read())).get('extras', {}).get('own'); par = [q[0] for q in b] + [0] * (len(own['joints']) - len(b) if own else 0); J = np.array(own['joints'])[:, [0, 2, 1]] * (1, -1, 1) if own else np.array([q[1:] for q in b]); tucks = bool(own and own['tucks']); role = ROLES[lk.get('role', {}).get(str(no)) or lk['roles']]; C = []
     M = posed(role, J, par, 1.3 + no) if opt.get('pose', '1') == '1' else None
+    if tucks: # one of the two shapes of the wings is there: open=1 for the spread ones
+        M = M or [np.block([[np.eye(3), J[i][:, None]], [np.zeros((1, 3)), np.ones((1, 1))]]) for i in range(len(J))]
+        for i in ([len(J) - 2, len(J) - 1] if opt.get('open') else [q for w in role['wings'] for q in w]): M[i] = M[role['wings'][0][0] if i < len(J) - 2 and i in role['wings'][0] else role['wings'][1][0] if i < len(J) - 2 else i].copy(); M[i][:3, :3] = np.eye(3) * 1e-3
     for o in objs:
         for s in o.material_slots:
             if s.material: n = s.material.name; s.material.name = '_' + n; s.material = mat(n.split('.')[0])

@@ -162,9 +162,18 @@ struct ViewState {
     bool historyValid = false;
     rhi::Buffer* visibility = nullptr; // per instance: whether it was visible last frame
     u32 visibilityCapacity = 0;
-    rhi::Buffer* exposure = nullptr;  // [0] multiplier (auto exposure), [1] average luminance
+    rhi::Buffer* exposure = nullptr;  // [0] multiplier (auto exposure), [1] average luminance, [2] contrast
     rhi::Buffer* histogram = nullptr; // 256 bins
     bool exposureAuto = false;
+    // Renderer::exposure(): copies of the exposure buffer on their way back, and what the last one that arrived said
+    struct ExposureRead {
+        rhi::Buffer* buffer = nullptr;
+        u64 value = 0; // of the queue, when its frame was submitted; 0: not known yet
+        f32 compensation = 0.0f;
+    };
+    ExposureRead exposureReads[4];
+    f32 exposureSeen[4] = {1.0f, 0.0f, 0.0f, 0.0f}; // multiplier, luminance, compensation, contrast
+    bool exposureAsked = false, exposureKnown = false;
     // Dynamic diffuse GI around the camera (created on first use)
     rhi::Texture* giAtlas = nullptr;   // sampled by lighting
     rhi::Texture* giScratch = nullptr; // updated, then copied over the atlas
@@ -434,6 +443,7 @@ ViewState* createViewState(Renderer::Internal& r);
 void destroyViewState(Renderer::Internal& r, ViewState* view);
 // Forgets what was learned about another scene.
 void resetView(Renderer::Internal& r, ViewState& view);
+void readExposure(Renderer::Internal& r, rhi::CommandList* commands, ViewState& view, f32 compensation); // for Renderer::exposure()
 // Creates or resizes what the view needs.
 void prepareView(Renderer::Internal& r, ViewState& view, const ViewNeeds& needs);
 SceneState& sceneStateOf(Renderer::Internal& r, const Scene& scene);

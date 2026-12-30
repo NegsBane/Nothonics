@@ -108,7 +108,7 @@ def head_bug(b, i, pitch, h):
     if h.get('horned'): b.cone(H, (0, .55, .55), .22, (0, 1.25, 1.35), .05, .14)
     b.frame()
 def end_bug(b, i, pitch, h):
-    H = f'head{i}'; put_in(b, i, pitch, h.get('size', 1.)); 
+    H = f'head{i}'; put_in(b, i, pitch, h.get('size', 1.));
     for m in (1, -1):
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=1); o = bpy.context.object; c = co(o); f = .97 + .05 * (np.abs(np.sin(c[:, 2] * 16)) * np.abs(np.sin(np.arctan2(c[:, 0], c[:, 1]) * 10))); put(o, c * f[:, None] * (.36, .44, .40) + (m * .72, .35, .28)); decimate(o, 900); o.data.materials.append(mat('Glaze@eyes')); smart_uv(o); soften(o, 60); b.thing(o, H, color=(.6, .6, .6))
         b.horn(H, [(m * .30, .95, -.62), (m * .62, 1.35, -.70), (m * .52, 1.75, -.78), (m * .12, 1.92, -.80)], [.16, .15, .10, .015], 'Horn', 7, 4, (.20, .13, .10), mir=False, flat=.7); [b.horn(H, [(m * (.50 - .06 * k), 1.45 + .15 * k, -.75), (m * (.32 - .05 * k), 1.50 + .15 * k, -.76)], [.05, .008], 'Horn', 5, 1, (.2, .13, .1), mir=False) for k in range(2)]
@@ -132,7 +132,7 @@ def rat(name, seed=1, h={}, tail='thin', squat=False, fur_=1., tailr=(.26, .17, 
     def dress(b):
         fur(b, [('body n0 Bl Br', int(330 * min(1.3, .5 + .5 * fur_)), .042 * fur_ ** .3, .040, dict(flat=True)), ('body', int(70 * fur_), .046 * fur_ ** .5, .034, dict(droop=.6, lift=.18)), ('n0', int(36 * fur_), .045, .034, {}), (lambda P, N, r: np.isin(r, ['Bl', 'Br']) * (P[:, 2] > b.leg * .55), 24, .04, .03, {})] + ([('t0', 30, .06, .04, dict(lift=.5))] if tail == 'stub' else []), seed)
         if tail != 'stub': t = np.isin(np.array(b.regs)[b.reg], ['t0']); f = faces(b, t & (b.V[:, 1] < b.p('t0.0')[1] - .02)); b.fmat[f] = 'SkinRough'; v = np.unique(b.F[f]); b.color[v] = np.array((.50, .32, .29)) * (1 - .25 * (np.sin(np.linalg.norm(b.V[v] - b.p('t0.0'), axis=1) * 260) > .2))[:, None]
-        ft = on(b, *leg_bones(b, ('foot',)), least=.5); f = faces(b, ft & (b.V[:, 2] < b.limb * 1.3)); b.fmat[f] = 'SkinRough' if not h.get('hare') else b.fmat[f]; 
+        ft = on(b, *leg_bones(b, ('foot',)), least=.5); f = faces(b, ft & (b.V[:, 2] < b.limb * 1.3)); b.fmat[f] = 'SkinRough' if not h.get('hare') else b.fmat[f];
         if not h.get('hare'): b.color[np.unique(b.F[f])] = (.50, .32, .29)
         if more: more(b)
         if spine: # quills
@@ -193,7 +193,7 @@ def tortoise(name, seed=1, h={}, style=1, back=.7):
         w0, b.prims = b.prims, []; shape(); mine, b.prims = b.prims, w0; v, p, f = b.surface(mine, .0055); o = new('t', p[:0], []); me = bpy.data.meshes.new('t'); me.from_pydata(p.tolist(), [], f.tolist()); me.update(); o.data = me; N = nrm(o); u = unit((p - c0) / (X, Y, Z)); d = np.stack([np.linalg.norm(u - k, axis=1) for k in ce], 1) + .05 * noise(p * 14, 3)[:, None]; s_ = np.sort(d, 1); gap = s_[:, 1] - s_[:, 0]; low = smooth(-(p[:, 2] - c0[2]), -.09, -.05); an = np.arctan2(u[:, 0], u[:, 1]) * 12 / math.pi; rim = np.abs(an - np.round(an)); g = np.where(low > .5, .5 - rim, gap * 1.6); hgt = -.012 * np.exp(-(g / .05) ** 2) + .010 * (1 - smooth(s_[:, 0], .0, .42)) * (low < .5) - .0035 * (np.sin(s_[:, 0] * 75) > .3) * (low < .5) - .008 * np.exp(-((p[:, 2] - c0[2] - .072) / .010) ** 2) + .003 * fbm(p * 20, 3, seed); put(o, p + N * hgt[:, None]); tone = (.55 + .45 * smooth(g, .02, .16)) * (1 - .30 * (np.sin(s_[:, 0] * 75) > .3)) * (1 - .28 * smooth(s_[:, 0], .1, .45) + .0); col = KDTree(len(p)); [col.insert(Vector(x), i) for i, x in enumerate(p)]; col.balance(); fn = nrm(o); decimate(o, 4200); smart_uv(o, 70); o.data.materials.append(mat('Shell@shell')); soften(o, 50); b.thing(o, 'body', 'Shell'); z_ = b.bits[-1]; z_['C'] = np.array([tone[col.find(Vector(x))[1]] for x in z_['V']])[:, None] * np.ones((1, 3))
     carved()
     if style == 3: # an old one, with a garden
-        P = []; 
+        P = [];
         for _ in range(230): u, v = q.uniform(-1.0, 1.0), q.uniform(-.95, .95); p = np.array((math.sin(u) * math.cos(v * 1.35), math.sin(v * 1.35), math.cos(u) * math.cos(v * 1.35))); P.append(p)
         P = np.array(P); P = P[fbm(P * 2.2 + 4, 2, 3) > -.12]; A = c0 + P * (X, Y, Z) * 1.0; N = unit(P / (X, Y, Z)); b.locks(A, N, N * .9 + np.random.RandomState(3).normal(size=A.shape) * .45 + (0, 0, .5), .075, .035, 'Beasts_Fur@growth', 2, .7, (0, 1, 4, 5), .45, 1., lift=None, bones='body', node='Growth')
         for k in range(16): p = P[(k * 7) % len(P)]; r = q.uniform(.045, .10); bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1); o = bpy.context.object; c = co(o); c = c * (1 + .28 * fbm(c * 1.7 + k, 3, k))[:, None] * (r, r, r * .38); D = Vector((0, 0, 1)).rotation_difference(Vector(unit(p / (X, Y, Z)))); put(o, c); o.data.transform(Matrix.Translation(c0 + p * (X, Y, Z) * .985) @ D.to_matrix().to_4x4()); decimate(o, 150); o.data.materials.append(mat('Moss')); smart_uv(o); soften(o, 70); b.thing(o, 'body', 'Growth')
@@ -203,7 +203,7 @@ def scutes(b, seed, long, big=1.):
     for x, n, l in ((.0, 0, 0), (.055, 26, 1.), (.13, 20, .62)):
         if n: BeastDragons.spines(b, long * l, n, 1.5, 'Spines', .8, seed, x < .1, neck_=x < .1, off=x)
 def elephant(name, seed=1, h={}, tusk=1., hairy=0., build=1., back=.7, legs=.8, **k):
-    dome = .35 * hairy; tile = (lambda P, N: .0035 * fbm(P * 9, 4, seed) + .003 * -np.abs(noise(P * (14, 14, 26), seed)) + .002 * chips(P * 24, 3)) 
+    dome = .35 * hairy; tile = (lambda P, N: .0035 * fbm(P * 9, 4, seed) + .003 * -np.abs(noise(P * (14, 14, 26), seed)) + .002 * chips(P * 24, 3))
     def feet(b):
         L = b.limb
         for e in 'FB':
@@ -232,7 +232,7 @@ def bug(name, seed=1, h={}, style=1, **k):
         if style == 1: BeastDragons.spines(b, .09, 15, 1.1, 'Spines', .7, seed, False)
         else: # wing cases, half open
             for m in (1, -1):
-                o_ = np.array((m * .05, b.half * .72, b.y + b.body * .86)); 
+                o_ = np.array((m * .05, b.half * .72, b.y + b.body * .86));
                 def case(): b.ball('body', (m * (b.body * .62), -.06, b.y + b.body * .42), (b.body * .66, b.half * 1.12, b.body * .80), .02, turn=(4, m * 14, -m * 5)); b.ball('body', (m * (b.body * .54), -.05, b.y + b.body * .26), (b.body * .66, b.half * 1.10, b.body * .82), .02, turn=(4, m * 14, -m * 5), op='cut')
             def cases(): b.ball('body', (b.body * .52, -.08, b.y + b.body * .42), (b.body * .66, b.half * 1.12, b.body * .74), .01, turn=(4, 12, -5), mir=True); b.ball('body', (b.body * .44, -.10, b.y + b.body * .24), (b.body * .66, b.half * 1.12, b.body * .78), .01, turn=(4, 12, -5), op='cut', mir=True); b.ball('body', (0, -.2, b.y + b.body), (.012, b.half * 1.6, b.body), .01, op='cut'); [b.line('body', [(b.body * (.35 + .2 * k), b.half * .7, b.y + b.body * 1.3), (b.body * (.45 + .25 * k), -b.half * 1.0, b.y + b.body * 1.2)], .3, .01, op='groove', amp=0, mir=True) for k in range(1)]
             b.carve(cases, 1500, 'Chitin@shell', 'body', 'Shell', vox=.007, paint=lambda P, N: (.75 + .25 * np.sin(np.abs(P[:, 0]) * 95))[:, None] * np.ones((1, 3)))
@@ -241,28 +241,10 @@ def bug(name, seed=1, h={}, style=1, **k):
 
 FLAT = dict(squat=True, tail='stub', tailr=(.24, .16))
 MAKE = {
-    'Bear_1': (bear, dict(seed=1)),
-    'Bear_2': (bear, dict(seed=2, build=1.10, hump=.24, fur_=1.5, back=.50, h=dict(broad=1.08, size=1.05), necks=1.05, scar=[('body', [(.24, .10, .72), (.285, .0, .61), (.28, -.07, .52)]), ('body', [(.24, .17, .70), (.285, .07, .59), (.28, .0, .50)]), ('body', [(.24, .03, .72), (.285, -.07, .61), (.28, -.14, .52)])])),
-    'Bear_3': (bear, dict(seed=3, build=.90, hump=.04, fur_=.7, back=.75, legs=.8, h=dict(broad=.92, long=1.15, size=.95), necks=.95)),
-    'Griffin_1': (griffin, dict(seed=6)), 'Griffin_2': (griffin, dict(seed=7, build=1.10, limb=1.1, h=dict(size=1.08), wing=dict(long=1.06, deep=1.12, slim=1.1, tipdark=.75))), 'Griffin_3': (griffin, dict(seed=8, build=.92, h=dict(size=.96), lean=.6, wing=dict(long=1.02, deep=.9, primaries=9, tipdark=.25))),
-    'Rat_1': (rat, dict(seed=9)), 'Rat_2': (rat, dict(seed=10, build=1.10, fur_=1.5, h=dict(ear=.88, long=.92), claw=.8, teeth=1.3, rough=2., tailr=(.30, .21, .16, .11, .05))), 'Rat_3': (rat, dict(seed=11, build=.90, fur_=.45, lean=1.5, h=dict(ear=1.12, long=1.08), claw=.8, scar=[('body', [(.105, .02, .42), (.125, -.04, .36), (.12, -.08, .31)])])),
-    'Porcupine_1': (rat, dict(seed=12, spine=1., build=1.1, h=dict(ear=.6, long=.70), **FLAT)), 'Porcupine_2': (rat, dict(seed=13, spine=1.5, build=1.15, h=dict(ear=.55, long=.78), **FLAT)),
-    'Porcupine_3': (rat, dict(seed=40, spine=.7, build=1.02, h=dict(ear=.75, long=.85), fur_=1.4, **FLAT)),
-    'Hare_1': (hare, dict(seed=14)), 'Hare_2': (hare, dict(seed=15, build=1.08, h=dict(ear=.85), fur_=1.4)),
-    'Hare_3': (hare, dict(seed=41, build=.92, h=dict(ear=1.18), fur_=.6, back=.65)),
-    'Jackalope_1': (hare, dict(seed=16, more=lambda b: BeastHerd.antlers(b, 0, -.22, 2, .62, spread=.8))), 'Jackalope_2': (hare, dict(seed=17, h=dict(ear=1.1), fur_=1.3, more=lambda b: BeastHerd.antlers(b, 0, -.22, 4, .78, spread=.9, seed=5))),
-    'Jackalope_3': (hare, dict(seed=42, build=1.08, h=dict(ear=.9), fur_=1.6, back=.65, more=lambda b: BeastHerd.antlers(b, 0, -.22, 3, .95, spread=1.05, seed=7, broken=1))),
-    'Ape_1': (ape, dict(seed=18)), 'Ape_2': (ape, dict(seed=19, build=1.12, h=dict(crest=.32, broad=1.08), fur_=1.3, limb=1.08, back=.5)), 'Ape_3': (ape, dict(seed=20, build=.92, h=dict(crest=.05, broad=.95), fur_=.7, back=.75, pattern='stripes', pat=.5)),
-    'Seal_1': (seal, dict(seed=21, tusk=1.)), 'Seal_2': (seal, dict(seed=22, shag=False, spots=.5, tusk=.65, build=1.06)),
-    'Seal_3': (seal, dict(seed=43, tusk=0., fur_=1.3, build=1.12, h=dict(size=1.08), spots=.3)),
-    'Toad_1': (toad, dict(seed=23)), 'Toad_2': (toad, dict(seed=24, warts=1.6, build=1.08, h=dict(broad=1.08), horned=True, back=.5)), 'Toad_3': (toad, dict(seed=25, warts=.35, build=.95, spots=.6, back=.8)),
-    'Tortoise_1': (tortoise, dict(seed=26)), 'Tortoise_2': (tortoise, dict(seed=27, style=2, h=dict(hook=1, size=1.1), back=.6)), 'Tortoise_3': (tortoise, dict(seed=28, style=3, h=dict(size=1.05))),
-    'Croc_1': (croc, dict(seed=29)), 'Croc_2': (croc, dict(seed=30, build=1.14, h=dict(broad=1.16, size=1.03), teeth=1.3, spine=.075, scale=1.4)),
-    'Croc_3': (croc, dict(seed=44, build=.92, h=dict(broad=.86, size=.98), teeth=1.15, spine=.06, scale=.8, stripes=.4)),
-    'Elephant_1': (elephant, dict(seed=31)), 'Elephant_2': (elephant, dict(seed=32, tusk=1.45, h=dict(torn=1, curl=1.), build=.96, back=.6)), 'Mammoth_1': (elephant, dict(seed=33, tusk=1.9, hairy=1., h=dict(curl=.6))), 'Mammoth_2': (elephant, dict(seed=34, tusk=1.45, hairy=1.25, build=1.06, h=dict(trunk=1.05), back=.6)),
-    'Elephant_3': (elephant, dict(seed=45, tusk=.4, build=.92, h=dict(ear=1.12, curl=.4), back=.82)), 'Mammoth_3': (elephant, dict(seed=46, tusk=1.15, hairy=.8, build=.95, h=dict(curl=1., torn=1), back=.75)),
-    'Rhino_1': (rhino, dict(seed=35)), 'Rhino_2': (rhino, dict(seed=36, horn=1.5, build=1.08, plates_=1.5)),
-    'Rhino_3': (rhino, dict(seed=47, horn=1.15, build=.94, plates_=.5, back=.85, h=dict(size=1.04), scar=[('body', [(.28, .20, .66), (.33, .08, .56), (.33, -.02, .48)])])),
+    # bears are made by BeastBears.py now, after their sheet
+    # the griffin: AnimalsCats.py
+    # ape, seal, toad, tortoise and crocodile: BeastApe.py, BeastSeal.py, BeastToad.py, BeastTortoise.py, BeastCroc.py
+    # elephant, mammoth and rhino: AnimalsHerd.py
     'BugBeast_1': (bug, dict(seed=37)), 'BugBeast_2': (bug, dict(seed=38, style=2, h=dict(horned=1))),
     'BugBeast_3': (bug, dict(seed=48, style=1, h=dict(horned=1, size=1.08), back=.55)),
 }

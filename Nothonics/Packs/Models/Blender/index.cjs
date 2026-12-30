@@ -66,7 +66,17 @@ const beasts = [], cap = w => w[0].toUpperCase() + w.slice(1);
 for (const [name] of kinds) {
     if (!name.startsWith('Beasts/')) continue;
     const bytes = fs.readFileSync(path.join(root, `${name}_1.glb`)), w = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12))).extras.words;
-    beasts.push(`    {"${name}", Head::${cap(w.head)}, Tail::${cap(w.tail || 'none')}, ${!!w.squat}, ${!!w.longNeck}, ${!!w.wings}, ${w.heads || 1}, ${w.tails || 1}},`);
+    beasts.push(`    {"${name}", Head::${cap(w.head)}, Tail::${cap(w.tail || 'none')}, ${!!w.squat}, ${!!w.longNeck}, ${!!w.wings}, ${w.heads || 1}, ${w.tails || 1}${w.own ? `, {${w.own.map(q => typeof q === 'number' ? `${q}${Number.isInteger(q) ? '.0' : ''}f` : q).join(', ')}}` : ''}},`);
 }
-fs.writeFileSync(path.join(__dirname, '../Source/Breeds.inl'), `// Made by Blender/index.cjs from the models\n// kind, head, tail, squat, long neck, wings, heads, tails\nconstexpr Beast kBeasts[] = {\n${beasts.join('\n')}\n};\n`);
+fs.writeFileSync(path.join(__dirname, '../Source/Breeds.inl'), `// Made by Blender/index.cjs from the models\n// kind, head, tail, squat, long neck, wings, heads, tails, its own proportions (CreatureLook::Proportions)\nconstexpr Beast kBeasts[] = {\n${beasts.join('\n')}\n};\n`);
+// Creatures whose bones lie elsewhere than their plan puts them (Joints in ../Source/Wardrobe.cpp): the file says "own" in its extras (Body.own in Creatures_flesh.py)
+const own = [], places = [];
+for (const [name] of kinds) {
+    if (!name.startsWith('Creatures/')) continue;
+    const bytes = fs.readFileSync(path.join(root, `${name}_1.glb`)), j = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12))), x = j.extras && j.extras.own;
+    if (!x) continue;
+    own.push(`    {"${name}", ${!!x.tucks}, ${places.length}, ${x.joints.length}},`), places.push(...x.joints);
+}
+const number = q => { const t = String(+q.toFixed(4)); return (t.includes('.') ? t : t + '.0') + 'f'; };
+fs.writeFileSync(path.join(__dirname, '../Source/Joints.inl'), `// Made by Blender/index.cjs from the models\n// kind, folded wings of their own, first of its places, how many\nconstexpr Joints kJoints[] = {\n${own.length ? own.join('\n') : '    {"", false, 0, 0},'}\n};\n// Meters, in the engine\'s axes\nconstexpr Vec3 kPlaces[] = {\n${places.length ? places.map(p => `    {${p.map(number).join(', ')}},`).join('\n') : '    {0.0f, 0.0f, 0.0f},'}\n};\n`);
 console.log(`${kinds.length} kinds, ${boxes.length} models`);

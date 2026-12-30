@@ -106,6 +106,7 @@ void Person::walk(Vec3 wanted, f32 dt) {
     Character& character = *m_engine->world().getMut<Character>(entity);
     wanted.y = 0.0f;
     yaw = wrapAngle(yaw + character.turned);
+    if (character.swimming) wanted = wanted * swimShare; // nobody swims as fast as they run
     const f32 change = agility * (character.grounded ? 1.0f : 0.3f) * dt;
     const Vec3 difference = wanted - m_velocity;
     const f32 size = length(difference);
@@ -227,10 +228,12 @@ Transform Person::shownPlace() const {
 }
 bool Person::grounded() const { return m_sits || m_lies || m_engine->world().get<Character>(entity)->grounded; }
 
-// Breaststroke, lying in the water when they go somewhere, or upright when they do not.
+// Lying in the water when they go somewhere, or upright when they do not. Recorded motion has strokes and kicks for it
+// (Walker); without it, a breaststroke by a formula.
 void Person::swimming(f32 dt, bool swims, const animation::Skeleton& skeleton) {
     m_swims += ((swims ? 1.0f : 0.0f) - m_swims) * (1.0f - exp(-5.0f * dt));
-    if (m_swims < 0.01f) return;
+    motion.settings.swim = m_swims; // for the next frame
+    if (m_swims < 0.01f || (motion.ready() && motion.swims())) return;
     const f32 speed = saturate(length(m_velocity) / 1.4f);
     m_ahead += (speed - m_ahead) * (1.0f - exp(-3.0f * dt));
     m_stroke = modulo(m_stroke + dt * lerp(3.2f, 4.6f, m_ahead), kTwoPi);
@@ -317,6 +320,7 @@ void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton
         } else person.gait.update(dt, feet / size, shownYaw, speed, height, walker->grounded());
         person.gait.settings.crouch = crouch;
     }
+    if (person.m_sits || person.m_lies) person.m_swims = person.motion.settings.swim = 0.0f;
     if (person.m_sits) {
         person.m_pose = skeleton.restPose();
         const auto turned = [](f32 x, f32 z = 0.0f) { return Quat::fromAxisAngle({0, 0, 1}, z) * Quat::fromAxisAngle({1, 0, 0}, x); };
@@ -324,7 +328,9 @@ void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton
         joint[kSpine].rotation = turned(-0.05f), joint[kHead].rotation = turned(0.04f);
         for (u32 side = 0; side < 2; ++side) {
             const f32 out = side ? 1.0f : -1.0f;
-            joint[side ? kThighR : kThighL].rotation = turned(0.95f, out * person.astride), joint[side ? kKneeR : kKneeL].rotation = turned(-1.05f), joint[side ? kAnkleR : kAnkleL].rotation = turned(0.12f);
+            // The thighs lie over the back, the shins hang down beside it
+            const Quat thigh = turned(0.95f, out * person.astride);
+            joint[side ? kThighR : kThighL].rotation = thigh, joint[side ? kKneeR : kKneeL].rotation = conjugate(thigh) * turned(-0.42f, out * 0.1f), joint[side ? kAnkleR : kAnkleL].rotation = turned(0.35f);
             joint[side ? kShoulderR : kShoulderL].rotation = turned(0.55f, out * 0.1f), joint[side ? kElbowR : kElbowL].rotation = turned(0.75f, -out * 0.25f);
         }
         animation::localToModel(skeleton, joint.span(), person.m_model.span());

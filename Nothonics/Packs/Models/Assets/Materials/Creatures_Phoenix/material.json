@@ -1,0 +1,10 @@
+{
+ "meters": 1,
+ "tintable": true,
+ "sheet": {},
+ "emissive": [
+  1,
+  1,
+  1
+ ]
+}

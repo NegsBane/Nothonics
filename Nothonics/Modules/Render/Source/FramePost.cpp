@@ -268,11 +268,15 @@ void addPostProcessing(FrameContext& f) {
                 cmdPushConstants(cmd, postPush(across, down, Vec4{static_cast<f32>(startX), static_cast<f32>(startY), 0, 0}, step));
                 cmdDispatch(cmd, (across + 15) / 16, (down + 15) / 16);
                 cmdBarrier(cmd, BufferBarrier{fc.viewState->histogram, ResourceState::ShaderReadWrite, ResourceState::ShaderReadWrite});
-                PostPush push = postPush(across, down, Vec4{fc.settings.exposureCompensation, 1.5f, static_cast<f32>(fc.deltaSeconds), -6.0f}); // as many as were counted
-                push.params2 = Vec4{18.0f, 0, 0, 0};
+                // Seconds for most of the way are rates: 3 of them leave a twentieth
+                const RenderSettings& set = fc.settings;
+                const f32 brighter = 3.0f / max(set.exposureBrighter, 1e-3f), darker = 3.0f / max(set.exposureDarker, 1e-3f);
+                PostPush push = postPush(across, down, Vec4{set.exposureCompensation, brighter, static_cast<f32>(fc.deltaSeconds), set.exposureLowest}); // as many as were counted
+                push.params2 = Vec4{max(set.exposureHighest, set.exposureLowest), darker, set.exposureHighlights, 0};
                 cmdBindPipeline(cmd, ri.exposurePipeline);
                 cmdPushConstants(cmd, push);
                 cmdDispatch(cmd, 1);
+                if (fc.viewState->exposureAsked) readExposure(ri, cmd, *fc.viewState, set.exposureCompensation);
             });
     }
     if (s.depthOfField) {

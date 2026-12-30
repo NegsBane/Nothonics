@@ -6,7 +6,7 @@ again, and never edit a finished file.
 
 ```bash
 cd Blender
-bash bl.sh Tables.py                                  # makes its models; runs a few at a time, others wait
+bash bl.sh Hall.py                                    # makes its models; runs a few at a time, others wait
 bash bl.sh shots.py tables.png turns=-35,145 'Furniture/Table_*'   # pictures of the finished files
 node check.cjs Furniture/Table                        # what the rules forbid
 ```
@@ -27,7 +27,7 @@ models.update(whereThePlayerIs);                                           // ea
 
 - **`ModelLibrary`** places models and makes materials. Nothing waits for files: what is placed is seen as soon as it has arrived, and
   `waiting()` says how many have not, for a loading screen. A `Wish` has the colors and more. In the distance, simpler ones take over.
-  `placeBreakable` makes things that break into their boards and shards, `frost` puts snow on leaves, and `shine` says how bright a
+  `placeBreakable` makes things that break into their boards and shards, `open` lifts the lid of a chest, `frost` puts snow on leaves, and `shine` says how bright a
   material glows: `shine("Works_Pane", 1)` lights the windows at night.
 - **`Houses`** adds buildings that people go into: doors open for them, ladders can be climbed, and `way` leads to every floor. `inside` says
   whether somebody has a roof over their head.
@@ -36,6 +36,16 @@ models.update(whereThePlayerIs);                                           // ea
   armor, now and then one that marks a leader, and only what fits the face. `Blender/People_Helmets.py` makes them.
 
 Other packs use these when a game has them: Medieval for what breaks, Places for dungeons, towns and open country, Seafaring for its ship.
+
+Animals are made after pictures of them where there are such: [Blender/BEASTS.md](Blender/BEASTS.md) says how, and `Blender/BeastRef.py` has the
+tools (cutting a sheet of six views, comparing outlines, laying its colors onto the model as the kind's own picture `Beasts_<Kind>`).
+Creatures that are no four-legged beasts have tools of their own in `Blender/Creatures_ref.py` (its head comment lists them): a body from the outlines
+of its side and top views (`Loft`), fins, tubes and half shells with a place in the kind's picture (`fan`, `pipe`, `shell`), and that picture itself
+(`Atlas`: charts that each belong to one tint, or to none and keep the sheet's colors). `Creatures_catfish.py` is the pattern for a fish,
+`Creatures_crab.py` for jointed legs, `Creatures_cockatrice.py` for a body around a bent line. `bl.sh Creatures_ref.py compare Crab out.png` shows
+all versions in the sheet's views under the sheet.
+
+To look at any of them from all sides, with its size and its versions: the Sandbox's demo Gallery (`Sandbox --demo=Gallery +sandbox.galleryShow=Trees/Oak`).
 
 **Small and many.** `Plants/Meadow`, `WildFlowers`, `Sapling`, `YoungPine` and `DeadWood` (`Blender/Wild.py`) cover open country by the
 thousand (`places::Cover`), and the animals in `Wildlife/` (`Blender/Wildlife.py`: `Songbird`, `Rook`, `Gull`, `Raptor`, `Butterfly`,
@@ -62,7 +72,8 @@ made by the tools in [Motions](Motions/README.md), which also says where the mot
 which is multiplied by `emissive`.
 
 After a change in `Blender/`: `node index.cjs` writes the list of all kinds (`Source/Index.inl`) and the shapes to bump into, `node materials.cjs` the
-materials for the engine, `bash bl.sh Shards.py` what breakable things fall into, and `node rooms.cjs <Kind>` walks through a building.
+materials for the engine, `bash bl.sh Shards.py` what breakable things fall into, `node rooms.cjs <Kind>` walks through a building, and
+`node holes.cjs <Kind>` walks around it and looks for holes.
 
 ## Rules for models
 
@@ -71,11 +82,28 @@ materials for the engine, `bash bl.sh Shards.py` what breakable things fall into
 2. **No textures in the files.** Materials are named, as `WoodOak`; the library has the pictures. `Cloth@main` means: the pale
    library material `Cloth`, multiplied by the color that the game calls `main`.
 3. **Texture coordinates are in meters**, so that grain and stones have the right size everywhere. Only a material that was made for one
-   model alone uses 0 to 1 (`meters` is then 1).
+   model alone uses 0 to 1 (`meters` is then 1). A texture must move both ways across every face: where it stands still one way, one
+   row of the picture is drawn out into stripes. That happens when a mirrored texture turns back inside a face instead of at a point
+   (`mirrored()` in `PlantKit.py` turns at points), and when a texture is laid on from the side along a face. `node check.cjs` finds
+   it without anybody looking (`stripes.cjs`, which says what it can and cannot see; `node stripes.cjs --test` tries it out).
 4. **Vertex colors** hold soft shadows in corners and gaps (`shade()`, which `export()` calls).
 5. **Parts that move are nodes of their own**, with the origin where they turn: `lid`, `door`, `wheel`. All that never moves is one node.
    What breaks is made of closed solid pieces, each a node (`board1`, `hoop2`), at most about 30.
+   A chest has its whole lid as one node `lid`, with the origin on the line of its hinges, which runs along x at the back: `ModelLibrary::open`
+   turns its front up. What lies in the chest is one node `loot`, and is gone when it stands open.
+   **What fills a thing and has no shape of its own is no piece of it.** Water, wine or oil is a node named `liquid…` or `water…`, or any
+   node that is all of the material `Water` or `Works_Water`; the bed that apples, cabbages and jars lie on is a node named `straw…` or
+   `hay…`. Both are seen while the thing is whole. When the first piece comes off they are gone, the water with a splash and the straw in
+   a puff of chaff, and what lay on them (smaller than the filling, over it, with its foot on its upper half) falls, each for itself. So
+   no lump of the barrel's shape stays behind, and a filling costs no body. Apples, jars and gold are pieces like any other.
+   A lever (`Works/Lever` on the floor, `Works/WallLever` on a wall) has its handle as the node `handle`, straight up or straight out, with the
+   origin where it turns around x: `places::Place` leans it to one side, and to the other when it has been pulled.
 6. **Empty nodes mark places:** `fire`, `smoke`, `light`, `seat`, `grip`.
+   **Smoke never passes through a floor.** A `smoke` node is where smoke comes into the open: the top of a chimney, a pipe or a hood, or
+   just over a fire that has none. Under the sky it makes a plume. Under a ceiling (`Wish::ceiling`; in the rooms of a building always) it
+   is a wisp that is gone 1.1 m over the node, or nothing where the ceiling is nearer than that, and a `fire` burns small, with sparks
+   that stay in the fireplace and no smoke of its own. So a building with a hearth has its `fire` in the `_inside` file and its `smoke` at
+   the top of the chimney in the file that is seen from outside, never a `smoke` in a room (`ModelLibraryTests.cpp` looks).
 7. **Triangles:** small things 200 to 2,000, furniture 1,000 to 5,000, large works 3,000 to 12,000, landmarks and bodies up to 25,000.
    Spend them on the outline and on what is close to the eye. The engine makes levels of detail by itself.
 8. **At least three versions of each kind**, which differ in shape, not only in a number: another way to build it, more worn,
@@ -93,6 +121,10 @@ must not look like it: then it is plainly too low, or shut for good (a locker, a
   where no stair fits: lofts, hatches, watchtowers.
 - **`<Kind>_<n>.glb`** is what is seen from outside. Each door is a hole in the wall with a leaf of its own: a node `leaf1`, `leaf2` …,
   origin at the hinge, which has room to swing.
+- **Whole from the street.** That file alone is closed for whoever walks around it, since the rooms come later: whatever juts out (an upper
+  floor, a bay, a gallery, the cap of a mill, eaves) has its underside in it, and a wall goes up to the floor that lies on it. Nothing of
+  the inside is seen from outside or reaches through a wall or a roof. A room opens the outside only between its own floor and
+  ceiling (`UNDER` in `RoomKit.py`). `node holes.cjs` finds what is open, and says at its top what it cannot see.
 - **`<Kind>_<n>_inside.glb`**, loaded only when somebody is near: inner walls, floors, ceilings, stairs, posts, hearth. Nodes `floor0`,
   `floor1` … so that a game can hide what is above.
 - **`<Kind>_<n>_solid.glb`**, never seen: what people bump into and walk on, both outside and inside, as few closed boxes and wedges as

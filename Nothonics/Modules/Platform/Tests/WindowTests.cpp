@@ -1,3 +1,5 @@
+#include "MotionGuard.h"
+
 #include <Nothonics/Platform/Application.h>
 #include <Nothonics/Platform/Gamepad.h>
 #include <Nothonics/Platform/Window.h>
@@ -9,6 +11,82 @@
 
 using namespace nt;
 using namespace nt::platform;
+
+// What a held mouse reports, 60 times a second, through the guard: what goes on to the game, and the largest of it
+namespace {
+struct Guarded {
+    internal::MotionGuard guard;
+    f64 time = 10.0;
+    f32 sum = 0.0f, most = 0.0f;
+    u32 passed = 0;
+    void report(f32 dx, f64 after = 1.0 / 60.0) {
+        time += after;
+        f32 x = dx, y = 0.0f;
+        if (!guard.pass(time, x, y)) return;
+        sum += x, most = max(most, abs(x)), ++passed;
+    }
+};
+} // namespace
+
+// One report of hundreds of counts in the middle of a slow movement never happened: a browser's hidden pointer was put back
+NT_TEST(Input, AJumpOfAHeldMouseIsDropped) {
+    Guarded mouse;
+    for (u32 i = 0; i < 20; ++i) mouse.report(6.0f);
+    mouse.report(640.0f);
+    for (u32 i = 0; i < 20; ++i) mouse.report(6.0f);
+    mouse.report(-900.0f); // the other way, as when the pointer is put back
+    for (u32 i = 0; i < 20; ++i) mouse.report(6.0f);
+    NT_EXPECT_NEAR(mouse.sum, 60.0f * 6.0f, 0.01f);
+    NT_EXPECT_NEAR(mouse.most, 6.0f, 0.01f);
+    NT_EXPECT_EQ(mouse.guard.dropped(), 2u);
+    // The very first report after the mouse was taken can be one too
+    mouse.guard.reset();
+    mouse.report(700.0f);
+    mouse.report(3.0f);
+    NT_EXPECT_NEAR(mouse.sum, 60.0f * 6.0f + 3.0f, 0.01f);
+}
+
+// A hand that turns fast speeds up over a few reports: all of it goes on, and nothing waits
+NT_TEST(Input, AFastTurnOfTheMousePasses) {
+    const f32 flick[] = {4, 30, 150, 420, 900, 1400, 1100, 500, 120, 20, 3};
+    Guarded mouse;
+    f32 all = 0.0f;
+    for (const f32 counts : flick) mouse.report(counts), all += counts;
+    NT_EXPECT_NEAR(mouse.sum, all, 0.01f);
+    NT_EXPECT_EQ(mouse.passed, 11u);
+    // From rest at once, as with few frames a second: the first report waits for the second, and both go on
+    Guarded slow;
+    slow.report(2.0f, 1.0 / 30.0), slow.report(700.0f, 1.0 / 30.0);
+    NT_EXPECT_NEAR(slow.sum, 2.0f, 0.01f);
+    slow.report(1500.0f, 1.0 / 30.0), slow.report(900.0f, 1.0 / 30.0), slow.report(-800.0f, 1.0 / 30.0); // and back
+    NT_EXPECT_NEAR(slow.sum, 2.0f + 700.0f + 1500.0f + 900.0f - 800.0f, 0.01f);
+    NT_EXPECT_EQ(slow.guard.dropped(), 0u);
+    // A mouse that reports a thousand times a second, as on a desktop: nothing of the fastest hand is held back
+    Guarded fine;
+    all = 0.0f;
+    for (u32 i = 0; i < 400; ++i) {
+        const f32 counts = 260.0f * sin(kPi * static_cast<f32>(i) / 400.0f); // up to 4 m/s at 1600 counts an inch
+        fine.report(counts, 0.001), all += counts;
+    }
+    NT_EXPECT_NEAR(fine.sum, all, 0.5f);
+    NT_EXPECT_EQ(fine.guard.dropped(), 0u);
+}
+
+// After the program hung, one report holds all that the hand did in the meantime: the view does not leap there
+NT_TEST(Input, WhatPiledUpWhileTheProgramHungIsDropped) {
+    Guarded mouse;
+    for (u32 i = 0; i < 30; ++i) mouse.report(25.0f);
+    mouse.report(1200.0f, 0.8);
+    for (u32 i = 0; i < 30; ++i) mouse.report(25.0f);
+    NT_EXPECT_NEAR(mouse.sum, 60.0f * 25.0f, 0.01f);
+    // Positions of a remote desktop are in large units: they go on, but a jump when it connects again does not
+    Guarded remote;
+    for (u32 i = 0; i < 30; ++i) remote.report(i % 10 < 5 ? 450.0f : -450.0f);
+    NT_EXPECT_NEAR(remote.sum, 0.0f, 0.01f);
+    NT_EXPECT_EQ(remote.guard.dropped(), 0u);
+    remote.report(30000.0f), remote.report(450.0f);
+    NT_EXPECT_NEAR(remote.sum, 450.0f, 0.01f);
+}
 
 NT_TEST(Input, KeyNamesAndDeadZone) {
     NT_EXPECT(StringView(keyName(Key::A)) == "A");

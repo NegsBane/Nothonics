@@ -21,7 +21,9 @@ public:
     } wish;
 
     void create(runtime::Engine& engine, Fray& fray);
-    void lead(u32 member);          // the camera glides over to it
+    // The camera glides over to it and goes on looking the way it looks. Only the first one after create() or leave() is
+    // looked at from behind, the way they face
+    void lead(u32 member);
     void leadNext(Span<const u32> party, i32 step = 1); // of those who stand
     u32 led() const { return m_led; }
     FrayMember* member() const { return m_fray ? m_fray->find(m_led) : nullptr; }
@@ -41,6 +43,9 @@ public:
     gameplay::CameraShake shake;
     f32 kick = 1.0f;                // how far the camera goes along with a blow that the one who is led lands or takes. 0: not at all
     f32 room = 3.4f;                // of the camera behind somebody on foot
+    // Radians that wish.look may turn the view in one frame. A hand does not turn it further, but a device that reports
+    // a jump does, and a frame that took a second: the rest of such a turn is left out
+    f32 mostTurn = 1.5f;
     FrayMember* meant() const { return m_fray ? m_fray->find(m_meant) : nullptr; } // the enemy who would be struck
     Vec3 aim() const;               // where a shot would go, from the middle of the picture
 

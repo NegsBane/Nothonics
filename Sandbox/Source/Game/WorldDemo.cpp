@@ -73,10 +73,29 @@ bool WorldDemo::onStart(DemoContext& context) {
     start(*m_engine);
     if (build()) return true;
     clear();
+    dropModels();
     stop();
     m_engine.reset();
     return false;
 }
+
+packs::models::Wardrobe& WorldDemo::wardrobe() {
+    if (!m_wardrobe) m_wardrobe = makeUnique<packs::models::Wardrobe>(), m_wardrobe->create(*m_engine);
+    return *m_wardrobe;
+}
+
+packs::models::ModelLibrary& WorldDemo::models() {
+    if (!m_models) m_models = makeUnique<packs::models::ModelLibrary>(), m_models->create(*m_engine);
+    return *m_models;
+}
+
+// While the engine is still there
+void WorldDemo::dropModels() {
+    if (m_models) m_models->clear();
+    m_models.reset(), m_wardrobe.reset();
+}
+
+bool WorldDemo::loading() const { return (m_wardrobe && m_wardrobe->waiting() > 0) || (m_models && m_models->waiting() > 0); }
 
 void WorldDemo::onStop(DemoContext&) {
     m_wantsCapture = false;
@@ -84,6 +103,7 @@ void WorldDemo::onStop(DemoContext&) {
     m_hand.release();
     m_shots.clear();
     clear();
+    dropModels();
     stop();
     m_engine.reset();
 }
@@ -175,6 +195,8 @@ void WorldDemo::onUpdate(DemoContext&, f64 deltaSeconds) {
     if (free) camera.update(*m_engine, static_cast<f32>(deltaSeconds));
     if (takes) drag();
     frame(static_cast<f32>(deltaSeconds));
+    if (m_wardrobe) m_wardrobe->update();
+    if (m_models) m_models->update(seenFrom);
     m_engine->update(deltaSeconds);
 }
 

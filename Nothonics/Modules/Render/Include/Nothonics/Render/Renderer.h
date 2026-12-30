@@ -74,8 +74,19 @@ struct RenderSettings {
     bool fxaa = false;
     bool bloom = true;
     f32 bloomStrength = 0.04f;
+    // Auto exposure follows the picture as an eye does: quickly when it gets brighter, slowly when it gets darker, and
+    // only so far. Stepping out of a dark room, the day is too bright for a moment and no longer.
     bool autoExposure = true;
     f32 exposureCompensation = 0.0f; // EV
+    f32 exposureBrighter = 0.3f;     // seconds for most of the way to a brighter picture
+    f32 exposureDarker = 2.5f;       // and to a darker one. Both for the last stop of it: what is further off comes faster
+    // What it may choose, as EV100: a sunny day is about 15, a room by day 8, one by a fire 4, a night under the moon -2.
+    // A game that knows the day outside raises the lowest in its rooms, so that they stay dim and the door is no shock.
+    f32 exposureLowest = -6.0f, exposureHighest = 18.0f;
+    // A part of the picture that is far brighter than the rest, like the day seen through a door, counts for more than
+    // its share: the exposure goes this much of the way to it (0.5 is a good measure), up to a stop and a half, so that
+    // the room is darker before one steps out. 0: only the average counts. Flames and sparks are too small to matter.
+    f32 exposureHighlights = 0.0f;
     f32 manualEv100 = 12.0f;
     bool depthOfField = false;
     f32 focusDistance = 10.0f;
@@ -173,6 +184,19 @@ public:
     // For more than one view at a time, or views that alternate.
     ViewId createView();
     void destroyView(ViewId id);
+
+    // What auto exposure made of a view a few frames ago. The first call asks for it; from then on every frame brings a
+    // few bytes back from the GPU. False until the first have arrived, and while the view has no auto exposure.
+    struct Exposure {
+        f32 multiplier = 1.0f; // of the scene's radiance, before tone mapping
+        f32 luminance = 0.0f;  // the average that was measured, cd/m2
+        f32 contrast = 0.0f;   // stops by which the bright part of the picture stands out (see exposureHighlights)
+        f32 ev100 = 0.0f;      // the multiplier as the setting of a camera
+        // How far the picture is from one whose average is a middle grey, in stops and with the compensation: above 0 too
+        // bright, below too dark
+        f32 over = 0.0f;
+    };
+    bool exposure(Exposure& out, ViewId id = kMainView);
 
     // Of a view's last frame.
     const RenderStats& stats(ViewId id = kMainView) const;

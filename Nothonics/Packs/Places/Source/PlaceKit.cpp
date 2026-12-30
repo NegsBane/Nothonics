@@ -195,6 +195,10 @@ Span<const Cell> cells() {
         {"node_ore", Thing, kAsAround, "Rocks/OreIron Rocks/OreCopper Rocks/OreGold Rocks/OreSilver Rocks/OreGem"},
         {"node_herbs", Thing, kAsAround, "Plants/Herbs Plants/Heather"},
         {"node_wood", Thing, kAsAround, "Plants/LogPile Plants/Log"},
+        {"open_chest", Thing, kAsAround, nullptr, true, {}, k(MK::Chest)}, // somebody has opened it: its lid is up. A `chest` that becomes one lifts it
+        // On the wall beside it, or standing on the floor: Place::addThing. People walk past it. Pulled: its handle is on the other side
+        {"lever", Ornament, kAsAround, "Works/Lever"},
+        {"pulled_lever", Ornament, kAsAround, "Works/Lever"},
     };
     return kCells;
 }
@@ -292,8 +296,17 @@ render::MaterialId PlaceKit::wall(u32 cell, u32 color, u32 luck) {
 }
 
 render::MaterialId PlaceKit::roof(u32 luck) {
-    static constexpr const char* const kRoofs[] = {"RoofTile", "RoofShingle", "RoofSlate", "RoofThatch", "RoofTile"};
-    return library.material(kRoofs[luck % 5]);
+    return roofing(luck).cover;
+}
+
+// Thatch is a hand thick and more and steep, so that the rain runs off; what is laid in courses is thin and lies flatter
+PlaceKit::Roofing PlaceKit::roofing(u32 luck) {
+    static constexpr struct {
+        const char *cover, *edge;
+        f32 thick, edgeHigh, pitch;
+    } kRoofings[] = {{"RoofTile", "RoofTile", 0.17f, 0.09f, 0.5f}, {"RoofShingle", "RoofShingle", 0.14f, 0.06f, 0.55f}, {"RoofSlate", "RoofSlate", 0.13f, 0.05f, 0.5f}, {"RoofThatch", "Straw", 0.38f, 0.3f, 0.72f}, {"RoofTile", "RoofTile", 0.17f, 0.09f, 0.5f}};
+    const auto& r = kRoofings[luck % 5];
+    return {library.material(r.cover), library.material(r.edge), r.thick, r.edgeHigh, r.pitch};
 }
 
 render::MeshId PlaceKit::drawn(u32 cell) {

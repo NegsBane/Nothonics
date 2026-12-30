@@ -1,0 +1,19 @@
+// tortoiseshell.cjs: the upper shell of the tortoise as a net: a dome with real scutes (5 along the middle, 4 on each side, 11 along each edge), raised, with joints between them; its edge flares and is scalloped
+const fs = require('fs'), path = require('path'); const H = 720, A = 347, B = 456, C = .568 * H, Y0 = (.76 - .715) * H, Z0 = .42 * H, NF = 264, NT = 84;
+const Y = u => (.76 - u) * H, sm = (x, a, b) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, lerp = (T, x) => { for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, p] = T[i - 1], [b, q] = T[i], k = sm(x, a, b); return p + (q - p) * k; } return T[T.length - 1][1]; };
+const edge = d => lerp([[0, .615], [30, .575], [60, .49], [90, .415], [120, .385], [150, .425], [180, .425]], d) * H, band = d => lerp([[0, .715], [40, .67], [70, .622], [110, .610], [150, .605], [180, .60]], d) * H; // height of the edge, and of the line above the marginal scutes
+const P = (f, t) => [A * Math.sin(t) * Math.sin(f), Y0 - B * Math.sin(t) * Math.cos(f), Z0 + C * Math.cos(t)], N = (f, t) => { const p = [Math.sin(t) * Math.sin(f) / A, -Math.sin(t) * Math.cos(f) / B, Math.cos(t) / C], l = Math.hypot(...p); return p.map(q => q / l); };
+const site = (x, u) => { const y = Y(u), q = 1 - (x / A) ** 2 - ((y - Y0) / B) ** 2; return [x, y, Z0 + C * Math.sqrt(Math.max(q, .03))]; };
+const sites = [[0, 1.165, 20], [0, .925, 24], [0, .675, 24], [0, .435, 22], [0, .215, 17]].map(([x, u, h]) => [...site(x, u), h]); for (const s of [1, -1]) for (const [x, u, h] of [[208, 1.055, 19], [250, .81, 20], [240, .555, 20], [172, .335, 17]]) sites.push([...site(s * x, u), h]);
+const V = [], F = [];
+for (let i = 0; i <= NT; i++) for (let j = 0; j < NF; j++) {
+    const f = j / NF * 2 * Math.PI, d = Math.abs(((f * 180 / Math.PI + 180) % 360) - 180), m = 11 * d / 180, mk = Math.abs(m - Math.floor(m) - .5) * 2; // mk: 1 at the joint of two marginal scutes, 0 in their middle
+    const zb = band(d), tb = Math.acos(Math.min(1, (zb - Z0) / C)), ze = edge(d) - 9 * (1 - mk ** 2) + 5, te = Math.acos(Math.max(-.2, Math.min(1, (ze - Z0) / C))), up = Math.floor(NT * .62), low = NT - 10;
+    if (i <= up) { const t = tb * i / up, p = P(f, t), n = N(f, t); let a = 1e9, b = 1e9, h = 0; for (const s of sites) { const q = Math.hypot(p[0] - s[0], p[1] - s[1], p[2] - s[2]); if (q < a) { b = a; a = q; h = s[3]; } else if (q < b) b = q; }
+        const e = Math.min((b - a) / 2, (tb - t) * 330), r = h * (.52 * sm(e, 0, 20) + .48 * sm(e, 14, 62)) - 3 * (1 - sm(e, 0, 7)); V.push(p.map((q, k) => q + n[k] * r)); }
+    else if (i <= low) { const k = (i - up) / (low - up), t = tb + (te - tb) * k, p = P(f, t), n = N(f, t), e = Math.min(k * 80, (1 - mk) * 46), r = 11 * sm(e, 0, 16) - 3 * (1 - sm(e, 0, 6)) + 30 * k ** 2.2 * (1 - .22 * mk ** 3); V.push([p[0] + n[0] * r, p[1] + n[1] * r, p[2] + n[2] * r * (1 - .8 * k)]); }
+    else { const k = (i - low) / (NT - low), t = te, p = P(f, t), o = 24, R = 1 + o / Math.hypot(p[0], p[1] - Y0) - Math.min(k * 3.2, 1) * .05 - .30 * Math.max(0, k - .2); V.push([p[0] * R, Y0 + (p[1] - Y0) * R, ze - 9 * Math.sin(Math.min(k * 3, 1) * Math.PI / 2) + 60 * Math.max(0, k - .3)]); }
+}
+const at = (i, j) => i * NF + j % NF; for (let i = 0; i < NT; i++) for (let j = 0; j < NF; j++) { if (i) F.push([at(i, j), at(i + 1, j), at(i, j + 1)]); F.push([at(i, j + 1), at(i + 1, j), at(i + 1, j + 1)]); }
+const c = V.length; V.push([0, Y0, .50 * H]); for (let j = 0; j < NF; j++) F.push([at(NT, j), c, at(NT, j + 1)]);
+const o = Buffer.alloc(84 + F.length * 50); o.writeUInt32LE(F.length, 80); F.forEach((t, i) => t.forEach((v, k) => V[v].forEach((q, a) => o.writeFloatLE(q, 84 + i * 50 + 12 + k * 12 + a * 4)))); fs.writeFileSync(path.join(require('./scaled.cjs').out('tortoise'), 'shell.stl'), o); console.log('## shell:', F.length, 'triangles');

@@ -40,6 +40,7 @@ private:
         characters::CreatureKit* creature = nullptr;
         characters::FolkLook look;
         u32 luck = 0;
+        bool snake = false; // the beast is meant to have one for a tail: its bones are those of its breed
         Array<Piece> pieces;
     };
     void sew(const Order& order);

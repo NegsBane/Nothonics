@@ -1,0 +1,15 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_Wisp/Color.png",
+  "metalRoughTexture": "Creatures_Wisp/ORM.jpg",
+  "normalTexture": "Creatures_Wisp/Normal.jpg",
+  "emissive": [
+    0.03,
+    0.15,
+    0.21
+  ],
+  "emissiveIntensity": 1000,
+  "transparent": true,
+  "doubleSided": true
+}

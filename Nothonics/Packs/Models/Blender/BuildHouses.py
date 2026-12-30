@@ -12,7 +12,7 @@ def House(v):
     if v == 1: # narrow, timber-framed, with its gable to the street
         s = dict(frame='WoodDark', kind='lead'); core(5.55, 5.45, .32, mat='StoneRubble', rough=.02, seg=.7); steps(2, 1.5, .32, y=-2.72)
         body(5.4, 5.3, .3, 2.7, 'PlasterOld', {0: [W(-1.75, .85, 1.0, 1.15, **s, sill='WoodOak'), D(1.1, 2.2, style=1), W(1.75, .85, 1.0, 1.15, **s, sill='WoodOak')], 1: [W(-1.2, .9, .8, 1., **s), W(1.2, .9, .8, 1., **s)], 3: [W(0, .9, .8, 1., **s)]}, dict(style='K'))
-        joists(5.6, -2.95, 2.93, 8, .5); [bm((x, -2.7, 2.2), (x, -3.0, 2.8), .14, .13, 'WoodDark', cuts=0) for x in (-2.5, -.8, .8, 2.5)]
+        joists(5.6, -2.72, 2.93, 8, .5); [bm((x, -2.7, 2.2), (x, -3.0, 2.8), .14, .13, 'WoodDark', cuts=0) for x in (-2.5, -.8, .8, 2.5)] # the heads of the beams that carry the upper floor: from the wall below to a hand's breadth before the wall above
         with at((0, -.1, 0)):
             g = slope(6., 2.05, 3.5); body(6., 5.9, 3.0, 2.05, 'PlasterOld', {0: [W(-1.55, .8, .9, 1.05, **s, box=True), W(0, .8, .9, 1.05, **s, box=True), W(1.55, .8, .9, 1.05, **s, box=True), W(0, 3.1, .75, .95, **s)], 1: [W(1.35, .8, .8, 1., **s)], 3: [W(-1.1, .8, .8, 1., **s)], 2: [W(-.9, .8, .8, 1., **s)]}, dict(style=')', mid=2.12), {0: g, 2: g}); quad([(-3, -2.95, 3), (-3, 2.95, 3), (3, 2.95, 3), (3, -2.95, 3)], 'WoodOld')
             roof(6., 5.9, 5.05, 3.5, 'RoofTile', 'y', over=.4, side_=.42); chimney(2.35, .1, 5.1, 3.5)
@@ -111,7 +111,7 @@ def mug():
 def Tavern(v):
     if v == 1: # large, timber-framed, with a wing
         s = dict(frame='WoodDark', kind='lead', sill='WoodOak'); core(9.2, 6.0, .3, mat='StoneRubble', rough=.02, seg=.8); steps(2, 2.0, .3, y=-3.0)
-        body(9., 5.8, .28, 2.9, 'StoneBlocks', {0: [W(-3.2, .8, 1.5, 1.35, **s), D(1.4, 2.4, arch=.7, stones='StonePale', mat='WoodOak'), W(3.2, .8, 1.5, 1.35, **s)], 1: [W(-1.4, .8, 1., 1.2, **s), W(1.4, .8, 1., 1.2, **s)], 3: [W(1.4, .8, 1., 1.2, **s)], 2: [W(1.4, .8, 1., 1.2, **s), W(3.2, .8, 1., 1.2, **s)]}); joists(9.2, -3.1, 3.1, 12, .5); [bm((x, -2.85, 2.35), (x, -3.35, 2.98), .16, .15, 'WoodDark', cuts=0) for x in (-4.3, -1.7, 1.7, 4.3)]
+        body(9., 5.8, .28, 2.9, 'StoneBlocks', {0: [W(-3.2, .8, 1.5, 1.35, **s), D(1.4, 2.4, arch=.7, stones='StonePale', mat='WoodOak'), W(3.2, .8, 1.5, 1.35, **s)], 1: [W(-1.4, .8, 1., 1.2, **s), W(1.4, .8, 1., 1.2, **s)], 3: [W(1.4, .8, 1., 1.2, **s)], 2: [W(1.4, .8, 1., 1.2, **s), W(3.2, .8, 1., 1.2, **s)]}); joists(9.2, -2.96, 3.1, 12, .42); [bm((x, -2.85, 2.35), (x, -3.25, 2.98), .16, .15, 'WoodDark', cuts=0) for x in (-4.3, -1.7, 1.7, 4.3)]
         u = dict(frame='WoodDark', n=(2, 3)); g = slope(6.4, 2.2, 4.3); body(9.5, 6.4, 3.18, 2.2, 'PlasterOld', {0: [W(-3.6, .8, .9, 1.1, **u, box=True), W(-1.7, .8, .9, 1.1, **u, box=True), W(1.7, .8, .9, 1.1, **u, box=True), W(3.6, .8, .9, 1.1, **u, box=True)], 1: [W(-1.4, .8, .9, 1.1, **u), W(1.4, .8, .9, 1.1, **u), W(0, 3.3, .8, 1.1, **u)], 3: [W(0, .8, .9, 1.1, **u), W(0, 3.3, .8, 1.1, **u)], 2: [W(-2, .8, .9, 1.1, **u), W(2, .8, .9, 1.1, **u)]}, dict(style='K', mid=2.5), {1: g, 3: g}); quad([(-4.75, -3.2, 3.18), (-4.75, 3.2, 3.18), (4.75, 3.2, 3.18), (4.75, -3.2, 3.18)], 'WoodOld')
         roof(9.5, 6.4, 5.38, 4.3, 'RoofTile', 'x', over=.42, side_=.4, sag=.1)
         with at((0, -2.4, 0)): gw = 2.6; side(0, gw, 2.6, 3.18, 4.4, 'PlasterOld', [W(0, .75, 1.3, 1.2, frame='WoodDark', kind='lead', box=True), W(0, 2.75, .7, .8, **u)], slope(gw, 2.5, 1.7), dict(style=')', mid=2.45)); [side(k, gw, 2.6, 3.18, 2.5, 'PlasterOld') for k in (1, 3)]; roof(gw, 3.4, 5.68, 1.7, 'RoofTile', 'y', over=.25, side_=.3, sag=.0, rafters=False); quad([(-1.3, -1.3, 3.18), (-1.3, 0, 3.18), (1.3, 0, 3.18), (1.3, -1.3, 3.18)], 'WoodOld'); [bm((x, -.5, 2.45), (x, -1.2, 3.1), .16, .15, 'WoodDark', cuts=0) for x in (-1.15, 1.15)]
@@ -186,12 +186,14 @@ def Smithy(v):
         with at((-2.6, 0, 0)): g = slope(5.2, 2.7, 3.); body(3.4, 5.2, .1, 2.7, 'StoneBlocks', {1: [D(1.05, 2.15, 1.2, 0, mat='WoodDark')], 0: [W(-.6, .9, .9, 1.1, **s), W(.85, .9, .5, 1.1, **s)], 3: [W(-1.2, .9, .8, 1., **s), W(0, 3., .7, .8, **s)], 2: [W(0, .9, .8, 1., **s)]}, None, {1: g, 3: g}, t=.22); quoins(3.4, 5.2, 2.6, .1, 'StoneRough', .45, .3)
         with at((1.75, 2.5, .1)): wall(5.3, 2.7, mat='StoneBlocks')
         with at((1.75, 2.62, .1), (0, 0, 180)): wall(5.3, 2.7, mat='StoneBlocks')
-        with at((4.4, .9, .1), (0, 0, 90)): wall(3.3, 2.7, mat='StoneBlocks')
+        with at((4.4, .935, .1), (0, 0, 90)): wall(3.37, 2.7, mat='StoneBlocks') # up to the outer face of the wall behind: no slit at the corner
         with at((4.2, .9, .1), (0, 0, -90)): wall(3.3, 2.7, mat='StoneBlocks')
         bx((.2, .3, 2.7), (4.3, -.75, 1.45), mat='StoneRough', c=.02, cuts=0)
         with at((4.4, 0, 0)):
             g = slope(5.2, 0, 3.)
             with at((0, 0, 2.8), (0, 0, 90)): wall(5.2, 3., [], 'WoodOld', g); timber(5.2, 3., top=g, style='/', mid=.9)
+            with at((-.2, 0, 2.8), (0, 0, -90)): wall(5.2, 3., [], 'WoodOld', g) # the same gable as seen from the open hall
+            bm((-.1, -2.6, 2.8), (-.1, -.6, 2.8), .24, .2, 'WoodDark', cuts=1) # and the beam under it where no wall stands
         [bm((x, -2.5, .1), (x, -2.5, 2.75), .2, .2, 'WoodDark', c=.025, cuts=1) for x in (-.75, 1.85, 4.3)]; bm((-.9, -2.5, 2.8), (4.5, -2.5, 2.8), .22, .2, 'WoodDark', cuts=1); [bm((x + s * .12, -2.5, 2.05), (x + s * .75, -2.5, 2.72), .13, .13, 'WoodDark', cuts=0) for x, q in ((-.75, (1,)), (1.85, (-1, 1)), (4.3, (-1,))) for s in q]
         quad([(-.9, -2.6, .13), (4.3, -2.6, .13), (4.3, 2.5, .13), (-.9, 2.5, .13)], 'Flagstones'); roof(8.7, 5.2, 2.8, 3., 'RoofSlate', 'x', over=.42, side_=.3); forge_(1.8, 1.6); chimney(1.8, 1.6, 2.85, 4.05, .8, .7, 'Brick', pots=1); anvil(1.4, -.6)
         with at((3.3, 1.5, .1)): bx((1.4, .6, .07), (0, .3, .85), mat='WoodOak', cuts=1); [bx((.1, .1, .82), (a, b, .41), mat='WoodDark', cuts=0) for a in (-.6, .6) for b in (.1, .5)]; [rod([(-.5 + .22 * i, .95, 1.35), (-.5 + .22 * i, .95, 1.8)], .014, 5, 'Iron') for i in range(5)]
@@ -232,7 +234,7 @@ def Temple(v):
                 a, b = [(R(0) * math.cos(q), R(0) * math.sin(q)) for q in (0, math.pi / 4)] # pointed arches between them
                 for k in range(0 if far[0] else 5):
                     for e in (0, 1): u0, u1 = [(q / 10 if not e else 1 - q / 10) for q in (k, k + 1)]; h = lambda u: 3.86 - 1.1 * abs(2 * u - 1) ** 2.4; g_ = lambda u: (R(0) * math.cos(u * math.pi / 4), R(0) * math.sin(u * math.pi / 4), h(u)); bm(g_(u0), g_(u1), .1, .14, 'StonePale', c=.015, cuts=0)
-        lat([(R(0) - .12, 3.8), (R(0) + .1, 3.8), (R(0) + .16, 3.88), (R(0) + .1, 4.02), (R(0) - .1, 4.05)], 32, mat='StonePale', angle=35); lat([(2.05, 3.78), (R(0) - .1, 3.8)][::-1], 32, mat='WoodDark')
+        lat([(R(0) - .12, 3.8), (R(0) + .1, 3.8), (R(0) + .16, 3.88), (R(0) + .1, 4.02), (R(0) - .1, 4.05)], 32, mat='StonePale', angle=35); lat([(2.05, 3.78), (R(0) - .1, 3.8)], 32, mat='WoodDark')
         rows = 4 if far[0] else 11; q = 16 if far[0] else 48
         for i in range(rows): # pointed scales, each row under the one above
             t0, t1 = i / rows, min(.985, (i + 1.35) / rows); V = []; sh = 2 if i % 2 else 0
@@ -348,10 +350,13 @@ def TowerHouse(v):
         for i in range(0 if far[0] else 18): a = math.tau * i / 18; c, s = math.cos(a), math.sin(a); bm((cx + 2.85 * c, 2.85 * s, 5.62), (cx + 2.81 * c, 2.81 * s, 7.7), .13, .13, 'WoodDark', c=.01, cuts=0); bm((cx + 2.32 * c, 2.32 * s, 4.7), (cx + 2.75 * c, 2.75 * s, 5.5), .12, .12, 'WoodDark', cuts=0) if i % 2 and abs(a) > .6 and a < 5.7 else 0
         [lat([(2.79, z), (2.91, z), (2.91, z + .14), (2.79, z + .14)], 18, (cx, 0, 0), mat='WoodDark', angle=30) for z in (5.62, 6.5, 7.56)]; [bm((cx + 2.85 * math.cos(a), 2.85 * math.sin(a), 5.75), (cx + 2.83 * math.cos(b), 2.83 * math.sin(b), 6.5), .1, .1, 'WoodDark', cuts=0) for a, b in [(math.tau * i / 18, math.tau * (i + (1 if i % 2 else -1)) / 18) for i in range(1, 18, 4)]]
         # the roof bends and ends in a crook
-        n = 18; P = [(3.5, 7.35, cx, 0), (3.0, 7.75, cx, 0), (2.2, 9., cx + .02, 0), (1.45, 10.4, cx + .15, 0), (.8, 11.8, cx + .45, 0), (.42, 12.9, cx + .95, 0), (.16, 13.5, cx + 1.55, 0), (.03, 13.55, cx + 1.95, 0)]; loft([[(r * math.cos(math.tau * i / n) + x + (z - 7) * 0, r * math.sin(math.tau * i / n) + y, z - (r * math.cos(math.tau * i / n) * .55 if k > 4 else 0)) for i in range(n)] for k, (r, z, x, y) in enumerate(P)], 'RoofShingle', (False, True), angle=80); lat([(2.75, 7.62), (3.47, 7.33)], 18, (cx, 0, 0), mat='WoodOld'); [lat([(r + .0, z), (r + .07, z - .02), (r - .02, z + .12)], 18, (x, 0, 0), mat='WoodDark', angle=30) for r, z, x in ((2.65, 8.3, cx), (2.18, 9.05, cx + .02), (1.8, 9.75, cx + .08), (1.43, 10.45, cx + .16))]
+        n = 18; P = [(3.5, 7.35, cx, 0), (3.0, 7.75, cx, 0), (2.2, 9., cx + .02, 0), (1.45, 10.4, cx + .15, 0), (.8, 11.8, cx + .45, 0), (.42, 12.9, cx + .95, 0), (.16, 13.5, cx + 1.55, 0), (.03, 13.55, cx + 1.95, 0)]; loft([[(r * math.cos(math.tau * i / n) + x + (z - 7) * 0, r * math.sin(math.tau * i / n) + y, z - (r * math.cos(math.tau * i / n) * .55 if k > 4 else 0)) for i in range(n)] for k, (r, z, x, y) in enumerate(P)], 'RoofShingle', (False, True), angle=80); lat([(2.75, 7.62), (3.5, 7.35)], 18, (cx, 0, 0), mat='WoodOld'); [lat([(r + .0, z), (r + .07, z - .02), (r - .02, z + .12)], 18, (x, 0, 0), mat='WoodDark', angle=30) for r, z, x in ((2.65, 8.3, cx), (2.18, 9.05, cx + .02), (1.8, 9.75, cx + .08), (1.43, 10.45, cx + .16))]
         rod([(cx + 1.95, 0, 13.5), (cx + 1.95, 0, 13.0)], .008, 4, 'Iron'); [rod([(cx + 1.95 + .16 * math.cos(math.tau * i / 5 * 1 + .3), 0, 12.8 + .16 * math.sin(math.tau * i / 5 + .3)) for i in (0, 1, 2, 3, 4)], .02, 5, 'Gold', closed=True)] if not far[0] else 0
         with at((cx, -.0, 0)):
-            for a in (-20, 45, 100, 170, -70, -125): around(2.87, 6.7, a, lambda: win(0, -.02, .75, .78, 'WoodDark', y=-.06, n=(2, 2)))
+            def cased(): # the wall is round and the window flat: boards close what is open between them
+                win(0, -.02, .75, .78, 'WoodDark', y=-.06, n=(2, 2))
+                if not far[0]: [bx((.08, .3, .96), (s * .415, .04, .37), mat='WoodDark', c=.01, cuts=0) for s in (-1, 1)]; bx((.91, .3, .08), (0, .04, .8), mat='WoodDark', c=.01, cuts=0); bx((.99, .34, .08), (0, .02, -.06), mat='WoodDark', c=.012, cuts=0)
+            for a in (-20, 45, 100, 170, -70, -125): around(2.87, 6.7, a, cased)
         for a, z, r in ((105, 1.5, 2.45), (-48, 1.5, 2.45), (150, 3.85, 2.34), (-130, 3.6, 2.35)): around(r, z, a, lambda: slit(.5, .95, 'StoneRough'))
         with at((0, -2.47, .3)): prism([(-.92, 0), (.92, 0)] + [(.92 * math.cos(a), 1.8 + .92 * math.sin(a)) for a in [math.pi * i / 10 for i in range(11)]], .5, mat='StoneRough', c=.05)
         with at((0, -2.75, .3)): far[0] or cut_box(-.6, .6, -.1, .85, 0, 2.4); wall(1.3, 2.45, [(-.6, .6, 0, 2.4)], 'StoneRough', t=.1); archfill(0, 1.8, .6, 'StoneRough', .08); door(0, 1.2, 2.4, 'WoodPainted@main', y=.12, arch=.6, style=2)

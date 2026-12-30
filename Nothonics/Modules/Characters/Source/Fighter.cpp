@@ -264,6 +264,7 @@ void Fighter::create(Engine& engine, const PersonKit& kit, const Arms& arms, Vec
     m_since = 1.0f, m_clock = 0.0f, m_rest = 0.0f, m_guard = 0.0f, spent = 0.0f, m_limp = 0.0f, m_raised = 1.0f;
     m_push = m_shake = m_shakeSpeed = m_avoid = m_move = {};
     m_stop = m_asked = m_askedDodge = m_lunge = m_stride = m_strideTime = 0.0f, m_parried = 9.0f, m_reels = false;
+    m_works = false, m_gripped = 0.0f;
     m_opponent = feet + person.facing() * 3.0f;
     m_gaze = m_opponent + Vec3{0, 1.45f, 0};
     m_attention = 0.0f;
@@ -308,6 +309,23 @@ bool Fighter::cast() {
 bool Fighter::released() {
     if (m_act != Act::Cast || m_released || m_clock < 0.42f) return false;
     return m_released = true;
+}
+
+bool Fighter::work(StringView clip, f32 toYaw, f32 times, f32 speed, Quat grip) {
+    if (!person.walks() || m_act != Act::Ready || person.sits() || person.lies() || person.swims()) return false;
+    const MotionSet& set = *person.kit().motions;
+    const u32 found = set.find(clip);
+    if (found == MotionSet::kNone) return false;
+    person.motion.act(found, 0.2f, 0.3f, speed);
+    // One that goes round is let go a moment before its last round is over
+    m_works = true, m_workYaw = toYaw, m_grip = grip;
+    m_workLeft = set.clip(found).loops ? max(times, 0.5f) * set.seconds(found) / max(speed, 0.05f) - 0.3f : 1e9f;
+    return true;
+}
+
+void Fighter::rest() {
+    if (m_works && m_act == Act::Ready) person.motion.end(0.2f); // a blow that is taken has its own motion by now
+    m_works = false;
 }
 
 // With recorded motion the whole body shows what happens to it
@@ -423,6 +441,11 @@ void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponen
     shownHealth += (health - shownHealth) * (1.0f - exp(-(shownHealth - health < 1.0f ? 9.0f : 3.0f) * dt));
     if (m_rest > 0.55f) stamina = min(stamina + (m_block ? 14.0f : 34.0f) * dt, 100.0f);
 
+    if (m_works) { // work is over when it is done, and when they do anything else
+        const bool other = length(command.move) > 0.15f || command.attack || command.thrust || command.heavy || command.dodge || command.jump || command.block || command.crouch;
+        if (other || m_act != Act::Ready || !person.motion.acts() || person.swims() || person.sits() || person.lies()) rest();
+        else if ((m_workLeft -= dt) <= 0.0f) person.motion.end(0.3f), m_workLeft = 1e9f;
+    }
     m_move = command.move;
     if (m_act != Act::Attack || m_clock < moveOf(m_attack).from) m_face = command.face;
     const bool raised = command.block && stamina > 1.0f;
@@ -604,7 +627,8 @@ void Fighter::step(f32 dt) {
     }
     // Eyes on the other, unless running somewhere else
     const bool turns = !m_run || dot(m_move, to) > 0.0f;
-    if (m_act == Act::Dodge && person.walks() && length(m_dodge) > 0.1f) person.turn(atan2(-m_dodge.x, -m_dodge.z), 22.0f, dt); // rolls head first
+    if (m_works) person.turn(m_workYaw, 9.0f, dt); // to what they work on
+    else if (m_act == Act::Dodge && person.walks() && length(m_dodge) > 0.1f) person.turn(atan2(-m_dodge.x, -m_dodge.z), 22.0f, dt); // rolls head first
     else if (m_opponentStands && distance < 9.0f && turns) person.turn(atan2(-to.x, -to.z), turn, dt);
     else if (m_act == Act::Attack && length(m_face) > 0.1f) person.turn(atan2(-m_face.x, -m_face.z), m_clock < moveOf(m_attack).from ? 11.0f : 1.2f, dt);
     else if (length(m_move) > 0.2f) person.turn(atan2(-m_move.x, -m_move.z), turn, dt);
@@ -679,10 +703,11 @@ void Fighter::solve(animation::Pose& pose, Span<Transform> model, f32 dt) {
     m_attention += ((!m_opponentStands ? 0.0f : m_act == Act::Stagger ? 0.3f : 0.9f) - m_attention) * (1.0f - exp(-7.0f * dt));
 
     // With nobody to fight the arms swing as the motion has them, and so does all of the body while it rolls or reels
-    const bool whole = person.walks() && person.motion.acts() && (m_act == Act::Dodge || m_act == Act::Hurt || m_act == Act::Stagger);
+    const bool whole = (person.walks() && person.motion.acts() && (m_act == Act::Dodge || m_act == Act::Hurt || m_act == Act::Stagger)) || person.swims() || m_works; // arms that swim or work do not guard
     m_calm = m_opponentStands || m_act != Act::Ready || m_block ? 0.0f : m_calm + dt;
     const bool calm = person.walks() && !m_arms.twoHanded && m_calm > 1.2f;
     m_loose += ((whole || calm ? 1.0f : 0.0f) - m_loose) * (1.0f - exp(-(whole ? 22.0f : 5.0f) * dt));
+    m_gripped += ((m_works ? 1.0f : 0.0f) - m_gripped) * (1.0f - exp(-14.0f * dt));
     m_base = pose;
     compose(pose, model);
     if (striking() && !landed && m_rival && !m_fresh && dt > 0.0f) {
@@ -805,7 +830,7 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
     pose.joints[kSpine].rotation = about(kY, twist * 0.34f) * about(kX, -bend * 0.5f) * about(kZ, -side * 0.5f) * pose.joints[kSpine].rotation;
     pose.joints[kChest].rotation = about(kY, twist * 0.38f) * about(kX, -bend * 0.5f) * about(kZ, -side * 0.5f) * pose.joints[kChest].rotation;
     animation::localToModel(skeleton, pose.joints.span(), model);
-    person.poseLegs(skeleton, pose, model);
+    if (!person.sits() && (person.walks() || !person.swims())) person.poseLegs(skeleton, pose, model); // legs that kick by a formula stand nowhere, and those of a rider hang beside the saddle
 
     const Transform place = person.shownPlace();
     const Quat toModel = conjugate(place.rotation);
@@ -861,7 +886,7 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
     if (m_loose > 0.001f) { // back to the arms that the motion has
         static constexpr u32 kArms[] = {kShoulderL, kElbowL, kWristL, kShoulderR, kElbowR, kWristR};
         // An arm that carries something swings less at the elbow: a blade stays low, and does not wave about
-        const bool whole = person.motion.acts();
+        const bool whole = person.motion.acts() || person.swims();
         for (const u32 joint : kArms) {
             const bool carries = !whole && (joint == kElbowR ? m_arms.weapon != render::kInvalidMesh : joint == kElbowL && m_arms.other != render::kInvalidMesh);
             const Quat free = carries ? nlerp(Quat{}, m_base.joints[joint].rotation, 0.4f) : m_base.joints[joint].rotation;
@@ -873,13 +898,16 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
     // What is held goes with the hands
     ecs::World& world = m_engine->world();
     const Transform hand = m_model[kWristR];
-    world.getMut<LocalTransform>(sword)->value = Transform{place.transformPoint(hand.translation + hand.rotation.rotate(kGrip)), place.rotation * hand.rotation, Vec3{person.size()}};
+    const Vec3 shownSize{person.size() * max(1.0f - 1.6f * person.afloat(), 0.001f)}; // whoever swims has put away what they held
+    // A tool lies in the hand as the work wants it
+    const Quat gripped = m_gripped > 0.001f ? hand.rotation * slerp(Quat{}, m_grip, m_gripped) : hand.rotation;
+    world.getMut<LocalTransform>(sword)->value = Transform{place.transformPoint(hand.translation + hand.rotation.rotate(kGrip)), place.rotation * gripped, shownSize};
     const Transform left = m_model[kWristL];
     const Vec3 fist = left.translation + left.rotation.rotate(kGrip);
     // A shield on an arm that hangs faces away from the body
     const Vec3 faces = unit(nt::lerp(normal, left.rotation.rotate({-1, 0, 0}), m_loose), normal), top = unit(nt::lerp(up, left.rotation.rotate({0, 0, -1}), m_loose), up);
-    if (m_arms.shield) world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist + faces * 0.062f), place.rotation * Quat::lookRotation(faces, unit(top - faces * dot(top, faces), up)), Vec3{person.size()}};
-    else world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist), place.rotation * left.rotation, Vec3{person.size()}};
+    if (m_arms.shield) world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist + faces * 0.062f), place.rotation * Quat::lookRotation(faces, unit(top - faces * dot(top, faces), up)), shownSize};
+    else world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist), place.rotation * left.rotation, shownSize};
 }
 
 void Fighter::fill(FighterShape& shape) const {

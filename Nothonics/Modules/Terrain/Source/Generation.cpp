@@ -35,8 +35,26 @@ f32 layerValue(const NoiseLayer& layer, const Noise& noise, const Noise& warpNoi
 } // namespace
 
 f32 evaluateLayer(const NoiseLayer& layer, Vec2 world) {
-    const Noise noise(layer.seed), warpNoise(layer.seed ^ 0x9E3779B97F4A7C15ull);
-    return layerValue(layer, noise, warpNoise, world);
+    // The tables of a seed are kept: whoever shapes a landscape point by point asks many thousand times for the same few
+    // seeds, and making the tables takes far longer than the noise itself
+    struct Tables {
+        u64 seed = 0;
+        bool made = false;
+        Noise noise{0}, warp{0};
+    };
+    constexpr u32 kKept = 8;
+    thread_local Tables kept[kKept];
+    thread_local u32 next = 0;
+    const Tables* tables = nullptr;
+    for (const Tables& t : kept) {
+        if (t.made && t.seed == layer.seed) tables = &t;
+    }
+    if (!tables) {
+        Tables& t = kept[next++ % kKept];
+        t.seed = layer.seed, t.made = true, t.noise = Noise(layer.seed), t.warp = Noise(layer.seed ^ 0x9E3779B97F4A7C15ull);
+        tables = &t;
+    }
+    return layerValue(layer, tables->noise, tables->warp, world);
 }
 
 void generate(Heightfield& field, Span<const NoiseLayer> layers, bool clear) {

@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_EagleTwoHeaded/Color.jpg",
+  "metalRoughTexture": "Creatures_EagleTwoHeaded/ORM.jpg",
+  "normalTexture": "Creatures_EagleTwoHeaded/Normal.jpg",
+  "_tintable": true
+}

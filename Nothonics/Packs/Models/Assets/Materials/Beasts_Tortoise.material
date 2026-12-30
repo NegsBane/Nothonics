@@ -1,0 +1,7 @@
+{
+  "metallic": 0,
+  "roughness": 0.8,
+  "baseColorTexture": "Beasts_Tortoise/Color.jpg",
+  "normalTexture": "Beasts_Tortoise/Normal.jpg",
+  "_tintable": true
+}

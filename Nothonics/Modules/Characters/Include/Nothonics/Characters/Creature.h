@@ -32,10 +32,27 @@ struct CreatureLook {
     Form form = Form::Usual;
     // sRGB; 0: does not have one
     u32 coat = 0x6B6F78, light = 0, eyes = 0xF2C14E, accent = 0x2B2B30; // accent: of the pattern
-    u32 horns = 0, mane = 0, wings = 0, spines = 0, shell = 0, antlers = 0, tusks = 0, hood = 0, saddle = 0, growth = 0;
+    u32 horns = 0, mane = 0, wings = 0, spines = 0, shell = 0, antlers = 0, tusks = 0, hood = 0, saddle = 0, growth = 0, horn = 0; // horn: a single one
     u32 heads = 1, tails = 1;
     bool glowingEyes = false, glows = false, squat = false, longNeck = false, sabres = false, flies = false;
     f32 detail = 1.0f; // see Sculptor
+    // Of beasts: how this one is built, in meters, instead of as its head says. Models say it for themselves, so that a sheep need not have the bones of a wolf.
+    struct Proportions {
+        f32 leg = 0.0f, body = 0.0f, chest = 0.0f, length = 0.0f, neck = 0.0f, rise = 0.0f, skull = 0.0f, muzzle = 0.0f, limb = 0.0f;
+        f32 tail = 0.0f, sprawl = 0.0f, span = 0.0f, drop = 0.0f, sinks = 0.0f; // tail and span in trunks; sprawl: the feet beside the hips; drop: how steeply the tail goes; sinks: how far its end hangs below that
+        bool hoofs = false;
+        f32 seat = 0.0f, dock = 0.0f; // how much higher than usual a rider sits, and the tail begins
+        f32 hang = 0.0f, ahead = 0.0f; // how far folded wings turn about their length, so that the feathers hang down beside the body (radians), and how much further ahead they grow
+        f32 fan = 0.0f, apart = 0.0f, lift = 0.0f; // of several heads: how far the outer ones look apart (radians; 0: as usual), how much further out their necks begin, how much more every second one rises (radians)
+        f32 tiers = 0.0f; // of many tails: 1: they spread up and down as well, 0: all in one fan
+        f32 raised = 0.0f, wrist = 0.8f, turns = 1.15f; // folded wings that hang: how much steeper the arm rises, how far the hand bends down from it, how far the arm turns back (radians)
+        f32 out = 0.0f, low = 0.0f; // how much further out and lower than usual wings grow
+    };
+    const Proportions* proportions = nullptr; // has to stay; squat and longNeck change nothing in it
+    // Of the others: where the joints of this one lie, in the order in which they are made, instead of where its plan puts them. As with proportions: models say it, and it has to stay.
+    const Vec3* places = nullptr;
+    u32 placeCount = 0;
+    bool tucks = false; // of birds: folded wings are a shape of their own on two joints more, which is there when the spread ones are not
     Name model;        // where bodies come from models: this one, "Phoenix", whatever the other words say
 };
 // As readFolk().
@@ -59,6 +76,8 @@ struct CreatureRig {
     struct Wing {
         u32 inner, outer;
         f32 side, phase;
+        f32 hang = 0.0f, raised = 0.0f, wrist = 0.8f, turns = 1.15f; // see CreatureLook::Proportions
+        i32 tucked = -1; // the joint of the folded wing, if that is a shape of its own
     };
     struct Neck {
         Array<u32> joints; // the last one is the head

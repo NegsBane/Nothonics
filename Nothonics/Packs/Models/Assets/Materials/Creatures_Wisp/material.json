@@ -1,0 +1,11 @@
+{
+ "meters": 1,
+ "alphaTest": 0.12,
+ "transparent": true,
+ "doubleSided": true,
+ "emissive": [
+  0.03,
+  0.15,
+  0.21
+ ]
+}

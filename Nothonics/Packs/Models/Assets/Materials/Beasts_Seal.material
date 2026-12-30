@@ -1,0 +1,7 @@
+{
+  "metallic": 0,
+  "roughness": 0.8,
+  "baseColorTexture": "Beasts_Seal/Color.jpg",
+  "normalTexture": "Beasts_Seal/Normal.jpg",
+  "_tintable": true
+}

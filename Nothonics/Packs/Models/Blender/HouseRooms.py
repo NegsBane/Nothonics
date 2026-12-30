@@ -65,7 +65,7 @@ def House_7():
     with on(0):
         [bm((x, -2.4, 2.62), (x, 2.4, 2.62), .15, .17, 'WoodDark', c=.02, cuts=2) for x in (-1.3, 1.1)]; [bm((x, 0, 2.7), (x, 0, 4.45), .13, .13, 'WoodDark', cuts=1) for x in (-1.3, 1.1)]; [bm((x, s * 2.3, 2.75), (x, 0, 4.5), .12, .12, 'WoodDark', cuts=0) for x in (-2.4, -1.3, 1.1, 2.4) for s in (-1, 1)]
         for i in range(11): y = .39 + (i + .5) * .21; [rod([(x * 2.53, -2.2, y), (x * 2.53, 2.2, y)], .09, 6, 'WoodOld', caps=False) for x in (-1, 1) if abs(y - 1.62) > .55]
-        hearth((1.5, 2.24), 0, .39, 3.05, 1.4, .8, 'StoneRubble', 'StoneRough'); core(.85, .6, 1.2, (1.5, 1.93, 3.03), 'StoneRubble', seg=.5, caps=(False, False)); put('Table', 1.2, -.6, 0); put('Stool', .9, .25, 0); put('Stool', 1.75, -1.45, 180); against(3, 'Bed', 1.45, R0); against(3, 'Chest', -1.7, R0); put('Barrel', .35, 1.85); put('Mat', -1.0, -.4, 0); lantern(-.1, 0, 4.5, 1.1)
+        hearth((1.5, 2.24), 0, .39, 3.05, 1.4, .8, 'StoneRubble', 'StoneRough'); core(.6, .5, 1.2, (1.5, 1.93, 3.03), 'StoneRubble', seg=.5, rough=.008, caps=(False, False)); put('Table', 1.2, -.6, 0); put('Stool', .9, .25, 0); put('Stool', 1.75, -1.45, 180); against(3, 'Bed', 1.45, R0); against(3, 'Chest', -1.7, R0); put('Barrel', .35, 1.85); put('Mat', -1.0, -.4, 0); lantern(-.1, 0, 4.5, 1.1)
     [sol((.24, .24, 2.4), (x, -3.65, 1.2)) for x in (-1.1, 1.1)]
 def House_8():
     R0 = (-3.85, 3.85, -2.15, 2.2); R1 = inner(9., 5.4); g = Roof('x', [(0, 7.3), (3.3, 4.95)]); s = Stair(-1.7, 1.7, 0, .16, 2.68, 2.5)

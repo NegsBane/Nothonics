@@ -10,15 +10,26 @@ from mathutils.kdtree import KDTree
 
 # leg, body, chest, length, neck, rise, skull, muzzle, wide, tip, limb, hoofs, beak
 BREEDS = {
-    'wolf': (.62, .16, .2, .85, .26, .6, .112, .16, .068, .042, .042, 0, 0), 'bear': (.6, .28, .3, 1.05, .24, .25, .16, .15, .088, .06, .085, 0, 0), 'boar': (.48, .23, .27, .85, .18, .0, .145, .22, .095, .062, .05, 1, 0),
+    'wolf': (.62, .16, .2, .85, .26, .6, .112, .16, .068, .042, .042, 0, 0), 'bear': (.52, .33, .33, .70, .23, .1, .16, .15, .088, .06, .10, 0, 0), 'boar': (.48, .23, .27, .85, .18, .0, .145, .22, .095, .062, .05, 1, 0),
     'rat': (.27, .15, .14, .62, .13, .15, .095, .13, .055, .022, .028, 0, 0), 'cat': (.64, .15, .185, .95, .24, .5, .11, .065, .062, .045, .046, 0, 0),
-    'lion': (.7, .19, .25, 1.05, .25, .5, .145, .12, .082, .062, .062, 0, 0), 'eagle': (.7, .18, .23, 1.0, .32, .9, .12, .13, .055, .012, .055, 0, 1), 'lizard': (.5, .22, .24, 1.1, .42, .7, .128, .24, .085, .05, .066, 0, 0),
+    'lion': (.7, .19, .25, .90, .30, .5, .145, .12, .082, .062, .062, 0, 0), 'eagle': (.7, .18, .23, 1.0, .32, .9, .12, .13, .055, .012, .055, 0, 1), 'lizard': (.5, .22, .24, 1.1, .42, .7, .128, .24, .085, .05, .066, 0, 0),
     'toad': (.24, .29, .29, .6, .06, .4, .22, .1, .17, .13, .055, 0, 0), 'bug': (.45, .24, .2, .8, .12, .2, .14, .05, .05, .03, .03, 0, 0), 'centaur': (.98, .21, .23, 1.15, .2, 1.2, .1, .0, .05, .05, .045, 1, 0),
-    'horse': (.98, .21, .23, 1.15, .58, .95, .098, .27, .08, .052, .045, 1, 0), 'croc': (.24, .2, .21, 1.3, .14, .1, .13, .42, .09, .048, .055, 0, 0), 'stag': (.94, .17, .2, .98, .5, 1.05, .088, .19, .06, .036, .034, 1, 0),
+    'horse': (.98, .21, .23, 1.15, .58, .95, .098, .27, .08, .052, .045, 1, 0), 'croc': (.36, .21, .18, .63, .23, .1, .12, .30, .09, .048, .05, 0, 0), 'stag': (.72, .22, .25, .81, .508, .808, .09, .19, .06, .036, .034, 1, 0),
     'elephant': (1.0, .4, .42, 1.2, .16, .35, .26, .05, .16, .14, .13, 1, 0), 'rhino': (.62, .32, .34, 1.2, .2, -.1, .18, .27, .13, .095, .1, 1, 0), 'fox': (.44, .115, .135, .62, .18, .5, .085, .13, .05, .02, .03, 0, 0),
     'ape': (.6, .21, .27, .7, .14, .6, .15, .07, .085, .075, .068, 0, 0), 'tortoise': (.24, .24, .24, .75, .24, .35, .1, .07, .075, .05, .065, 0, 1), 'hare': (.33, .14, .135, .5, .11, .8, .095, .07, .052, .035, .034, 0, 0),
     'seal': (.14, .2, .22, 1.05, .2, .8, .12, .09, .065, .05, .045, 0, 0), 'man': (.7, .19, .25, 1.05, .22, .9, .125, .0, .05, .05, .062, 0, 0)}
+# Scaly beasts are built in more ways than their heads say, as Build in CreatureShapes.cpp (the same numbers): a lizard that stands
+# up on its legs (not squat: a drake, a dragon, a hydra) has a row of its own, a long tail and wide wings; one that lies low
+# sprawls, as a crocodile does. tail: how long a long tail is, in trunks; sprawl: how far the feet stand out beside the hips, m;
+# span: of the wings, in trunks; drop, sinks: the line of the tail, if it has one of its own.
+UPRIGHT = (.48, .26, .27, .70, .44, 1.1, .128, .24, .085, .05, .07, 0, 0)
+def build(head, squat=False, longNeck=False):
+    if head == 'croc': return dict(row=BREEDS[head], upright=False, tail=2.37, sprawl=.22, span=1.25, drop=-.6, sinks=-.42)
+    if head == 'lizard' and not squat: return dict(row=UPRIGHT, upright=True, tail=1.5, sprawl=0., span=2., drop=-.45, sinks=.058)
+    if head == 'lizard' and not longNeck: return dict(row=BREEDS[head], upright=False, tail=1., sprawl=.16, span=1.25)
+    return dict(row=BREEDS[head], upright=False, tail=1., sprawl=0., span=1.25)
 # Each kind has its own colors, times those of the game (white: as the game says). coat, light, mane …: the end of the material's name.
+# A kind that is made after a sheet (BEASTS.md) says its colors itself, as b.hue = dict(coat=…), and is not looked up here.
 HUES = {
     'Wolf': dict(coat=(.78, .88, 1.)), 'Wolf_2': dict(coat=(1., .84, .66)), 'Wolf_3': dict(coat=(1., .93, .80)), 'Wolf_4': dict(coat=(.52, .56, .64), light=(.62, .64, .68)), 'DireWolf': dict(coat=(.62, .68, .80), light=(.74, .76, .82), mane=(.7, .7, .8)), 'DireWolf_2': dict(coat=(.86, .74, .62), light=(.9, .82, .72)),
     'HellHound': dict(coat=(1., .66, .54), light=(.42, .22, .17), mane=(.5, .4, .4)), 'Cerberus': dict(coat=(.90, .66, .58), light=(.40, .24, .20), mane=(.5, .4, .4)), 'Dog_1': dict(coat=(1., .80, .58)), 'Dog_2': dict(coat=(1., .74, .46)), 'Dog_3': dict(coat=(.62, .60, .62)),
@@ -48,30 +59,37 @@ def table(t, v, n=120):
     return x, (2 * s ** 3 - 3 * s * s + 1) * v[i] + (s ** 3 - 2 * s * s + s) * h[i] * m[i] + (3 * s * s - 2 * s ** 3) * v[i + 1] + (s ** 3 - s * s) * h[i] * m[i + 1]
 
 class Beast:
-    def __init__(s, head='wolf', tail='bushy', squat=False, longNeck=False, heads=1, tails=1, wings=False, tris=9000, vox=None):
+    def __init__(s, head='wolf', tail='bushy', squat=False, longNeck=False, heads=1, tails=1, wings=False, tris=9000, vox=None, row=None, own=None):
+        # row: how this kind is built, {leg, body, chest, length, neck, rise, skull, muzzle, limb, tail, sprawl, span, drop, sinks, hoofs: …} in meters (CreatureLook::Proportions):
+        # what it names is taken instead of the numbers of its head, and goes into the file, so that the engine makes the same bones. All versions of a kind have the same.
+        if own and row is None: row = dict(zip('leg body chest length neck rise skull muzzle limb tail sprawl span drop sinks hoofs seat dock hang ahead fan apart lift tiers raised wrist turns out low'.split(), own)) # as a finished file says it
         s.words = {k: v for k, v in dict(plan='beast', head=head, tail=tail, squat=squat, longNeck=longNeck, heads=heads, tails=tails, wings=wings).items() if v is True or v not in (False, 1)}
-        b = dict(zip(KEYS, BREEDS[head]))
+        u = s.build = build(head, squat, longNeck); b = dict(zip(KEYS, u['row']))
         if squat: b['leg'] *= .62; b['body'] *= 1.1
         if longNeck: b['neck'] = max(b['neck'], .4) * 1.7; b['rise'] = max(b['rise'], .95)
+        long_ = .12 / b['length'] if tail == 'stub' else u['tail'] if tail in ('lizard', 'spiked', 'serpent', 'sting') else .6; s.own = row is not None
+        if s.own:
+            u = s.build = {**dict(drop=0., sinks=0.), **u, 'tail': long_, **{k: float(v) for k, v in row.items() if k not in KEYS}}; b.update({k: v for k, v in row.items() if k in KEYS}); s.words['own'] = [round(float(q), 4) for q in [b[k] for k in 'leg body chest length neck rise skull muzzle limb'.split()] + [u[k] for k in 'tail sprawl span drop sinks'.split()]] + [bool(b['hoofs'])] + ([round(float(u.get(k, dict(wrist=.8, turns=1.15).get(k, 0.))), 4) for k in ('seat', 'dock', 'hang', 'ahead', 'fan', 'apart', 'lift', 'tiers', 'raised', 'wrist', 'turns', 'out', 'low')[:13 if any(u.get(k) for k in ('raised', 'wrist', 'turns', 'out', 'low')) else 8 if any(u.get(k) for k in ('fan', 'apart', 'lift', 'tiers')) else 4 if u.get('hang') or u.get('ahead') else 2]] if any(u.get(k) for k in ('seat', 'dock', 'hang', 'ahead', 'fan', 'apart', 'lift', 'tiers', 'raised', 'wrist', 'turns', 'out', 'low')) else []) # seat: how much higher than usual a rider sits; dock: and the tail begins; hang: folded wings turn that far about their length (radians), ahead: and grow that much further ahead
         s.__dict__.update(b); s.kind = head; s.y = y = s.leg + s.body * .55; s.half = half = s.length / 2; s.at = []; s.parent = []; s.id = {}; man = head == 'centaur'
         s.joint('body', None, (0, 0, y)); s.heads = heads; s.tails = tails; s.wings = wings; s.aside = []
         for i in range(heads):
-            sp = (i / (heads - 1) - .5) * min(.55 * heads, 2.2) if heads > 1 else 0.; up = s.rise + (.25 * (i % 2) if heads > 2 else 0); n = 3 if s.neck > .4 or man else 2; L = .62 if man else s.neck; s.aside.append(sp)
-            way = np.array([0, 0, 1.]) if man else np.array([math.sin(sp) * math.cos(up), math.cos(sp) * math.cos(up), math.sin(up)]); root = np.array([math.sin(sp) * s.chest * .55, half + s.chest * .12, y + s.chest * .45]); p = 'body'; s.necks = n
+            o_ = u if s.own else {}; pl = i / (heads - 1) - .5 if heads > 1 else 0.; sp = pl * (o_.get('fan') or min(.55 * heads, 2.2)); up = s.rise + ((.25 + o_.get('lift', 0.)) * (i % 2) if heads > 2 else 0); # fan, apart, lift: how far several heads look apart in all (radians), how much further out the outer necks begin, how much more every second one rises
+            n = 3 if s.neck > .4 or man else 2; L = .62 if man else s.neck; s.aside.append(sp)
+            way = np.array([0, 0, 1.]) if man else np.array([math.sin(sp) * math.cos(up), math.cos(sp) * math.cos(up), math.sin(up)]); root = np.array([math.sin(sp) * s.chest * .55 + 2 * pl * o_.get('apart', 0.), half + s.chest * .12, y + s.chest * .45]); p = 'body'; s.necks = n
             for k in range(n + 1): q = f'n{i}.{k}' if k < n else f'head{i}'; s.joint(q, p, root + way * L * k / n); p = q
             if head not in ('man', 'centaur', 'bug') and not s.beak: s.joint(f'jaw{i}', p, s.p(p) + (0, .15 * s.skull, -.42 * s.skull))
         for m, c in ((-1, 'l'), (1, 'r')):
-            w = s.body * .62 + s.limb * .4; bow = .03 if s.hoofs else .05; o = w + (.09 if squat or s.leg < .3 else .01)
-            s.joint(f'F{c}.hip', 'body', (m * w, half - .02, y - s.chest * .15)); s.joint(f'F{c}.knee', f'F{c}.hip', (m * o, half - bow, y * .5 + .02)); s.joint(f'F{c}.foot', f'F{c}.knee', (m * w, half + .02, s.limb * .7))
-            s.joint(f'B{c}.hip', 'body', (m * w, -half + .02, y - s.body * .1)); s.joint(f'B{c}.knee', f'B{c}.hip', (m * o, -half + bow * .6 - .05, y * .5 + .03)); s.joint(f'B{c}.foot', f'B{c}.knee', (m * w, -half - .04, s.limb * .7))
+            w = s.body * .62 + s.limb * .4; bow = .03 if s.hoofs else .05; f = w + u['sprawl']; o = w + (u['sprawl'] * .8 if u['sprawl'] else .09 if squat or s.leg < .3 else .01) # the hips under the trunk, the feet out beside it if it sprawls
+            s.joint(f'F{c}.hip', 'body', (m * w, half - .02, y - s.chest * .15)); s.joint(f'F{c}.knee', f'F{c}.hip', (m * o, half - bow, y * .5 + .02)); s.joint(f'F{c}.foot', f'F{c}.knee', (m * f, half + .02, s.limb * .7))
+            s.joint(f'B{c}.hip', 'body', (m * w, -half + .02, y - s.body * .1)); s.joint(f'B{c}.knee', f'B{c}.hip', (m * o, -half + bow * .6 - .05, y * .5 + .03)); s.joint(f'B{c}.foot', f'B{c}.knee', (m * f, -half - .04, s.limb * .7))
         if tail != 'none':
-            L = .12 if tail == 'stub' else s.length * (1 if tail in ('lizard', 'spiked', 'serpent', 'sting') else .6); n = 2 if tail == 'stub' else 5
+            L = s.length * u['tail'] if s.own else .12 if tail == 'stub' else s.length * (u['tail'] if tail in ('lizard', 'spiked', 'serpent', 'sting') else .6); n = 2 if tail == 'stub' else 5
             for i in range(tails):
-                sp = (i / (tails - 1) - .5) * 1.9 if tails > 1 else 0.; way = unit((math.sin(sp), -math.cos(sp), .5 if tails > 1 else -.15 if head in ('croc', 'lizard') else -.45)); p = 'body'
-                for k in range(n): t = k / (n - 1); q = f't{i}.{k}'; s.joint(q, p, np.array([0, -half - s.body * .45, y + s.body * .35]) + way * L * t - (0, 0, (.12 * s.leg if head == 'lizard' else 0) * t * t)); p = q
+                ti = u.get('tiers', 0.) if s.own else 0.; rk = i - tails // 2; aw = min(abs(rk), 4); sp = ((i / (tails - 1) - .5) * 1.9 * (1 - ti) + ti * (0., .6, 1.15, .95, .3)[aw] * (1 if rk > 0 else -1)) if tails > 1 else 0.; way = unit((math.sin(sp), -math.cos(sp), .5 + ti * ((-.55, .95, .35, -.35, .15)[aw] - .5) if tails > 1 else u['drop'] if u.get('drop') else -.15 if head in ('croc', 'lizard') else -.45)); p = 'body'
+                for k in range(n): t = k / (n - 1); q = f't{i}.{k}'; s.joint(q, p, np.array([0, -half - s.body * .45, y + s.body * .35 + (u.get('dock', 0.) if s.own else 0.)]) + way * L * t - (0, 0, (u['sinks'] if u.get('drop') else .12 * s.leg if head == 'lizard' else 0) * t * t)); p = q
         if wings:
-            sp = s.length * 1.25; s.span = sp
-            for m, c in ((-1, 'l'), (1, 'r')): s.joint(f'w{c}.in', 'body', (m * s.body * .5, half * .45, y + s.chest * .75)); s.joint(f'w{c}.out', f'w{c}.in', (m * (s.body * .5 + sp * .42), half * .45, y + s.chest * .75 + .03))
+            sp = s.length * u['span']; s.span = sp; ah, ou, lo = [u.get(k, 0.) if s.own else 0. for k in ('ahead', 'out', 'low')] # raised, wrist, turns: how folded wings are held (Creature.h); out, low: how much further out and lower they grow
+            for m, c in ((-1, 'l'), (1, 'r')): s.joint(f'w{c}.in', 'body', (m * (s.body * .5 + ou), half * .45 + ah, y + s.chest * .75 - lo)); s.joint(f'w{c}.out', f'w{c}.in', (m * (s.body * .5 + ou + sp * .42), half * .45 + ah, y + s.chest * .75 - lo + .03))
         s.prims = []; s.bits = []; s.O = np.zeros(3); s.R = np.eye(3); s.S = 1.; s.i = 0; s.tris = tris; s.vox = vox; s.axes = {}; s.eyes = []; s.keep = []; s.tris = int(tris * .57)
     def joint(s, name, parent, at): s.id[name] = len(s.at); s.parent.append(-1 if parent is None else s.id[parent]); s.at.append(np.array(at, float))
     def p(s, name): return s.at[s.id[name]].copy()
@@ -144,7 +162,7 @@ class Beast:
         E = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 3]], faces[:, [3, 0]]]); s1 = s.blur(p, E, 6); bend = ((s1 - p) * N).sum(1) / v
         low = copy(o); g2 = low.vertex_groups.new(name='w') # heads keep more
         hb = [s.p(f'head{i}') for i in range(s.heads)]; w = np.zeros(len(p))
-        for h in hb: w = np.maximum(w, 1 - smooth(np.linalg.norm(p - h, axis=1), 1.2 * s.skull, 2.6 * s.skull + s.muzzle))
+        for h in hb: w = np.maximum(w, 1 - smooth(np.linalg.norm(p - h, axis=1), *getattr(s, 'head_keep', (1.2 * s.skull, 2.6 * s.skull + s.muzzle)))) # head_keep: (from, to) in meters around the joint of a head, for one whose face lies far before it; add s.keep for the face
         for c, r, x in s.keep: w = np.maximum(w, x * (1 - smooth(np.linalg.norm(p - c, axis=1), r * .7, r)))
         for lv in range(10): 
             idx = np.where((w * 9.99).astype(int) == lv)[0]
@@ -319,7 +337,7 @@ class Beast:
             elif q['ao'] == 'root': near = np.array([s.kd.find(Vector(x))[1] for x in q['V'][::q['nv']]]); k = np.repeat(s.ao[near], q['nv'])[:, None]; q['C'] = q['C'] * (.45 + .55 * k)
     def write(s, path, body=True):
         """Assets/Models/<path>.glb: the bones exactly as the game has them, weights and colors as bytes."""
-        s.find(); s.shadow(); U = s.uv(); parts = {}; W0 = s.W; nm = path.split('/')[-1]; hue = {**HUES.get(nm.rsplit('_', 1)[0], {}), **HUES.get(nm, {})} if path.startswith('Beasts/') else {}; of = lambda m: np.array(hue.get(m.split('@')[1] if '@' in m else '', (1., 1., 1.))); s.bits = [q for q in s.bits if body or q['node'] != 'body']
+        s.find(); s.shadow(); U = s.own_uv(s.uv()); parts = {}; W0 = s.W; nm = path.split('/')[-1]; hue = getattr(s, 'hue', None) or ({**HUES.get(nm.rsplit('_', 1)[0], {}), **HUES.get(nm, {})} if path.startswith('Beasts/') else {}); of = lambda m: np.array(hue.get(m.split('@')[1] if '@' in m else '', (1., 1., 1.))); s.bits = [q for q in s.bits if body or q['node'] != 'body']
         def add(node, m, V, N, UV, C, W): parts.setdefault(node, {}).setdefault(m, []).append((V, N, UV, C, W))
         for m in sorted(set(s.fmat)) if body else []:
             k = s.fmat == m; i = s.F[k].ravel(); add('body', m, s.V[i], s.N[i], U[k].reshape(-1, 2), (s.color * s.shade[:, None])[i] * of(m), W0[i])
@@ -361,6 +379,12 @@ class Beast:
         while len(blob) % 4: blob.append(0)
         j = json.dumps({'asset': {'version': '2.0', 'generator': 'Models'}, 'extras': {'words': s.words}, 'extensionsUsed': ['KHR_mesh_quantization'], 'extensionsRequired': ['KHR_mesh_quantization'], 'scene': 0, 'scenes': [{'nodes': roots}], 'nodes': nodes, 'meshes': meshes, 'materials': ms, 'skins': [{'inverseBindMatrices': ib, 'skeleton': 0, 'joints': list(range(nj))}], 'buffers': [{'byteLength': len(blob)}], 'bufferViews': views, 'accessors': acc}, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
         f = os.path.join(ASSETS, 'Models', *path.split('/')) + '.glb'; os.makedirs(os.path.dirname(f), exist_ok=True); open(f, 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(j) + 8 + len(blob)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob)); print('##', path, tri, 'triangles,', allv, 'points,', round(os.path.getsize(f) / 1024), 'KB,', ' '.join(names), flush=True)
+def own_uv(s, U):
+    """Faces of the material named in s.baked lie in a picture of their own (BeastRef.atlas), all others in meters as before."""
+    if getattr(s, 'sleek', None): U = U * s.sleek # the hair of the library drawn finer: a sleek coat
+    if not getattr(s, 'baked', None): return U
+    import BeastRef; A = BeastRef.atlas(s); k = np.array([str(m).split('@')[0] == s.baked for m in s.fmat]); U[k] = A[k]; return U
+Beast.own_uv = own_uv
 def near_bone(s, at): i = s.kd.find(Vector(at))[1]; return list(s.id)[int(np.argmax(s.W[i]))]
 Beast.near_bone = near_bone
 def shell(s, field, off, thick, mat, node='body', color=(1, 1, 1), soften_=3, wave=0., level=0., paint=None, bone=None, uvk=1., fine=0):

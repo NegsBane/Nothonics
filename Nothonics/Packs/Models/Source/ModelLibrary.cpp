@@ -4,6 +4,7 @@
 #include <Nothonics/Geometry/ModelFile.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Packs/Basics/Effects.h>
+#include <Nothonics/Packs/Basics/Sounds.h>
 #include <Nothonics/Platform/Path.h>
 #include <Nothonics/Runtime/Flicker.h>
 #include <Nothonics/Runtime/Game.h>
@@ -77,6 +78,8 @@ bool startsWithAny(StringView text, Span<const char* const> words) {
     return false;
 }
 
+constexpr f32 kRoomHigh = 2.4f; // from the floor of a room of a house to its ceiling, at least
+
 // Where furniture is that rooms ask for by its kind alone
 constexpr const char* kGroups[] = {"Breakables/", "Furniture/", "Works/", "Plants/", "Rocks/", "Trees/", "Buildings/", "Landmarks/", "Harbor/", "Boats/", "Ship/"};
 
@@ -143,7 +146,8 @@ void ModelLibrary::paint(const Paint& paint) {
     render::MaterialDesc desc = paint.file.get()->desc;
     LinearColor tint = colorFromHex(paint.color);
     if (m_frost > 0.0f && desc.leaf) tint = {lerp(tint.r, 3.4f, m_frost), lerp(tint.g, 2.6f, m_frost), lerp(tint.b, 5.0f, m_frost), 1}; // green becomes white
-    desc.baseColor = times(desc.baseColor, tint), desc.emissive = times(desc.emissive, tint);
+    desc.baseColor = times(desc.baseColor, tint);
+    if (desc.emissiveTexture == render::kNoTexture) desc.emissive = times(desc.emissive, tint); // a picture of what glows has its own colors
     for (const Shine& shine : m_shines) {
         if (shine.name == paint.name) desc.emissive = {desc.emissive.r * shine.much, desc.emissive.g * shine.much, desc.emissive.b * shine.much, desc.emissive.a};
     }
@@ -207,7 +211,7 @@ bool ModelLibrary::create(Engine& engine) {
         .finish =
             [](BreakableShape& shape, void* user) {
                 Engine& e = *static_cast<Engine*>(user);
-                shape.model.show(e.headless() ? nullptr : &e.scene(), {});
+                shape.show(e.headless() ? nullptr : &e.scene());
                 return true;
             },
         .user = &engine,
@@ -221,6 +225,25 @@ bool ModelLibrary::create(Engine& engine) {
     smoke.size = {0.5f, 2.6f}, smoke.additive = false, smoke.lit = true, smoke.gravity = {0.12f, 0.12f, 0}, smoke.turbulence = 0.4f;
     const render::LifeCurve<LinearColor>::Key gray[] = {{0, {0.4f, 0.4f, 0.42f, 0}}, {0.15f, {0.42f, 0.42f, 0.44f, 0.28f}}, {1, {0.6f, 0.6f, 0.62f, 0}}};
     smoke.color.set(gray);
+    // Under a roof: flames that fit into a fireplace, sparks that stay in it, and no smoke: that leaves by the chimney
+    m_hearth = basics::makeFlames({.wide = 0.27f, .high = 0.7f, .embers = false});
+    render::EffectEmitter& sparks = m_hearth.emitters.emplace();
+    sparks.rate = 5.0f, sparks.duration = 4.0f, sparks.capacity = 8, sparks.extent = {0.2f, 0, 0}, sparks.spread = 0.4f, sparks.lifetime = {0.4f, 0.9f}, sparks.speed = {0.4f, 1.0f}, sparks.gravity = {0, 0.3f, 0}, sparks.turbulence = 2.0f, sparks.size = {0.014f, 0.005f};
+    sparks.color = {LinearColor{1, 0.6f, 0.2f, 1}, LinearColor{1, 0.2f, 0.03f, 0}}, sparks.intensity = 2500.0f;
+    m_calm = basics::makeFlames({.wide = 0.12f, .high = 0.42f, .embers = false});
+    // Smoke that is gone within kWispRoom over where it begins: 0.6 m of rising at most, and half of its last size
+    m_wisp = {};
+    m_wisp.loops = true;
+    render::EffectEmitter& wisp = m_wisp.emitters.emplace();
+    wisp.rate = 2.5f, wisp.duration = 4.0f, wisp.capacity = 6, wisp.extent = {0.08f, 0, 0}, wisp.spread = 0.1f, wisp.lifetime = {1.1f, 1.7f}, wisp.speed = {0.2f, 0.35f}, wisp.drag = 0.3f;
+    wisp.size = {0.22f, 0.7f}, wisp.additive = false, wisp.lit = true, wisp.gravity = {}, wisp.turbulence = 0.15f;
+    const render::LifeCurve<LinearColor>::Key thin[] = {{0, {0.4f, 0.4f, 0.42f, 0}}, {0.2f, {0.42f, 0.42f, 0.44f, 0.2f}}, {1, {0.6f, 0.6f, 0.62f, 0}}};
+    wisp.color.set(thin);
+    m_lit = {};
+    m_splash = basics::makeSplash(0.5f, 23);
+    constexpr LinearColor kStraw{0.66f, 0.54f, 0.26f, 1};
+    m_chaff = basics::makeSplinters(kStraw, 40, 0.012f, 3.2f);
+    basics::addDust(m_chaff, kStraw, 7, 0.55f, 0.22f, 1.1f, 0.2f);
 #ifdef NT_PACK_FOLDER
     return mountGameAssets(engine.assets(), NT_PACK_FILE, NT_PACK_FOLDER);
 #else
@@ -234,7 +257,7 @@ void ModelLibrary::clear() {
     for (const Placed& p : m_placed) {
         if (world.alive(p.entity)) world.destroyRecursive(p.entity);
     }
-    m_placed.clear(), m_breaking.clear(), m_waiting = 0;
+    m_placed.clear(), m_breaking.clear(), m_lids.clear(), m_filled.clear(), m_waiting = 0;
     // What is drawn still shows them until the next frame
     for (const Paint& paint : m_paints) m_retired.push(Retired{paint.id, 0});
     m_paints.clear();
@@ -249,9 +272,13 @@ void ModelLibrary::update(Vec3 seen) {
         m_engine->scene().removeMaterial(m_retired[i].material);
         m_retired[i] = m_retired.back(), m_retired.pop();
     }
+    m_painting = 0;
     for (Paint& paint : m_paints) {
         if (paint.ready) continue;
-        if (!paint.file.get()) continue;
+        if (!paint.file.get()) {
+            if (paint.file.state() != asset::AssetState::Failed) ++m_painting;
+            continue;
+        }
         this->paint(paint);
         paint.ready = true;
     }
@@ -265,15 +292,68 @@ void ModelLibrary::update(Vec3 seen) {
         }
         if (!gone) {
             const BreakableShape& shape = *b.shape.get();
-            Breakable breakable{&shape.model, b.how};
+            const bool up = b.opens && shape.opens; // it was opened before it was there
+            Breakable breakable{up ? &shape.open : &shape.model, b.how};
             if (!m_engine->headless()) {
                 for (const String& name : shape.materials) breakable.materials.push(name.empty() ? render::kInvalidId : materialFor(name.view(), b.luck, b.tints.span()));
             }
+            if (shape.opens) {
+                Lid& lid = m_lids.emplace();
+                lid.entity = b.entity, lid.shape = b.shape, lid.up = up;
+                if (up) raise(lid, breakable.materials.span());
+            }
+            if (shape.holds) m_filled.push(Filled{b.entity, b.shape});
             world.add(b.entity, move(breakable));
             const Smashable* const thing = world.get<Smashable>(b.entity);
             if (LocalTransform* const fire = thing && shape.fires.size() == 1 && world.alive(thing->light) ? world.getMut<LocalTransform>(thing->light) : nullptr) fire->value.translation = shape.fires[0];
         }
         m_breaking[i] = move(m_breaking.back()), m_breaking.pop();
+    }
+    // What held water or straw lets it go when the first piece comes off: it was seen with the whole thing, and is no piece
+    for (u32 i = m_filled.size(); i-- > 0;) {
+        const Filled& filled = m_filled[i];
+        const bool there = world.alive(filled.entity);
+        physics::Destructible* const whole = there ? m_engine->destructibleOf(filled.entity) : nullptr;
+        if (there && (!whole || whole->groupCount() == 1)) continue; // one thing still, or the engine has not made it yet
+        // What lay on it falls
+        for (const u32 piece : filled.shape.get()->rests) {
+            if (!whole || &whole->data() != &filled.shape.get()->model.data() || whole->groupOf(piece) == physics::Destructible::kGone) continue;
+            physics::StrikeDesc loose;
+            loose.point = whole->piecePose(piece).position, loose.radius = 0.02f, loose.pieces = 1;
+            whole->strike(loose);
+        }
+        const WorldTransform* const where = whole ? world.get<WorldTransform>(filled.entity) : nullptr;
+        if (where && !m_engine->headless()) {
+            const Aabb &liquid = filled.shape.get()->liquid, &straw = filled.shape.get()->straw;
+            if (liquid.min.x <= liquid.max.x) {
+                const Vec3 size = liquid.max - liquid.min, at = where->matrix.transformPoint(liquid.center());
+                m_engine->effects().play(basics::makeSpill(max(size.x, size.z)), at);
+                m_engine->playAt(at, m_splash, 0.5f, 1.15f);
+            }
+            if (straw.min.x <= straw.max.x) m_engine->effects().play(m_chaff, where->matrix.transformPoint(straw.center()));
+        }
+        m_filled[i] = move(m_filled.back()), m_filled.pop();
+    }
+    // Lids that go up turn about their hinges, and stay there
+    const f32 dt = static_cast<f32>(m_engine->time().delta);
+    for (u32 i = m_lids.size(); i-- > 0;) {
+        Lid& lid = m_lids[i];
+        if (!world.alive(lid.entity)) {
+            m_lids[i] = move(m_lids.back()), m_lids.pop();
+            continue;
+        }
+        if (!lid.up) continue;
+        const BreakableShape& shape = *lid.shape.get();
+        // In pieces, the lid lies among them. (Until the engine has made the open thing, the one before is still there)
+        const physics::Destructible* const whole = m_engine->destructibleOf(lid.entity);
+        if (whole && &whole->data() == &shape.open.data() && whole->groupCount() != 1) {
+            if (!lid.shown.isNull() && world.alive(lid.shown)) world.destroy(lid.shown);
+            lid.shown = {}, lid.age = lid.seconds;
+            continue;
+        }
+        if (lid.age >= lid.seconds) continue;
+        lid.age = min(lid.age + dt, lid.seconds);
+        if (LocalTransform* const at = !lid.shown.isNull() && world.alive(lid.shown) ? world.getMut<LocalTransform>(lid.shown) : nullptr) at->value.rotation = Quat::fromAxisAngle(shape.axis, -shape.lifts * lifted(lid));
     }
     // (Rooms and furniture are placed on the way: new ones come at the end)
     for (u32 i = 0; i < m_placed.size(); ++i) {
@@ -326,7 +406,7 @@ Entity ModelLibrary::place(u32 kind, u32 luck, const Transform& at, const Wish& 
     if (!m_engine || kind >= kKindCount) return {};
     ecs::World& world = m_engine->world();
     Placed placed;
-    placed.kind = kind, placed.luck = luck, placed.lit = wish.lit, placed.castShadows = wish.castShadows;
+    placed.kind = kind, placed.luck = luck, placed.lit = wish.lit, placed.castShadows = wish.castShadows, placed.ceiling = wish.ceiling;
     placed.version = wish.version ? min(wish.version, versionsOf(kind)) : versionBy(kind, luck);
     placed.rooms = wish.rooms && hasExtra(kind, placed.version, Inside);
     placed.distant = wish.distant && wish.parent.isNull() && hasExtra(kind, placed.version, Far);
@@ -367,6 +447,67 @@ Entity ModelLibrary::placeBreakable(u32 kind, u32 luck, const Transform& at, con
     return b.entity;
 }
 
+bool ModelLibrary::open(Entity placed, f32 seconds) {
+    if (!m_engine) return false;
+    for (Breaking& b : m_breaking) {
+        if (b.entity == placed) return b.opens = true; // (not there yet: it comes open)
+    }
+    ecs::World& world = m_engine->world();
+    for (Lid& lid : m_lids) {
+        if (lid.entity != placed) continue;
+        Breakable* const breakable = world.alive(placed) ? world.getMut<Breakable>(placed) : nullptr;
+        if (lid.up || !breakable) return false;
+        const BreakableShape& shape = *lid.shape.get();
+        // Only while it still is one thing. (What lay in it may have come loose, and is taken now)
+        if (const physics::Destructible* const whole = m_engine->destructibleOf(placed)) {
+            for (u32 piece = 0; piece < whole->data().pieces().size(); ++piece) {
+                if (piece != shape.lootPiece && whole->groupOf(piece) != whole->groupOf(shape.lidPiece)) return false;
+            }
+        }
+        lid.up = true, lid.seconds = max(seconds, 0.0f), lid.age = 0.0f;
+        // The engine makes its body anew in the next step: as it breaks when it is open, and shown without the lid
+        breakable->model = &shape.open;
+        raise(lid, (breakable->materials.empty() ? shape.model.materials() : breakable->materials).span());
+        return true;
+    }
+    return false;
+}
+
+bool ModelLibrary::opened(Entity placed) const {
+    for (const Breaking& b : m_breaking) {
+        if (b.entity == placed) return b.opens;
+    }
+    for (const Lid& lid : m_lids) {
+        if (lid.entity == placed) return lid.up;
+    }
+    return false;
+}
+
+f32 ModelLibrary::lifted(Entity placed) const {
+    for (const Lid& lid : m_lids) {
+        if (lid.entity == placed) return lid.up ? lifted(lid) : 0.0f;
+    }
+    return opened(placed) ? 1.0f : 0.0f;
+}
+
+// Thrown open, and slower towards the end
+f32 ModelLibrary::lifted(const Lid& lid) const {
+    const f32 part = lid.seconds > 0.0f ? saturate(lid.age / lid.seconds) : 1.0f;
+    return part * (2.0f - part);
+}
+
+// The lid alone, on the thing: it turns about its hinge. Without a picture only the time passes
+void ModelLibrary::raise(Lid& lid, Span<const render::MaterialId> materials) {
+    const BreakableShape& shape = *lid.shape.get();
+    if (shape.lid == render::kInvalidMesh) return;
+    ecs::World& world = m_engine->world();
+    MeshRenderer alone;
+    alone.mesh = shape.lid;
+    for (const render::MaterialId material : materials) alone.materials.push(material);
+    lid.shown = world.create(LocalTransform{Transform{shape.hinge, Quat::fromAxisAngle(shape.axis, -shape.lifts * lifted(lid)), Vec3{1.0f}}}, move(alone));
+    ecs::setParent(world, lid.shown, lid.entity);
+}
+
 void ModelLibrary::remove(Entity entity) {
     for (u32 i = 0; i < m_placed.size(); ++i) {
         if (m_placed[i].entity != entity) continue;
@@ -395,6 +536,8 @@ void ModelLibrary::light(const Model& model, const Placed& placed) {
     static constexpr const char* const kOpen[] = {"Campfire", "Hearth", "Forge", "CharcoalPile", "CookSpit", "Camp"};
     static constexpr const char* const kSmall[] = {"Candle", "Chandelier", "AlchemyTable", "BookPile", "Desk", "Scrolls", "Altar", "Shrine", "Temple"};
     const bool open = startsWithAny(kind, kOpen), small = startsWithAny(kind, kSmall), rooms = placed.furnishes;
+    // Rooms have their ceilings over them: whatever burns in one burns under a roof
+    const f32 ceiling = rooms ? kRoomHigh : placed.ceiling;
     u32 burning = 0;
     model.forEachNode([&](StringView name, const Transform& at) {
         const bool fire = name.startsWith("fire"), lamp = name.startsWith("light"), smoke = name.startsWith("smoke");
@@ -402,10 +545,15 @@ void ModelLibrary::light(const Model& model, const Placed& placed) {
         const Entity here = world.create(LocalTransform{Transform::fromTranslation(at.translation)});
         ecs::setParent(world, here, placed.entity);
         if (smoke) {
-            if (!m_engine->headless()) world.add(here, EffectPlayer{&m_smoke});
+            const Smoke rises = smokeUnder(ceiling, at.translation.y);
+            m_lit.plumes += rises == Smoke::Plume, m_lit.wisps += rises == Smoke::Wisp;
+            if (rises != Smoke::None && !m_engine->headless()) world.add(here, EffectPlayer{rises == Smoke::Plume ? &m_smoke : &m_wisp});
             return;
         }
-        if (fire && !m_engine->headless()) world.add(here, EffectPlayer{small ? &m_candle : open || rooms ? &m_fire : &m_flame});
+        // A fire in the open has its own smoke and sparks that fly high: not below a ceiling
+        const bool large = fire && !small && (open || rooms);
+        m_lit.open += large && ceiling <= 0.0f, m_lit.roofed += large && ceiling > 0.0f;
+        if (fire && !m_engine->headless()) world.add(here, EffectPlayer{small ? &m_candle : large ? (ceiling > 0.0f ? &m_hearth : &m_fire) : ceiling > 0.0f ? &m_calm : &m_flame});
         // One light is enough for all candles of a stand
         if (small && burning++ > 0) return;
         const f32 nits = small ? 60.0f : fire && (open || rooms) ? 380.0f : fire ? 240.0f : 130.0f;
@@ -432,7 +580,7 @@ void ModelLibrary::furnish(const Model& model, Entity parent, u32 luck) {
         if (found == kNoKind) return NT_LOG_WARNING("Models", "There is no '%s' to put into a room", String(kind).cStr());
         puts.push(Put{found, at});
     });
-    for (u32 i = 0; i < puts.size(); ++i) place(puts[i].kind, mixLuck(luck, i + 1), puts[i].at, {.parent = parent});
+    for (u32 i = 0; i < puts.size(); ++i) place(puts[i].kind, mixLuck(luck, i + 1), puts[i].at, {.ceiling = kRoomHigh, .parent = parent});
 }
 
 } // namespace nt::packs::models

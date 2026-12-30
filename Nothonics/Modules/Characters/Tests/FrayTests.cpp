@@ -89,6 +89,69 @@ NT_TEST(Fray, FriendsFollowWhoeverIsLed) {
     for (Fighter& f : friends) f.destroy();
 }
 
+// Companions who come when there is a fight find room: behind the eye where there is some, never in a wall, on somebody,
+// beside an enemy, behind a wall or where the game says no; and where there is no room at all, that is said
+NT_TEST(Fray, CompanionsFindRoomBesideThem) {
+    Field field;
+    NT_REQUIRE(field.ready);
+    Fighter hero, foe, friends[3];
+    hero.create(field.engine, field.person, field.sword(), {0, 0.05f, 0}, 0.0f);
+    foe.create(field.engine, field.person, field.sword(), {0, 0.05f, -3.0f}, kPi);
+    const u32 led = field.fray.add(hero, 0);
+    field.fray.add(foe, 1);
+    field.fray.frozen = true;
+    field.run(0.2f);
+    const FrayMember& near = *field.fray.find(led);
+    const Vec3 eye{0, 1.6f, 3.4f}, ahead{0, 0, -1};
+    const auto anywhere = [](Vec3) { return true; };
+    // On open ground they come behind the eye, each on a place of their own
+    Vec3 places[3];
+    for (u32 i = 0; i < 3; ++i) {
+        bool unseen = false;
+        NT_REQUIRE(field.fray.roomNear(near, i, eye, ahead, anywhere, places[i], unseen));
+        NT_EXPECT(unseen && places[i].z > eye.z + 0.5f && abs(places[i].y) < 0.05f);
+        friends[i].create(field.engine, field.person, field.sword(), places[i] + Vec3{0, 0.05f, 0}, 0.0f), field.fray.add(friends[i], 0);
+        field.run(0.05f);
+        for (u32 k = 0; k < i; ++k) NT_EXPECT(distance(places[i], places[k]) > 0.8f);
+    }
+    for (Fighter& f : friends) field.fray.remove(field.fray.memberOf(f.person.entity)->id), f.destroy();
+    // A wall behind them: now they come beside, in the picture, not in the wall and not beyond it
+    field.engine.world().create(LocalTransform{Transform::fromTranslation({0, 1.5f, 2.0f})}, Collider{Shape::makeBox({8, 1.5f, 0.3f}), {}, {}, false});
+    field.run(0.1f);
+    for (u32 i = 0; i < 3; ++i) {
+        Vec3 at;
+        bool unseen = true;
+        NT_REQUIRE(field.fray.roomNear(near, i, eye, ahead, anywhere, at, unseen));
+        NT_EXPECT(!unseen && at.z < 1.3f && distance(at, hero.person.feet()) > 1.0f && distance(at, hero.person.feet()) < 4.0f);
+        NT_EXPECT(distance(at, foe.person.feet()) > 2.2f); // not into the arms of the enemy
+    }
+    // Where the game says no (water, say, on their left), nobody comes
+    {
+        Vec3 at;
+        bool unseen;
+        NT_REQUIRE(field.fray.roomNear(near, 0, eye, ahead, [](Vec3 place) { return place.x > 0.2f; }, at, unseen));
+        NT_EXPECT(at.x > 0.2f);
+    }
+    // No room on somebody, in a wall, or in the air
+    Vec3 at = hero.person.feet() + Vec3{0.3f, 0, 0};
+    NT_EXPECT(!field.fray.roomAt(near, at));
+    at = {1.0f, 0, 2.0f};
+    NT_EXPECT(!field.fray.roomAt(near, at));
+    at = {100.0f, 0, 0};
+    NT_EXPECT(!field.fray.roomAt(near, at));
+    at = {1.6f, 0.4f, 0.3f};
+    NT_EXPECT(field.fray.roomAt(near, at) && abs(at.y) < 0.02f);
+    // Walled in all around: there is none
+    field.engine.world().create(LocalTransform{Transform::fromTranslation({0, 1.5f, -1.2f})}, Collider{Shape::makeBox({8, 1.5f, 0.3f}), {}, {}, false});
+    field.engine.world().create(LocalTransform{Transform::fromTranslation({1.2f, 1.5f, 0})}, Collider{Shape::makeBox({0.3f, 1.5f, 8}), {}, {}, false});
+    field.engine.world().create(LocalTransform{Transform::fromTranslation({-1.2f, 1.5f, 0})}, Collider{Shape::makeBox({0.3f, 1.5f, 8}), {}, {}, false});
+    field.engine.world().create(LocalTransform{Transform::fromTranslation({0, 1.5f, 1.2f})}, Collider{Shape::makeBox({8, 1.5f, 0.3f}), {}, {}, false});
+    field.run(0.1f);
+    bool unseen;
+    NT_EXPECT(!field.fray.roomNear(near, 0, eye, ahead, anywhere, at, unseen));
+    hero.destroy(), foe.destroy();
+}
+
 // Whoever strikes at a box right before them hits it, however long the weapon is.
 NT_TEST(Fray, BlowsAtThingsLand) {
     const f32 reaches[] = {0.4f, 0.95f, 1.5f}, gaps[] = {0.45f, 0.8f, 1.1f};
@@ -362,4 +425,111 @@ NT_TEST(Leader, TheCameraFeelsABlow) {
     NT_EXPECT_EQ(duel.field.hits, 1u);
     NT_EXPECT(most > 0.03f && most < 0.3f);
     NT_EXPECT(abs(last) < 0.005f);
+}
+
+// Under a ceiling the camera shakes downwards as it likes, and upwards only as far as there is room: nobody looks through it
+NT_TEST(Leader, AShakenCameraStaysBelowTheCeiling) {
+    Duel duel(1.5f);
+    NT_REQUIRE(duel.field.ready);
+    Leader& leader = duel.field.leader;
+    for (u32 i = 0; i < 30; ++i) duel.field.run(1.0f / 60.0f), leader.follow(1.0f / 60.0f);
+    const Vec3 rest = leader.camera.pose().position;
+    const f32 ceiling = rest.y + leader.camera.radius + 0.03f;
+    duel.field.engine.world().create(LocalTransform{Transform::fromTranslation({rest.x, ceiling + 0.5f, rest.z})}, Collider{Shape::makeBox({3, 0.5f, 3}), {}, {}, false});
+    duel.field.run(2.0f / 60.0f);
+    leader.shake.distance = {0, 0.6f, 0}, leader.shake.angles = {};
+    leader.shake.add(1.0f);
+    f32 highest = rest.y, lowest = rest.y;
+    for (u32 i = 0; i < 40; ++i) {
+        duel.field.run(1.0f / 60.0f);
+        const Vec3 seen = leader.follow(1.0f / 60.0f).translation;
+        highest = max(highest, seen.y), lowest = min(lowest, seen.y);
+    }
+    NT_EXPECT(distance(leader.camera.pose().position, rest) < 0.01f); // the ceiling alone does not move it
+    NT_EXPECT(lowest < rest.y - 0.15f);
+    NT_EXPECT(highest < ceiling - 0.8f * leader.camera.radius);
+}
+
+// Whatever the mouse reports and however long a frame takes, the view turns only as the player turns it: never more
+// than a hand can in one frame, never by itself, and all of what a hand does, at once
+NT_TEST(Leader, NoFrameTurnsTheViewFurtherThanAHand) {
+    Duel duel(6.0f);
+    NT_REQUIRE(duel.field.ready);
+    Field& field = duel.field;
+    Leader& leader = field.leader;
+    leader.shake.scale = 0.0f, leader.kick = 0.0f; // blows shake it on purpose
+    Fighter friends[2];
+    u32 ids[3] = {duel.heroId, 0, 0};
+    for (u32 i = 0; i < 2; ++i) {
+        friends[i].create(field.engine, field.person, field.sword(), {1.5f + static_cast<f32>(i), 0.05f, 1.0f}, 1.0f + static_cast<f32>(i));
+        ids[i + 1] = field.fray.add(friends[i], 0);
+        field.fray.find(ids[i + 1])->leader = duel.heroId;
+    }
+    u32 luck = 12345;
+    const auto random = [&luck]() { return luck = luck * 1664525u + 1013904223u, static_cast<f32>(luck >> 8) / 16777216.0f; };
+    Vec3 before = leader.follow(1.0f / 60.0f).rotation.rotate({0, 0, -1});
+    f32 most = 0.0f, yaw = leader.camera.angles.yaw, wrong = 0.0f;
+    u32 jumps = 0;
+    for (u32 frame = 0; frame < 3000; ++frame) {
+        // Mostly a hand: slow, with a fast turn now and then. Sometimes a frame hangs, and sometimes the device reports a jump
+        const bool hangs = frame % 157 == 156, jump = frame % 211 == 210, flick = frame % 90 < 6;
+        const f32 dt = hangs ? 0.2f + 1.5f * random() : 1.0f / 60.0f;
+        Vec2 look{(random() - 0.5f) * (flick ? 1.6f : 0.08f), (random() - 0.5f) * 0.03f};
+        if (jump) look.x = random() < 0.5f ? 4.0f : -2.6f, ++jumps;
+        leader.wish.look = look;
+        leader.wish.move = {random() - 0.5f, random() - 0.5f};
+        if (frame % 401 == 400) leader.lead(ids[(frame / 401) % 3]); // the player becomes another one
+        const f32 asked = jump ? clamp(look.x, -leader.mostTurn, leader.mostTurn) : look.x;
+        leader.update(dt), field.fray.update(dt);
+        for (f32 stepped = 0.0f; stepped < min(dt, 0.1f); stepped += 1.0f / 60.0f) leader.step(1.0f / 60.0f), field.fray.step(1.0f / 60.0f);
+        field.engine.update(static_cast<f64>(dt));
+        field.fray.late();
+        const Vec3 now = leader.follow(dt).rotation.rotate({0, 0, -1});
+        most = max(most, acos(clamp(dot(now, before), -1.0f, 1.0f)));
+        before = now;
+        // A hand's turn is all there at once: nothing is left out or added, and nothing else turns the view
+        yaw = wrapAngle(yaw + asked);
+        if (!jump) wrong = max(wrong, abs(wrapAngle(leader.camera.angles.yaw - yaw)));
+        yaw = leader.camera.angles.yaw;
+    }
+    NT_LOG_INFO("CharactersTests", "The view turned %.2f rad at most in a frame, with %u jumps of the device; %.5f rad beside the hand", static_cast<f64>(most), jumps, static_cast<f64>(wrong));
+    NT_EXPECT(jumps > 10);
+    NT_EXPECT(most <= leader.mostTurn + 0.01f);
+    NT_EXPECT(wrong < 1e-4f);
+    for (Fighter& f : friends) f.destroy();
+}
+
+// Somebody else is led, or the one who is led was made anew: the view goes on looking where the player looked
+NT_TEST(Leader, TheViewStaysWhenAnotherOneIsLed) {
+    Duel duel(6.0f);
+    NT_REQUIRE(duel.field.ready);
+    Field& field = duel.field;
+    Leader& leader = field.leader;
+    Fighter other, again;
+    other.create(field.engine, field.person, field.sword(), {2.0f, 0.05f, 1.0f}, -2.0f); // faces another way
+    const u32 otherId = field.fray.add(other, 0);
+    leader.wish.look = {1.3f, 0.2f};
+    field.run(1.0f / 60.0f);
+    leader.wish.look = {};
+    const f32 yaw = leader.camera.angles.yaw, pitch = leader.camera.angles.pitch;
+    NT_EXPECT_NEAR(yaw, 1.3f, 1e-4f);
+    leader.lead(otherId);
+    NT_EXPECT_EQ(leader.led(), otherId);
+    for (u32 i = 0; i < 40; ++i) field.run(1.0f / 60.0f), leader.follow(1.0f / 60.0f);
+    NT_EXPECT_NEAR(leader.camera.angles.yaw, yaw, 1e-4f);
+    // Gone and made anew, as when they put on other clothes
+    field.fray.remove(otherId), other.destroy();
+    again.create(field.engine, field.person, field.sword(), {2.0f, 0.05f, 1.0f}, 0.4f);
+    const u32 againId = field.fray.add(again, 0);
+    leader.lead(againId);
+    NT_EXPECT_EQ(leader.led(), againId);
+    for (u32 i = 0; i < 10; ++i) field.run(1.0f / 60.0f), leader.follow(1.0f / 60.0f);
+    NT_EXPECT_NEAR(leader.camera.angles.yaw, yaw, 1e-4f);
+    NT_EXPECT_NEAR(leader.camera.angles.pitch, pitch, 1e-4f);
+    // Only after leave() does it look the way the first one faces
+    leader.leave();
+    other.create(field.engine, field.person, field.sword(), {-2.0f, 0.05f, 1.0f}, -1.0f);
+    leader.lead(field.fray.add(other, 0));
+    NT_EXPECT_NEAR(leader.camera.angles.yaw, -1.0f, 1e-4f);
+    other.destroy(), again.destroy();
 }

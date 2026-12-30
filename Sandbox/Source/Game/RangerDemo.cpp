@@ -7,7 +7,7 @@
 #include <Nothonics/Packs/Basics/Effects.h>
 #include <Nothonics/Packs/Basics/Sounds.h>
 #include <Nothonics/Packs/Basics/Surfaces.h>
-#include <Nothonics/Packs/Nature/Forest.h>
+#include <Nothonics/Packs/Nature/Forest.h> // mushrooms
 #include <Nothonics/Runtime/Game.h>
 #include <Nothonics/Terrain/Generation.h>
 
@@ -59,10 +59,11 @@ bool RangerDemo::build() {
     m_bell = makeKnock(2.6f, 4);
     m_straw = makeSplinters(colorFromHex(0xD9BC74), 14, 0.03f, 2.2f, 9000.0f);
     m_dirt = makeSplinters(colorFromHex(0x5A4632), 10, 0.02f, 1.8f, 3000.0f);
+    // The ranger is asked for first: that file is the largest, and is read while the forest is planted
+    if (mountGameAssets(engine().assets(), "Sandbox.ntpak", kFolder)) m_model = engine().assets().load<Model>("Models/Ranger.glb");
     buildLand();
     plant();
     buildRange();
-    if (mountGameAssets(engine().assets(), "Sandbox.ntpak", kFolder)) m_model = engine().assets().load<Model>("Models/Ranger.glb");
 
     input::InputContext& c = controls();
     m_move = &c.addAction("walk", input::ActionType::Vector2);
@@ -121,49 +122,30 @@ void RangerDemo::buildLand() {
 }
 
 void RangerDemo::plant() {
-    using namespace packs::nature;
     render::Scene& scene = engine().scene();
-    const auto leafy = [&](u32 color, f32 roughness = 0.7f) {
-        render::MaterialDesc desc;
-        desc.baseColor = colorFromHex(color), desc.roughness = roughness, desc.doubleSided = true;
-        return scene.addMaterial(desc);
+    // Trees, ferns, boulders and rotten logs are models of the Models pack: chance chooses among their versions, and simpler
+    // ones stand in the distance. Only the mushrooms that glow are grown here.
+    packs::models::ModelLibrary& library = models();
+    Pcg32 random(77);
+    const auto grow = [&](const char* kind, Vec3 at, f32 size, f32 yaw, bool solid = false) {
+        packs::models::Wish wish;
+        wish.collides = solid; // a box around all of it: right for a rock, wrong for a tree
+        return library.place(kind, random.nextU32(), Transform{at, about(kUp, yaw), Vec3{size}}, wish);
     };
-    const render::MaterialId bark = addMaterial(scene, makeBark(1024, colorFromHex(0x85745E), colorFromHex(0x2E241B)), 0.8f), cut = paint(0xB08E62, 0.9f), moss = leafy(0x5F7A2C, 0.9f), stone = addMaterial(scene, makeHammered(256, 6, colorFromHex(0x8A897F), colorFromHex(0x4E5145)), 3.0f);
-    {
-        render::MaterialDesc rough = scene.material(stone);
-        rough.metalRoughTexture = render::kNoTexture, rough.metallic = 0.0f, rough.roughness = 0.92f;
-        scene.setMaterial(stone, rough);
-    }
-    const render::MaterialId crowns[] = {leafy(0x5E7F2E), leafy(0x74872F), leafy(0x4C7034)}, fern = leafy(0x5C7F35);
     render::MaterialDesc shine;
     shine.baseColor = colorFromHex(0x58DCCB), shine.roughness = 0.4f, shine.emissive = colorFromHex(0x58DCCB), shine.emissiveIntensity = 3600.0f;
     const render::MaterialId cap = scene.addMaterial(shine), stem = paint(0xBFD8CC, 0.6f);
-
-    render::MeshId trees[4], ferns[3], mushrooms[4], boulders[3], logs[2];
-    geometry::Mesh rocks[3], trunks[2];
-    for (u32 i = 0; i < 4; ++i) trees[i] = scene.addMesh(makeOldTree(i + 1));
-    for (u32 i = 0; i < 3; ++i) ferns[i] = scene.addMesh(makeFern(i + 1)), rocks[i] = makeBoulder(1.0f, i + 1), boulders[i] = scene.addMesh(rocks[i]);
-    for (u32 i = 0; i < 4; ++i) mushrooms[i] = scene.addMesh(makeMushrooms(i + 1));
-    for (u32 i = 0; i < 2; ++i) trunks[i] = makeLog(i + 1), logs[i] = scene.addMesh(trunks[i]);
-    Pcg32 random(77);
-    const auto put = [&](render::MeshId mesh, Vec3 at, f32 size, const auto&... materials) {
+    render::MeshId mushrooms[4];
+    for (u32 i = 0; i < 4; ++i) mushrooms[i] = scene.addMesh(packs::nature::makeMushrooms(i + 1));
+    const auto glowing = [&](Vec3 at, f32 size) {
         MeshRenderer shape;
-        shape.mesh = mesh;
-        shape.materials.pushAll(materials...);
-        return world().create(LocalTransform{Transform{at, about(kUp, random.nextFloat() * kTwoPi), Vec3{size}}}, move(shape));
+        shape.mesh = mushrooms[random.nextU32() % 4];
+        shape.materials.pushAll(stem, cap);
+        world().create(LocalTransform{Transform{at, about(kUp, random.nextFloat() * kTwoPi), Vec3{size}}}, move(shape));
     };
-    // What one can bump into, as large as it is shown. Moss (material 2) is soft.
-    const auto solid = [&](Entity entity, physics::ConvexHullData& hull, const geometry::Mesh& mesh, f32 size) {
-        Array<Vec3> points;
-        for (const geometry::Submesh& part : mesh.resolvedSubmeshes()) {
-            for (u32 i = 0; i < part.indexCount && part.material < 2; ++i) points.push(mesh.positions[mesh.indices[part.firstIndex + i]] * size);
-        }
-        if (!hull.build(points.span())) return;
-        Collider collider;
-        collider.shape = physics::Shape::makeConvexHull(hull);
-        world().add(entity, move(collider));
-    };
-    // Trees around the clearing, close to each other but not too close
+    // Trees around the clearing, close to each other but not too close. Arrows stay in their trunks
+    static constexpr const char* kTrees[] = {"Trees/Oak", "Trees/Beech", "Trees/Oak", "Trees/Cedar", "Trees/Beech", "Trees/Birch"};
+    constexpr f32 kTrunk = 0.4f; // its radius, m
     Array<Vec2> stand;
     for (u32 i = 0; i < 6000 && stand.size() < 210; ++i) {
         const Vec2 at{random.nextFloat() * 170.0f - 85.0f, random.nextFloat() * 170.0f - 85.0f};
@@ -172,39 +154,35 @@ void RangerDemo::plant() {
         for (const Vec2 other : stand) room = room && length(other - at) > 4.6f;
         if (!room) continue;
         stand.push(at);
-        const f32 size = 0.85f + 0.5f * random.nextFloat();
-        const Entity tree = put(trees[random.nextU32() % 4], {at.x, landAt(at.x, at.y), at.y}, size, bark, crowns[random.nextU32() % 3]);
+        const f32 size = 0.85f + 0.45f * random.nextFloat();
+        const Entity tree = grow(kTrees[random.nextU32() % 6], {at.x, landAt(at.x, at.y) - 0.1f, at.y}, size, random.nextFloat() * kTwoPi);
         Collider trunk;
-        trunk.shape = physics::Shape::makeCapsule(3.0f, kOldTreeRadius * size);
+        trunk.shape = physics::Shape::makeCapsule(3.0f, kTrunk * size);
         world().add(tree, move(trunk));
     }
     for (u32 i = 0; i < 9; ++i) {
         const f32 a = kTwoPi * (static_cast<f32>(i) + 0.6f * random.nextFloat()) / 9.0f, x = cos(a) * kClearing * 0.93f, z = (sin(a) * kClearing * 0.93f - 6.0f) / 0.55f, size = 0.5f + 0.9f * random.nextFloat();
-        const Entity rock = put(boulders[i % 3], {x, landAt(x, z) + 0.2f * size, z}, size, stone);
-        solid(rock, m_rocks[i], rocks[i % 3], size);
+        grow("Rocks/Boulder", {x, landAt(x, z) - 0.1f * size, z}, size, random.nextFloat() * kTwoPi, true);
     }
     for (u32 i = 0; i < 420; ++i) {
         const f32 x = random.nextFloat() * 90.0f - 45.0f, z = random.nextFloat() * 120.0f - 70.0f, o = outside(x, z);
         if (o < -7.0f || (o < 0.0f && random.nextFloat() > 0.45f)) continue;
-        if (i % 4 == 0) put(mushrooms[random.nextU32() % 4], {x, landAt(x, z), z}, 0.8f + 0.9f * random.nextFloat(), stem, cap);
-        else put(ferns[random.nextU32() % 3], {x, landAt(x, z), z}, 0.7f + 0.8f * random.nextFloat(), fern);
+        if (i % 4 == 0) glowing({x, landAt(x, z), z}, 0.8f + 0.9f * random.nextFloat());
+        else grow(i % 12 == 1 ? "Plants/Bush" : i % 12 == 5 ? "Plants/Stump" : "Plants/Fern", {x, landAt(x, z), z}, 0.7f + 0.8f * random.nextFloat(), random.nextFloat() * kTwoPi);
     }
     // Rotten logs, with mushrooms on them that light the ground
     constexpr Vec3 kLogs[] = {{-7.0f, 0.4f, 8.5f}, {8.5f, 2.2f, 2.0f}};
     for (u32 i = 0; i < 2; ++i) {
         const Vec3 at{kLogs[i].x, landAt(kLogs[i].x, kLogs[i].z), kLogs[i].z};
-        constexpr f32 kSize = 1.25f;
-        const Entity log = put(logs[i], at, kSize, bark, cut, moss);
         const Quat turned = about(kUp, kLogs[i].y);
-        world().getMut<LocalTransform>(log)->value.rotation = turned;
-        solid(log, m_logs[i], trunks[i], kSize);
+        grow("Plants/Log", at, 1.0f, kLogs[i].y, true);
         for (u32 k = 0; k < 5; ++k) {
-            const Vec3 on = at + turned.rotate({-1.9f + 0.9f * static_cast<f32>(k), k % 2 ? 0.62f : 0.0f, k % 2 ? 0.05f : 0.5f});
-            put(mushrooms[(i + k) % 4], {on.x, k % 2 ? on.y : landAt(on.x, on.z), on.z}, 1.1f, stem, cap);
+            const Vec3 on = at + turned.rotate({-1.9f + 0.9f * static_cast<f32>(k), k % 2 ? 0.7f : 0.0f, k % 2 ? 0.05f : 0.75f});
+            glowing({on.x, k % 2 ? on.y : landAt(on.x, on.z), on.z}, 1.1f);
         }
         LightSource light;
         light.light.color = colorFromHex(0x58DCCB), light.light.intensity = 420.0f, light.light.range = 4.0f;
-        world().create(LocalTransform{Transform::fromTranslation(at + turned.rotate({0, 0.45f, 0.75f}))}, light);
+        world().create(LocalTransform{Transform::fromTranslation(at + turned.rotate({0, 0.45f, 0.9f}))}, light);
     }
 
     render::Renderer& renderer = engine().renderer();
@@ -307,7 +285,9 @@ bool RangerDemo::enter() {
     if (!failed && !m_model.ready()) return false;
     if (failed || !m_ranger.make(engine(), *m_model.get())) {
         NT_LOG_WARNING("Ranger", "The model cannot be used: somebody else comes instead");
-        m_ranger.kit.make(engine(), {.beard = true}, {});
+        FolkLook someone;
+        someone.beard = FolkLook::Beard::Full, someone.garment = FolkLook::Garment::Vest, someone.main = 0x4A5A30, someone.trim = 0x6B4A2E, someone.headgear = FolkLook::Headgear::Hood, someone.hat = 0x3F4A2A;
+        wardrobe().dress(someone, 95, m_ranger.kit);
         m_failed = true;
     }
     m_person.create(engine(), m_ranger.kit, {kStart.x, landAt(kStart.x, kStart.y) + 0.03f, kStart.y}, 0.0f);
@@ -369,6 +349,7 @@ Vec3 RangerDemo::aimed() {
 void RangerDemo::frame(f32 dt) {
     m_medieval.update();
     if (!enter()) return;
+    seenFrom = m_person.feet();
     m_time += dt;
     m_flash = max(m_flash - dt, 0.0f);
     if (!m_failed) m_ranger.glow(engine(), 5200.0f, m_time);

@@ -33,6 +33,7 @@ private:
     void widgets(nt::ui::Context& ui) override;
     void overlay(nt::ui::Context& ui) override;
     void clear() override;
+    bool loading() const override { return !m_ready || WorldDemo::loading(); }
 
     void buildSea();
     void buildIsland();
@@ -94,6 +95,7 @@ private:
 
     nt::input::Action *m_move = nullptr, *m_run = nullptr, *m_jump = nullptr, *m_use = nullptr, *m_fire = nullptr, *m_volley = nullptr, *m_braceLeft = nullptr, *m_braceRight = nullptr, *m_trim = nullptr, *m_mend = nullptr, *m_again = nullptr, *m_view = nullptr;
     bool m_wantsJump = false;
+    bool m_ready = false; // the models of the ship have arrived, and the ships are there
     nt::u32 m_salvo = 0;       // guns that are still to fire, a bit for each
     nt::f32 m_salvoWait = 0.0f;
 };

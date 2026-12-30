@@ -1,4 +1,4 @@
-"""Creatures of the sea and one of the swamp: fish, whales, rays, krakens, jellies, man-eating blooms. Names as arguments make only those: bl.sh Creatures_waters.py Shark_1"""
+"""Creatures of the sea and one of the swamp: fish, krakens, jellies, man-eating blooms. Names as arguments make only those: bl.sh Creatures_waters.py Shark_1"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from Creatures_flesh import *
 
@@ -17,9 +17,8 @@ def webbed(H, roots, tips, skin, C=1., edge=.8):
     for i in range(len(roots) - 1): a, b, c, d = [np.asarray(q, float) for q in (roots[i], tips[i], tips[i + 1], roots[i + 1])]; m = mix(mix(a, d, .5), mix(b, c, .5), edge); H.put([a, b, m, c, d, mix(a, d, .5)], [(0, 1, 2, 5), (5, 2, 3, 4)], [(.1, .0), (.02, .98), (.1, .8), (.18, .98), (.1, 0), (.1, 0)], C * np.array([.65, 1, .9, 1, .65, .65]), skin)
 
 def fish(form, n):
-    B = Body(form.lower(), .0085 if form in ('Whale', 'Makara') else .0075, 160 + n + len(form)); J = B.J; ray, whale, angler, cat, dolph, shark, mak = [form == x for x in ('Ray', 'Whale', 'Angler', 'Catfish', 'Dolphin', 'Shark', 'Makara')]; tl = [0, 4, 5, 6, 7]; hd = [0, 1, 2]; H = J[2]; jp = J[3]; fins = [(8, 9), (10, 11)]; sk = lambda p: np.where((p[:, 1] > J[0][1])[:, None], B.weights(p, {'chain': hd}), B.weights(p, {'chain': tl})); q = np.random.RandomState(n); T = B.heap('Bone'); E = B.heap('Glaze@eyes'); z0 = .5; b = lambda x, y, z: A(x, y, z0 + z)
-    C1 = {'Shark': 'SkinRough@coat', 'Catfish': 'Hide@coat', 'Angler': 'Hide@coat', 'Whale': 'SkinRough@coat', 'Dolphin': 'Skin@coat', 'Ray': 'Hide@coat', 'Makara': 'Scales@coat'}[form]; C2 = C1.replace('coat', 'light'); D = B.heap(C1); L2 = B.heap(C2); cut = []; mouths = []
-    if form == 'Whale' and n == 2: return ghost_whale(B, sk)
+    B = Body(form.lower(), .0085 if form == 'Makara' else .0075, 160 + n + len(form)); J = B.J; angler, cat, dolph, shark, mak = [form == x for x in ('Angler', 'Catfish', 'Dolphin', 'Shark', 'Makara')]; tl = [0, 4, 5, 6, 7]; hd = [0, 1, 2]; H = J[2]; jp = J[3]; fins = [(8, 9), (10, 11)]; sk = lambda p: np.where((p[:, 1] > J[0][1])[:, None], B.weights(p, {'chain': hd}), B.weights(p, {'chain': tl})); q = np.random.RandomState(n); T = B.heap('Bone'); E = B.heap('Glaze@eyes'); z0 = .5; b = lambda x, y, z: A(x, y, z0 + z)
+    C1 = {'Shark': 'SkinRough@coat', 'Catfish': 'Hide@coat', 'Angler': 'Hide@coat', 'Dolphin': 'Skin@coat', 'Makara': 'Scales@coat'}[form]; C2 = C1.replace('coat', 'light'); D = B.heap(C1); L2 = B.heap(C2); cut = []; mouths = []
     def body(pts, k=.05, flat=None):  # y, z, half width, half height
         for i in range(len(pts) - 1):
             for t in (0, .5) if i < len(pts) - 2 else (0, .5, 1): p = mix(pts[i], pts[i + 1], t); d = abs(pts[i + 1][0] - pts[i][0]); B.egg(b(0, p[0], p[1]), (p[2], d * .75, p[3]), k=k, skin=sk)
@@ -62,13 +61,6 @@ def fish(form, n):
         for y0, y1, z1, k in ((-.05, -.42, 1, .2), (-.3, -.5, -1, .12)): ys = np.linspace(y0, y1, 7); r0 = [b(0, y, z1 * (.29 - .55 * abs(y + .05) ** 1.2)) for y in ys]; tp = [p + A(0, -.05, z1 * k * q.uniform(.6, 1.1)) for p in r0]; webbed(F, r0, tp, sk); [T.spike([a, c], .007, 4, sk, C=.5, steps=1) for a, c in zip(r0, tp)]
         an = np.linspace(-1.05, 1.05, 8); r0 = [b(0, -.76, .02 + .05 * math.sin(a)) for a in an]; tp = [p + A(0, -math.cos(a) * .24, math.sin(a) * .26) * q.uniform(.85, 1.1) for p, a in zip(r0, an)]; webbed(F, r0, tp, sk); [T.spike([a, c], .007, 4, sk, C=.5, steps=1) for a, c in zip(r0, tp)]
         cut = [(C2, lambda c, m: np.where(c[:, 2] < z0 - .05, -m[:, 2] - .45 + .3 * noise(c * 8, 3), -1))]
-    if whale:
-        if n == 3: body([(.9, .06, .15, .2), (.7, .05, .21, .26)], .09)
-        body([(.75, -.02, .13, .13), (.55, .0, .24, .26), (.25, .01, .3, .32), (-.05, .0, .28, .3), (-.35, .01, .19, .2), (-.62, .02, .1, .11), (-.84, .03, .045, .05)], .09); B.tube([jp + (0, -.2, -.05), jp + (0, .08, -.05), jp + (0, .28, .0)], [.21, .19, .09], k=.02, skin=3, flat=((0, 0, 1), .62), steps=3); B.tube([b(-.27, .3, .0), b(-.22, .55, -.065), b(0, .92, -.02), b(.22, .55, -.065), b(.27, .3, .0)], [.012, .02, .022, .02, .012], k=.012, skin=2, op='cut', steps=5); mouths.append(B.prims[-1]['d'])
-        for s in (-1, 1): B.egg(b(s * .245, .45, .0), (.03, .045, .03), k=.03, skin=2); E.eye(b(s * .262, .45, .0), .02, (s, .2, .05), 2, pupil=.6); blade(D, [b(s * .22, .16, -.14), b(s * .4, .1, -.23), b(s * .52, -.1, -.28)], [b(s * .22, .02, -.14), b(s * .34, -.02, -.22), b(s * .5, -.14, -.28)], .03, {'chain': fins[(s + 1) // 2], 'soft': 1.}, ragged=.06); blade(D, [b(s * .01, -.76, .03), b(s * .2, -.86, .04), b(s * .4, -1.06, .05)], [b(s * .01, -.93, .03), b(s * .2, -.98, .04), b(s * .38, -1.09, .05)], .024, sk, ragged=.12)
-        for s in (-1, 1): B.tube([b(s * .02, .5, .27), b(s * .035, .44, .275)], [.012, .014], k=.02, skin=sk, op='cut')
-        blade(D, [b(0, -.32, .2), b(0, -.42, .27)], [b(0, -.47, .16), b(0, -.48, .24)], .02, sk); Ba = B.heap('Bone'); G = [(b(math.sin(a) * .1 * r, .66 + .08 * r * math.cos(a), .2), r) for a, r in [(i * 2.4, (i / 16) ** .5) for i in range(16)]] + [(b(s * .24, .3 + .05 * i, -.12), 1) for i in range(5) for s in (-1, 1)]; whale_ = Ba, G
-        cut = [(C2, lambda c, m: -(c[:, 2] - z0) - .1 + .02 * noise(c * 6, 2))]
     if dolph:
         body([(.6, .0, .1, .11), (.42, .01, .15, .17), (.15, 0, .175, .195), (-.12, .0, .155, .175), (-.4, .01, .1, .11), (-.65, .01, .055, .06), (-.82, .02, .03, .035)]); ln = (.3, .17, .09)[n - 1]; B.egg(b(0, .6, .06), (.09, .09, .085), k=.05, skin=2); B.tube([b(0, .62, -.005), b(0, .72, -.02), b(0, .7 + ln, -.028 if n == 1 else -.02)], [.06, .034, .017], k=.03, skin=2, steps=3).tube([jp + (0, .0, .0), jp + (0, .14, -.0), jp + (0, .13 + ln, .008)], [.055, .03, .014], k=.02, skin=3, steps=3); B.tube([b(0, .58, -.038), b(0, .75, -.042), b(0, .9 + ln, -.034)], [.04, .034, .03], k=.004, skin=2, op='cut', flat=((0, 0, 1), .16), steps=3); mouths.append(B.prims[-1]['d'])
         for s in (-1, 1):
@@ -76,26 +68,6 @@ def fish(form, n):
         if n < 3: blade(D, [b(0, .06, .185), b(0, -.06, .28), b(0, -.16, .32)] if n == 2 else [b(0, .06, .185), b(0, -.08, .235), b(0, -.2, .23)], [b(0, -.16, .16), b(0, -.15, .24), b(0, -.19, .31)] if n == 2 else [b(0, -.3, .13), b(0, -.27, .18), b(0, -.24, .22)], .024, sk)
         if n == 3: h_ = bend([b(.02, .74, .05), b(.03, 1.0, .085), b(.02, 1.42, .13)], 14); B.heap('Horn').loft(h_, np.linspace(.024, .003, len(h_)), 9, 2, C=np.linspace(.75, 1.1, len(h_)), form=lambda a, i, t: 1 + .2 * np.cos(2 * a - i * .85)); B.heap('Skin@coat').loft([b(.02, .69, .045), b(.021, .76, .052)], [.036, .028], 9, 2, C=.6)
         cut = [(C2, lambda c, m: -(c[:, 2] - z0) - .05 + .02 * np.sin(c[:, 1] * 9))] + ([('Skin@accent', lambda c, m: np.where(m[:, 2] > .1, .27 - cells(c * 13, 3)[0], -1))] if n == 3 else [])
-    if ray:
-        B.egg(b(0, .1, .0), (.2, .36, .085), k=.03, skin=sk).egg(b(0, .3, -.0), (.13, .17, .07), k=.06, skin=sk).tube([b(0, -.12, .01), b(0, -.35, .0), b(0, -.62, .0), b(0, -.95, .02)], [.055, .03, .018, .006], k=.05, skin=sk, steps=3).egg(jp + (0, .02, -.01), (.09, .11, .03), k=.01, skin=3).egg(b(0, .45, -.045), (.075, .1, .014), k=.006, skin=2, op='cut'); mouths.append(B.prims[-1]['d']); M = B.heap(C1); K = B.heap('Horn')
-        for s, w in zip((-1, 1), fins):  # wide wings of skin
-            V = []; U = []; F = []; C = []; R1, R2 = 13, 9; edge = []
-            for i in range(R1):
-                t = i / (R1 - 1); x = s * (.1 + (.78 if n < 3 else .98) * t); f_ = (.2 if n == 3 else 0) * math.sin(3.1 * t ** 1.4) * -1 + .42 * (1 - t) ** .8 + (.05 if n == 1 else -.02) * math.sin(t * 9) * (n == 1) - .2 * t * t; r_ = -.3 * (1 - t) ** .75 - .28 * t ** 1.4 - .03 * math.sin(t * 14) * (n == 1)
-                for j in range(R2): u_ = j / (R2 - 1); y = f_ + (r_ - f_) * u_; z = .055 * (1 - t) ** .8 * math.sin(math.pi * (.12 + .8 * u_)) + (.06 if n < 3 else .2) * t * t + .012 * math.sin(t * 8 + u_ * 5); V.append(b(x, y, z)); U.append((x, y)); C.append(.85 + .15 * noise(np.array([[x * 7, y * 7, 0]]), 3)[0] - .2 * abs(u_ - .5))
-                edge += [(V[-R2], A(s * .25, .9, 0)), (V[-1], A(s * .35, -1, 0))]
-            V = np.array(V); lo = V - A(0, 0, 1) * (.022 + .05 * (1 - np.repeat(np.arange(R1), R2) / (R1 - 1)))[:, None]; lo[np.tile((np.arange(R2) == 0) | (np.arange(R2) == R2 - 1), R1)] += (0, 0, .018)
-            for i in range(R1 - 1):
-                for j in range(R2 - 1): q_ = (i * R2 + j, i * R2 + j + 1, (i + 1) * R2 + j + 1, (i + 1) * R2 + j); F.append(q_ if s > 0 else q_[::-1])
-            k = {'chain': [0] + list(w), 'soft': 1.}; M.put(V, F, U, C, k); L2.put(lo, [f[::-1] for f in F], U, np.array(C) * .85, k); rim = [i * R2 for i in range(R1)] + [(i + 1) * R2 - 1 for i in range(R1 - 1, -1, -1)]; nr = len(rim); M.put(np.concatenate([V[rim], lo[rim]]), [(i, i + 1, nr + i + 1, nr + i) if s > 0 else (i, nr + i, nr + i + 1, i + 1) for i in range(nr - 1)], [(i * .06, z) for z in (0, .04) for i in range(nr)], 2., k)
-            for i, (p, d) in enumerate(edge):
-                if n == 1 and i > 1: d = unit(d + A(s * .3 * i / 26, 0, 0)); K.spike([p - d * .01 - (0, 0, .01), p + d * .04, p + d * .075 - (0, 0, .035)], .0115, 5, k, C=np.linspace(.8, .25, 5), steps=2)  # claws all around, as a flayed hide
-            stalk = .06 if n == 1 else .0; B.tube([b(s * .07, .4, .05), b(s * .085, .43, .08 + stalk)], [.03, .025], k=.03, skin=2); E.eye(b(s * .09, .44, .085 + stalk), .025, (s * .7, .7, .4), 2, pupil=.55, slit=.4)
-            if n == 3: K.spike([b(s * .01, -.5, .015), b(s * .05, -.66, .05), b(s * .11, -.86, .07)], .013, 6, sk, C=np.linspace(.8, .3, 9)); [K.spike([b(s * (.07 + .02 * i), .44 - .05 * i, .06), b(s * (.1 + .03 * i), .4 - .06 * i, .12), b(s * (.12 + .035 * i), .32 - .06 * i, .14)], .013, 5, sk, C=np.linspace(.9, .4, 9)) for i in range(4)]
-            if n == 2: D.loft(bend([b(s * .05, .47, .0), b(s * .1, .6, .0), b(s * .06, .7, -.02)], 3), np.linspace(.03, .008, 7), 7, 2, C=.8, wide=.4)
-        for i in range(9): p = b(0, .1 - .07 * i, .085 - .008 * i if i < 5 else .03 - .003 * i); K.spike([p - (0, 0, .02), p + (0, -.015, .03), p + (0, -.045, .045)], .011, 5, sk, C=np.linspace(.8, .3, 5), steps=2)
-        K.spike([b(0, -.55, .015), b(0, -.68, .06), b(0, -.85, .09)], .014, 6, sk, C=np.linspace(.8, .3, 9)); [T.spike([b(math.sin(a) * .06, .39 + .11 * math.cos(a), -.03), b(math.sin(a) * .055, .38 + .11 * math.cos(a), -.062)], .006, 4, 2, C=1., steps=1) for a in np.linspace(-1.3, 1.3, 11)]
-        cut = [(C2, lambda c, m: -m[:, 2] - .4)] + ([('Hide@light', lambda c, m: np.where(m[:, 2] > .2, .3 - cells(c * 11, 3)[0] if n == 2 else .1 - np.abs(cells(c * 8, 3)[0] - .3), -1))] if n >= 2 else [])
     if mak:
         body([(.55, .02, .13, .13), (.38, .02, .175, .19), (.12, 0, .195, .215), (-.14, .0, .165, .185), (-.4, .01, .11, .125), (-.65, .03, .06, .075), (-.82, .06, .035, .05)]); g = lambda x, y, z: H + A(x, y, z)
         B.tube([g(0, .0, .05), g(0, .14, .05), g(0, .3, .045)], [.105, .085, .062], k=.05, skin=2, flat=((0, 0, 1), .75), steps=3); tr = [g(0, .27, .06), g(0, .36, .04), g(0, .43, .05), g(0, .45, .085)] if n == 3 else [g(0, .27, .06), g(0, .4, .05), g(0, .5, .1), g(0, .5, .21), g(0, .4, .23), g(0, .38, .165)] if n == 1 else [g(0, .27, .06), g(0, .4, .09), g(0, .46, .2), g(0, .4, .31), g(0, .31, .29)]; B.tube(tr, np.linspace(.055, .017, len(tr)), k=.03, skin=2, steps=5)
@@ -111,42 +83,15 @@ def fish(form, n):
             t = i / 27; y = .3 - 1.05 * t; hh = np.interp(-y, [-.38, -.12, .14, .4, .65, .82], [.19, .215, .185, .125, .075, .05]); ww = hh * .9; zc = .01 + .05 * max(0, t - .7)
             for j in range(7): a = (j - 3 + .5 * (i % 2)) * .42; k = A(math.sin(a) * ww, 0, math.cos(a) * hh); D.leaf(b(0, y, zc) + k * .985, A(0, -1, 0) + unit(k) * .2, unit(k), .075 * (1 - .45 * t), .33 * hh + .012, 1, sk, C=.95, shape=(1, .25), fold=.25) if abs(a) > .12 or True else None
         cut = [(C2, lambda c, m: -(c[:, 2] - z0) - .1 + .02 * noise(c * 9, 3))]
-    lump = {'Shark': .0015, 'Catfish': .003, 'Angler': .009, 'Whale': .004, 'Dolphin': .0008, 'Ray': .004, 'Makara': .003}[form]
+    lump = {'Shark': .0015, 'Catfish': .003, 'Angler': .009, 'Dolphin': .0008, 'Makara': .003}[form]
     def shape(c, m):
         d = lump * fbm(c * 13, 3, 2)
         if angler: d = d + .009 * smooth(.42 - cells(c * 15, 3)[0], 0, .3) - .006 * np.exp(-(noise(c * [6, 13, 6], 9) / .1) ** 2)
-        if whale: d = d - .009 * np.exp(-(np.sin(c[:, 0] * 95) / .35) ** 2) * smooth(-m[:, 2], .1, .5) * smooth(c[:, 1], -.1, .1) - .005 * np.exp(-(noise(c * [3, 9, 14], 5) / .04) ** 2)
         if shark or dolph: d = d - .005 * np.exp(-(noise(c * [5, 11, 14], 7 + n) / .035) ** 2) * (noise(c * 4, 4) > (.1 if n == 2 or shark else .6))
         if n == 2 and cat: d = d + .004 * smooth(.4 - cells(c * 22, 3)[0], 0, .3)
         return c + m * d[:, None]
-    B.carve({'Whale': 7000, 'Angler': 7000, 'Makara': 6500, 'Ray': 3600}.get(form, 5600), C1, shape, lambda c, m: (.42 + .58 * smooth(-m[:, 2] - 1.2 * (c[:, 2] - z0), -.8, .4)) * (1 + .14 * fbm(c * 6, 3, 4)) * (1 if n == 1 or not (shark or dolph) else 1 - .22 * (fbm(c * 5, 3, 9) > .15)), split=cut + [('Creatures_Flesh', lambda c, m: .006 - np.min([f(c) for f in mouths], 0))], keep=1 if not whale else 2, scale=1.2, cavity=.3)
-    if whale:
-        Ba, G = whale_; tr = BVHTree.FromObject(B.last, bpy.context.evaluated_depsgraph_get())
-        for p, r_ in G: h = tr.find_nearest(Vector(p)); a = np.array(h[0]); m = np.array(h[1]); r = q.uniform(.012, .026); Ba.loft([a - m * .006, a + m * r * .7, a + m * r, a + m * r * .6], r * np.array([1.2, .8, .5, .3]), 7, sk, C=[.55, .9, 1., .25])
-        BL = B.heap('Horn@light')  # whalebone, or teeth
-        if n == 3: [T.spike([jp + A(s * (.15 - .008 * i), -.12 + .042 * i, -.0), jp + A(s * (.155 - .008 * i), -.12 + .042 * i, .045), jp + A(s * (.145 - .008 * i), -.13 + .042 * i, .08)], .015, 6, 3, C=np.linspace(.7, 1.1, 5), steps=2) for i in range(9) for s in (-1, 1)]; [BL.leaf(b(0, -.3 - .07 * i, .21 - .035 * i), (0, -.7, .5), (0, .5, .7), .08, .06, 1, sk, C=.6, both=True) for i in range(6)]
-        for i in range(26 if n < 3 else 0): t = -1 + 2 * (i + .5) / 26; x, y = math.sin(t * 1.3) * .2, .45 + .4 * math.cos(t * 1.3); BL.leaf(b(x, y - .03, -.035), (0, -.1, -1), (math.cos(t * 1.3), math.sin(t), 0), .07, .035, 1, 2, C=.7, both=True)
+    B.carve({'Angler': 7000, 'Makara': 6500}.get(form, 5600), C1, shape, lambda c, m: (.42 + .58 * smooth(-m[:, 2] - 1.2 * (c[:, 2] - z0), -.8, .4)) * (1 + .14 * fbm(c * 6, 3, 4)) * (1 if n == 1 or not (shark or dolph) else 1 - .22 * (fbm(c * 5, 3, 9) > .15)), split=cut + [('Creatures_Flesh', lambda c, m: .006 - np.min([f(c) for f in mouths], 0))], keep=1, scale=1.2, cavity=.3)
     B.finish('Creatures/%s_%d' % (form, n), ground=False, reach=.25)
-
-def ghost_whale(B, sk):
-    """The bones of a whale that swims, with rags of old skin: a ghost from Japanese tales."""
-    J = B.J; b = lambda x, y, z: A(x, y, .5 + z); H = B.heap('Bone'); q = np.random.RandomState(3); jp = J[3]
-    B.tube([b(0, .42, .06), b(0, .6, .06), b(0, .8, .03), b(0, 1.02, -.03)], [.13, .14, .08, .02], k=.05, skin=2, flat=((0, 0, 1), .75), steps=3).egg(b(0, .44, .1), (.17, .12, .11), k=.05, skin=2)
-    for s in (-1, 1): B.tube([b(s * .15, .42, .02), b(s * .2, .56, .0), b(s * .12, .8, -.02), b(s * .03, 1.0, -.04)], [.03, .035, .028, .018], k=.02, skin=2, steps=4).egg(b(s * .165, .56, .07), (.05, .07, .055), k=.015, skin=2, op='cut').egg(b(s * .06, .72, .1), (.022, .08, .04), k=.015, skin=2, op='cut').tube([jp + A(s * .19, -.15, .03), jp + A(s * .22, .08, -.03), jp + A(s * .13, .32, -.03), jp + A(s * .015, .46, .0)], [.028, .036, .028, .02], k=.01, skin=3, steps=4)
-    B.carve(4200, 'Bone', lambda c, m: c + m * (.005 * fbm(c * 11, 4, 3) - .006 * np.exp(-(noise(c * [8, 3, 8], 5) / .07) ** 2))[:, None], lambda c, m: .82 + .2 * fbm(c * 6, 3, 2), keep=3, cavity=.6, scale=1.); E = B.heap('Glow@eyes'); [E.eye(b(s * .16, .565, .07), .026, (s, .4, .1), 2, pupil=.3) for s in (-1, 1)]
-    for i in range(24):  # the backbone, ribs
-        t = i / 23; y = .36 - 1.2 * t; z = .11 * (1 - t) ** .5 + .02; r = .038 * (1 - .62 * t); p = b(0, y, z); H.loft([p + (0, .02, 0), p + (0, .012, 0), p, p - (0, .012, 0), p - (0, .02, 0)], r * np.array([1.05, .85, .72, .85, 1.05]), 8, sk, C=[.7, .95, .8, .95, .7]); H.spike([p + (0, 0, r * .5), p + (0, -.015, r * 1.8), p + (0, -.035, r * 2.1 + .07 * math.sin(math.pi * min(1, t + .15)))], r * .42, 5, sk, C=.9, steps=2, power=.4, tip=.35, wide=.5)
-        for s in (-1, 1):
-            H.spike([p + A(s * r * .5, 0, 0), p + A(s * (r + .055 * (1 - t)), -.01, -.005)], r * .4, 5, sk, C=.85, steps=1, power=.4, tip=.4)
-            if i < 13: k = 1.05 * math.sin(math.pi * (.25 + .62 * i / 13)); broken = .55 if (i * 7 + (s > 0) * 3) % 9 == 0 else 1.; P = [p + A(s * r, 0, -.0), p + A(s * .17 * k, -.02, -.02), p + A(s * .245 * k, -.05, -.16 * k - .02), p + A(s * .19 * k, -.09, -.31 * k), p + A(s * .07 * k, -.12, -.39 * k)]; L = bend(P, 4); L = L[:max(4, int(len(L) * broken))]; H.loft(L, np.linspace(.0165, .009, len(L)), 6, sk, C=np.linspace(.95, .7, len(L)), wide=1.3)
-    R = B.heap('Creatures_Rag@coat'); M = B.heap('Creatures_Wing@coat')
-    for s, w in zip((-1, 1), ((8, 9), (10, 11))):  # hands of bone, once fins
-        k = {'chain': w, 'soft': 1.}; a = b(s * .17, .15, -.1); H.loft(bend([a, b(s * .25, .1, -.13), b(s * .32, .04, -.15)], 3), [.026, .02, .018, .018, .019, .022, .024], 7, k, C=.9)
-        for i in range(4): f = (i - 1.2) * .28; d = unit(A(s * math.cos(f), -.75 - math.sin(f), -.22)); P = bend([b(s * .32, .04, -.15), b(s * .32, .04, -.15) + d * .13, b(s * .32, .04, -.15) + d * .27], 4); H.loft(P, .012 * (1 + .3 * np.cos(np.arange(9) * math.pi * .66)), 5, k, C=.9)
-        M.card(b(s * .2, .1, -.14), unit(A(s * .9, -.75, -.2)), (0, 0, 1), .38, .2, 3, k, C=.7, widths=(.4, .9, 1, .7))
-        H.loft(bend([b(0, -.84, .02), b(s * .13, -.94, .03), b(s * .28, -1.05, .03)], 3), np.linspace(.018, .006, 7), 5, sk, C=.8); M.card(b(s * .0, -.88, .02), unit(A(s, -.55, 0)), (0, 0, 1), .33, .2, 3, sk, C=.75, widths=(.5, .9, .8, .3))
-    for i in range(24): y = q.uniform(-.75, .3); s = q.choice([-1, 1]); f = q.uniform(.2, 1.); k = 1 if y > -.2 else .5; R.card(b(s * .22 * k * math.sin(f * 2.4), y, .12 - .3 * f * k), unit(A(s * .25, -.7, -.6)), (s, 0, .4), q.uniform(.14, .32), q.uniform(.1, .18), 2, sk, C=q.uniform(.6, .9), curl=q.uniform(-.8, .8))
-    B.finish('Creatures/Whale_2', ground=False, reach=.25)
 
 def tentacle(B, l, r, mat_, light, C=1., curl=1., suck=True, sides=9, warts=0., tip_up=True, spikes=0, seed=0):
     """An arm of a kraken: thick, tapering, its end rolled up, with two rows of suckers below."""
@@ -251,7 +196,7 @@ def bloom(n):
             s = 1 if i % 2 else -1; v = np.cross(o, (0, 0, 1)) * s; L = bend([P[0], P[1] + (0, 0, .1) + v * .05, P[2] + (0, 0, .12) - v * .03, P[3] + (0, 0, .1), P[3] + o * .1 + (0, 0, .17), P[3] + o * .08 + (0, 0, .27) + v * .02, P[3] + (0, 0, .27) + v * .04, P[3] + o * .01 + (0, 0, .2) + v * .06], 4); St.loft(L, np.linspace(.032, .006, len(L)), 7, k, C=np.linspace(.7, 1, len(L))); [K.spike([L[j], L[j] + e * .035, L[j] + e * .06 + (0, 0, .015)], .0095, 4, k, C=np.linspace(.9, .4, 5), steps=2) for j in range(3, 24, 2) for e in [unit(A(math.sin(j * 2.4), math.cos(j * 2.4), .4))]]
     B.finish('Creatures/Bloom_%d' % n, reach=.25)
 
-MAKE = {k: ((lambda n, k=k: fish(k, n)), 3) for k in ('Shark', 'Catfish', 'Angler', 'Whale', 'Dolphin', 'Ray', 'Makara')}; MAKE.update({'Kraken': (kraken, 3), 'Jelly': (jelly, 3), 'Bloom': (bloom, 3)})
+MAKE = {k: ((lambda n, k=k: fish(k, n)), 3) for k in ('Shark', 'Dolphin', 'Makara')}; MAKE.update({'Kraken': (kraken, 3), 'Jelly': (jelly, 3), 'Bloom': (bloom, 3)})  # the catfish, the angler, the whale and the ray: Creatures_catfish.py, Creatures_angler.py, Creatures_whale.py, Creatures_ray.py
 if __name__ == '__main__':
     for k, (f, c) in MAKE.items():
         for i in range(1, c + 1):

@@ -11,7 +11,7 @@ namespace sandbox {
 
 // The Sandbox application: owns the GPU device and renderer, shows the demo selector, and runs
 // the chosen demo until the user presses Escape to return to the selector. Anywhere: the key below Escape opens the
-// console and F1 the frame statistics. In a demo, P records a profile and shows the slowest zones.
+// console and F1 the frame statistics. In a demo, P records a profile and shows the slowest zones (Ctrl+P in a demo that takes letters).
 class SandboxApp final : public nt::platform::Application {
 public:
     // Launch this demo immediately instead of showing the selector first.

@@ -26,13 +26,18 @@ public:
     runtime::Entity place(Kind kind, Vec3 at, f32 yaw = 0.0f, const Aabb& anchors = Aabb::empty(), u32 luck = 0);
     Aabb boundsOf(Kind kind, u32 luck) const; // of what place() makes with this luck
     Kind kindOf(runtime::Entity entity) const; // of one that is there
+    // A chest lifts its lid, and its hinges creak; in 0 seconds it stands open at once, without a sound. What lay in it is
+    // gone, and it breaks as before. False: it is no chest of the models, or is open or broken already.
+    bool open(runtime::Entity chest, f32 seconds = 0.5f);
+    bool opened(runtime::Entity chest) const { return m_shapes.opened(chest); }
+    f32 lifted(runtime::Entity chest) const { return m_shapes.lifted(chest); } // how far its lid is up, from 0 to 1
 
     BreakableKit models;
     runtime::SmashStyle styles[4]; // by Stuff
     runtime::SmashStyle masonry;   // of walls that hold: sparks, and a blade that rings
 
     render::EffectDesc flame, fire, candle, sparks, burst, splinters, shards, dust, cloud;
-    audio::Sound crack[3], shatter[3], crumble[2], clang[2], knock, burning;
+    audio::Sound crack[3], shatter[3], crumble[2], clang[2], knock, burning, creak;
 
 private:
     struct Placed { // on the entity

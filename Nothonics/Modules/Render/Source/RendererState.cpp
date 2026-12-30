@@ -57,7 +57,7 @@ void releaseDenoiser(Device* device, ViewState& v) {
 
 ViewState* createViewState(Renderer::Internal& r) {
     ViewState* v = newObject<ViewState>(heapAllocator());
-    v->exposure = storage(r.device, 16, "Exposure");
+    v->exposure = storage(r.device, 16, "Exposure", BufferUsage::CopySource);
     v->histogram = storage(r.device, 256 * 4, "Luminance histogram");
     const f32 one[4] = {1, 0, 0, 0};
     uploadBuffer(r.device, v->exposure, 0, one, sizeof(one));
@@ -76,6 +76,7 @@ void destroyViewState(Renderer::Internal& r, ViewState* v) {
     release(d, v->visibility);
     release(d, v->exposure);
     release(d, v->histogram);
+    for (ViewState::ExposureRead& read : v->exposureReads) release(d, read.buffer);
     deleteObject(heapAllocator(), v);
 }
 
@@ -180,6 +181,43 @@ void Renderer::destroyView(ViewId id) {
 
 const ViewMatrices& Renderer::view(ViewId id) const { return m_internal->views[id]->matrices; }
 const RenderStats& Renderer::stats(ViewId id) const { return m_internal->views[id]->stats; }
+
+bool Renderer::exposure(Exposure& out, ViewId id) {
+    ViewState& v = *m_internal->views[id];
+    v.exposureAsked = true;
+    if (!v.exposureKnown || !v.exposureAuto) return false;
+    out.multiplier = v.exposureSeen[0], out.luminance = v.exposureSeen[1], out.contrast = v.exposureSeen[3];
+    out.ev100 = -log2(1.2f * max(out.multiplier, 1e-12f));
+    // Auto exposure aims at the EV100 of the average, less the compensation (Post.slang, averageExposure)
+    out.over = log2(max(out.luminance, 1e-6f) * 8.0f) - v.exposureSeen[2] - out.ev100;
+    return true;
+}
+
+// Called while the frame is recorded, after exposure was measured: takes what has come back, and sends the next copy
+void readExposure(Renderer::Internal& r, rhi::CommandList* commands, ViewState& v, f32 compensation) {
+    Device* d = r.device;
+    ViewState::ExposureRead* free = nullptr;
+    for (ViewState::ExposureRead& read : v.exposureReads) {
+        if (!read.buffer) {
+            free = &read;
+            continue;
+        }
+        if (read.value == 0) read.value = rhi::lastSubmittedValue(d, rhi::QueueType::Graphics); // its frame is on its way by now
+        if (!rhi::isComplete(d, rhi::QueueType::Graphics, read.value)) continue;
+        const f32* const data = static_cast<const f32*>(rhi::readbackData(d, read.buffer));
+        if (!data) continue;
+        v.exposureSeen[0] = data[0], v.exposureSeen[1] = data[1], v.exposureSeen[2] = read.compensation, v.exposureSeen[3] = data[2], v.exposureKnown = true;
+        release(d, read.buffer);
+        read = {}, free = &read;
+    }
+    if (!free) return;
+    BufferDesc desc;
+    desc.size = 16, desc.usage = BufferUsage::CopyDest, desc.memory = rhi::MemoryType::Readback, desc.debugName = "Exposure read";
+    free->buffer = createBuffer(d, desc), free->value = 0, free->compensation = compensation;
+    rhi::cmdBarrier(commands, rhi::BufferBarrier{v.exposure, rhi::ResourceState::ShaderReadWrite, rhi::ResourceState::CopySource});
+    rhi::cmdCopyBuffer(commands, v.exposure, 0, free->buffer, 0, 12);
+    rhi::cmdBarrier(commands, rhi::BufferBarrier{v.exposure, rhi::ResourceState::CopySource, rhi::ResourceState::ShaderReadWrite});
+}
 
 // --- Scenes -------------------------------------------------------------------------------------------------
 

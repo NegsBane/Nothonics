@@ -4,7 +4,7 @@
 # Waiting starts almost no programs (tests and reads are the shell's own): many waiting jobs must not slow the working ones.
 B="${BLENDER:-/c/Program Files/Blender Foundation/Blender 5.3/blender.exe}"; L=/tmp/nt-blender; mkdir -p "$L"; export THREADS="${THREADS:-3}"
 free() { rm -f "/tmp/nt-blender/${1:?}/pid"; rmdir "/tmp/nt-blender/${1:?}" 2>/dev/null; }
-while :; do for ((i = 1; i <= ${SLOTS:-2}; i++)); do
+while :; do for ((i = 1; i <= ${SLOTS:-4}; i++)); do
     if [ ! -d "$L/$i" ] && mkdir "$L/$i" 2>/dev/null; then echo $$ > "$L/$i/pid"; trap 'free $i' EXIT; S="$1"; shift
         nice -n 10 "$B" -b --factory-startup --python-exit-code 1 --python "$S" -- "$@" 2>&1 | grep -vE "^Blender [0-9]|^$|DeprecationWarning|Blender quit|^Fra:|^Saved:|^ *Time:|INFO|Saved: |^[0-9:. ]+\| *(render|gltf|bake)"
         exit "${PIPESTATUS[0]}"

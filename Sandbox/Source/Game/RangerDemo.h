@@ -21,7 +21,7 @@ public:
 
 private:
     bool build() override;
-    bool loading() const override { return !m_person.exists(); } // until the model is here, or cannot come
+    bool loading() const override { return !m_person.exists() || WorldDemo::loading(); } // until the ranger is here, or cannot come, and the forest
     void frame(nt::f32 dt) override;
     void step(nt::f32 dt) override;
     void follow(nt::f32 dt) override;
@@ -46,7 +46,6 @@ private:
 
     // The land
     nt::terrain::Heightfield m_field;
-    nt::physics::ConvexHullData m_logs[2], m_rocks[9]; // as solid as they look
     nt::terrain::SplatMap m_splat;
     nt::Array<nt::terrain::MaterialLayer> m_layers;
     nt::render::FoliageRenderer m_grass;

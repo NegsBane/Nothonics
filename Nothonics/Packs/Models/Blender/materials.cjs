@@ -4,8 +4,9 @@ const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '../Assets/Materials');
 const names = fs.readdirSync(root, {withFileTypes: true}).filter(e => e.isDirectory()).map(e => e.name);
 // Thin things whose back is lit like their front
-const leafy = /^(Plants_|People_Leaves|People_Hair|Hair$|Creatures_(Leaves|Feather|FireFeather)|Beasts_Feather|Rocks_Grass|Web$)/;
+const leafy = /^(Plants_|People_Leaves|People_Hair|Hair$|Creatures_(Leaves|Feather)|Beasts_Feather|Rocks_Grass|Web$)/;
 let written = 0;
+const more = new Set();
 for (const name of names) {
     const folder = path.join(root, name), about = JSON.parse(fs.readFileSync(path.join(folder, 'material.json'), 'utf8'));
     const picture = kind => ['.jpg', '.png'].map(e => kind + e).find(f => fs.existsSync(path.join(folder, f)));
@@ -30,8 +31,12 @@ for (const name of names) {
     if (about.doubleSided) m.doubleSided = true;
     if (about.doubleSided && leafy.test(name)) m.leaf = true;
     if (about.tintable) m._tintable = true;
+    if (about.plain) { // the same without its glow, for others with the same body
+        const p = {...m}; delete p.emissive, delete p.emissiveTexture, delete p.emissiveIntensity; const f = path.join(root, name + 'Plain.material'), t = JSON.stringify(p, null, 2) + '\n'; more.add(name + 'Plain');
+        if (!fs.existsSync(f) || fs.readFileSync(f, 'utf8') !== t) fs.writeFileSync(f, t), ++written;
+    }
     const text = JSON.stringify(m, null, 2) + '\n', file = path.join(root, name + '.material');
     if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) fs.writeFileSync(file, text), ++written;
 }
-for (const f of fs.readdirSync(root)) if (f.endsWith('.material') && !names.includes(f.slice(0, -9))) console.log(`${f}: its folder is gone`);
+for (const f of fs.readdirSync(root)) if (f.endsWith('.material') && !names.includes(f.slice(0, -9)) && !more.has(f.slice(0, -9))) console.log(`${f}: its folder is gone`);
 console.log(`${names.length} materials, ${written} written`);

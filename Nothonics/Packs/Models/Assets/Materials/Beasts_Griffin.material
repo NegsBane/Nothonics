@@ -1,0 +1,7 @@
+{
+  "metallic": 0,
+  "roughness": 0.8,
+  "baseColorTexture": "Beasts_Griffin/Color.jpg",
+  "normalTexture": "Beasts_Griffin/Normal.jpg",
+  "_tintable": true
+}

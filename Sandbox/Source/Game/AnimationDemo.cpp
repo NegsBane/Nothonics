@@ -59,7 +59,9 @@ bool AnimationDemo::build() {
     camera.place({0.0f, 2.1f, 6.6f}, {0.0f, 1.25f, 0.0f});
     m_jumpKey = button("jump", platform::Key::Space, platform::GamepadButton::A);
     ground(40.0f);
-    m_kit.make(engine(), {});
+    characters::FolkLook dancer;
+    dancer.main = 0x5F86B8, dancer.trim = 0x34506E, dancer.legs = 0x4A4238, dancer.fists = false;
+    wardrobe().dress(dancer, 91, m_kit);
     m_moves.make(m_kit.skeleton);
     makeGraph();
     const render::MaterialId stone = paint(0x8D99A6, 0.8f);

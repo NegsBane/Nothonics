@@ -15,6 +15,9 @@ import HouseKit, struct, json
 
 store = {}; vols = []; level = [0, 0.]; count = {}
 PANE = 'Works_PaneDay'; tops = {} # the first ceiling of each floor, and how wide a round room is there
+# How far under the floor of an upper room the outside is opened. No more than a hair: where a floor juts out over the wall below, the outside keeps
+# the underside of that floor and the top of that wall. The room below opens what lies over its own ceiling (holes.cjs looks for what is left open).
+UNDER = .02
 @contextmanager
 def within():
     """Things that are made in here belong to the inside."""
@@ -135,7 +138,7 @@ def room(n, r, z, t=.25, mat='Plaster', floor='Planks', ceil='WoodOld', roof=Non
         for a, b in zip(E, E[1:]):
             fa, fb = roof(a) - z1, roof(b) - z1
             if fa * fb < 0: B.append(a + (b - a) * fa / (fa - fb))
-    Q = sorted([q0, *B, q1]); vol = [((-1, 0, 0), -x0), ((1, 0, 0), x1), ((0, -1, 0), -y0), ((0, 1, 0), y1), ((0, 0, -1), -(z0 - (.06 if n == 0 else .3))), ((0, 0, 1), z1 + (.02 if cap else .3))]; dm = [d for d in dormers if roof and z0 - .3 < d['z'] < z1]
+    Q = sorted([q0, *B, q1]); vol = [((-1, 0, 0), -x0), ((1, 0, 0), x1), ((0, -1, 0), -y0), ((0, 1, 0), y1), ((0, 0, -1), -(z0 - (.06 if n == 0 else UNDER))), ((0, 0, 1), z1 + (.02 if cap else .3))]; dm =[d for d in dormers if roof and z0 - .3 < d['z'] < z1]
     with on(n, z0):
         for k in range(4):
             if k in skip: continue
@@ -327,7 +330,7 @@ def round_room(n, R, z, t=.35, c=(0, 0), mat='Plaster', floor='Planks', ceil='Wo
         # the slab
         if hole: hexa([(*polar(inner_, 360 * i / seg, c), h) for h in (base, z0) for i in range(seg)]); m = max(2, round((360 - hole[1] + hole[0]) / 24)); A = [hole[1] + (360 - hole[1] + hole[0]) * i / m for i in range(m + 1)]; [hexa([(*polar(r, a, c), h) for h in (base, z0) for r, a in ((inner_ * .98, p), (R + t, p), (R + t, q), (inner_ * .98, q))]) for p, q in zip(A, A[1:])]
         else: hexa([(*polar(R + t, 360 * i / seg, c), h) for h in (base, z0) for i in range(seg)])
-    n_ = 16; V = [((math.sin(math.tau * i / n_), -math.cos(math.tau * i / n_), 0.), R * .995 + c[0] * math.sin(math.tau * i / n_) - c[1] * math.cos(math.tau * i / n_)) for i in range(n_)] + [((0, 0, -1), -(z0 - (.06 if n == 0 else .02 if low_[1] and low_[1] < R - .1 else .3))), ((0, 0, 1), z1 + .25)]; vols.append(V)
+    n_ = 16; V = [((math.sin(math.tau * i / n_), -math.cos(math.tau * i / n_), 0.), R * .995 + c[0] * math.sin(math.tau * i / n_) - c[1] * math.cos(math.tau * i / n_)) for i in range(n_)] + [((0, 0, -1), -(z0 - (.06 if n == 0 else UNDER))), ((0, 0, 1), z1 + .25)]; vols.append(V)
 def cone(r0, z0, r1, z1, n=16):
     """The outside is open under a round roof too: r0 wide at z0, r1 at z1."""
     m = (r0 - r1) / (z1 - z0); vols.append([((math.sin(math.tau * i / n), -math.cos(math.tau * i / n), m), r0 + m * z0) for i in range(n)] + [((0, 0, -1), -z0)])

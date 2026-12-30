@@ -1,0 +1,8 @@
+{
+ "meters": 1,
+ "tintable": true,
+ "sheet": {
+  "coat": "#726965",
+  "light": "#59504c"
+ }
+}

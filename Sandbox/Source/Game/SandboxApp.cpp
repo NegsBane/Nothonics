@@ -198,7 +198,8 @@ void SandboxApp::onEvent(platform::AppContext& context, const platform::Event& e
         m_showStats = !m_showStats;
         return;
     }
-    if (pressed && m_demo && event.key.key == platform::Key::P) { // in the selector it is a letter to find demos with
+    // In the selector P is a letter to find demos with, and in a demo that takes letters too: there it needs Ctrl
+    if (pressed && m_demo && event.key.key == platform::Key::P && (!m_demo->takesLetters() || (event.key.modifiers & platform::kModifierControl) != 0)) {
         toggleProfiling();
         return;
     }

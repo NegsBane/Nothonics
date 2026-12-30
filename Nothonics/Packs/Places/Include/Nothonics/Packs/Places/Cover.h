@@ -42,6 +42,8 @@ public:
     f32 turf = 36.0f;  // m: how far the smallest ones are, grass above all
     f32 density = 1.0f; // of everything: less for slow machines
     u32 shown() const { return m_shown; }         // plants that are drawn now
+    // Patches that the last update() grew, and plants whose models are still on their way. 0: all that is seen is there
+    u32 growing() const { return m_growing; }
     u32 triangles() const { return m_triangles; } // of all of them, before the engine leaves out what is not seen
 
     // One plant of a patch
@@ -81,7 +83,7 @@ private:
     models::ModelLibrary* m_library = nullptr;
     Array<Sort> m_sorts;
     Array<UniquePtr<Patch>> m_patches;
-    u32 m_shown = 0, m_triangles = 0;
+    u32 m_shown = 0, m_triangles = 0, m_growing = 0;
 };
 
 } // namespace nt::packs::places

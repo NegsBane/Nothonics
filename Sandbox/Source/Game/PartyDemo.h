@@ -7,6 +7,7 @@
 #include <Nothonics/Packs/Medieval/Armory.h>
 #include <Nothonics/Packs/Medieval/Kit.h>
 #include <Nothonics/Packs/Places/Land.h>
+#include <Nothonics/Packs/Places/Wildlife.h>
 #include <Nothonics/Packs/Seafaring/Voyage.h>
 
 namespace sandbox {
@@ -61,6 +62,7 @@ private:
     void sail(bool out);
 
     nt::packs::places::Land m_land;
+    nt::packs::places::Wildlife m_wildlife; // of the open country: birds, deer, hares, and fish that leap
     nt::UniquePtr<nt::packs::seafaring::ShipKit> m_shipKit; // made for the first voyage
     bool m_embarks = false;
     nt::packs::seafaring::Voyage m_voyage;

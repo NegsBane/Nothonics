@@ -147,3 +147,23 @@ NT_TEST(Creature, LargeOnesAreSlower) {
     small.destroy(), large.destroy();
     engine.shutdown();
 }
+
+// A model can say where its joints lie. Everything that is measured from them follows, and a bird whose folded wings are a shape of their own has two joints more for them.
+NT_TEST(Creature, AModelHasBonesOfItsOwn) {
+    Look look;
+    look.plan = Look::Plan::Bird, look.head = Look::Head::Eagle, look.tail = Look::Tail::Feathers;
+    CreatureKit usual, own;
+    makeCreatureRig(look, usual);
+    const u32 count = usual.skeleton.jointCount();
+    Array<Vec3> places;
+    for (u32 i = 0; i < count + 2; ++i) places.push(Vec3{0.01f * static_cast<f32>(i), 0.3f + 0.02f * static_cast<f32>(i), -0.015f * static_cast<f32>(i)});
+    look.places = places.data(), look.placeCount = places.size(), look.tucks = true;
+    makeCreatureRig(look, own);
+    NT_REQUIRE(own.skeleton.jointCount() == count + 2);
+    for (u32 i = 0; i < count + 2; ++i) {
+        const i32 parent = own.skeleton.parents[i];
+        NT_EXPECT(distance(own.skeleton.rest[i].translation, parent < 0 ? places[i] : places[i] - places[static_cast<u32>(parent)]) < 1e-5f);
+    }
+    for (const CreatureRig::Leg& leg : own.rig.legs) NT_EXPECT(distance(leg.stands, places[leg.foot]) < 1e-5f);
+    NT_EXPECT(usual.rig.wings[0].tucked < 0 && own.rig.wings[0].tucked == static_cast<i32>(count) && own.rig.wings[1].tucked == static_cast<i32>(count + 1));
+}

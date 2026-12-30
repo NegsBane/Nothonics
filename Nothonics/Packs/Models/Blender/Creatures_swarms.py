@@ -49,7 +49,7 @@ def swarm(form, n):
             if n == 2: [B.heap('Scales@coat').leaf(L[i] , (t_, .1, .35), (0, -1, .3), .05 * s, .06 * s, 2, k, C=.85, shape=(1, 1, .4), both=True) for i in (m - 4,) for t_ in (-1, 1)]
     B.finish('Creatures/%sSwarm_%d' % (form, n), ground=form in ('Rat', 'Weasel', 'Snake'), reach=.08, floor=.45)
 
-MAKE = {f + 'Swarm': ((lambda n, f=f: swarm(f, n)), 3) for f in ('Rat', 'Bat', 'Bug', 'Crow', 'Fish', 'Snake', 'Weasel', 'Firefly')}
+MAKE = {f + 'Swarm': ((lambda n, f=f: swarm(f, n)), 3) for f in ('Rat', 'Bat', 'Bug', 'Fish', 'Snake', 'Weasel', 'Firefly')}  # the crows: Creatures_crowswarm.py
 if __name__ == '__main__':
     for k, (f, c) in MAKE.items():
         for i in range(1, c + 1):

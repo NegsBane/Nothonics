@@ -98,6 +98,23 @@ void makeKnight(runtime::Engine& engine, Knight who, characters::PersonKit& kit)
     kit.make(engine, {.armor = true, .fists = who != Knight::Watchman, .build = kBuild[i]}, kColors[i]);
 }
 
+characters::FolkLook knightLook(Knight who) {
+    using Look = characters::FolkLook;
+    // Skin, hair, trousers, steel
+    static constexpr u32 kColors[][4] = {{0xF1C7A5, 0x2A1B12, 0x34373E, 0xB9BEC6}, {0xA8714E, 0x151210, 0x2E2A2A, 0x8E8A86}, {0xF1C7A5, 0x2A1B12, 0x34373E, 0xC4C8CE}, {0xE8BE9A, 0x4A3020, 0x23262C, 0xA9B1BA}};
+    static constexpr f32 kBuild[] = {1.0f, 1.06f, 1.03f, 1.06f};
+    const u32 i = static_cast<u32>(who);
+    Look look;
+    look.kin = Look::Kin::Human;
+    look.skin = kColors[i][0], look.hairColor = look.beardColor = kColors[i][1], look.legs = kColors[i][2], look.plates = kColors[i][3];
+    look.main = look.hatTrim = knightColor(who), look.trim = 0xD8CDB6; // the cloth over the mail has their color
+    look.width = kBuild[i], look.fists = who != Knight::Watchman;
+    look.garment = Look::Garment::Armor, look.headgear = who == Knight::Watchman ? Look::Headgear::KettleHat : Look::Headgear::Helmet;
+    look.legPlates = Look::LegPlates::Greaves, look.handwear = Look::Handwear::Gauntlets, look.footwear = Look::Footwear::Sabatons;
+    look.beard = who == Knight::Red ? Look::Beard::Small : Look::Beard::None;
+    return look;
+}
+
 u32 knightColor(Knight who) {
     static constexpr u32 kColors[] = {0x2456A6, 0xA32A22, 0x7A1F22, 0xB08A2E};
     return kColors[static_cast<u32>(who)];

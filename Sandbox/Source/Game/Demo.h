@@ -74,6 +74,8 @@ public:
     virtual void setAutorun(nt::u32 seconds) { NT_UNUSED(seconds); }
     // While it waits for files, smoke runs do not count its frames.
     virtual bool loading() const { return false; }
+    // Letters are typed into it, to find a name: P is then a letter, and Ctrl+P records the profile.
+    virtual bool takesLetters() const { return false; }
 };
 
 struct DemoInfo {

@@ -41,7 +41,8 @@ void Leader::lead(u32 id) {
         }
         last->leader = id, last->place = next->place;
     } else {
-        camera.angles.yaw = next->fighter ? next->fighter->person.yaw : 0.0f;
+        // The one before is gone, made anew in other clothes perhaps: the view stays as the player has turned it
+        if (!m_led) camera.angles.yaw = next->fighter ? next->fighter->person.yaw : 0.0f;
         camera.jump(next->feet());
     }
     for (u32 i = m_unseen.size(); i-- > 0;) {
@@ -99,7 +100,8 @@ Vec3 Leader::aim() const {
 
 void Leader::update(f32 dt) {
     FrayMember* const who = member();
-    camera.rotate(wish.look);
+    const f32 turn = length(wish.look);
+    camera.rotate(turn > mostTurn ? wish.look * (mostTurn / turn) : wish.look);
     if (!who || !who->fighter) return;
     Fighter& fighter = *who->fighter;
     const f32 much = min(length(wish.move), 1.0f);
@@ -204,6 +206,8 @@ Transform Leader::follow(f32 dt) {
     m_kick += m_kickSpeed * dt;
     Transform seen = shake.apply(camera.pose()).transform();
     seen.translation += m_kick * (kick * shake.scale);
+    // Shaken or pushed by a blow, it still stays out of the wall or the ceiling that it stands at: nobody looks through them
+    if (const Vec3 still = camera.pose().position; lengthSquared(seen.translation - still) > 1e-8f) seen.translation = nt::lerp(still, seen.translation, saturate(m_engine->cameraBlocked(still, seen.translation, 0.9f * camera.radius, ignore, others.span())));
     clearView(seen.translation);
     return seen;
 }

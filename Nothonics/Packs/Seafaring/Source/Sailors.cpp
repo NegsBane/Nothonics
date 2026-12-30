@@ -234,8 +234,37 @@ void makeSailor(Engine& engine, Sailor who, PersonKit& kit) {
     look.coat = who != Sailor::Deckhand, look.beard = who == Sailor::Pirate, look.longHair = who == Sailor::Pirate;
     look.build = who == Sailor::Pirate ? 1.05f : 1.0f;
     kit.make(engine, look, kColors[index]);
+    addSailorGear(engine, who, kit);
+    if (who != Sailor::Deckhand || engine.headless()) return;
+    render::MaterialDesc cloth;
+    cloth.baseColor = colorFromHex(0xA23A2C), cloth.roughness = 0.9f, cloth.doubleSided = true;
+    PersonKit::Extra& scarf = kit.extras.emplace();
+    scarf.joint = characters::kHead, scarf.mesh = engine.scene().addMesh(makeScarf()), scarf.materials.push(engine.scene().addMaterial(cloth));
+}
+
+characters::FolkLook sailorLook(Sailor who) {
+    using Look = characters::FolkLook;
+    Look look;
+    look.kin = Look::Kin::Human;
+    switch (who) {
+        case Sailor::Pirate:
+            look.skin = 0xB9805A, look.hair = Look::Hair::Long, look.hairColor = look.beardColor = 0x17110E, look.beard = Look::Beard::Full, look.width = 1.05f;
+            look.garment = Look::Garment::Coat, look.main = 0x5E1418, look.trim = 0xD4A33C, look.legs = 0x2C2A2E, look.boots = 0x2A1B12, look.belt = 0x1C1A1D;
+            break;
+        case Sailor::Officer:
+            look.hairColor = 0x4A3320, look.garment = Look::Garment::Coat, look.main = 0x1E3563, look.trim = 0xDDB04A, look.legs = 0xD8D2C2, look.boots = 0x1C1714, look.belt = 0xE6E0D2;
+            break;
+        case Sailor::Deckhand:
+            look.skin = 0xC08A62, look.hairColor = 0x3A2618, look.garment = Look::Garment::Tunic, look.main = 0xCFC6B0, look.trim = 0xA23A2C, look.legs = 0x5A6672, look.boots = 0x3A2A1C, look.belt = 0xA23A2C;
+            look.headgear = Look::Headgear::Scarf, look.hat = 0xA23A2C, look.footwear = Look::Footwear::Bare;
+            break;
+    }
+    return look;
+}
+
+void addSailorGear(Engine& engine, Sailor who, PersonKit& kit) {
     kit.extras.clear();
-    if (engine.headless()) return;
+    if (engine.headless() || who == Sailor::Deckhand) return;
     render::Scene& scene = engine.scene();
     const auto paint = [&](u32 color, f32 roughness, f32 metallic = 0.0f, bool both = false) {
         render::MaterialDesc desc;
@@ -248,10 +277,6 @@ void makeSailor(Engine& engine, Sailor who, PersonKit& kit) {
         extra.joint = joint, extra.mesh = scene.addMesh(mesh), extra.offset = Transform{at, turned, Vec3{1.0f}};
         return extra;
     };
-    if (who == Sailor::Deckhand) {
-        wear(characters::kHead, makeScarf(), {}).materials.push(paint(0xA23A2C, 0.9f, 0.0f, true));
-        return;
-    }
     const bool pirate = who == Sailor::Pirate;
     wear(characters::kHead, makeTricorn(pirate), {0, 0.148f, 0.006f}, about({1, 0, 0}, 0.1f)).materials.pushAll(paint(pirate ? 0x1B1716 : 0x18203A, 0.85f, 0.0f, true), gold, paint(pirate ? 0xA81E22 : 0xE8E4DA, 0.8f, 0.0f, true), paint(0xE2DAC4, 0.6f));
     wear(characters::kHips, makeCutlass(), {-0.2f, 0.06f, -0.03f}, about(kUp, -0.12f) * about({1, 0, 0}, 0.75f)).materials.pushAll(leather, gold, wood);

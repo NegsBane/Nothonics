@@ -40,7 +40,7 @@ void readCreature(const JsonValue& json, CreatureLook& look) {
     word(json, "plan", kPlans, look.plan), word(json, "head", kHeads, look.head), word(json, "tail", kTails, look.tail), word(json, "pattern", kPatterns, look.pattern), word(json, "form", kForms, look.form);
     color(json, "coat", look.coat), color(json, "light", look.light), color(json, "eyes", look.eyes), color(json, "accent", look.accent), color(json, "horns", look.horns), color(json, "mane", look.mane);
     color(json, "wings", look.wings), color(json, "spines", look.spines), color(json, "shell", look.shell), color(json, "antlers", look.antlers), color(json, "tusks", look.tusks), color(json, "hood", look.hood);
-    color(json, "saddle", look.saddle), color(json, "growth", look.growth);
+    color(json, "saddle", look.saddle), color(json, "growth", look.growth), color(json, "horn", look.horn);
     if (json["model"].isString()) look.model = Name(json["model"].asString());
     look.heads = clamp(static_cast<u32>(json["heads"].asNumber(static_cast<f64>(look.heads))), 1u, 9u), look.tails = clamp(static_cast<u32>(json["tails"].asNumber(static_cast<f64>(look.tails))), 1u, 9u);
     look.glowingEyes = json["glowingEyes"].asBool(look.glowingEyes), look.glows = json["glows"].asBool(look.glows), look.squat = json["squat"].asBool(look.squat), look.longNeck = json["longNeck"].asBool(look.longNeck);
@@ -62,20 +62,20 @@ struct Breed {
 Breed breedOf(Look::Head head) {
     static constexpr Breed kBreeds[] = {
         {0.62f, 0.16f, 0.2f, 0.85f, 0.26f, 0.6f, 0.112f, 0.16f, 0.068f, 0.042f, 0.042f, Breed::Pointed, false, false}, // wolf
-        {0.6f, 0.28f, 0.3f, 1.05f, 0.24f, 0.25f, 0.16f, 0.15f, 0.088f, 0.06f, 0.085f, Breed::Round, false, false},
+        {0.52f, 0.33f, 0.33f, 0.7f, 0.23f, 0.1f, 0.16f, 0.15f, 0.088f, 0.06f, 0.1f, Breed::Round, false, false}, // bear: after its sheet, see Packs/Models/Blender/BEASTS.md
         {0.48f, 0.23f, 0.27f, 0.85f, 0.18f, 0.0f, 0.145f, 0.22f, 0.095f, 0.062f, 0.05f, Breed::Pointed, true, false},
         {0.27f, 0.15f, 0.14f, 0.62f, 0.13f, 0.15f, 0.095f, 0.13f, 0.055f, 0.022f, 0.028f, Breed::Round, false, false},
         {0.64f, 0.15f, 0.185f, 0.95f, 0.24f, 0.5f, 0.11f, 0.065f, 0.062f, 0.045f, 0.046f, Breed::Pointed, false, false},
         {0.6f, 0.2f, 0.24f, 0.9f, 0.2f, 0.8f, 0.17f, 0.07f, 0.045f, 0.014f, 0.055f, Breed::Pointed, false, true},
-        {0.7f, 0.19f, 0.25f, 1.05f, 0.25f, 0.5f, 0.145f, 0.12f, 0.082f, 0.062f, 0.062f, Breed::Round, false, false},
+        {0.7f, 0.19f, 0.25f, 0.9f, 0.3f, 0.5f, 0.145f, 0.12f, 0.082f, 0.062f, 0.062f, Breed::Round, false, false}, // lion: after its sheet, see Packs/Models/Blender/BEASTS.md
         {0.7f, 0.18f, 0.23f, 1.0f, 0.32f, 0.9f, 0.12f, 0.13f, 0.055f, 0.012f, 0.055f, Breed::None, false, true},
         {0.5f, 0.22f, 0.24f, 1.1f, 0.42f, 0.7f, 0.128f, 0.24f, 0.085f, 0.05f, 0.066f, Breed::None, false, false},
         {0.24f, 0.29f, 0.29f, 0.6f, 0.06f, 0.4f, 0.22f, 0.1f, 0.17f, 0.13f, 0.055f, Breed::None, false, false},
         {0.45f, 0.24f, 0.2f, 0.8f, 0.12f, 0.2f, 0.14f, 0.05f, 0.05f, 0.03f, 0.03f, Breed::None, false, false},
         {0.98f, 0.21f, 0.23f, 1.15f, 0.2f, 1.2f, 0.1f, 0.0f, 0.05f, 0.05f, 0.045f, Breed::None, true, false},
         {0.98f, 0.21f, 0.23f, 1.15f, 0.58f, 0.95f, 0.098f, 0.27f, 0.08f, 0.052f, 0.045f, Breed::Pointed, true, false},
-        {0.24f, 0.2f, 0.21f, 1.3f, 0.14f, 0.1f, 0.13f, 0.42f, 0.09f, 0.048f, 0.055f, Breed::None, false, false},
-        {0.94f, 0.17f, 0.2f, 0.98f, 0.5f, 1.05f, 0.088f, 0.19f, 0.06f, 0.036f, 0.034f, Breed::Long, true, false},
+        {0.36f, 0.21f, 0.18f, 0.63f, 0.23f, 0.1f, 0.12f, 0.3f, 0.09f, 0.048f, 0.05f, Breed::None, false, false}, // croc: after its sheet, see Packs/Models/Blender/BEASTS.md
+        {0.72f, 0.22f, 0.25f, 0.81f, 0.508f, 0.808f, 0.09f, 0.19f, 0.06f, 0.036f, 0.034f, Breed::Long, true, false}, // stag: after its sheet, see Packs/Models/Blender/BEASTS.md
         {1.0f, 0.4f, 0.42f, 1.2f, 0.16f, 0.35f, 0.26f, 0.05f, 0.16f, 0.14f, 0.13f, Breed::Flop, true, false},
         {0.62f, 0.32f, 0.34f, 1.2f, 0.2f, -0.1f, 0.18f, 0.27f, 0.13f, 0.095f, 0.1f, Breed::Round, true, false},
         {0.44f, 0.115f, 0.135f, 0.62f, 0.18f, 0.5f, 0.085f, 0.13f, 0.05f, 0.02f, 0.03f, Breed::Pointed, false, false},
@@ -87,6 +87,24 @@ Breed breedOf(Look::Head head) {
     };
     return kBreeds[static_cast<u32>(head)];
 }
+// Scaly beasts are built in more ways than their heads say. A lizard that stands up on its legs (a drake, a dragon, a hydra) has a
+// short deep trunk on tall legs, a long tail and wide wings; one that lies low sprawls, as a crocodile does, whose tail is more than
+// twice its trunk. The same numbers as build() in Packs/Models/Blender/BeastTools.py: the models are made for these bones.
+struct Build {
+    bool upright = false; // a lizard on tall legs: it has a row of its own
+    f32 tail = 1.0f; // how long a long tail is, in trunks
+    f32 sprawl = 0.0f; // how far the feet stand out beside the hips, m
+    f32 span = 1.25f; // of the wings, in trunks
+    f32 drop = 0.0f, sinks = 0.0f; // the line of the tail, if drop is not 0: how steeply it goes down, and how far its end hangs below that (above it, under 0), m
+};
+Build buildOf(const Look& look) {
+    const bool lizard = look.head == Look::Head::Lizard;
+    if (look.head == Look::Head::Croc) return {.upright = false, .tail = 2.37f, .sprawl = 0.22f, .span = 1.25f, .drop = -0.6f, .sinks = -0.42f}; // its tail falls to the ground and lies along it
+    if (lizard && !look.squat) return {.upright = true, .tail = 1.5f, .sprawl = 0.0f, .span = 2.0f, .drop = -0.45f, .sinks = 0.058f};
+    if (lizard && !look.longNeck) return {.upright = false, .tail = 1.0f, .sprawl = 0.16f, .span = 1.25f, .drop = 0.0f, .sinks = 0.0f};
+    return {};
+}
+constexpr Breed kUprightLizard = {0.48f, 0.26f, 0.27f, 0.7f, 0.44f, 1.1f, 0.128f, 0.24f, 0.085f, 0.05f, 0.07f, Breed::None, false, false};
 
 struct Breeder {
     const Look& look;
@@ -96,6 +114,7 @@ struct Breeder {
 
     // Bones first: all of them, and then the shapes
     u32 joint(i32 parent, Vec3 place) {
+        if (look.places && at.size() < look.placeCount) place = look.places[at.size()];
         at.push(place);
         const u32 n = at.size() - 1;
         const char name[4] = {'j', static_cast<char>('0' + n / 100), static_cast<char>('0' + n / 10 % 10), static_cast<char>('0' + n % 10)};
@@ -179,6 +198,7 @@ struct Breeder {
     void leg(u32 body, Vec3 hip, Vec3 foot, Vec3 knee, f32 phase, bool front, f32 side, f32 lifts) {
         CreatureRig::Leg of;
         of.hip = joint(static_cast<i32>(body), hip), of.knee = joint(static_cast<i32>(of.hip), knee), of.foot = joint(static_cast<i32>(of.knee), foot);
+        hip = at[of.hip], knee = at[of.knee], foot = at[of.foot]; // a model has its own
         of.stands = foot, of.knees = knee + (knee - (hip + foot) * 0.5f) * 6.0f, of.phase = phase, of.front = front, of.side = side, of.lifts = lifts;
         kit.rig.legs.push(of);
     }
@@ -370,18 +390,24 @@ struct Breeder {
     void beast() {
         CreatureRig& rig = kit.rig;
         const Look::Head kind = look.head == Look::Head::Owl ? Look::Head::Eagle : look.head; // an owl's head is for birds
-        Breed b = breedOf(kind);
-        if (look.squat) b.leg *= 0.62f, b.body *= 1.1f;
-        if (look.longNeck) b.neck = max(b.neck, 0.4f) * 1.7f, b.rise = max(b.rise, 0.95f);
+        Build build = buildOf(look);
+        Breed b = build.upright ? kUprightLizard : breedOf(kind);
+        if (const Look::Proportions* own = look.proportions) {
+            b.leg = own->leg, b.body = own->body, b.chest = own->chest, b.length = own->length, b.neck = own->neck, b.rise = own->rise, b.skull = own->skull, b.muzzle = own->muzzle, b.limb = own->limb, b.hoofs = own->hoofs;
+            build.tail = own->tail, build.sprawl = own->sprawl, build.span = own->span, build.drop = own->drop, build.sinks = own->sinks;
+        }
+        if (look.squat && !look.proportions) b.leg *= 0.62f, b.body *= 1.1f;
+        if (look.longNeck && !look.proportions) b.neck = max(b.neck, 0.4f) * 1.7f, b.rise = max(b.rise, 0.95f);
         const f32 y = b.leg + b.body * 0.55f, half = b.length * 0.5f;
         middle = y, around = b.body;
         const u32 body = joint(-1, {0, y, 0});
         const bool man = look.head == Look::Head::Centaur;
         for (u32 i = 0; i < look.heads; ++i) {
-            const f32 spread = look.heads > 1 ? (static_cast<f32>(i) / static_cast<f32>(look.heads - 1) - 0.5f) * min(0.55f * static_cast<f32>(look.heads), 2.2f) : 0.0f;
-            const f32 up = b.rise + (look.heads > 2 ? 0.25f * static_cast<f32>(i % 2) : 0.0f);
+            const Look::Proportions usual, &own = look.proportions ? *look.proportions : usual;
+            const f32 place = look.heads > 1 ? static_cast<f32>(i) / static_cast<f32>(look.heads - 1) - 0.5f : 0.0f, spread = place * (own.fan > 0.0f ? own.fan : min(0.55f * static_cast<f32>(look.heads), 2.2f));
+            const f32 up = b.rise + (look.heads > 2 ? (0.25f + own.lift) * static_cast<f32>(i % 2) : 0.0f);
             const Vec3 way = Quat::fromAxisAngle({0, 1, 0}, -spread).rotate({0, sin(up), -cos(up)});
-            CreatureRig::Neck& n = neck(body, {sin(spread) * b.chest * 0.55f, y + b.chest * 0.45f, -half - b.chest * 0.12f}, man ? Vec3{0, 1, 0} : way, man ? 0.62f : b.neck, b.neck > 0.4f || man ? 3 : 2);
+            CreatureRig::Neck& n = neck(body, {sin(spread) * b.chest * 0.55f + 2.0f * place * own.apart, y + b.chest * 0.45f, -half - b.chest * 0.12f}, man ? Vec3{0, 1, 0} : way, man ? 0.62f : b.neck, b.neck > 0.4f || man ? 3 : 2);
             n.aside = spread;
             const u32 h = n.joints.back();
             const Vec3 top = at[h];
@@ -389,24 +415,31 @@ struct Breeder {
             n.mouth = {0, -0.15f * b.skull, -b.skull * 0.6f - b.muzzle};
         }
         for (u32 side = 0; side < 2; ++side) {
-            const f32 m = mirrored(side), wide = b.body * 0.62f + b.limb * 0.4f;
+            const f32 m = mirrored(side), wide = b.body * 0.62f + b.limb * 0.4f, out = wide + build.sprawl; // the hips under the trunk, the feet out beside it if it sprawls
+            const f32 bent = build.sprawl > 0.0f ? wide + build.sprawl * 0.8f : wide + (look.squat || b.leg < 0.3f ? 0.09f : 0.01f); // where the knees and elbows are
             const f32 bow = b.hoofs ? 0.03f : 0.05f;
-            leg(body, {m * wide, y - b.chest * 0.15f, -half + 0.02f}, {m * wide, b.limb * 0.7f, -half - 0.02f}, {m * (wide + (look.squat || b.leg < 0.3f ? 0.09f : 0.01f)), y * 0.5f + 0.02f, -half + bow}, side ? 0.5f : 0.0f, true, m, 0.13f);
-            leg(body, {m * wide, y - b.body * 0.1f, half - 0.02f}, {m * wide, b.limb * 0.7f, half + 0.04f}, {m * (wide + (look.squat || b.leg < 0.3f ? 0.09f : 0.01f)), y * 0.5f + 0.03f, half - bow * 0.6f + 0.05f}, side ? 0.0f : 0.5f, false, m, 0.13f);
+            leg(body, {m * wide, y - b.chest * 0.15f, -half + 0.02f}, {m * out, b.limb * 0.7f, -half - 0.02f}, {m * bent, y * 0.5f + 0.02f, -half + bow}, side ? 0.5f : 0.0f, true, m, 0.13f);
+            leg(body, {m * wide, y - b.body * 0.1f, half - 0.02f}, {m * out, b.limb * 0.7f, half + 0.04f}, {m * bent, y * 0.5f + 0.03f, half - bow * 0.6f + 0.05f}, side ? 0.0f : 0.5f, false, m, 0.13f);
         }
         // Hoofed animals bend their front legs forward, like the hind legs of others
         if (b.hoofs) for (CreatureRig::Leg& l : rig.legs) if (l.front) l.knees.z = -half - 0.2f;
         if (look.tail != Look::Tail::None) {
-            const f32 lengthOf = look.tail == Look::Tail::Stub ? 0.12f : look.tail == Look::Tail::Lizard || look.tail == Look::Tail::Spiked || look.tail == Look::Tail::Serpent || look.tail == Look::Tail::Sting ? b.length * 1.0f : b.length * 0.6f;
+            const f32 lengthOf = look.proportions ? b.length * build.tail : look.tail == Look::Tail::Stub ? 0.12f : look.tail == Look::Tail::Lizard || look.tail == Look::Tail::Spiked || look.tail == Look::Tail::Serpent || look.tail == Look::Tail::Sting ? b.length * build.tail : b.length * 0.6f;
             for (u32 i = 0; i < look.tails; ++i) {
-                const f32 spread = look.tails > 1 ? (static_cast<f32>(i) / static_cast<f32>(look.tails - 1) - 0.5f) * 1.9f : 0.0f;
-                chain(rig.tails, body, {0, y + b.body * 0.35f, half + b.body * 0.45f}, normalize(Vec3{sin(spread), look.tails > 1 ? 0.5f : look.head == Look::Head::Croc || look.head == Look::Head::Lizard ? -0.15f : -0.45f, cos(spread)}), lengthOf, look.tail == Look::Tail::Stub ? 2 : 5, static_cast<f32>(i) * 0.7f, look.head == Look::Head::Lizard ? 0.12f * b.leg : 0.0f);
+                static constexpr f32 kAside[] = {0.0f, 0.6f, 1.15f, 0.95f, 0.3f}, kUp[] = {-0.55f, 0.95f, 0.35f, -0.35f, 0.15f}; // in tiers, from the middle one outward
+                const u32 out = min(i > look.tails / 2 ? i - look.tails / 2 : look.tails / 2 - i, 4u);
+                const f32 tiers = look.proportions ? look.proportions->tiers : 0.0f, spread = look.tails > 1 ? lerp((static_cast<f32>(i) / static_cast<f32>(look.tails - 1) - 0.5f) * 1.9f, i > look.tails / 2 ? kAside[out] : -kAside[out], tiers) : 0.0f;
+                chain(rig.tails, body, {0, y + b.body * 0.35f + (look.proportions ? look.proportions->dock : 0.0f), half + b.body * 0.45f}, normalize(Vec3{sin(spread), look.tails > 1 ? lerp(0.5f, kUp[out], tiers) : build.drop != 0.0f ? build.drop : look.head == Look::Head::Croc || look.head == Look::Head::Lizard ? -0.15f : -0.45f, cos(spread)}), lengthOf, look.tail == Look::Tail::Stub ? 2 : 5, static_cast<f32>(i) * 0.7f, build.drop != 0.0f ? build.sinks : look.head == Look::Head::Lizard ? 0.12f * b.leg : 0.0f);
             }
         }
-        const f32 span = b.length * 1.25f;
-        if (look.wings) wingsOf(body, {b.body * 0.5f, y + b.chest * 0.75f, -half * 0.45f}, span);
+        const f32 span = b.length * build.span;
+        if (look.wings) {
+            const Look::Proportions usual, &own = look.proportions ? *look.proportions : usual;
+            wingsOf(body, {b.body * 0.5f + own.out, y + b.chest * 0.75f - own.low, -half * 0.45f - own.ahead}, span);
+            for (CreatureRig::Wing& wing : rig.wings) wing.hang = own.hang, wing.raised = own.raised, wing.wrist = own.wrist, wing.turns = own.turns;
+        }
         rig.height = y + b.body + sin(b.rise) * b.neck, rig.radius = b.body * 1.35f + 0.06f, rig.reach = half + b.neck * cos(b.rise) + b.muzzle + b.skull, rig.stride = b.leg * 1.25f, rig.lies = b.body * 0.9f;
-        rig.saddle = {0, b.body * 1.04f, -0.12f * b.length};
+        rig.saddle = {0, b.body * 1.04f + (look.proportions ? look.proportions->seat : 0.0f), -0.12f * b.length};
         done();
 
         Layer& skin = coat(clamp(b.body * 0.075f, 0.012f, 0.026f));
@@ -778,6 +811,7 @@ struct Breeder {
         chain(rig.tails, body, {0, y + 0.02f, 0.22f}, {0, -0.15f, 1}, look.tail == Look::Tail::Serpent ? 0.8f : 0.24f, look.tail == Look::Tail::Serpent ? 6 : 2);
         const bool walks = !look.flies;
         wingsOf(body, {0.08f, y + 0.08f, -0.06f}, walks ? 0.55f : 1.0f);
+        if (look.tucks) for (CreatureRig::Wing& wing : rig.wings) wing.tucked = static_cast<i32>(joint(static_cast<i32>(body), at[wing.inner]));
         rig.height = walks ? 0.85f : 0.8f, rig.radius = 0.3f, rig.reach = 0.6f, rig.stride = 0.42f, rig.lies = 0.14f, rig.hover = walks ? 0.0f : 0.7f;
         middle = y, around = 0.15f;
         done();

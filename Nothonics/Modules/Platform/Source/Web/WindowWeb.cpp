@@ -1,6 +1,7 @@
 // Windows on the Web are canvases. The loader (Features/40-window.js) listens to the DOM and calls
 // the nt_web_* exports below, which queue events; pumpEvents only polls gamepads.
 
+#include "../MotionGuard.h"
 #include "../PlatformInternal.h"
 #include "WebImports.h"
 
@@ -8,6 +9,7 @@
 #include <Nothonics/Core/Array.h>
 #include <Nothonics/Core/Format.h>
 #include <Nothonics/Platform/Gamepad.h>
+#include <Nothonics/Platform/Time.h>
 #include <Nothonics/Platform/Window.h>
 
 extern "C" {
@@ -54,6 +56,8 @@ public:
     static constexpr u32 kDropBuffers = 4;
     Array<String> drops[kDropBuffers]; // events point into them
     u32 nextDrop = 0;
+
+    internal::MotionGuard motion; // of the held mouse: reports that cannot be true do not go on
 
     Event events[kEventCapacity] = {};
     u32 eventHead = 0;
@@ -176,6 +180,7 @@ void setCursorShape(Window* window, CursorShape shape) {
 }
 
 void setCursorMode(Window* window, CursorMode mode) {
+    if (mode != window->cursorMode) window->motion.reset();
     window->cursorMode = mode;
     applyCursor(window);
 }
@@ -335,7 +340,10 @@ __attribute__((export_name("nt_web_signal"))) void nt_web_signal(int handle, int
     case EventType::FocusLost: window->focused = false; break;
     case EventType::Hidden: window->hidden = true; break;
     case EventType::Shown: window->hidden = false; break;
-    case EventType::CursorLockLost: window->cursorMode = CursorMode::Normal; break;
+    case EventType::CursorLockLost:
+        window->cursorMode = CursorMode::Normal;
+        window->motion.reset();
+        break;
     default: break;
     }
     window->push(eventType);
@@ -391,12 +399,16 @@ __attribute__((export_name("nt_web_wheel"))) void nt_web_wheel(int handle, f64 v
     window->push(event);
 }
 
-__attribute__((export_name("nt_web_motion"))) void nt_web_motion(int handle, f64 dx, f64 dy) {
+// milliseconds: when the browser saw it, on the clock of its events. A loader that does not say it yet leaves it out.
+__attribute__((export_name("nt_web_motion"))) void nt_web_motion(int handle, f64 dx, f64 dy, f64 milliseconds) {
     Window* window = findWindow(handle);
     if (!window) return;
+    f32 x = static_cast<f32>(dx), y = static_cast<f32>(dy);
+    const f64 seconds = milliseconds == milliseconds ? milliseconds * 1e-3 : secondsNow(); // not a number: left out
+    if (!window->motion.pass(seconds, x, y)) return; // see MotionGuard.h
     Event event{};
     event.type = EventType::MouseRawMotion;
-    event.mouseMotion = MouseMotionEvent{static_cast<f32>(dx), static_cast<f32>(dy)};
+    event.mouseMotion = MouseMotionEvent{x, y};
     window->push(event);
 }
 

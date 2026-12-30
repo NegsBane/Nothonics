@@ -68,6 +68,15 @@ void Voyage::takeHelm(FrayMember& who) {
     m_helmsman = who.id;
 }
 
+void Voyage::relieve(u32 hand, u32 by) {
+    bool found = false;
+    for (Hand& one : m_hands) {
+        if (one.id == hand) one.id = by, one.wet = one.away = 0.0f, found = true;
+    }
+    if (!found && m_engine) m_hands.push(Hand{by});
+    if (m_helmsman == hand) m_helmsman = by;
+}
+
 bool Voyage::reachable(const FrayMember& who) const {
     if (!inWater(who) || ship.sunk()) return false;
     const Vec3 p = ship.toShip(who.feet());

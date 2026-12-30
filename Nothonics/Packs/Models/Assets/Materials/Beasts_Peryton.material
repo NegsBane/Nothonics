@@ -1,0 +1,7 @@
+{
+  "metallic": 0,
+  "roughness": 0.8,
+  "baseColorTexture": "Beasts_Peryton/Color.jpg",
+  "normalTexture": "Beasts_Peryton/Normal.jpg",
+  "_tintable": true
+}

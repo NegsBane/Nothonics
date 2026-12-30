@@ -73,6 +73,10 @@ public:
     void lie(bool down, bool forward = false);
     bool lies() const { return m_lies; }
     f32 astride = 0.62f;                // how far the knees are apart, radians to each side
+    // In water that is deep enough they swim: flat along their way with strokes and kicks, or treading it where they stay
+    bool swims() const { return m_swims > 0.5f; }
+    f32 afloat() const { return m_swims; } // 0 to 1, as it comes and goes
+    f32 swimShare = 0.45f;              // of the speed that is wanted: nobody swims as fast as they run
 
     Vec3 feet() const;      // after the last step
     Vec3 shownFeet() const; // as drawn

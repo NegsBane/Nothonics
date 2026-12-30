@@ -53,11 +53,22 @@ nothonicsFeatures.push((env) => {
         if (state.canvas.height !== height) state.canvas.height = height;
         env.call(() => exports().nt_web_resize(state.handle, width, height, dpr));
     };
+    // The mouse as it moves, without the system's acceleration, where the browser can give that: the same counts as on a
+    // desktop. And browsers that work out the movement of a hidden pointer from where they put it back to now and then
+    // report a jump of half a window that never happened; the counts of the device itself have no such jumps.
+    const lockPointer = (canvas) => {
+        const plain = () => canvas.requestPointerLock?.()?.catch?.(() => {});
+        let asked;
+        try {
+            asked = canvas.requestPointerLock?.({ unadjustedMovement: true });
+        } catch {
+            return plain();
+        }
+        asked?.catch?.((error) => error?.name === 'NotSupportedError' && plain());
+    };
     // Pointer Lock and fullscreen need a user gesture: requests wait for the next one if refused.
     const honourGesture = (state) => {
-        if (state.wantLock && document.pointerLockElement !== state.canvas) {
-            state.canvas.requestPointerLock?.()?.catch?.(() => {});
-        }
+        if (state.wantLock && document.pointerLockElement !== state.canvas) lockPointer(state.canvas);
         if (state.wantFullscreen && document.fullscreenElement !== state.canvas) {
             state.canvas.requestFullscreen?.().then(() => (state.wantFullscreen = false)).catch(() => {});
         }
@@ -158,9 +169,14 @@ nothonicsFeatures.push((env) => {
             if (e.pointerType === 'mouse' || e.isPrimary) {
                 env.call(() => exports().nt_web_mouse(handle, 0, 0, x, y, modifiers(e)));
             }
-            if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) {
-                env.call(() => exports().nt_web_motion(handle, e.movementX, e.movementY));
+            // While the game wants the mouse and the browser has not given it yet, the pointer is free and to be seen:
+            // what it does then is no movement of a held mouse. Nor is the first report after it was given, which in
+            // some browsers still counts from where the pointer was before.
+            const free = state.wantLock && !state.locked;
+            if (e.pointerType === 'mouse' && (e.movementX || e.movementY) && !free && !state.skipMotion) {
+                env.call(() => exports().nt_web_motion(handle, e.movementX, e.movementY, e.timeStamp));
             }
+            if (!free) state.skipMotion = false;
             if (e.pointerType !== 'mouse' && e.buttons) {
                 env.call(() => exports().nt_web_touch(handle, 1, e.pointerId, x, y, e.pressure || 1));
             }
@@ -199,6 +215,7 @@ nothonicsFeatures.push((env) => {
                 state.wantLock = false;
                 env.call(() => exports().nt_web_signal(handle, EVENT.CursorLockLost));
             }
+            if (locked && !state.locked) state.skipMotion = true;
             state.locked = locked;
         });
         on(document, 'fullscreenchange', () => {
@@ -264,7 +281,7 @@ nothonicsFeatures.push((env) => {
             if (!textArea.isConnected) document.body.appendChild(textArea);
             const handle = nextHandle++;
             const state = { handle, canvas, created, keysDown: new Set(), listeners: [], wantLock: false, locked: false,
-                wantFullscreen: false, fullscreen: false, visible: visible !== 0 };
+                skipMotion: false, wantFullscreen: false, fullscreen: false, visible: visible !== 0 };
             canvases.set(handle, state);
             if (!state.visible) canvas.style.display = 'none';
             attach(state);

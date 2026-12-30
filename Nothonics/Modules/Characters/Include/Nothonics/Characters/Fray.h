@@ -141,6 +141,14 @@ public:
     // The blows that have hurt somebody in the last update(), for cameras and whatever else wants to feel them.
     Span<const Strike> landed() const { return m_landed.span(); }
     bool fighting(u32 side) const; // somebody who is awake is after them
+    // For companions who are only there while there is a fight. Whether somebody could come to stand at a place near a
+    // member: there is ground about as high as theirs, room for a body, nobody on it, no wall between the two, and no enemy
+    // of the member within `clear` meters. Puts `at` on the ground.
+    bool roomAt(const FrayMember& near, Vec3& at, f32 clear = 2.2f) const;
+    // A place with room for the index-th of them: behind an eye that looks along `ahead` first, where nobody sees them come
+    // (unseen), else around the member, from behind to the front. allowed: what the game knows of a place (water, a deck).
+    // False: there is none.
+    bool roomNear(const FrayMember& near, u32 index, Vec3 eye, Vec3 ahead, FunctionRef<bool(Vec3)> allowed, Vec3& at, bool& unseen) const;
 
     u32 turns = 2;     // how many attack the same one at a time
     f32 between = 0.4f; // seconds from one of them setting out to the next

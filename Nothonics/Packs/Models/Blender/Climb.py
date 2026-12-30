@@ -97,9 +97,12 @@ def guard(pts, k, z, m='WoodDark', h=1., posts=True, hits=True):
         for a, b in zip(pts, pts[1:]): d = (Vector(b[:2]) - Vector(a[:2])).normalized() * .03; o = Vector((d.y, -d.x)); a_, b_ = Vector(a[:2]), Vector(b[:2]); q = [a_ + o, b_ + o, b_ - o, a_ - o]; P.hit([(*p, z) for p in q], [(*p, z + h) for p in q])
 def arc_(r, a, b, step=22.5): n = max(1, round((b - a) / step)); return [pol(r, a + (b - a) * i / n) for i in range(n + 1)]
 def cone(points, sides, k=None, m='RoofSlate', under='Planks', to=(0, 0, 0), top=(0, 0), thick=.1, a0=0.):
-    """A roof of (radius, height) from the eaves up; seen from below too, as part of the floor k. top: how far its tip is off."""
+    """A roof of (radius, height) from the eaves up; seen from below too. Its underside belongs to the outside like the roof itself: the eaves reach over
+    the walls, and nobody may look through them from the street, also while the rooms are not loaded. k: the floor under it (far away the underside of such a roof is left out). top: how far its tip is off."""
     z0, z1 = points[0][1], points[-1][1]; V = P.d; P.d = {}; turned(points, sides, to, m, a0, soft=sides > 6); O = P.d; P.d = {}
-    with layer('out' if k is None else k): turned([(max(0, r - thick * .4), z - thick) for r, z in points][::-1], sides, to, under, a0, soft=False)
+    with layer('out'):
+        if not (P.far and k not in (None, 'out')): turned([(max(0, r - thick * .4), z - thick) for r, z in points][::-1], sides, to, under, a0, soft=False)
+        if not P.far: turned([(max(0, points[0][0] - thick * .4), z0 - thick), points[0]], sides, to, under, a0, soft=False) # the edge of the eaves, between the two
     I = P.d; P.d = V; bend = lambda v: (lambda t: (v[0] + top[0] * t * t, v[1] + top[1] * t * t, v[2]))(max(0, min(1, (v[2] - z0 - to[2]) / (z1 - z0))))
     for W in (O, I):
         for (m_, s, l), (v, f, u) in W.items(): q = P.d.setdefault((m_, s, l), ([], [], [])); b = len(q[0]); q[0].extend(Vector(bend(p)) for p in v); q[1].extend([b + i for i in g] for g in f); q[2].extend(u)
@@ -187,7 +190,7 @@ def frame(w, h, t, m='StoneRough', out_=.06, ring=.24, depth=None, hits=False):
     if P.far: return
     d = depth or .3
     with layer('out'):
-        n = max(2, round(h / .45)); [box((ring + (.08 if (i + s) % 2 else 0), d, h / n - .012), (s * (w / 2 + ring / 2 + (.04 if (i + s) % 2 else 0)), d / 2 - out_, i * h / n), m=m, wear=.008) for s in (-1, 1) for i in range(n)]; box((w + ring * 2.6, d + .06, .3), (0, d / 2 - out_ - .02, h), m=m, floor=True, wear=.01)
+        n = max(2, round(h / .45)); [box((ring + (.08 if (i + s) % 2 else 0), d, h / n - .012), (s * (w / 2 + ring / 2 + (.04 if (i + s) % 2 else 0)), d / 2 - out_, i * h / n), m=m, floor=i > 0, wear=.008) for s in (-1, 1) for i in range(n)]; box((w + ring * 2.6, d + .06, .3), (0, d / 2 - out_ - .02, h), m=m, floor=True, wear=.01)
 def facing(a): return a - 90 # the turn of furniture that stands at this angle and looks to the middle
 SIZE = {'Barrel': (.35, .35, 1.05), 'Crate': (.54, .46, .9), 'Sacks': (.66, .38, .73), 'Cupboard': (.66, .31, 2.), 'Shelf': (.7, .19, 2.), 'Chest': (.5, .3, .73), 'Washstand': (.35, .23, 1.), 'Bench': (1.01, .25, 1.), 'Stove': (.67, .52, 1.6), 'Desk': (.82, .39, 1.4), 'Broom': (.21, .04, 1.4), 'Table': (.96, .53, .8), 'Brazier': (.39, .37, .9), 'Basket': (.35, .3, .5)} # half width, depth behind its middle, height, of the largest version
 def by_wall(kind, a, z, Ri, c=(0, 0), z_=None):

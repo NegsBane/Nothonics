@@ -8,6 +8,7 @@
 #include <Game/Demo.h>
 #include <Game/DuelDemo.h>
 #include <Game/DungeonDemo.h>
+#include <Game/GalleryDemo.h>
 #include <Game/GravityDemo.h>
 #include <Game/InputDemo.h>
 #include <Game/InterfaceDemo.h>
@@ -44,15 +45,15 @@ nt::Span<const DemoInfo> demos() {
         makeDemoInfo<DungeonDemo>(kGames, "Dungeon", "A knight smashes a dungeon to pieces: crates, vases, walls and machines",
                               "Nearly everything in this dungeon can be smashed. Things lose parts with every blow and go to pieces after a few. Some hold others: a winch holds the chandelier, and gears hold the gate."),
         makeDemoInfo<PartyDemo>(kGames, "Party", "Four friends against goblins, wolves and a dragon",
-                              "The player leads one of four friends; the other three fight by themselves, and a horse waits to be ridden. Whatever comes, comes at all of them."),
+                              "The player leads one of four friends in a camp in a clearing; the other three fight by themselves, and a horse waits to be ridden. Whatever comes, comes at all of them. People and animals are dressed and shaped from the Models pack, and people move as they were recorded."),
         makeDemoInfo<HallsDemo>(kGames, "Halls", "The four friends in a dungeon of cells",
                               "The same four friends in rooms and corridors built from a plan of cells: corridors wide enough for three side by side, and doors for two."),
         makeDemoInfo<TownDemo>(kGames, "Town", "A town of cells, with houses to walk into and a horse",
-                              "A town built from the same kind of plan, with houses to walk into and a horse to ride."),
+                              "A town built from the same kind of plan, with houses to walk into, one of them built as a whole with its rooms and furniture, and a horse to ride."),
         makeDemoInfo<LandDemo>(kGames, "Land", "Open country without an end, in rolling chunks",
-                              "Open country under the sky that goes on as far as the party goes: the land is made around them in chunks, and falls away behind them."),
+                              "Open country under the sky that goes on as far as the party goes: the land is made around them in chunks, and falls away behind them. Birds, deer and hares live in it, and keep away from the fight."),
         makeDemoInfo<BroadsideDemo>(kGames, "Broadside", "Pirates: sail by the wind, aim the cannons, and sink the other ship",
-                              "Two ships and an island. Walk around on your ship, take the wheel, set the sails and man the cannons; the other ship defends itself. Ships float, sail, break, flood and sink."),
+                              "Two ships and an island. Walk around on your ship, take the wheel, set the sails and man the cannons; the other ship defends itself. Ships float, sail, break, flood and sink. They are put together from the planks, masts and fittings of the Models pack."),
         makeDemoInfo<RangerDemo>(kGames, "Ranger", "An archer in an old forest: hit what stands, what swings and what slides",
                               "A ranger with a bow in a clearing of an old forest: targets that stand, swing and slide along, and things to shoot to pieces. Arrows fly in an arc, are moved by the wind, and stay in what they hit."),
         makeDemoInfo<SkywardGame>(kGames, "Skyward", "A small 3D game: collect the crystals of three groups of floating islands",
@@ -65,8 +66,8 @@ nt::Span<const DemoInfo> demos() {
                               "A course of stairs, slopes, moving platforms and things to push, seen over the shoulder or through the eyes."),
         makeDemoInfo<CapesDemo>(kMotion, "Capes", "Capes that fly and stir in the wind: many cuts and designs, or your own",
                               "Somebody with a cape to walk, run and jump around in, or to stand in the wind with. There are many cuts and many things painted on them; drop any picture onto the window to wear it."),
-        makeDemoInfo<BestiaryDemo>(kMotion, "Bestiary", "People, beasts and monsters grown from words",
-                              "People of many kinds and clothes, and animals and monsters. Each of them is grown from a few words that say what it is."),
+        makeDemoInfo<BestiaryDemo>(kMotion, "Bestiary", "People, beasts and monsters, each from a few words",
+                              "People of many kinds and clothes, and animals and monsters. A few words say what each of them is: the Models pack dresses and shapes them by these words, and the engine can grow them from the same words by itself."),
         makeDemoInfo<VehicleDemo>(kMotion, "Vehicle", "Two cars with springs, gears and tires that slide, over ramps and through boxes",
                               "A car on springs with an engine, gears and tires that slide, on a ground with ramps, bumps, cones and boxes."),
         makeDemoInfo<RagdollDemo>(kMotion, "Ragdoll", "People who fall, cloth that catches them, a flag in the wind, and jelly",
@@ -83,6 +84,8 @@ nt::Span<const DemoInfo> demos() {
                               "A level that is made of files alone. While the Sandbox is developed it reads them as they are and shows changes at once. Space throws a crate, R starts over."),
         makeDemoInfo<TerrainDemo>(kWorlds, "Terrain", "An island worn by rain, with grass, trees and the sea: shape it with the mouse",
                               "An island made of noise and worn by rain, with grass, trees and the sea around it. The mouse shapes the ground."),
+        makeDemoInfo<GalleryDemo>(kWorlds, "Gallery", "The models of the asset packs, one by one, to look at from all sides",
+                              "Choose a pack and one of its groups, go through its models and their versions, and look at each from all sides: drag turns the camera, the wheel comes closer, the right button moves, a double click puts the view back. Models has hundreds of kinds from files, from rings to castles, and buildings also with their rooms; Medieval, Seafaring and Nature show what their code builds. A grid and a figure of 1.8 m give the scale. Up and Down choose a model, Left and Right a version, Tab a group; typing finds a name."),
         makeDemoInfo<ParticleDemo>(kWorlds, "Particles", "Fire, smoke, magic, explosions and fireworks, and a fountain on the GPU",
                               "Fire, smoke, magic and explosions made of several emitters each, and fountains and snow of very many particles on the GPU."),
         makeDemoInfo<SpriteDemo>(kWorlds, "Sprites", "Physics in 2D with sprites, tiles, joints, and lamps that throw shadows",

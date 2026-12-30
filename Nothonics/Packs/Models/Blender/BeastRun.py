@@ -1,4 +1,4 @@
-"""Builds and shows in one go: bl.sh BeastRun.py BeastHorse:Horse_1+Horse_2 show:out.png+turn=-120+Beasts/Horse_*  (module:name+name, or module: for all; show: with + between)"""
+"""Builds and shows in one go: bl.sh BeastRun.py AnimalsHorses:Horse_1+Horse_2 show:out.png+turn=-120+Beasts/Horse_*  (module:name+name, or module: for all; show: with + between)"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 import importlib, fnmatch, traceback

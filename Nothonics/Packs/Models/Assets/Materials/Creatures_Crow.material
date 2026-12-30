@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_Crow/Color.jpg",
+  "metalRoughTexture": "Creatures_Crow/ORM.jpg",
+  "normalTexture": "Creatures_Crow/Normal.jpg",
+  "_tintable": true
+}

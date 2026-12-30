@@ -1,0 +1,14 @@
+{
+  "metallic": 0,
+  "roughness": 0.8,
+  "baseColorTexture": "Beasts_HellHound/Color.jpg",
+  "normalTexture": "Beasts_HellHound/Normal.jpg",
+  "emissive": [
+    1,
+    1,
+    1
+  ],
+  "emissiveTexture": "Beasts_HellHound/Emissive.jpg",
+  "emissiveIntensity": 1000,
+  "_tintable": true
+}

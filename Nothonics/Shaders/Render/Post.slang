@@ -207,14 +207,17 @@ void luminanceHistogram(uint3 id : SV_DispatchThreadID) {
 }
 
 groupshared float gWeighted[256];
+groupshared float gCounted[256];
 
-// params: x compensation EV, y adaptation speed, z delta time, w min EV; params2.x max EV
+// params: x compensation EV, y how fast it follows a brighter picture (1/s), z delta time, w min EV;
+// params2: x max EV, y how fast it follows a darker picture (1/s), z how much a bright part counts beyond its share
 [shader("compute")]
 [numthreads(256, 1, 1)]
 void averageExposure(uint3 id : SV_GroupThreadID) {
     const uint i = id.x;
     const uint count = gHistogram[i].load();
     gWeighted[i] = float(count) * float(i);
+    gCounted[i] = float(count);
     gHistogram[i].store(0); // ready for the next frame
     GroupMemoryBarrierWithGroupSync();
     for (uint stride = 128; stride > 0; stride >>= 1) {
@@ -227,13 +230,34 @@ void averageExposure(uint3 id : SV_GroupThreadID) {
         const float meanBin = gWeighted[0] / max(pixels - zero, 1.0);
         const float logLum = (meanBin - 1.0) / 254.0 * kLogLumRange + kMinLogLum;
         const float average = exp2(logLum);
+        // The average above is one of stops: a door to the day in a dark room, a tenth of the picture, hardly moves it,
+        // though it is all that an eye would see. The average of the light itself says how much brighter the bright part
+        // is: where the two are more than a stop apart, the exposure goes some of the way to the bright part. The
+        // brightest fiftieth of the picture is left out: flames, sparks, the sun on metal.
+        const float most = 0.98 * max(pixels - zero, 1.0);
+        float kept = 0.0, light = 0.0;
+        for (uint b = 1; b < 256 && kept < most; ++b) {
+            const float some = min(gCounted[b], most - kept);
+            kept += some;
+            light += some * exp2((float(b) - 1.0) / 254.0 * kLogLumRange + kMinLogLum);
+        }
+        const float contrast = max(log2(max(light / max(kept, 1.0), 1e-9) / max(average, 1e-9)), 0.0);
+        const float metered = log2(average * 100.0 / 12.5) + gPost.params2.z * clamp(contrast - 1.0, 0.0, 3.0);
         // EV100 from the average luminance (calibration K = 12.5), clamped and compensated.
-        const float ev100 = clamp(log2(average * 100.0 / 12.5), gPost.params.w, gPost.params2.x) - gPost.params.x;
-        const float target = 1.0 / (1.2 * exp2(ev100));
+        const float ev100 = clamp(metered, gPost.params.w, gPost.params2.x) - gPost.params.x;
+        // Like an eye, and in stops: a multiplier that goes evenly from a dark room's to a sunny day's, a thousand times
+        // smaller, is still far too large after most of the way. Fast to a brighter picture, slowly to a darker one. What
+        // is more than a stop off comes faster, as a pupil moves: nothing stays white or black for long.
         const float previous = gExposureOut[0];
-        const float adapted = previous > 0.0 ? previous + (target - previous) * (1.0 - exp(-gPost.params.z * gPost.params.y)) : target;
-        gExposureOut[0] = adapted;
+        float ev = ev100;
+        if (previous > 0.0) {
+            const float before = -log2(1.2 * previous);
+            const float rate = (ev100 > before ? gPost.params.y : gPost.params2.y) * (1.0 + 0.5 * max(abs(ev100 - before) - 1.0, 0.0));
+            ev = before + (ev100 - before) * (1.0 - exp(-gPost.params.z * rate));
+        }
+        gExposureOut[0] = 1.0 / (1.2 * exp2(ev));
         gExposureOut[1] = average;
+        gExposureOut[2] = contrast;
     }
 }
 

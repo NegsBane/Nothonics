@@ -4,7 +4,6 @@
 #include <Nothonics/Core/Number.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Packs/Basics/Sounds.h>
-#include <Nothonics/Packs/Nature/Plants.h>
 #include <Nothonics/Terrain/Generation.h>
 
 namespace sandbox {
@@ -38,10 +37,13 @@ bool BroadsideDemo::build() {
     setSun(0.62f, 2.2f, 100000.0f, 0xFFF1DC);
     buildSea();
     buildIsland();
-    if (!m_kit.make(engine())) return false;
-    makeSailor(engine(), Sailor::Pirate, m_pirate);
-    makeSailor(engine(), Sailor::Officer, m_officer);
-    makeSailor(engine(), Sailor::Deckhand, m_deckhand);
+    // The ship is put together from the models of the Models pack: its files take a moment, see frame()
+    if (!m_kit.make(engine(), &models())) return false;
+    const struct {
+        Sailor who;
+        characters::PersonKit* kit;
+    } crew[] = {{Sailor::Pirate, &m_pirate}, {Sailor::Officer, &m_officer}, {Sailor::Deckhand, &m_deckhand}};
+    for (u32 i = 0; i < 3; ++i) wardrobe().dress(sailorLook(crew[i].who), 7 + i, *crew[i].kit), addSailorGear(engine(), crew[i].who, *crew[i].kit);
 
     input::InputContext& c = controls();
     m_move = &c.addAction("walk", input::ActionType::Vector2);
@@ -64,7 +66,9 @@ bool BroadsideDemo::build() {
     m_follow.shoulder = {0.35f, 0, 0};
     u32* const parts[] = {&m_looks[0].wood, &m_looks[0].paint, &m_looks[0].sails, &m_looks[0].flag, &m_looks[0].cannons, &m_looks[0].figure, &m_looks[0].finish};
     for (u32 i = 0; i < gLook.get().size() && i < 7; ++i) *parts[i] = static_cast<u32>(gLook.get()[i] - '0');
-    newGame();
+    look = Transform{{6.0f, 9.0f, 24.0f}, about(kUp, 0.25f) * about({1, 0, 0}, -0.3f), Vec3{1.0f}}; // the sea, until the ships are there
+    m_ready = m_kit.update();
+    if (m_ready) newGame();
     captureMouse(true);
     return true;
 }
@@ -127,24 +131,21 @@ void BroadsideDemo::buildIsland() {
     world().create(LocalTransform{}, move(surface));
     block({0, kSeabed - 1.6f, 0}, {2600.0f, 2.0f, 2600.0f}, paint(0xBCA878, 0.95f)); // the sea goes on
 
-    // Palms along the beach, woods behind them
-    render::MeshId palms[4];
-    for (u32 i = 0; i < 4; ++i) palms[i] = engine().scene().addMesh(packs::nature::makePalm(i + 1));
-    const render::MeshId oak = engine().scene().addMesh(packs::nature::makeTree(packs::nature::Tree::Oak));
-    render::MaterialDesc leaves;
-    leaves.baseColor = colorFromHex(0x5C8A34), leaves.roughness = 0.7f, leaves.doubleSided = true;
-    const render::MaterialId fronds = engine().scene().addMaterial(leaves), trunk = paint(0x8A7358, 0.95f), nut = paint(0x5A3C22, 0.8f), bark = paint(0x5B4330, 0.9f), crown = paint(0x4C7A33, 0.9f);
+    // Palms along the beach, woods behind them: models of the Models pack, which shows simpler ones from afar. Nobody walks
+    // there, so nothing collides
+    static constexpr const char* kWoods[] = {"Trees/Oak", "Trees/Beech", "Trees/Cedar", "Trees/Oak"};
+    packs::models::Wish wish;
+    wish.collides = false;
+    models().farFrom = 110.0f;
     Pcg32 random(31);
     u32 count = 0;
     for (u32 i = 0; i < 6000 && count < 260; ++i) {
         const f32 a = random.nextFloat() * kTwoPi, r = 125.0f * sqrt(random.nextFloat()), x = kIsland.x + cos(a) * r, z = kIsland.y + sin(a) * r, y = m_field.sample(x, z);
         const bool palm = y < 5.5f;
         if (y < 1.1f || y > 30.0f || m_field.slope(x, z) > 0.6f || random.nextFloat() > (palm ? 0.45f : 0.6f)) continue;
-        const f32 size = palm ? 0.85f + 0.4f * random.nextFloat() : 0.9f + 0.8f * random.nextFloat();
-        MeshRenderer look_(palm ? palms[random.nextU32() % 4] : oak, palm ? trunk : bark);
-        if (palm) look_.materials.push(fronds), look_.materials.push(nut);
-        else look_.materials.push(crown);
-        world().create(LocalTransform{Transform{{x, y - 0.1f, z}, about(kUp, random.nextFloat() * kTwoPi), Vec3{size}}}, move(look_));
+        const f32 size = palm ? 0.85f + 0.4f * random.nextFloat() : 0.8f + 0.5f * random.nextFloat();
+        const u32 luck = random.nextU32();
+        models().place(palm ? "Trees/Palm" : kWoods[luck % 4], luck, Transform{{x, y - 0.1f, z}, about(kUp, random.nextFloat() * kTwoPi), Vec3{size}}, wish);
         ++count;
     }
 }
@@ -315,6 +316,7 @@ void BroadsideDemo::hands(f32 dt) {
 }
 
 void BroadsideDemo::step(f32 dt) {
+    if (!m_ready) return;
     // The wind turns, and nobody knows where to
     const f32 t = static_cast<f32>(engine().forceFields().time);
     const f32 yaw = m_windYaw + (m_shifts ? 0.5f * sin(t * 0.021f) + 0.25f * sin(t * 0.047f + 1.0f) : 0.0f);
@@ -335,6 +337,12 @@ void BroadsideDemo::step(f32 dt) {
 }
 
 void BroadsideDemo::frame(f32 dt) {
+    if (!m_ready) {
+        if (!m_kit.update()) return;
+        m_ready = true;
+        newGame();
+    }
+    seenFrom = m_player.feet();
     if (m_again->pressed()) newGame();
     WaterSurface* const water = world().getMut<WaterSurface>(m_water);
     const Vec3 to = wayOf(m_windYaw);
@@ -383,6 +391,7 @@ void BroadsideDemo::frame(f32 dt) {
 }
 
 void BroadsideDemo::follow(f32 dt) {
+    if (!m_ready) return;
     const Transform shown = engine().shownTransform(m_ships[0].entity);
     const f32 yaw = yawOf(shown.rotation.rotate({0, 0, -1}));
     // Turns along with the ship
@@ -478,6 +487,7 @@ void BroadsideDemo::hold(Person& person, animation::Pose& pose, Span<Transform>,
 // --- What is written ----------------------------------------------------------------------------------------------------------------
 
 void BroadsideDemo::overlay(ui::Context& ui) {
+    if (!m_ready) return;
     const Vec2 screen = screenSize();
     const f32 u = screen.y / 1080.0f;
     ui::DrawList& list = ui.background();
@@ -641,6 +651,7 @@ void BroadsideDemo::hole() {
 }
 
 void BroadsideDemo::widgets(ui::Context& ui) {
+    if (!m_ready) return ui.label("The ships are being fitted out");
     if (ui.primaryButton("Start again (R)")) newGame();
     ui.slider("Waves", m_waves, 0.0f, 1.6f, "%.2f m");
     ui.slider("Their variety", m_variation, 0.0f, 1.0f, "%.1f");

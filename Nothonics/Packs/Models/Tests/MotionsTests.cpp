@@ -123,6 +123,129 @@ NT_TEST(Motions, AHeldBlowIsAStepAndBack) {
     NT_EXPECT_NEAR(model[kHips].translation.y, stands, 0.02f);
 }
 
+// In the water: whoever goes somewhere lies flat along the way, legs behind the body and beating in turn, quicker when
+// they are faster; whoever stays treads it upright; and on the ground again they stand as before
+NT_TEST(Motions, ASwimmerLiesFlatAndKicks) {
+    MotionSet set;
+    NT_REQUIRE(motions(set));
+    const animation::Skeleton skeleton = makeHumanSkeleton();
+    animation::Pose pose;
+    Transform model[kJointCount];
+    constexpr f32 kDt = 1.0f / 60.0f;
+    Walker walker;
+    walker.use(set);
+    NT_REQUIRE(walker.swims());
+    Vec3 at{};
+    walker.reset(at, 0.0f);
+    const auto step = [&](Vec3 speed, bool wet) {
+        at += speed * kDt;
+        walker.settings.swim = wet ? 1.0f : 0.0f;
+        walker.update(kDt, at, 0.0f, speed, [](Vec3) { return 0.0f; }, !wet);
+        walker.pose(skeleton, pose, model);
+    };
+    for (u32 i = 0; i < 60; ++i) step({}, false);
+    const f32 stands = model[kHips].translation.y;
+    // How often the legs change places in three seconds at a speed, after a second to get there
+    const auto swim = [&](f32 speed, f32& upright, f32& behind, f32& apart) {
+        u32 beats = 0;
+        bool leftHigher = false;
+        upright = behind = apart = 0.0f;
+        for (u32 i = 0; i < 240; ++i) {
+            step({0, 0, -speed}, true);
+            if (i < 60) continue;
+            const Vec3 spine = normalize(model[kChest].translation - model[kHips].translation);
+            const Vec3 left = model[kAnkleL].translation - model[kHips].translation, right = model[kAnkleR].translation - model[kHips].translation;
+            upright = max(upright, abs(spine.y)), behind += min(left.z, right.z) / 180.0f, apart = max(apart, abs(left.y - right.y));
+            if (abs(left.y - right.y) > 0.03f && (left.y > right.y) != leftHigher) leftHigher = !leftHigher, ++beats;
+        }
+        return beats;
+    };
+    f32 upright, behind, apart, fastUpright, fastBehind, fastApart;
+    const u32 slow = swim(1.0f, upright, behind, apart), fast = swim(2.6f, fastUpright, fastBehind, fastApart);
+    NT_LOG_INFO("Motions", "a swimmer at 1 and 2.6 m/s: the back rises %.2f and %.2f of its length, ankles %.2f and %.2f m behind the hips, up to %.2f and %.2f m apart in height, %u and %u beats in 3 s", static_cast<f64>(upright), static_cast<f64>(fastUpright), static_cast<f64>(behind), static_cast<f64>(fastBehind), static_cast<f64>(apart), static_cast<f64>(fastApart), slow, fast);
+    NT_EXPECT(walker.lies() > 0.95f);
+    NT_EXPECT(upright < 0.4f && fastUpright < 0.4f);  // flat
+    NT_EXPECT(behind > 0.55f && fastBehind > 0.55f); // legs in line with the body, not hanging
+    NT_EXPECT(apart > 0.08f && fastApart > 0.08f);   // they beat
+    NT_EXPECT(slow >= 6 && fast > slow + 3);         // as quick as they are fast
+    NT_EXPECT(model[kHips].translation.y > stands + 0.2f); // up at the surface
+    // Staying: upright, legs below
+    for (u32 i = 0; i < 150; ++i) step({}, true);
+    NT_EXPECT(walker.lies() < 0.05f);
+    NT_EXPECT(normalize(model[kChest].translation - model[kHips].translation).y > 0.9f);
+    NT_EXPECT(model[kAnkleL].translation.y < model[kHips].translation.y - 0.5f);
+    for (u32 i = 0; i < 90; ++i) step({}, false);
+    NT_EXPECT_NEAR(model[kHips].translation.y, stands, 0.03f);
+    NT_EXPECT(model[kAnkleL].translation.y < kAnkleHeight + 0.03f);
+}
+
+// Work that was recorded: they turn to it, bend down to the ground for it, and stand as before when it is done. A clip
+// that goes round is done as often as asked. Going somewhere ends it at once
+NT_TEST(Motions, WorkIsDoneAndEndsWhenTheyGo) {
+    struct Rules final : FrayRules {
+        f32 worth(const Strike&) override { return 0.0f; }
+        void falls(FrayMember&, const Strike&) override {}
+    } rules;
+    MotionSet set;
+    NT_REQUIRE(motions(set));
+    runtime::Engine engine;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)));
+    {
+        engine.world().create(runtime::LocalTransform{Transform::fromTranslation({0, -0.5f, 0})}, runtime::Collider{physics::Shape::makeBox({40, 0.5f, 40}), {}, {}, false});
+        PersonKit kit;
+        kit.make(engine, {});
+        kit.motions = &set;
+        Fray fray;
+        fray.create(engine, rules, 3);
+        Leader leader;
+        leader.create(engine, fray);
+        Fighter hero;
+        hero.create(engine, kit, Arms{}, {0, 0.05f, 0}, 0.0f);
+        leader.lead(fray.add(hero, 0));
+        const auto run = [&](f32 seconds, FunctionRef<void()> each) {
+            for (u32 i = 0; i < static_cast<u32>(seconds * 60.0f); ++i) {
+                leader.update(1.0f / 60.0f), fray.update(1.0f / 60.0f);
+                leader.step(1.0f / 60.0f), fray.step(1.0f / 60.0f);
+                engine.update(1.0 / 60.0);
+                fray.late();
+                each();
+            }
+        };
+        run(2.5f, [] {}); // until the arms hang, with nobody to fight
+        NT_EXPECT(hero.person.walks() && !hero.works());
+        const f32 stands = hero.person.joints()[kHead].translation.y;
+        NT_EXPECT(!hero.work("No_Such_Clip", 0.0f));
+        // Picking something up from the ground, turned to the left for it
+        NT_REQUIRE(hero.work("Farm_Harvest", kHalfPi));
+        f32 lowest = stands;
+        run(1.3f, [&] { lowest = min(lowest, hero.person.joints()[kHead].translation.y); });
+        NT_EXPECT(hero.works());
+        NT_EXPECT(lowest < stands - 0.4f);
+        NT_EXPECT_NEAR(hero.person.yaw, kHalfPi, 0.1f);
+        run(set.seconds(set.find("Farm_Harvest")), [] {});
+        NT_EXPECT(!hero.works());
+        NT_EXPECT_NEAR(hero.person.joints()[kHead].translation.y, stands, 0.04f);
+        // Felling: twice round, then it is over by itself
+        const f32 round = set.seconds(set.find("TreeChopping_Loop"));
+        NT_REQUIRE(hero.work("TreeChopping_Loop", kHalfPi, 2.0f));
+        run(2.0f * round - 0.5f, [] {});
+        NT_EXPECT(hero.works());
+        run(1.0f, [] {});
+        NT_EXPECT(!hero.works() && !hero.person.motion.acts());
+        // Going somewhere ends it
+        NT_REQUIRE(hero.work("Fixing_Kneeling", kHalfPi));
+        run(1.0f, [] {});
+        NT_EXPECT(hero.works());
+        leader.wish.move = {0, 1};
+        run(0.6f, [] {});
+        NT_EXPECT(!hero.works() && !hero.person.motion.acts());
+        NT_EXPECT(length(hero.person.velocity()) > 1.0f);
+        hero.destroy();
+        fray.clear();
+    }
+    engine.shutdown();
+}
+
 // People who move as recorded fight as the others do: three blows in a row land, with a step into each
 NT_TEST(Motions, BlowsOfThoseWhoWalkAsRecordedLand) {
     struct Rules final : FrayRules {

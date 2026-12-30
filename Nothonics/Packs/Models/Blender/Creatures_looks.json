@@ -24,6 +24,7 @@
 "Catfish": {"rig":"catfish","roles":"fish","colors":[{"coat":"#5a5a3a","light":"#a8a080","eyes":"#e8d040","accent":"#3a3a24","glow":"#b8ff9a"}]},
 "Angler": {"rig":"angler","roles":"fish","colors":[{"coat":"#3a3a4a","light":"#6a5a5a","eyes":"#e8f0ff","accent":"#3a2a1a","glow":"#b8ff9a"}]},
 "Whale": {"rig":"whale","roles":"fish","colors":[{"coat":"#5a6a78","light":"#c8d0d8","eyes":"#9ad7ff","accent":"#3a2a1a","glow":"#b8ff9a"},{"coat":"#e0e4e8","light":"#e0e4e8","eyes":"#9ad7ff","accent":"#3a2a1a","glow":"#b8ff9a"}]},
+"GhostWhale": {"rig":"whale","roles":"fish","colors":[{"coat":"#e0e4e8","light":"#e0e4e8","eyes":"#9ad7ff","accent":"#3a2a1a","glow":"#b8ff9a"}]},
 "Dolphin": {"rig":"catfish","roles":"fish","colors":[{"coat":"#e8a0b0","light":"#f8d8e0","eyes":"#1a1414","accent":"#3a2a1a","glow":"#b8ff9a"},{"coat":"#4a5a6a","light":"#d8dce0","eyes":"#1a1414","accent":"#3a3a48","glow":"#b8ff9a"},{"coat":"#9a9aa8","light":"#d8dce0","eyes":"#1a1414","accent":"#3a3a48","glow":"#b8ff9a"}]},
 "Ray": {"rig":"ray","roles":"fish","colors":[{"coat":"#8a6a4a","light":"#d8c0a0","eyes":"#e8c040","accent":"#3a2a1a","glow":"#b8ff9a"}]},
 "Makara": {"rig":"catfish","roles":"fish","colors":[{"coat":"#3a8a7a","light":"#d8c890","eyes":"#f4c430","accent":"#d4a72c","glow":"#b8ff9a"}]},

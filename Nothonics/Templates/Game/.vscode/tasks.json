@@ -1,5 +1,9 @@
 {
   "version": "2.0.0",
+  // Windows PowerShell 5.1, the default shell on many machines, does not know "&&"; cmd does.
+  "windows": {
+    "options": { "shell": { "executable": "cmd.exe", "args": ["/d", "/c"] } }
+  },
   "tasks": [
     {
       "label": "Build (Debug)",

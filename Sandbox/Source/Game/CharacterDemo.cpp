@@ -22,7 +22,9 @@ bool CharacterDemo::build() {
     free = false;
     ground(70.0f);
     buildCourse();
-    m_kit.make(engine(), {});
+    characters::FolkLook walker;
+    walker.main = 0x5F86B8, walker.trim = 0x34506E, walker.legs = 0x4A4238, walker.fists = false;
+    wardrobe().dress(walker, 51, m_kit);
     m_person.create(engine(), m_kit, kStart, 0.0f);
 
     input::InputContext& c = controls();

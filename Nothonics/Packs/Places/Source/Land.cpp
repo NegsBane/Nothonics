@@ -19,7 +19,6 @@ constexpr f32 kGoes = 64.0f;  // it goes along in steps of this many meters
 constexpr f32 kLowest = -14.0f, kHighest = 100.0f;
 constexpr i32 kBlock = 4; // tiles
 constexpr f32 kPierHalf = 1.35f; // of its width, to walk on
-constexpr f32 kSeaLevel = -0.1f;
 constexpr f32 kTreeLine = 38.0f; // m: higher up there are no trees
 // What the ground is of
 enum Layer : u32 { Meadow, DryGrass, Woods, Dirt, Sand, Stone, White, Bog, kLayers };
@@ -35,7 +34,6 @@ struct Mixture {
 };
 constexpr Mixture kMixtures[] = {{Sand, Stone, 0.25f}, {Sand, DryGrass, 0.15f}, {Meadow, DryGrass, 0.4f}, {Woods, Meadow, 0.4f}, {DryGrass, Meadow, 0.5f}, {Stone, DryGrass, 0.45f}, {Sand, Dirt, 0.15f}, {Bog, Meadow, 0.35f}, {White, DryGrass, 0.25f}};
 constexpr f32 kNear = 105.0f, kFar = 290.0f; // where everything grows, and where there are trees at all
-constexpr i32 kWays[8][2] = {{0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}};
 struct Nature {
     const char* name;
     u32 light, dark; // sRGB
@@ -48,11 +46,6 @@ constexpr Nature kNatures[] = {{"ocean", 0x8F8A6A, 0x6C6A54, 0.5f, -5.0f, 0}, {"
 const Nature& natureOf(Biome biome) { return kNatures[static_cast<u32>(biome)]; }
 i32 below(f32 v) { return static_cast<i32>(floor(v)); }
 i32 floorDiv(i32 a, i32 b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
-u32 luckAt(i32 x, i32 y, u32 seed) {
-    u32 h = static_cast<u32>(x) * 73856093u ^ static_cast<u32>(y) * 19349663u ^ seed * 83492791u;
-    h ^= h >> 13, h *= 0x5BD1E995u, h ^= h >> 15;
-    return h;
-}
 const terrain::NoiseLayer kHills{.frequency = 1.0f / 62.0f, .amplitude = 1.0f, .octaves = 3, .seed = 21}, kSpots{.frequency = 1.0f / 14.0f, .amplitude = 1.0f, .octaves = 2, .seed = 5};
 } // namespace
 
@@ -66,8 +59,9 @@ Biome biomeNamed(StringView name) {
 void Land::tileAt(Vec3 place, i32& x, i32& y) { x = below(place.x / kTile), y = below(place.z / kTile); }
 
 Land::Chunk* Land::chunk(i32 x, i32 y) const {
+    if (m_last && m_last->x == x && m_last->y == y) return m_last;
     for (const UniquePtr<Chunk>& c : m_chunks) {
-        if (c->x == x && c->y == y) return const_cast<Chunk*>(c.get());
+        if (c->x == x && c->y == y) return m_last = const_cast<Chunk*>(c.get());
     }
     return nullptr;
 }
@@ -160,14 +154,28 @@ f32 Land::height(f32 x, f32 z) const {
         const auto h = [&](u32 a, u32 b) { return c->heights[b * kSamples + a]; };
         return lerp(lerp(h(ix, iz), h(ix + 1, iz), fx), lerp(h(ix, iz + 1), h(ix + 1, iz + 1), fx), fz);
     }
-    // Level ground around the middle of a tile where something stands: it has a door
-    if (const LandTile* const t = tile(below(x / kTile), below(z / kTile)); t && t->cell && !t->river) {
-        const i32 tx = below(x / kTile), tz = below(z / kTile);
-        const f32 off = length(Vec2{x - (static_cast<f32>(tx) + 0.5f) * kTile, z - (static_cast<f32>(tz) + 0.5f) * kTile});
-        if (off < 7.8f) return lerp(level(tx, tz), plain(x, z), smoothstep(5.6f, 7.8f, off));
-    }
-    const f32 river = line(x, z, true), road = line(x, z, false), calm = min(smoothstep(3.0f, 13.0f, river), smoothstep(2.0f, 10.0f, road));
-    return plain(x, z) + rough(x, z) * (terrain::evaluateLayer(kHills, {x, z}) - 0.4f) * calm - 1.5f * (1.0f - smoothstep(1.2f, 5.0f, river));
+    return ground(x, z);
+}
+
+// The country as its tiles have it: hills with bumps, level ground under what stands somewhere, and the beds of rivers
+f32 Land::ground(f32 x, f32 z, Flow* told) const {
+    const Flow river = flow(x, z);
+    if (told) *told = river;
+    const f32 road = line(x, z, false), calm = min(smoothstep(3.0f, 13.0f, river.far), smoothstep(2.0f, 10.0f, road));
+    f32 level = 0.0f;
+    const f32 flat = pad(x, z, level);
+    const f32 open = lerp(plain(x, z) + rough(x, z) * (terrain::evaluateLayer(kHills, {x, z}) - 0.4f) * calm, level, flat);
+    // A river is cut to its water, whatever the ground is like: a bed below it, a bank that begins above it, and where the
+    // ground beside it is lower, a dike. (The sea has no banks.) Banks are not as straight as a map has them.
+    const f32 far = max(river.far + terrain::evaluateLayer(kSpots, {x + 300.0f, z}) - 0.5f, 0.0f);
+    if (far >= 9.5f) return open;
+    const f32 water = max(river.level, kSeaLevel - 0.15f); // (where a river has gone down under the sea, that is the water)
+    const f32 bank = water + kRiverLip, bed = bank - (kRiverBed + kRiverLip) * (1.0f - smoothstep(1.0f, 4.4f, far));
+    const f32 dike = smoothstep(2.5f, 4.4f, far) * (1.0f - smoothstep(7.6f, 9.5f, far)) * smoothstep(kSeaLevel - 0.45f, kSeaLevel - 0.3f, river.level);
+    const f32 beside = lerp(open, max(open, bank), dike);
+    // What stands on the bank has its level ground up to the bank's edge, like a quay
+    const f32 out = max(smoothstep(4.0f, 6.5f, far), flat * smoothstep(4.4f, 4.9f, far));
+    return min(beside, lerp(bed, beside, out));
 }
 
 // The layers of a chunk, for each of its heights
@@ -201,7 +209,7 @@ void Land::paint(Chunk& c) const {
             toward(Stone, stony * smoothstep(0.09f, 0.2f, steep));
             // Less where it is steep, on roads and beside rivers
             toward(White, m_snow * white * (0.8f + 0.2f * light) * (1.0f - 0.8f * smoothstep(0.12f, 0.3f, steep)));
-            toward(Dirt, (0.8f - 0.35f * m_snow) * (1.0f - smoothstep(3.4f, 6.2f, line(x, z, true))));
+            toward(Dirt, (0.8f - 0.35f * m_snow) * (1.0f - smoothstep(3.4f, 6.2f, static_cast<f32>(c.shore[iz * kSamples + ix]) * 0.125f)));
             toward(Dirt, (1.0f - 0.3f * m_snow) * (1.0f - smoothstep(1.5f, 3.4f, line(x, z, false))));
             u32 left = 255, largest = 0;
             u8* const to = c.layers.data() + (iz * kSamples + ix) * kLayers;
@@ -291,7 +299,8 @@ void Land::clear() {
     }
     m_homes.clear();
     m_cover.clear();
-    m_chunks.clear(), m_blocks.clear(), m_asked.clear(), m_open.clear();
+    m_chunks.clear(), m_blocks.clear(), m_asked.clear(), m_open.clear(), m_last = nullptr;
+    forget();
     if (!m_sea.isNull()) m_engine->world().destroyRecursive(m_sea), m_sea = {};
     if (!m_ground.isNull()) m_engine->world().destroyRecursive(m_ground), m_ground = {};
 }
@@ -308,17 +317,24 @@ void Land::give(i32 x, i32 y, Span<const LandTile> tiles) {
     if (!c) m_chunks.push(makeUnique<Chunk>()), c = m_chunks.back().get(), c->x = x, c->y = y;
     for (u32 i = 0; i < min(static_cast<u32>(tiles.size()), static_cast<u32>(kLandChunk * kLandChunk)); ++i) c->tiles[i] = tiles[i];
     for (f32& level : c->levels) level = kUnknown;
+    forget();
     if (c->shown) hide(*c);
 }
 void Land::put(i32 x, i32 y, u32 cell) {
     LandTile* const t = const_cast<LandTile*>(tile(x, y));
     if (!t || t->cell == cell) return;
     t->cell = static_cast<u8>(cell);
+    forget();
     m_cover.renew(middle(x, y), kTile);
-    // Its trees and its ground are made again
-    if (Chunk* const c = chunk(floorDiv(x, kLandChunk), floorDiv(y, kLandChunk)); c->shown) hide(*c);
+    // Its trees and its ground are made again: the ground as far around as it is leveled for what stands there
+    for (i32 dy = -3; dy <= 3; dy += 3) {
+        for (i32 dx = -3; dx <= 3; dx += 3) {
+            if (Chunk* const c = chunk(floorDiv(x + dx, kLandChunk), floorDiv(y + dy, kLandChunk)); c && c->shown) hide(*c);
+        }
+    }
     for (u32 i = m_blocks.size(); i-- > 0;) {
-        if (m_blocks[i]->x != floorDiv(x, kBlock) || m_blocks[i]->y != floorDiv(y, kBlock)) continue;
+        const i32 bx = m_blocks[i]->x, by = m_blocks[i]->y;
+        if (bx < floorDiv(x - 2, kBlock) || bx > floorDiv(x + 2, kBlock) || by < floorDiv(y - 2, kBlock) || by > floorDiv(y + 2, kBlock)) continue; // trees beside it stand on that ground too
         for (const Entity e : m_blocks[i]->entities) m_engine->world().destroyRecursive(e);
         m_blocks[i] = move(m_blocks.back()), m_blocks.pop();
     }
@@ -374,20 +390,6 @@ bool Land::harbor(Vec3 near, Vec3& at, f32& yaw, i32 far) const {
         }
         if (free > most) most = free, yaw = atan2(-static_cast<f32>(kWays[k][0]), -static_cast<f32>(kWays[k][1]));
     }
-    return true;
-}
-
-bool Land::before(Vec3 place, Vec3& at, f32& yaw) const {
-    i32 x, y;
-    tileAt(place, x, y);
-    const LandTile* const t = tile(x, y);
-    if (!t || !t->cell) return false;
-    yaw = 0.0f; // as it was built: looking to the road that leads there, or to the south
-    for (u32 k = 0; k < 8; ++k) yaw = t->road >> k & 1 ? atan2(static_cast<f32>(kWays[k][0]), static_cast<f32>(kWays[k][1])) : yaw;
-    const u32 luck = luckAt(x, y, 4), kind = m_kit->kindFor(t->cell, luck);
-    const f32 front = kind == models::kNoKind ? 2.0f : models::boundsOf(kind, models::versionBy(kind, luck)).max.z;
-    const Vec3 middle = this->middle(x, y);
-    at = on(middle.x + sin(yaw) * (front + 3.0f), middle.z + cos(yaw) * (front + 3.0f)); // room for a party behind its leader
     return true;
 }
 
@@ -530,7 +532,7 @@ void Land::buildPier(Chunk& c, i32 townX, i32 townY) {
         i32 tx, ty;
         tileAt(at, tx, ty);
         const LandTile* const t = tile(tx, ty);
-        if (!t || t->cell || t->biome == Biome::Ocean || line(at.x, at.z, true) < 9.0f || line(at.x, at.z, false) < 7.0f) continue;
+        if (!t || t->cell || t->biome == Biome::Ocean || flow(at.x, at.z).far < 9.0f || line(at.x, at.z, false) < 7.0f) continue;
         f32 low = ground(at).y, high = low;
         for (u32 i = 0; i < 8; ++i) {
             const Vec3 edge = ground(at + Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(i) * kPi * 0.25f).rotate({0, 0, 3.8f}));
@@ -580,6 +582,11 @@ void Land::hide(Chunk& c) {
         e = {};
     };
     drop(c.ground), drop(c.water);
+    for (Chunk::Foot& foot : c.feet) {
+        drop(foot.entity);
+        if (foot.mesh != render::kInvalidMesh) m_engine->scene().meshes().remove(foot.mesh);
+    }
+    c.feet.clear();
     for (Entity& e : c.stays) drop(e);
     for (Entity& e : c.rims) drop(e);
     for (const u32 home : c.homes) m_homes.remove(home);
@@ -593,53 +600,56 @@ void Land::hide(Chunk& c) {
 void Land::show(Chunk& c) {
     ecs::World& world = m_engine->world();
     const Vec3 corner{static_cast<f32>(c.x) * kChunkSize, 0, static_cast<f32>(c.y) * kChunkSize};
-    c.heights.resize(kSamples * kSamples);
+    c.heights.resize(kSamples * kSamples), c.shore.resize(kSamples * kSamples);
+    Array<f32> waters; // how high the river stands at each height that is near one
+    waters.resize(kSamples * kSamples);
     const auto at = [&](u32 x, u32 z) { return Vec2{corner.x + static_cast<f32>(x) * kStep, corner.z + static_cast<f32>(z) * kStep}; };
     for (u32 z = 0; z < kSamples; ++z) {
         for (u32 x = 0; x < kSamples; ++x) {
             const Vec2 p = at(x, z);
-            c.heights[z * kSamples + x] = height(p.x, p.y);
+            Flow river;
+            c.heights[z * kSamples + x] = ground(p.x, p.y, &river);
+            c.shore[z * kSamples + x] = static_cast<u8>(min(river.far * 8.0f, 255.0f));
+            waters[z * kSamples + x] = river.far < kRiverKnows ? river.level : kUnknown;
         }
     }
     c.waterMesh = render::kInvalidMesh;
-    Collider ground{physics::Shape::makeHeightfield(c.heights.data(), kSamples, kSamples, kStep), {}, {}, false};
-    c.ground = world.create(LocalTransform{Transform::fromTranslation(corner)}, ground);
+    Collider solid{physics::Shape::makeHeightfield(c.heights.data(), kSamples, kSamples, kStep), {}, {}, false};
+    c.ground = world.create(LocalTransform{Transform::fromTranslation(corner)}, solid);
+    c.shown = true; // from here on height() reads these samples
 
     const i32 x0 = c.x * kLandChunk, y0 = c.y * kLandChunk;
     if (!m_engine->headless()) {
         render::Scene& scene = m_engine->scene();
         paint(c);
 
-        // Rivers: ribbons between the middles of the tiles, a little below their banks
+        // Rivers: one sheet over all the heights near them, as high as flow() has the water there. It has no pieces that
+        // could lie over each other, it meets that of the next chunk point for point, and its rim is under the banks,
+        // which the ground has above the water: what is seen as the water's edge is where the ground comes out of it.
         geometry::Mesh water;
-        for (i32 ty = 0; ty < kLandChunk; ++ty) {
-            for (i32 tx = 0; tx < kLandChunk; ++tx) {
-                const LandTile& t = c.tiles[ty * kLandChunk + tx];
-                if (!t.river || t.biome == Biome::Ocean) continue;
-                const Vec2 middle{(static_cast<f32>(x0 + tx) + 0.5f) * kTile, (static_cast<f32>(y0 + ty) + 0.5f) * kTile};
-                for (u32 k = 0; k < 8; ++k) {
-                    if (!(t.river >> k & 1)) continue;
-                    const Vec2 way = Vec2{static_cast<f32>(kWays[k][0]), static_cast<f32>(kWays[k][1])} * (kTile * 0.5f), side = normalize(Vec2{-way.y, way.x}) * 4.6f;
-                    constexpr u32 kPieces = 4;
-                    const u32 first = water.positions.size();
-                    for (u32 i = 0; i <= kPieces; ++i) {
-                        const Vec2 p = middle + way * (static_cast<f32>(i) / kPieces * 1.04f - 0.04f);
-                        const f32 h = plain(p.x, p.y) - 0.62f;
-                        for (u32 s = 0; s < 2; ++s) {
-                            const Vec2 q = p + side * (s ? 1.0f : -1.0f) - Vec2{corner.x, corner.z};
-                            water.positions.push(Vec3{q.x, h, q.y}), water.normals.push(Vec3{0, 1, 0}), water.uvs.push(q * 0.1f), water.tangents.push(Vec4{1, 0, 0, -1});
-                        }
-                        if (i > 0) {
-                            const u32 b = first + i * 2;
-                            water.indices.pushAll(b - 2, b - 1, b), water.indices.pushAll(b - 1, b + 1, b);
-                            const Vec3 up = cross(water.positions[b - 1] - water.positions[b - 2], water.positions[b] - water.positions[b - 2]);
-                            if (up.y < 0.0f) {
-                                const u32 n = water.indices.size();
-                                swap(water.indices[n - 5], water.indices[n - 4]), swap(water.indices[n - 2], water.indices[n - 1]);
-                            }
-                        }
-                    }
-                }
+        Array<u32> points;
+        points.resize(kSamples * kSamples);
+        for (u32& p : points) p = ~0u;
+        const auto point = [&](u32 x, u32 z) {
+            u32& p = points[z * kSamples + x];
+            if (p != ~0u) return p;
+            const f32 here = waters[z * kSamples + x];
+            const auto high = [&](u32 a, u32 b) { return waters[b * kSamples + a] == kUnknown ? here : waters[b * kSamples + a]; };
+            const u32 l = x ? x - 1 : 0, r = min(x + 1, kSamples - 1), u = z ? z - 1 : 0, d = min(z + 1, kSamples - 1);
+            const Vec3 up = normalize(Vec3{(high(l, z) - high(r, z)) / (static_cast<f32>(r - l) * kStep), 1.0f, (high(x, u) - high(x, d)) / (static_cast<f32>(d - u) * kStep)});
+            const Vec2 q = at(x, z);
+            water.positions.push(Vec3{static_cast<f32>(x) * kStep, here, static_cast<f32>(z) * kStep}), water.normals.push(up), water.uvs.push(q * 0.1f), water.tangents.push(Vec4{1, 0, 0, -1});
+            return p = water.positions.size() - 1;
+        };
+        constexpr u8 kSheet = 37; // of shore: 4.6 m from the middle, beyond the water's edge
+        for (u32 z = 0; z + 1 < kSamples; ++z) {
+            for (u32 x = 0; x + 1 < kSamples; ++x) {
+                const u32 i = z * kSamples + x, corners[4] = {i, i + 1, i + kSamples, i + kSamples + 1};
+                bool near = false, known = true, sunk = true; // sunk: under the bed of the sea
+                for (const u32 k : corners) near |= c.shore[k] < kSheet, known &= waters[k] != kUnknown, sunk &= waters[k] < kSeaLevel - 1.3f;
+                if (!near || !known || sunk) continue;
+                const u32 a = point(x, z), b = point(x + 1, z), d = point(x, z + 1), e = point(x + 1, z + 1);
+                water.indices.pushAll(a, d, b), water.indices.pushAll(b, d, e);
             }
         }
         if (!water.indices.empty()) {
@@ -663,31 +673,21 @@ void Land::show(Chunk& c) {
                 c.stays.push(m_kit->library.place("Landmarks/Bridge", luck, Transform{{m.x, h, m.y}, turn, Vec3{1.0f}}, {.collides = false}));
                 c.stays.push(deck);
             }
-            if (t.cell) {
-                const f32 h = height(m.x, m.y);
-                // Looking to the road that leads there, or to the south
-                f32 yaw = 0.0f;
-                for (u32 k = 0; k < 8; ++k) yaw = t.road >> k & 1 ? atan2(static_cast<f32>(kWays[k][0]), static_cast<f32>(kWays[k][1])) : yaw;
-                const StringView name = placeCellName(t.cell);
-                const u32 luck = luckAt(x0 + tx, y0 + ty, 4), kind = m_kit->kindFor(t.cell, luck);
-                const StringView model = models::kindName(kind);
+            Stand s;
+            if (t.cell && stand(x0 + tx, y0 + ty, s)) { // on its level ground, and solid: nobody walks through it
+                const Transform to{s.at, Quat::fromAxisAngle({0, 1, 0}, s.yaw), Vec3{1.0f}};
+                found(c, x0 + tx, y0 + ty, s);
+                const StringView model = models::kindName(s.kind);
                 if (model == "Landmarks/TowerFar" || model == "Landmarks/Mill") { // with rooms up to the top
-                    if (const u32 home = m_homes.add(kind, luck, Transform{{m.x, h, m.y}, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}}); home != models::Houses::kNone) {
+                    if (const u32 home = m_homes.add(s.kind, s.luck, to); home != models::Houses::kNone) {
                         c.homes.push(home);
                         continue;
                     }
                 }
-                const bool wide = name == "site_city" || name == "site_dungeon"; // one walks in at their front
-                const Entity site = m_kit->library.place(kind, luck, Transform{{m.x, h, m.y}, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}}, {.collides = !wide});
-                if (wide) {
-                    Collider wall{physics::Shape::makeBox({5.5f, 3.0f, 2.2f}), {}, {}, false};
-                    c.stays.push(world.create(LocalTransform{Transform{Vec3{m.x, h + 2.5f, m.y} + Quat::fromAxisAngle({0, 1, 0}, yaw).rotate({0, 0, -2.6f}), Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}}}, wall));
-                }
-                c.stays.push(site);
+                c.stays.push(m_kit->library.place(s.kind, s.luck, to));
             }
         }
     }
-    c.shown = true;
     for (i32 i = 0; i < kLandChunk * kLandChunk; ++i) {
         if (StringView(placeCellName(c.tiles[i].cell)) == "site_city") buildPier(c, x0 + i % kLandChunk, y0 + i / kLandChunk);
     }
@@ -707,7 +707,8 @@ void Land::plant(Block& block) {
                 const f32 x = (static_cast<f32>(tx) + random.nextFloat()) * kTile, z = (static_cast<f32>(ty) + random.nextFloat()) * kTile, yaw = random.nextFloat() * kTwoPi, size = 0.85f + 0.55f * random.nextFloat();
                 const u32 luck = random.nextU32();
                 if (!block.near && (i >= count || (count > 1 && luck / 7 % 5 < 2))) continue;
-                if (line(x, z, true) < 5.5f || line(x, z, false) < 4.0f) continue;
+                f32 level = 0.0f; // of what stands near: nothing grows into it
+                if (flow(x, z).far < 5.5f || line(x, z, false) < 4.0f || pad(x, z, level) > 0.5f) continue;
                 const Vec3 at = on(x, z);
                 if (at.y < 0.15f) continue;
                 if (i < count && at.y > kTreeLine + static_cast<f32>(luck % 9)) continue;
@@ -785,17 +786,18 @@ void Land::update(Vec3 seen, f32 dt, Span<const Vec3> walkers) {
         Chunk& c = *m_chunks[i];
         const i32 far = max(abs(c.x - cx), abs(c.y - cy));
         if (far > reach + 1 && c.shown) hide(c);
-        if (far > reach + 3) m_chunks[i] = move(m_chunks.back()), m_chunks.pop();
+        if (far > reach + 3) m_chunks[i] = move(m_chunks.back()), m_chunks.pop(), m_last = nullptr, forget();
     }
     for (u32 i = m_asked.size(); i-- > 0;) {
         if (max(abs(m_asked[i].x - cx), abs(m_asked[i].y - cy)) > reach + 3) m_asked[i] = m_asked.back(), m_asked.pop();
     }
-    m_open.clear();
+    m_open.clear(), m_coming = 0;
     Chunk* next = nullptr;
     f32 nearest = 1e9f;
     for (i32 y = cy - reach - 1; y <= cy + reach + 1; ++y) {
         for (i32 x = cx - reach - 1; x <= cx + reach + 1; ++x) {
             Chunk* const c = chunk(x, y);
+            if (abs(x - cx) <= reach && abs(y - cy) <= reach && !(c && c->shown)) ++m_coming;
             if (!c) {
                 bool asked = false;
                 for (const Spot& s : m_asked) asked |= s.x == x && s.y == y;
@@ -809,7 +811,7 @@ void Land::update(Vec3 seen, f32 dt, Span<const Vec3> walkers) {
             if (known && off < nearest) nearest = off, next = c;
         }
     }
-    if (next) show(*next), m_stale = true; // one at a time: nobody notices
+    if (next) show(*next), m_stale = true, --m_coming; // one at a time: nobody notices
     else if (!m_engine->headless()) { // it has snowed, or thawed: the nearest first
         for (const UniquePtr<Chunk>& c : m_chunks) {
             const f32 off = length(Vec2{(static_cast<f32>(c->x) + 0.5f) * kChunkSize - seen.x, (static_cast<f32>(c->y) + 0.5f) * kChunkSize - seen.z});
@@ -843,6 +845,7 @@ void Land::update(Vec3 seen, f32 dt, Span<const Vec3> walkers) {
         }
     }
     if (close < kFar) {
+        ++m_coming; // and perhaps more after it
         Block* block = again;
         if (!block) m_blocks.push(makeUnique<Block>()), block = m_blocks.back().get();
         for (const Entity e : block->entities) m_engine->world().destroyRecursive(e);

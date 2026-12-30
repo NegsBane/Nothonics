@@ -1,0 +1,8 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Creatures_Vulture/Color.jpg",
+  "metalRoughTexture": "Creatures_Vulture/ORM.jpg",
+  "normalTexture": "Creatures_Vulture/Normal.jpg",
+  "_tintable": true
+}

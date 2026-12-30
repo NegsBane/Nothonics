@@ -2,7 +2,9 @@
 #include <Nothonics/Core/Time.h>
 #include <Nothonics/Geometry/EditableMesh.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Packs/Models/Wardrobe.h>
 #include <Nothonics/Packs/Seafaring/Captain.h>
+#include <Nothonics/Packs/Seafaring/Sailors.h>
 #include <Nothonics/Packs/Seafaring/ShipModel.h>
 #include <Nothonics/Physics/Destructible.h>
 #include <Nothonics/Test/Test.h>
@@ -485,4 +487,22 @@ NT_TEST(Seafaring, LooksAreForEveryList) {
         NT_EXPECT(look.wood < woodKinds().size() && look.paint < sidePaints().size() && look.sails < sailDesigns().size() && look.flag < flagDesigns().size());
         NT_EXPECT(look.cannons < cannonFinishes().size() && look.finish < figureFinishes().size() && look.figure < static_cast<u32>(Figure::None));
     }
+}
+
+// The people of the sea in words, for the Wardrobe of the Models pack: coats for the captain and the officer, and a scarf
+// around the head of the deckhand, who needs nothing besides.
+NT_TEST(Seafaring, SailorsAreDressedByTheirWords) {
+    const auto wears = [](const Array<String>& outfit, StringView part) {
+        for (const String& name : outfit) {
+            if (name.view().startsWith(part)) return true;
+        }
+        return false;
+    };
+    for (u32 luck = 1; luck < 12; ++luck) {
+        NT_EXPECT(wears(packs::models::outfitOf(sailorLook(Sailor::Pirate), luck), "People/CoatM_") && wears(packs::models::outfitOf(sailorLook(Sailor::Pirate), luck), "People/BeardFull_"));
+        NT_EXPECT(wears(packs::models::outfitOf(sailorLook(Sailor::Officer), luck), "People/CoatM_"));
+        const Array<String> hand = packs::models::outfitOf(sailorLook(Sailor::Deckhand), luck);
+        NT_EXPECT(wears(hand, "People/Scarf_") && !wears(hand, "People/CoatM_") && !wears(hand, "People/Boots_"));
+    }
+    NT_EXPECT(sailorLook(Sailor::Pirate).main != sailorLook(Sailor::Officer).main);
 }

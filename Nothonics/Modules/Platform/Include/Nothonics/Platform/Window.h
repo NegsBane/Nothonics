@@ -88,7 +88,8 @@ enum class CursorMode : u8 {
     Hidden, // invisible over the window, otherwise normal
     // Hidden and held inside the window, for mouse-look: read MouseRawMotion events. The Web
     // uses Pointer Lock, which the browser grants only in response to a click or key press and
-    // which the user can end with Esc (CursorLockLost).
+    // which the user can end with Esc (CursorLockLost). Until the browser has granted it nothing is
+    // reported. Where the browser can, the motion is that of the device, without acceleration.
     Locked,
 };
 

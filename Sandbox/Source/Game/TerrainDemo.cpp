@@ -4,7 +4,6 @@
 #include <Nothonics/Core/Time.h>
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Math/Scalar.h>
-#include <Nothonics/Packs/Nature/Plants.h>
 #include <Nothonics/Terrain/Brushes.h>
 #include <Nothonics/Terrain/Generation.h>
 
@@ -64,10 +63,6 @@ bool TerrainDemo::build() {
     m_grass.desc.baseColor = colorFromHex(0x3F5A22);
     m_grass.desc.tipColor = colorFromHex(0x93AE4E);
 
-    m_pine = engine().scene().addMesh(packs::nature::makeTree(packs::nature::Tree::Pine));
-    m_oak = engine().scene().addMesh(packs::nature::makeTree(packs::nature::Tree::Oak));
-    m_treeMaterials.clear();
-    m_treeMaterials.pushAll(paint(0x5B4330, 0.9f), paint(0x2F5130, 0.9f), paint(0x557A33, 0.9f));
     plant();
 
     // The sea, and boxes that swim in it
@@ -133,7 +128,12 @@ void TerrainDemo::plant() {
     }
     m_grass.setInstances(blades.span());
 
-    for (const Entity tree : m_trees) world().destroy(tree);
+    // Trees of the Models pack: leafy ones below, pines and spruces higher up. Simpler ones stand in the distance
+    static constexpr const char* kLow[] = {"Trees/Oak", "Trees/Beech", "Trees/Birch", "Trees/Oak"}, *kHigh[] = {"Trees/Pine", "Trees/Spruce"};
+    packs::models::ModelLibrary& library = models();
+    packs::models::Wish wish;
+    wish.collides = false; // the crates roll through them, as before
+    for (const Entity tree : m_trees) library.remove(tree);
     m_trees.clear();
     for (u32 i = 0; i < 9000 && m_trees.size() < 1100; ++i) {
         const f32 x = random.nextFloat() * 400.0f - 200.0f, z = random.nextFloat() * 400.0f - 200.0f, y = m_field.sample(x, z);
@@ -142,10 +142,9 @@ void TerrainDemo::plant() {
         // Woods and clearings
         if (terrain::evaluateLayer({.frequency = 1.0f / 60.0f, .octaves = 2, .seed = m_seed + 300}, {x, z}) < 0.35f + 0.35f * random.nextFloat()) continue;
         const bool pine = y > 18.0f + random.nextFloat() * 14.0f;
-        const f32 size = 0.7f + 0.6f * random.nextFloat();
-        MeshRenderer look(pine ? m_pine : m_oak, m_treeMaterials[0]);
-        look.materials.push(m_treeMaterials[pine ? 1 : 2]);
-        m_trees.push(world().create(LocalTransform{Transform{{x, y - 0.15f, z}, Quat::fromAxisAngle({0, 1, 0}, random.nextFloat() * kTwoPi), Vec3{size}}}, move(look)));
+        const f32 size = 0.5f + 0.45f * random.nextFloat();
+        const u32 luck = random.nextU32();
+        m_trees.push(library.place(pine ? kHigh[luck % 2] : kLow[luck % 4], luck, Transform{{x, y - 0.15f, z}, Quat::fromAxisAngle({0, 1, 0}, random.nextFloat() * kTwoPi), Vec3{size}}, wish));
     }
     m_treeCount = m_trees.size();
 }
@@ -184,6 +183,7 @@ void TerrainDemo::frame(f32 dt) {
     if (!unattended()) sculpt(dt);
     if (m_touched && !m_shape->down()) m_touched = false, plant();
     const Vec3 eye = camera.position(); // stays above land that rises
+    seenFrom = eye;
     camera.raiseTo(m_field.sample(eye.x, eye.z) + 0.4f);
     m_grass.desc.windStrength = m_wind ? 0.25f : 0.0f;
 }

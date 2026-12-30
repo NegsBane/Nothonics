@@ -309,4 +309,100 @@ NT_TEST(RenderPost, Denoiser) {
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
 }
 
+// Auto exposure follows the picture as an eye does: out of a dark room into the day it is right within half a second, back
+// into the room it is dark for a moment, but not black for long, and right after seconds. A game can keep it from
+// opening all the way
+NT_TEST(RenderPost, ExposureFollowsLikeAnEye) {
+    Gpu gpu;
+    if (!gpu) return;
+    TestScene t;
+    NT_REQUIRE(t.build(gpu.device));
+    Renderer renderer;
+    NT_REQUIRE(static_cast<bool>(renderer.initialize(gpu.device, {rhi::Format::RGBA8Srgb})));
+    RenderSettings& settings = renderer.settings;
+    settings.autoExposure = true;
+    settings.exposureHighlights = 0.0f; // first only the average
+    settings.bloom = settings.volumetricFog = settings.globalIllumination = false;
+    rhi::Texture* target = makeTarget(gpu.device, 320, 180);
+    const auto light = [&](bool day) { t.scene.sun.illuminance = day ? 100000.0f : 30.0f, t.scene.environmentIntensity = day ? 1.0f : 0.002f; };
+    Renderer::Exposure seen;
+    // What it is after so many frames, 60 of them a second. The answer is a frame or two old
+    const auto after = [&](u32 frames) {
+        renderFrames(gpu.device, renderer, t.scene, t.camera, target, frames + 2);
+        return renderer.exposure(seen);
+    };
+    const auto mean = [&]() {
+        Image image;
+        if (!captureTexture(gpu.device, target, rhi::ResourceState::ColorAttachment, image)) return -1.0f;
+        f32 sum = 0.0f;
+        for (u32 y = 0; y < 180; y += 4) {
+            for (u32 x = 0; x < 320; x += 4) sum += brightness(image, x, y);
+        }
+        return sum / (45.0f * 80.0f);
+    };
+    light(false);
+    after(4); // the first call asks, and the first measurement is taken as it is
+    NT_REQUIRE(after(40));
+    const f32 room = seen.ev100;
+    NT_EXPECT(abs(seen.over) < 0.3f);
+    const f32 roomPicture = mean();
+
+    // Into the day: far too bright at first, and right after half a second
+    light(true);
+    NT_REQUIRE(after(1));
+    const f32 glare = seen.over;
+    NT_REQUIRE(after(30));
+    const f32 soon = seen.over, soonPicture = mean();
+    NT_REQUIRE(after(180));
+    const f32 day = seen.ev100, dayPicture = mean();
+    NT_LOG_INFO("RenderTests", "Exposure: a room at EV %.1f, the day at EV %.1f. Stepping out: %.1f stops too bright, %.2f after half a second (the picture %.3f, later %.3f)", static_cast<f64>(room), static_cast<f64>(day), static_cast<f64>(glare), static_cast<f64>(soon), static_cast<f64>(soonPicture), static_cast<f64>(dayPicture));
+    NT_EXPECT(day - room > 5.0f);
+    NT_EXPECT(glare > 1.5f);
+    NT_EXPECT(abs(soon) < 0.5f);
+    NT_EXPECT(abs(soonPicture - dayPicture) < 0.05f);
+    NT_EXPECT(abs(seen.over) < 0.3f);
+
+    // Back into the room, ten stops darker: most of that is made up in a quarter of a second, it is still dim after half
+    // a second, as eyes are, and right after six
+    light(false);
+    NT_REQUIRE(after(13));
+    const f32 black = seen.over;
+    NT_REQUIRE(after(15));
+    const f32 dim = seen.over, dimPicture = mean();
+    NT_REQUIRE(after(330));
+    NT_LOG_INFO("RenderTests", "Stepping in: %.1f stops too dark after half a second (the picture %.3f), %.2f after six (%.3f, before %.3f)", static_cast<f64>(-dim), static_cast<f64>(dimPicture), static_cast<f64>(-seen.over), static_cast<f64>(mean()), static_cast<f64>(roomPicture));
+    NT_EXPECT(black > -4.5f && black < -2.5f);
+    NT_EXPECT(dim > -3.0f && dim < -1.0f);
+    NT_EXPECT(dimPicture < roomPicture * 0.7f);
+    NT_EXPECT(abs(seen.over) < 0.5f);
+    NT_EXPECT_NEAR(seen.ev100, room, 0.5f);
+
+    // A game that knows the day outside does not let it open all the way: the room stays dim, and the way out is short
+    settings.exposureLowest = room + 3.0f;
+    NT_REQUIRE(after(60));
+    NT_EXPECT_NEAR(seen.ev100, room + 3.0f, 0.2f);
+    NT_EXPECT_NEAR(seen.over, -3.0f, 0.4f);
+    settings.exposureLowest = -6.0f, settings.exposureHighest = room - 2.0f; // and the other way, slowly
+    NT_REQUIRE(after(400));
+    NT_EXPECT_NEAR(seen.ev100, room - 2.0f, 0.2f);
+
+    // The day seen through a door, a small part of the picture: the average hardly knows of it, but with highlights that
+    // count for more the room gets darker before anybody steps out
+    settings.exposureHighest = 18.0f;
+    MaterialDesc daylight;
+    daylight.baseColor = {0, 0, 0, 1}, daylight.emissive = {1, 1, 1, 1}, daylight.emissiveIntensity = 4000.0f;
+    t.scene.addInstance(t.cube, t.scene.addMaterial(daylight), trs({0.0f, 1.2f, 3.0f}, 1.6f));
+    NT_REQUIRE(after(120));
+    const f32 plain = seen.ev100, contrast = seen.contrast;
+    settings.exposureHighlights = 0.5f;
+    NT_REQUIRE(after(120));
+    NT_LOG_INFO("RenderTests", "A door to the day: the average alone EV %.2f (the room was %.2f), the bright part stands out by %.1f stops, with it EV %.2f", static_cast<f64>(plain), static_cast<f64>(room), static_cast<f64>(contrast), static_cast<f64>(seen.ev100));
+    NT_EXPECT(contrast > 2.0f);
+    NT_EXPECT(seen.ev100 > plain + 0.5f && seen.ev100 < plain + 1.6f);
+
+    rhi::destroyTexture(gpu.device, target);
+    renderer.shutdown();
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
+}
+
 #endif

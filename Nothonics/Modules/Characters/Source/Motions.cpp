@@ -29,6 +29,8 @@ f32 eased(f32 t) { return t * t * (3.0f - 2.0f * t); }
 
 // Where the joints of a grown human are from their parents: Humanoid.cpp
 constexpr Vec3 kThigh{0.095f, -0.04f, 0}, kKnee{0, -0.42f, 0}, kAnkle{0, -0.415f, 0};
+constexpr f32 kSwimSpeed = 1.5f; // m/s at which the recorded stroke is as quick as it was recorded
+constexpr f32 kKicks = 2.25f;    // of each leg in a second of the stroke
 
 } // namespace
 
@@ -130,6 +132,7 @@ void Walker::use(const MotionSet& set) {
         for (Way& way : stance.ways) way.gaits.clear();
     }
     m_stances[0].idle = set.find("Idle_Loop"), m_stances[1].idle = set.find("Crouch_Idle_Loop"), m_air = set.find("Jump_Loop"), m_land = set.find("Jump_Land");
+    m_swim = set.find("Swim_Fwd_Loop"), m_tread = set.find("Swim_Idle_Loop");
     if (m_stances[0].idle == MotionSet::kNone) return;
     if (m_stances[1].idle == MotionSet::kNone) m_stances[1].idle = m_stances[0].idle;
     // Each walk belongs to the way that it goes, the slowest first
@@ -159,7 +162,7 @@ void Walker::use(const MotionSet& set) {
 void Walker::reset(Vec3 feet, f32 yaw) {
     m_body = feet, m_yaw = yaw, m_wanted = {}, m_flies = 0.0f, m_flown = 0.0f, m_drop = 0.0f, m_act = MotionSet::kNone, m_started = false;
     m_held = MotionSet::kNone, m_heldWeight = 0.0f, m_holds = false;
-    m_way = kAhead, m_warp = 0.0f;
+    m_way = kAhead, m_warp = 0.0f, m_lies = 0.0f;
     for (u32 i = 0; i < kWays; ++i) m_share[i] = i == kAhead ? 1.0f : 0.0f;
     for (Foot& foot : m_feet) foot = {};
 }
@@ -210,7 +213,8 @@ void Walker::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bo
     m_low01 += ((settings.crouch ? 1.0f : 0.0f) - m_low01) * (1.0f - exp(-10.0f * dt));
     m_flies += ((grounded ? 0.0f : 1.0f) - m_flies) * (1.0f - exp(-(grounded ? 16.0f : 9.0f) * dt));
     if (grounded && !m_grounded && m_flown > 0.35f && m_land != MotionSet::kNone && m_act == MotionSet::kNone) act(m_land, 0.05f, 0.3f, 1.7f);
-    m_flown = grounded ? 0.0f : m_flown + dt;
+    const f32 swim = swims() ? saturate(settings.swim) : 0.0f;
+    m_flown = grounded || swim > 0.3f ? 0.0f : m_flown + dt; // whoever wades out of the water has not come down from a jump
     m_grounded = grounded;
 
     // Which way it goes: ahead, back or to a side. Between two of them the legs turn into the way, and the chest stays
@@ -253,7 +257,8 @@ void Walker::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bo
     m_time += dt;
     if (m_act != MotionSet::kNone) {
         m_actTime += dt * m_actSpeed;
-        if (!set.clip(m_act).loops && m_actTime >= set.seconds(m_act)) m_act = MotionSet::kNone;
+        if (m_actLeft >= 0.0f && (m_actLeft -= dt) <= 0.0f) m_act = MotionSet::kNone;
+        else if (!set.clip(m_act).loops && m_actTime >= set.seconds(m_act)) m_act = MotionSet::kNone;
     }
 
     // The pose: walks in step with each other, standing in its own time
@@ -299,10 +304,25 @@ void Walker::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bo
         stands[0] = lerp(stands[0], bits & 1 ? 1.0f : 0.0f, weight), stands[1] = lerp(stands[1], bits & 2 ? 1.0f : 0.0f, weight);
     };
     if (m_flies > 0.01f && m_air != MotionSet::kNone) over(m_air, m_time, m_flies);
+    if (swim > 0.01f) {
+        // In the water: upright and treading it while they stay, flat along the way they go, with strokes and kicks as
+        // quick as they are fast. The hips of the one who lies come up to the surface
+        m_lies += (saturate((speed - 0.25f) / 0.6f) - m_lies) * (1.0f - exp(-3.5f * dt));
+        m_stroke += dt * clamp(speed / kSwimSpeed, 0.75f, 1.8f);
+        over(m_tread, m_time, swim), over(m_swim, m_stroke, swim * m_lies);
+        m_local[kHips].translation.y += settings.afloat * swim * m_lies;
+        // The legs beat up and down in turn, over what was recorded: a kick that is seen, and as quick as the stroke
+        for (u32 side = 0; side < 2; ++side) {
+            const f32 beat = sin(m_stroke * kKicks * kTwoPi + (side ? kPi : 0.0f)), much = swim * m_lies;
+            m_local[side ? kThighR : kThighL].rotation = m_local[side ? kThighR : kThighL].rotation * about({1, 0, 0}, 0.17f * beat * much);
+            m_local[side ? kKneeR : kKneeL].rotation = m_local[side ? kKneeR : kKneeL].rotation * about({1, 0, 0}, -0.16f * max(-beat, 0.0f) * much);
+        }
+        stands[0] = lerp(stands[0], 0.0f, swim), stands[1] = lerp(stands[1], 0.0f, swim);
+    } else m_lies = 0.0f;
     if (m_act != MotionSet::kNone) {
         const f32 length = set.seconds(m_act), in = saturate(m_actTime / max(m_actIn * m_actSpeed, 1e-3f));
         const f32 out = set.clip(m_act).loops ? 1.0f : saturate((length - m_actTime) / max(m_actOut * m_actSpeed, 1e-3f));
-        over(m_act, m_actTime, eased(min(in, out)));
+        over(m_act, m_actTime, eased(min(min(in, out), m_actLeft >= 0.0f ? saturate(m_actLeft / m_actFade) : 1.0f)));
     }
     // Where an ankle is, from the place on the ground below the body
     const auto ankleOf = [](const Transform* local, u32 side) {
@@ -341,7 +361,7 @@ void Walker::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bo
         if (m_stride > 1.0f && length(m_wanted) > 0.1f) { // longer steps: the feet go farther from below the hips, along the way
             const Vec2 way = m_wanted / length(m_wanted);
             const Vec3 along{way.x, 0, -way.y};
-            shown += along * (dot(shown - hips.translation, along) * (m_stride - 1.0f));
+            shown += along * (dot(shown - hips.translation, along) * (m_stride - 1.0f) * (1.0f - swim)); // not of legs that kick
         }
         const Vec3 there = feet + turned.rotate(Vec3{shown.x, 0, shown.z});
         Foot& foot = m_feet[side];
@@ -388,7 +408,12 @@ void Walker::carry(const Transform& before, const Transform& after) {
 
 void Walker::act(u32 clip, f32 fadeIn, f32 fadeOut, f32 speed) {
     m_act = m_set && clip < m_set->count() ? clip : MotionSet::kNone;
-    m_actTime = 0.0f, m_actIn = fadeIn, m_actOut = fadeOut, m_actSpeed = speed;
+    m_actTime = 0.0f, m_actIn = fadeIn, m_actOut = fadeOut, m_actSpeed = speed, m_actLeft = -1.0f;
+}
+
+void Walker::end(f32 fadeOut) {
+    if (m_act == MotionSet::kNone || m_actLeft >= 0.0f) return;
+    m_actFade = max(fadeOut, 1e-3f), m_actLeft = m_actFade;
 }
 
 void Walker::hold(u32 clip, f32 time, f32 weight, f32 upper) {

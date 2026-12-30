@@ -26,6 +26,8 @@ NT_TEST(MedievalKit, FireGoesAlong) {
     for (const Kind kind : kinds) {
         const Entity thing = kit.place(kind, {1, 0.01f, 2}, 0.5f), fire = world.get<Smashable>(thing)->light;
         engine.assets().finishLoading(), kit.update();
+        // A test page for the Web has no files beside it, so the models of the pack Models never arrive there
+        if (kit.waiting()) NT_SKIP("the models are not here");
         world.getMut<Breakable>(thing)->desc.toughness = 1e9f; // only by blows
         run(30);
         NT_REQUIRE(!fire.isNull() && world.has<EffectPlayer>(fire) && world.has<LightSource>(fire) && world.has<AudioSource>(fire));

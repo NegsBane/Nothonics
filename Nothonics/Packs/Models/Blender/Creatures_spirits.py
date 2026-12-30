@@ -207,36 +207,12 @@ def lantern(n):
     if n == 2: [B.heap('Creatures_Paper@light').card(c + A(s * (rr + .012), .02, .12), (0, .1 * s, -1), (s, .2, 0), .42, .09, 2, 35, C=.95) for s in (-1, 1)]
     B.finish('Creatures/Lantern_%d' % n, ground=False, reach=.18, floor=.5)
 
-def human_head(B, H, z, skin, mouth=.03, old=1., brow=1., ears=True, cheeks=.0, nose=1.):
-    """A head with a face, sculpted, that looks to +y. z: its size (1: 24 cm high)."""
-    g = lambda x, y, z_: H + A(x, y, z_) * z; e = lambda *r: tuple(q * z for q in r)
-    B.egg(g(0, -.015, .035), e(.083, .1, .092), k=.02, skin=skin).egg(g(0, .02, -.035), e(.066, .078, .085), k=.04, skin=skin).tube([g(0, .055, -.095), g(0, .072, -.105)], e(.03, .02), k=.03, skin=skin)
-    B.tube([g(-.055, .062, .03), g(0, .086, .024), g(.055, .062, .03)], e(.012, .014, .012), k=.02, skin=skin, steps=3)
-    for s in (-1, 1): B.egg(g(s * .032, .092, .004), e(.021, .024, .013), k=.012, skin=skin, op='cut').tube([g(s * .012, .094, .02), g(s * .034, .092, .03 + .006 * brow), g(s * .06, .07, .028 + .012 * brow)], e(.009, .012, .007), k=.012, skin=skin, steps=3).egg(g(s * .048, .062, -.026 - .012 * cheeks), e(.02, .02, .014 + .008 * cheeks), k=.022, skin=skin).tube([g(s * .02, .095, -.03), g(s * .036, .083, -.055), g(s * .034, .075, -.078)], e(.003, .004, .003), k=.01, skin=skin, op='cut', steps=2).tube([g(s * .017, .094, -.009), g(s * .032, .092, -.017), g(s * .048, .08, -.01)], e(.004, .006, .004), k=.008, skin=skin, steps=2); ears and B.egg(g(s * .084, -.01, .0), e(.011, .022, .034), (0, 0, -s * 20), k=.01, skin=skin).egg(g(s * .094, .0, .0), e(.006, .011, .02), k=.006, skin=skin, op='cut')
-    B.tube([g(0, .092, .022), g(0, .108 * (.5 + .5 * nose), -.004), g(0, .096 + .026 * nose, -.028)], e(.009, .011, .015), k=.012, skin=skin, steps=2); [B.egg(g(s * .012, .1 + .008 * nose, -.032), e(.009, .012, .008), k=.008, skin=skin) for s in (-1, 1)]
-    B.tube([g(-.034, .078, -.06), g(0, .098, -.057), g(.034, .078, -.06)], e(.006, .009, .006), k=.01, skin=skin, steps=3).tube([g(-.03, .078, -.063 - mouth * 1.5), g(0, .094, -.066 - mouth * 1.6), g(.03, .078, -.063 - mouth * 1.5)], e(.006, .01, .006), k=.01, skin=skin, steps=3).tube([g(-.03, .083, -.064 - mouth * .7), g(0, .1, -.064 - mouth * .7), g(.03, .083, -.064 - mouth * .7)], e(.2 * mouth + .003, .62 * mouth + .002, .2 * mouth + .003), k=.004, skin=skin, op='cut', steps=3); return g, B.prims[-1]['d']
 def hair(B, H, g, z, material, count, length, skin, wild=.2, seed=1, wide=.03, drop=1., back=False):
     """Long locks as flat, bent strands from the top of the head."""
     q = np.random.RandomState(seed); K = B.heap(material)
     for i in range(count):
         a = q.uniform(-2.5, 2.5) + math.pi; v = q.uniform(.12, 1.25); d = A(math.sin(a) * math.sin(v), math.cos(a) * math.sin(v), math.cos(v)); p = g(d[0] * .087, -.015 + d[1] * .104, .037 + d[2] * .096); L = length * q.uniform(.6, 1.2); o_ = unit(A(d[0] * 1.1, d[1] * .9 - .25, .05)); k = .06 * z; pts = [p, p + unit(o_ + A(0, 0, .5)) * k, p + o_ * k * 1.6 - A(0, 0, .4) * k]; vel = unit(A(q.normal(0, wild) + d[0] * .4, -abs(q.normal(0, wild)) - .25, -drop)); [pts.append(pts[-1] + (vel + A(math.sin(j * 1.7 + i) * wild, math.cos(j * 1.3 + i) * wild, 0)) * L / 4) for j in range(4)]; P = bend(pts, 2); n = len(P); K.loft(P, wide * z * np.interp(np.linspace(0, 1, n), [0, .2, .6, 1], [.5, .8, .7, .06]) * q.uniform(.7, 1.2) * .5, 4, skin, C=np.linspace(.55, 1.05, n) * q.uniform(.75, 1.1), wide=.35 if abs(d[0]) > .4 else 2.2)
 
-def flying_head(n):
-    B = Body('k_head', .0055, 280 + n); J = B.J; q = np.random.RandomState(n); z = 2.05; H = J[36] + A(0, .0, -.12); g, mouth = human_head(B, H, z, 36, mouth=.04 if n != 3 else .026, brow=1. if n != 3 else -.6, ears=n != 2, cheeks=.7, nose=1. if n != 2 else 1.7); M = 'Skin@coat'
-    B.tube([g(0, -.01, -.07), g(0, -.02, -.13), g(0, -.02, -.165)], np.array([.045, .04, .042]) * z, k=.03, skin=36, steps=3)
-    if n == 2:  # ears so large that it flies with them
-        for s in (-1, 1): B.tube([g(s * .075, -.01, .0), g(s * .13, -.03, .04), g(s * .22, -.06, .1), g(s * .3, -.09, .13)], np.array([.04, .06, .055, .012]) * z, k=.02, skin=36, steps=5, flat=((s * .25, 1, 0), .3)).tube([g(s * .1, .012, .005), g(s * .17, .0, .055), g(s * .25, -.03, .1)], np.array([.018, .034, .015]) * z, k=.01, skin=36, op='cut', steps=4)
-    tone = lambda c, m: (.8 + .12 * fbm(c * 9, 3, 4)) * (1 - .4 * np.exp(-(((c - g(0, .09, .005)) * [.55, 1, 1] / (z * .022)) ** 2).sum(1) * .5)) * (1 - .6 * smooth(H[2] - .125 * z - c[:, 2], 0, .05 * z))
-    B.carve(5200, M, lambda c, m: c + m * (.0022 * fbm(c * 26, 3, 3) - .0028 * np.exp(-(np.sin(c[:, 2] * 260 / z + 2 * noise(c * 9, 3)) / .35) ** 2) * smooth(c[:, 2], H[2] + .035 * z, H[2] + .05 * z) * (c[:, 1] > H[1]) - .002 * np.exp(-(noise(c * 14, 9) / .06) ** 2) * (n == 2))[:, None], tone, split=[('Creatures_Flesh', lambda c, m: np.maximum(.004 - mouth(c), H[2] - .158 * z - c[:, 2]))], cavity=.55, crease=60); E = B.heap('Glow@eyes' if n != 3 else 'Glaze@eyes'); [E.eye(g(s * .032, .074, .003), .0195 * z, (s * .12, 1, -.02), 36, pupil=.28) for s in (-1, 1)]; T = B.heap('Bone'); mz = -.064 - (.04 if n != 3 else .026) * .7
-    for i in range(10): x = -.027 + .006 * i; h = .02 if i in (2, 7) else .009; T.spike([g(x, .091 - x * x * 7, -.058), g(x, .094 - x * x * 7, -.06 - h)], .0036 * z, 4, 36, steps=1, power=.5, C=.95); T.spike([g(x, .087 - x * x * 7, mz - .024), g(x, .09 - x * x * 7, mz - .024 + h * .8)], .0034 * z, 4, 36, steps=1, power=.5, C=.9)
-    if n == 1: hair(B, H, g, z, 'Hair@accent', 210, .62, 36, .22, 3, .034, drop=.9)
-    if n == 2: hair(B, H, g, z, 'Hair@accent', 60, .2, 36, .3, 4, .03, drop=.6); tongue(B, [g(0, .06, mz), g(0, .115, mz - .005), g(.01, .13, mz - .05), g(.02, .115, mz - .1)], .03, 36)
-    if n == 3:
-        hair(B, H, g, z, 'Hair@accent', 130, .28, 36, .12, 5, .034, drop=1.); K = B.heap('Hair@accent'); K.loft([g(0, -.05, .11), g(0, -.055, .135), g(0, -.06, .165), g(0, -.06, .185)], np.array([.035, .03, .042, .015]) * z, 9, 36, C=.8); B.heap('WoodRed').loft([g(-.09, -.06, .15), g(.09, -.055, .165)], .0045 * z, 5, 36)
-    Fl = B.heap('Creatures_Flesh')
-    for i in range(9 if n != 3 else 14): a = i * 2.4; p = g(math.sin(a) * .025, -.02 + math.cos(a) * .025, -.15); L = q.uniform(.12, .3) * (1.5 if n == 3 else 1); Fl.loft(bend([p, p + A(math.sin(a) * .03, math.cos(a) * .03 - .02, -L * .5), p + A(math.sin(a + 1) * .05, math.cos(a + 1) * .05 - .05, -L)], 3), np.linspace(.014, .003, 7), 5, TAILS[i % 7][0] if False else 36, C=.8)
-    for i in range(16): a = i * .3927; G = B.heap('Creatures_Flame@light'); p = g(math.sin(a) * .035, -.02 + math.cos(a) * .035, -.13); G.card(p, unit(o(a) * .25 - A(0, .12, 1)), o(a), q.uniform(.18, .34), .1, 3, 36, C=.7, curl=.5) if n == 1 and i % 2 else None
-    B.finish('Creatures/FlyingHead_%d' % n, ground=False, reach=.15, floor=.45)
 
 def monk(n):
     B = Body('k_monk', .0085, 290 + n); J = B.J; q = np.random.RandomState(n); H = J[36] + A(0, .04, .0); E = B.heap('Glow@eyes'); M = 'SkinRough@coat'
@@ -290,7 +266,8 @@ def cloth(n):
         for s, a in zip((-1, 1), ARMS): p = J[a]; [strip([p[0] * [.7, 1, 1] + (0, 0, .03), p[1] + o(b) * .035, p[2] + o(b) * .05 + (0, 0, -.02), p[2] + o(b) * .07 - (0, 0, .2)], .12, unit(o(b) + (0, 0, .2)), {'chain': [0] + a, 'soft': 1.}, m=3, fold=.008) for b in (0, 2.1, 4.2)]; hand(B, a, s, .021, 'Bone', .9, 1.25)
     B.finish('Creatures/%s_%d' % (('ClothSpirit', n)), ground=False, reach=.18, floor=.45)
 
-MAKE = {'Wisp': (wisp, 3), 'BellSpirit': (bell, 3), 'Flame': (flame, 3), 'Wave': (wave, 3), 'Cloud': (cloud, 3), 'Umbrella': (umbrella, 3), 'Lantern': (lantern, 3), 'FlyingHead': (flying_head, 3), 'SeaMonk': (monk, 3), 'ClothSpirit': (cloth, 3)}
+# the flying head: Creatures_flyinghead.py
+MAKE = {'Wisp': (wisp, 3), 'BellSpirit': (bell, 3), 'Flame': (flame, 3), 'Wave': (wave, 3), 'Cloud': (cloud, 3), 'Umbrella': (umbrella, 3), 'Lantern': (lantern, 3), 'SeaMonk': (monk, 3)}  # the spirit of cloth: Creatures_cloth.py
 if __name__ == '__main__':
     for k, (f, c) in MAKE.items():
         for i in range(1, c + 1):

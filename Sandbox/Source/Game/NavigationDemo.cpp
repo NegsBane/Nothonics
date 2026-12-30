@@ -59,8 +59,10 @@ bool NavigationDemo::build() {
     jump.twoWay = false;
     world().create(LocalTransform{Transform::fromTranslation({12.5f, 1.5f, -12.0f})}, move(jump));
 
-    m_playerKit.make(engine(), {});
-    packs::medieval::makeKnight(engine(), packs::medieval::Knight::Watchman, m_guardKit);
+    characters::FolkLook thief;
+    thief.garment = characters::FolkLook::Garment::Vest, thief.main = 0x3E4A58, thief.trim = 0x2A2E36, thief.legs = 0x34373E, thief.headgear = characters::FolkLook::Headgear::Hood, thief.hat = 0x3E4A58, thief.fists = false;
+    wardrobe().dress(thief, 71, m_playerKit);
+    wardrobe().dress(packs::medieval::knightLook(packs::medieval::Knight::Watchman), 72, m_guardKit);
     m_player.create(engine(), m_playerKit, kStart, 0.0f);
     m_player.led = true;
     NavAgent agent;

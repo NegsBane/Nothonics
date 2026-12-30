@@ -1,4 +1,4 @@
-"""Machines, wells and what belongs to mines: Crane, Mine, Well, Pump, Vent, Machine, gears, Winch, Lift, Press, Millstone, Support, Rail, Minecart. bl.sh WorksMachines.py [Well:2 …]"""
+"""Machines, wells and what belongs to mines: Crane, Mine, Well, Pump, Vent, Machine, gears, Winch, Lever, WallLever, Lift, Press, Millstone, Support, Rail, Minecart. bl.sh WorksMachines.py [Well:2 …]"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from WorksKit import *
 
@@ -282,5 +282,34 @@ def Minecart(v):
     for s in (-1, 1): bx((.16, .06, .12), (0, s * .7, .28), mat='Iron', c=.012, cuts=0)
     rod([(-.03, -.72, .28), (0, -.8, .26), (.04, -.78, .3)], .012, 5, 'Iron'); ring(.045, .01, (0, .76, .26), (0, 90, 0), n=8, sides=4)
 
+def lever_arm(p, to, r=.02, mat='Iron', grip='WoodPale', knob=None):
+    """The handle of a lever, the node `handle`, which turns around p: a rod from p to `to` with a grip at its end."""
+    p, to = Vector(p), Vector(to); g = p + (to - p) * .78
+    with part('handle', tuple(p)): rod([p, g], r, 8, mat); rod([g, to], r * 1.55, 8, grip); ball(r * 1.9, tuple(to), knob or mat, 8)
+def Lever(v):
+    """Stands on the floor, 0.5 wide. The node `handle` stands upright and turns around x at its foot: a game leans it back (+y) while nobody
+    has pulled it, and to the front (-y) when somebody has."""
+    if v == 1: # a block of oak with two cheeks of iron
+        bx((.5, .34, .1), (0, 0, .05), mat='WoodOak', c=.012, cuts=2); [prism([(-.17, 0), (.17, 0), (.15, .1), (.08, .17), (-.08, .17), (-.15, .1)], .014, mat='Iron', c=.003, p=(s * .05, 0, .1), turn=(0, 0, 90)) for s in (-1, 1)]
+        rod([(-.085, 0, .2), (.085, 0, .2)], .02, 8, 'Iron'); bolts([(x, y, .1) for x in (-.2, .2) for y in (-.12, .12)], out=(0, 0, 1), r=.018); lever_arm((0, 0, .2), (0, 0, 1.05))
+    if v == 2: # two dressed stones with a slot between them, a handle of wood with a crossbar
+        [blk((.17, .4, .24), (s * .135, 0, .12), mat='StoneCut', c=.02) for s in (-1, 1)]; blk((.1, .4, .08), (0, 0, .04), mat='StoneCut', c=.01); rod([(-.21, 0, .16), (.21, 0, .16)], .018, 8, 'IronRust')
+        with part('handle', (0, 0, .16)): bm((0, 0, .1), (0, 0, .98), .06, .05, 'WoodDark', c=.01, cuts=1); [bx((.075, .065, .03), (0, 0, z), mat='IronRust', c=.003, cuts=0) for z in (.2, .9)]; rod([(-.1, 0, .98), (.1, 0, .98)], .024, 8, 'WoodPale')
+    if v == 3: # all of iron: a plate, an arc to hold it, a knob of brass
+        bx((.44, .3, .025), (0, 0, .0125), mat='Iron', c=.004, cuts=0); bolts([(x, y, .025) for x in (-.18, .18) for y in (-.11, .11)], out=(0, 0, 1), r=.02, mat='Brass'); [bx((.02, .1, .15), (s * .05, 0, .1), mat='Iron', c=.004, cuts=0) for s in (-1, 1)]; rod([(-.075, 0, .14), (.075, 0, .14)], .018, 8, 'Steel')
+        A = [math.radians(a) for a in range(-60, 61, 15)]; rod([(.09, -.2, .02)] + [(.09, .27 * math.sin(a), .14 + .27 * math.cos(a)) for a in A] + [(.09, .2, .02)], .012, 6, 'Iron'); lever_arm((0, 0, .14), (0, 0, 1.0), .018, 'Steel', 'Steel', 'Brass')
+def WallLever(v):
+    """On a wall: its back is at y = 0 and the origin in its middle. The node `handle` points straight out (-y) and turns around x where it leaves
+    the plate: a game lifts it while nobody has pulled it, and lowers it when somebody has."""
+    if v == 1: # a board of oak with two cheeks of iron
+        bx((.26, .04, .5), (0, -.02, 0), mat='WoodOak', c=.008, cuts=1); bolts([(x, -.04, z) for x in (-.09, .09) for z in (-.2, .2)], r=.016)
+        [prism([(0, -.11), (-.09, -.05), (-.09, .05), (0, .11)], .014, mat='Iron', c=.003, p=(s * .045, -.04, 0), turn=(0, 0, 90)) for s in (-1, 1)]; rod([(-.07, -.09, 0), (.07, -.09, 0)], .016, 8, 'Iron'); lever_arm((0, -.09, 0), (0, -.56, 0), .018)
+    if v == 2: # a plate of iron with two rails, a knob of brass
+        prism([(-.13, -.27), (.13, -.27), (.16, -.21), (.16, .21), (.13, .27), (-.13, .27), (-.16, .21), (-.16, -.21)], .02, mat='Iron', c=.004, p=(0, -.01, 0)); bolts([(x, -.02, z) for x in (-.11, .11) for z in (-.21, .21)], r=.02, mat='Brass')
+        [bx((.02, .07, .42), (s * .045, -.055, 0), mat='Iron', c=.004, cuts=0) for s in (-1, 1)]; rod([(-.07, -.065, 0), (.07, -.065, 0)], .015, 8, 'Steel'); lever_arm((0, -.065, 0), (0, -.52, 0), .016, 'Steel', 'Steel', 'Brass')
+    if v == 3: # stones set into the wall with a slot between them, a handle of wood with a crossbar
+        [blk((.14, .1, .48), (s * .115, -.05, 0), mat='StoneCut', c=.015) for s in (-1, 1)]; [blk((.37, .1, .1), (0, -.05, s * .29), mat='StoneCut', c=.015) for s in (-1, 1)]; bx((.1, .02, .48), (0, -.01, 0), mat='Coal', c=0, cuts=0); rod([(-.1, -.06, 0), (.1, -.06, 0)], .016, 8, 'IronRust')
+        with part('handle', (0, -.06, 0)): bm((0, -.03, 0), (0, -.5, 0), .05, .045, 'WoodDark', c=.008, cuts=1); rod([(-.085, -.5, 0), (.085, -.5, 0)], .022, 8, 'WoodPale')
+
 W = 'Works'
-run({'Crane': (W, Crane, 2), 'Mine': (W, Mine, 4), 'Well': (W, Well, 5), 'Pump': (W, Pump, 3), 'Vent': (W, Vent, 3), 'Machine': (W, Machine, 4), 'GearLarge': (W, GearLarge, 3), 'GearMiddle': (W, GearMiddle, 3), 'GearSmall': (W, GearSmall, 3), 'Winch': (W, Winch, 3), 'Lift': (W, Lift, 3), 'Press': (W, Press, 2), 'Millstone': (W, Millstone, 2), 'Support': (W, Support, 4), 'Rail': (W, Rail, 3), 'Minecart': (W, Minecart, 4)})
+run({'Crane': (W, Crane, 2), 'Mine': (W, Mine, 4), 'Well': (W, Well, 5), 'Pump': (W, Pump, 3), 'Vent': (W, Vent, 3), 'Machine': (W, Machine, 4), 'GearLarge': (W, GearLarge, 3), 'GearMiddle': (W, GearMiddle, 3), 'GearSmall': (W, GearSmall, 3), 'Winch': (W, Winch, 3), 'Lift': (W, Lift, 3), 'Press': (W, Press, 2), 'Millstone': (W, Millstone, 2), 'Support': (W, Support, 4), 'Rail': (W, Rail, 3), 'Minecart': (W, Minecart, 4), 'Lever': (W, Lever, 3), 'WallLever': (W, WallLever, 3)})

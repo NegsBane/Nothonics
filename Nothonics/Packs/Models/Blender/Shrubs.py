@@ -27,7 +27,7 @@ def berries(B, c, n, r, m='Plants_Bloom@fruit', low=.15):
     while k < n:
         q = c.p[rng.randint(len(c.p))]; d = unit(rng.normal(size=3)); p = q[:3] + d * q[[3, 3, 4]] * rnd(.98, 1.1)
         if p[2] < low or c.depth([p])[0] < .93: continue
-        for _ in range(rng.randint(1, 4)): k += 1; w = p + rng.normal(size=3) * r * 1.3; z = r * rnd(.8, 1.1); V = A3([(1, 0, 0), (0, 1, 0), (-1, 0, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]); B.put(m, w + V * z, V, [(u + a * .03, v + b * .04) for a, b in ((1, 0), (0, 1), (-1, 0), (0, -1), (0, 1), (0, -1))], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 2, 5), (0, 3, 5)], [1, 1, 1, 1, 1.0, .55], True)
+        for _ in range(rng.randint(1, 4)): k += 1; w = p + rng.normal(size=3) * r * 1.3; z = r * rnd(.8, 1.1); V = A3([(1, 0, 0), (0, 1, 0), (-1, 0, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]); B.put(m, w + V * z, V, [(u + a * .03, v + b * .04) for a, b in ((1, 0), (0, 1), (-1, 0), (0, -1), (0, 0), (0, 0))], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 2, 5), (0, 3, 5)], [1, 1, 1, 1, 1.0, .55], True)
 def Bush(n):
     B = Build(); cells = C_('BushLeaf')
     if n == 1: c = Crown([(0, 0, .72, .62, .52), (.5, .1, .5, .45, .40), (-.45, .2, .55, .5, .42), (.05, -.45, .5, .45, .40)]); N, s, k = 430, .42, [cells[1]]
@@ -44,7 +44,7 @@ def Hedge(n):
     # what one sees between the twigs: dark leaves; the ends are flat, so that hedges stand side by side
     d = .075
     for sx in range(4):
-        x0, x1 = -X + 2 * X * sx / 4, -X + 2 * X * (sx + 1) / 4; uv = lambda a, b: (lerp(u0 + e, u1 - e, np.abs(a * 2 - 1) if sx % 2 else a), lerp(v0 + e, v1 - e, np.abs((b * 4) % 2 - 1)))
+        x0, x1 = -X + 2 * X * sx / 4, -X + 2 * X * (sx + 1) / 4; uv = lambda a, b: (lerp(u0 + e, u1 - e, 1 - a if sx % 2 else a), lerp(v0 + e, v1 - e, np.abs((b * 4) % 2 - 1)))
         for s in (-1, 1): B.patch(LEAF, lambda a, b: (lerp(x0, x1, a), s * (Y - d + lump((lerp(x0, x1, a), s * 5, b * H))), b * (top(Y) - d)), 3, 8, uv, lambda a, b: .42 + .22 * b, True, flip=s > 0)
         B.patch(LEAF, lambda a, b: (lerp(x0, x1, a), (b * 2 - 1) * (Y - d), top((b * 2 - 1) * Y) - d), 3, 4, lambda a, b: (lerp(u0 + e, u1 - e, a), lerp(v0 + e, v1 - e, b)), .7, True)
     for s in (-1, 1): B.patch(LEAF, lambda a, b: (s * X, (a * 2 - 1) * (Y - d), b * (top((a * 2 - 1) * Y) - d)), 2, 8, lambda a, b: (lerp(u0 + e, u1 - e, a * .5), lerp(v0 + e, v1 - e, np.abs((b * 4) % 2 - 1))), lambda a, b: .5 + .25 * b, True, flip=s < 0)

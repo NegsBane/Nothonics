@@ -1,0 +1,7 @@
+{
+  "metallic": 0,
+  "roughness": 0.8,
+  "baseColorTexture": "Beasts_Sphinx/Color.jpg",
+  "normalTexture": "Beasts_Sphinx/Normal.jpg",
+  "_tintable": true
+}

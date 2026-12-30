@@ -25,6 +25,7 @@ public:
     bool nearHelm(const characters::FrayMember& who) const;
     void takeHelm(characters::FrayMember& who);
     void leaveHelm() { m_helmsman = 0; }
+    void relieve(u32 hand, u32 by);                         // another one takes the place of a hand, and the helm if they had it
     bool nearDoor(const characters::FrayMember& who) const; // of the cabin: ship.orders.door opens it
     bool below(const characters::FrayMember& who) const;    // in the cabin or on the lower deck
     bool inWater(const characters::FrayMember& who) const;

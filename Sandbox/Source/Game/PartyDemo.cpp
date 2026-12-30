@@ -29,7 +29,12 @@ constexpr const char* kHalls[] = {
     "##############################", "#.....#########......#########", "#.k...###....##..A...##....h##", "#.....D......D.......##.....##", "#..S..###.##.##.l..l.D......##", "#.....###.##.####D#####..o..##", "#b...b###.##.####.#####.....##", "#########.##.####.########D###", "#########.##......####......##", "##......#.############.~~~~.##", "##.tt.c.D..........##..~~~~.##",
     "##......#########..DD..~~~~.##", "##w...h.#########..##..====.##", "##################.##..~~~~.##", "####,,,,,,########.##.......##", "####,%,,,,,,,,,,,,.##########", "####,,,x,,################XXX#", "####,,,,,%################X.X#", "##############################"};
 constexpr const char* kTown[] = {
-    "TTTTTTTTTTTTTTTTTTTTTTTTTTTT", "T,,,,,,,,,,_,,,,,,,,,,,,,,,T", "T,HHHHHH,,,_,,HHHHHHHH,,,,,T", "T,H__h_H,,,_,,H_____sH,,T,,T", "T,H____H,L,_,,H_tt___H,,,,,T", "T,Ht__bH,,,_,,H______H,ffff", "T,HHDHHH,,,_L,HHHDHHHH,f,,,T", "T,,,_,,,,,,_,,,,,_,,,,,f,,,T", "T___________________________", "T,,,_,,,,___W__,,_,,,,,,,,,T", "T,k,_,,L,_______,_L,,HHHHH,T", "T,,HDHHH,_______,_,,,H_b_H,T", "T,,H___H,,,_,,,,,____D___H,T", "T,,H_cHH,,,_,,,,,,,,,H_h_H,T", "T,,HHHH,,~~~~~,,,,ll,HHHHH,T", "T,,,,,,,,~~~~~,,,,,,,,,,,,,T", "TTTTTTTTTTT_TTTTTTTTTTTTTTTT"};
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTT", "T,,,,,,,,,,_,,,,,,,,,,,,,,,T", "T,HHHHHH,,,_,,HHHHHHHH,,,,,T", "T,H__h_H,,,_,,H_____sH,,,,,T", "T,H____H,L,_,,H_tt___H,,,,,T", "T,Ht__bH,,,_,,H______H,ffff", "T,HHDHHH,,,_L,HHHDHHHH,f,,,T", "T,,,_,,,,,,_,,,,,_,,,,,f,,,T", "T___________________________", "T,,,_,,,,___W__,,_,,,,,,,,,T", "T,k,_,,L,_______,_L,,HHHHH,T", "T,,HDHHH,_______,_,,,H_b_H,T", "T,,H___H,,,_,,,,,____D___H,T", "T,,H_cHH,,,_,,,,,,,,,H_h_H,T", "T,,HHHH,,~~~~~,,,,ll,HHHHH,T", "T,,,,,,,,~~~~~,,,,,,,,,,,,,T", "TTTTTTTTTTT_TTTTTTTTTTTTTTTT"};
+// A camp in a clearing, for the fight in the open
+constexpr const char* kField[] = {
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTT", "T,,p,,,,,,,,,,,,,,,,,,,p,,,T", "Tp,,,,,F,,,,,,,,,,,,B,,,,,pT", "T,,,,,,,,,,,,,,,,,,,,,,,,,,T", "T,,,,%,,,,,,,,,,,,,,,,,%,,,T", "T,,,,,,,,,,,,,,,,,,,,,,,,,,T", "T,,,,,,,,,,n,,,n,,,,,,,,,,,T",
+    "T,,B,,,,,,,,,,,,,,kb,,,,,,,T", "T,,,,,,,,,,r,C,r,,,bv,,,,,,T", "T,,,,,,,,,,,,,,,,,,,,,,,,F,T", "T,,,,,,,,,,,,,,,,,,,,,,,,,,T", "T,,,,,,,,,,,,,,,,,,,,,,,,,,T", "Tp,,,,,,,,,,,,,,,ffff,,,,,,T", "T,,,%,,,,,,,,,,,,,,,f,,,,,,T",
+    "T,,,,,,,,,,,,,,,,,,,f,,,B,,T", "T,,,,,,F,,,,,,,,,,,,,,,,,,,T", "T,,,,,,,,,,,,,,,,,,,,,,,,,pT", "T,,p,,,,,,,,,,,,,,,,,,,,,,,T", "T,,,,,,,,,p,,,,,,,,,,p,,,,,T", "TTTTTTTTTTTTTTTTTTTTTTTTTTTT"};
 // A country out of thin air
 void someLand(i32 cx, i32 cy, packs::places::LandTile (&tiles)[256]) {
     using namespace packs::places;
@@ -76,6 +81,13 @@ const char* cellOf(char letter) {
     case 'o': return "brazier";
     case 'w': return "weapon_rack";
     case 'x': return "fungus";
+    case 'p': return "pine";
+    case 'n': return "tent";
+    case 'C': return "campfire";
+    case 'r': return "bedroll";
+    case 'v': return "vase";
+    case 'F': return "flowers";
+    case 'B': return "berry_bushes";
     default: return "floor";
     }
 }
@@ -85,6 +97,26 @@ constexpr const char* kNames[] = {"Brenna", "Oswin", "Liri", "Tamsin"};
 
 bool PartyDemo::build() {
     free = false;
+    // Everybody is dressed first: the files of people and animals are asked for before those of the place, and come first
+    FolkLook looks[4];
+    looks[0].female = true, looks[0].garment = FolkLook::Garment::Armor, looks[0].main = 0x9AA3AD, looks[0].trim = 0x7A2430, looks[0].hair = FolkLook::Hair::Braids, looks[0].hairColor = 0xB8562A, looks[0].legPlates = FolkLook::LegPlates::Greaves, looks[0].handwear = FolkLook::Handwear::Gauntlets;
+    looks[1].beard = FolkLook::Beard::Full, looks[1].garment = FolkLook::Garment::Furs, looks[1].main = 0x5A4632, looks[1].width = 1.25f, looks[1].height = 0.76f, looks[1].headgear = FolkLook::Headgear::Helmet;
+    looks[2].female = true, looks[2].ears = FolkLook::Ears::Long, looks[2].hair = FolkLook::Hair::Long, looks[2].hairColor = 0xE8D9A0, looks[2].main = 0x3F6B3A, looks[2].trim = 0xC9B26A, looks[2].handwear = FolkLook::Handwear::Bracers;
+    looks[3].garment = FolkLook::Garment::Robe, looks[3].main = 0x3A3F8A, looks[3].trim = 0xD9B85A, looks[3].headgear = FolkLook::Headgear::WizardHat, looks[3].hat = 0x3A3F8A, looks[3].beard = FolkLook::Beard::Full, looks[3].beardColor = 0xDCD8CC;
+    for (u32 i = 0; i < 4; ++i) wardrobe().dress(looks[i], 31 + i, m_friends[i].kit);
+    FolkLook goblin;
+    goblin.skin = 0x8AA34A, goblin.ears = FolkLook::Ears::Long, goblin.hair = FolkLook::Hair::None, goblin.fangs = goblin.bigEyes = true, goblin.eyes = 0xD02020, goblin.main = 0x5A4632;
+    wardrobe().dress(goblin, 5, m_goblin);
+    FolkLook bones;
+    bones.face = FolkLook::Face::Skull, bones.skin = 0xE8E2CC, bones.eyes = 0x7CC8FF, bones.glowing = true, bones.ears = FolkLook::Ears::None, bones.hair = FolkLook::Hair::None, bones.garment = FolkLook::Garment::None, bones.footwear = FolkLook::Footwear::Bare;
+    wardrobe().dress(bones, 6, m_skeleton);
+    CreatureLook wolf, spider, dragon, horse;
+    wolf.light = 0xC9C4B8;
+    spider.plan = CreatureLook::Plan::Spider, spider.coat = 0x2E2630, spider.light = 0xB03A2E, spider.eyes = 0xE02020, spider.glowingEyes = true;
+    dragon.head = CreatureLook::Head::Lizard, dragon.coat = 0x8A2A24, dragon.light = 0xE0A860, dragon.horns = 0xE8DCC0, dragon.wings = 0x6A1F1C, dragon.spines = 0xE8DCC0, dragon.tail = CreatureLook::Tail::Spiked, dragon.longNeck = dragon.glowingEyes = true, dragon.eyes = 0xFFD23A;
+    horse.head = CreatureLook::Head::Horse, horse.coat = 0x8A5A34, horse.mane = 0x2A1C14, horse.tail = CreatureLook::Tail::Tuft, horse.saddle = 0x5B3A24, horse.eyes = 0x2A1B10;
+    wardrobe().dress(wolf, 1, m_wolf), wardrobe().dress(spider, 2, m_spider), wardrobe().dress(dragon, 3, m_dragon), wardrobe().dress(horse, 4, m_horse);
+
     if (!m_things.make(engine())) return false;
     if (m_where == Where::Halls) {
         setSun(0.5f, 0.0f, 0.0f);
@@ -95,6 +127,8 @@ bool PartyDemo::build() {
     if (m_where == Where::Land) {
         m_placeKit.create(engine());
         m_land.create(engine(), m_placeKit);
+        m_wildlife.create(engine(), m_placeKit.library, &wardrobe());
+        m_wildlife.hour = 15.0f;
         engine().unseenLayers |= packs::places::Place::kBarrierLayer;
         render::FogDesc& haze = engine().scene().fog;
         haze.enabled = true, haze.density = 0.0022f, haze.heightFalloff = 0.012f, haze.maxOpacity = 1.0f, haze.color = {13000.0f, 16000.0f, 19500.0f, 1};
@@ -108,23 +142,16 @@ bool PartyDemo::build() {
             }
         }
         m_start = m_land.on(middle.x, middle.z) + Vec3{0, 0.4f, 0};
-    } else if (m_where == Where::Field) ground(120.0f, 0x8F9A72, 0x86916A);
-    else buildPlace();
+    } else buildPlace();
     m_armory.create(engine());
     m_bolt = packs::basics::makeFlames(), m_burst = packs::basics::makeSparkBurst(), m_blood = packs::basics::makeHit(), m_clash = packs::basics::makeClash();
     m_swing = packs::basics::makeWhoosh(0.24f, 3), m_thud = packs::basics::makeThud(5), m_clang = packs::basics::makeClang(1.0f, 7), m_twang = packs::basics::makeTwang(1.0f, 9);
     m_fray.create(engine(), *this, 11);
     m_leader.create(engine(), m_fray);
 
-    FolkLook looks[4];
-    looks[0].female = true, looks[0].garment = FolkLook::Garment::Armor, looks[0].main = 0x9AA3AD, looks[0].trim = 0x7A2430, looks[0].hair = FolkLook::Hair::Braids, looks[0].hairColor = 0xB8562A, looks[0].legPlates = FolkLook::LegPlates::Greaves, looks[0].handwear = FolkLook::Handwear::Gauntlets;
-    looks[1].beard = FolkLook::Beard::Full, looks[1].garment = FolkLook::Garment::Furs, looks[1].main = 0x5A4632, looks[1].width = 1.25f, looks[1].height = 0.76f, looks[1].headgear = FolkLook::Headgear::Helmet;
-    looks[2].female = true, looks[2].ears = FolkLook::Ears::Long, looks[2].hair = FolkLook::Hair::Long, looks[2].hairColor = 0xE8D9A0, looks[2].main = 0x3F6B3A, looks[2].trim = 0xC9B26A, looks[2].handwear = FolkLook::Handwear::Bracers;
-    looks[3].garment = FolkLook::Garment::Robe, looks[3].main = 0x3A3F8A, looks[3].trim = 0xD9B85A, looks[3].headgear = FolkLook::Headgear::WizardHat, looks[3].hat = 0x3A3F8A, looks[3].beard = FolkLook::Beard::Full, looks[3].beardColor = 0xDCD8CC;
     const Arms arms[] = {m_armory.arms(Weapon::Sword, OffHand::Shield, 0, 0x7A2430), m_armory.arms(Weapon::Hammer), m_armory.arms(Weapon::Bow), m_armory.arms(Weapon::Staff, OffHand::None, 0xFF9A4A)};
     for (u32 i = 0; i < 4; ++i) {
         Friend& f = m_friends[i];
-        makeFolk(engine(), looks[i], f.kit);
         f.fighter.create(engine(), f.kit, arms[i], m_start + Vec3{static_cast<f32>(i % 2) * 1.2f - 0.6f, 0.03f, 1.0f + static_cast<f32>(i / 2) * 1.2f}, 0.0f, looks[i].height);
         f.fighter.speeds.runCost = 0.0f;
         f.id = m_party[i] = m_fray.add(f.fighter, 0);
@@ -133,28 +160,11 @@ bool PartyDemo::build() {
     }
     m_leader.lead(m_party[0]);
 
-    FolkLook goblin;
-    goblin.skin = 0x8AA34A, goblin.ears = FolkLook::Ears::Long, goblin.hair = FolkLook::Hair::None, goblin.fangs = goblin.bigEyes = true, goblin.eyes = 0xD02020, goblin.main = 0x5A4632;
-    makeFolk(engine(), goblin, m_goblin);
-    FolkLook bones;
-    bones.face = FolkLook::Face::Skull, bones.skin = 0xE8E2CC, bones.eyes = 0x7CC8FF, bones.glowing = true, bones.ears = FolkLook::Ears::None, bones.hair = FolkLook::Hair::None, bones.garment = FolkLook::Garment::None, bones.footwear = FolkLook::Footwear::Bare;
-    makeFolk(engine(), bones, m_skeleton);
-    CreatureLook wolf, spider, dragon, horse;
-    wolf.light = 0xC9C4B8;
-    spider.plan = CreatureLook::Plan::Spider, spider.coat = 0x2E2630, spider.light = 0xB03A2E, spider.eyes = 0xE02020, spider.glowingEyes = true;
-    dragon.head = CreatureLook::Head::Lizard, dragon.coat = 0x8A2A24, dragon.light = 0xE0A860, dragon.horns = 0xE8DCC0, dragon.wings = 0x6A1F1C, dragon.spines = 0xE8DCC0, dragon.tail = CreatureLook::Tail::Spiked, dragon.longNeck = dragon.glowingEyes = true, dragon.eyes = 0xFFD23A;
-    horse.head = CreatureLook::Head::Horse, horse.coat = 0x8A5A34, horse.mane = 0x2A1C14, horse.tail = CreatureLook::Tail::Tuft, horse.saddle = 0x5B3A24, horse.eyes = 0x2A1B10;
-    makeCreature(engine(), wolf, m_wolf), makeCreature(engine(), spider, m_spider), makeCreature(engine(), dragon, m_dragon), makeCreature(engine(), horse, m_horse);
     m_leader.mounts.clear();
     if (m_where != Where::Halls) {
         m_steed.create(engine(), m_horse, m_start + Vec3{5.0f, 0.03f, 4.0f}, 0.6f, 1.05f);
         m_mount.create(m_steed);
         m_leader.mounts.push(&m_mount);
-    }
-
-    for (u32 i = 0; m_where == Where::Field && i < 12; ++i) {
-        const f32 a = static_cast<f32>(i) * 2.4f, r = 7.0f + 1.1f * static_cast<f32>(i);
-        m_things.place(i % 3 ? i % 3 == 1 ? Kind::Crate : Kind::Barrel : Kind::Vase, {sin(a) * r, 0, cos(a) * r}, a);
     }
 
     input::InputContext& c = controls();
@@ -185,6 +195,7 @@ void PartyDemo::clear() {
     m_foes.clear();
     m_steed.destroy();
     m_place.clear();
+    m_wildlife.clear();
     m_land.clear(), m_embarks = false;
 }
 
@@ -227,16 +238,19 @@ void PartyDemo::buildPlace() {
     m_placeKit.create(engine());
     const bool halls = m_where == Where::Halls;
     PlacePlan plan;
-    const Span<const char* const> rows = halls ? Span<const char* const>(kHalls) : Span<const char* const>(kTown);
+    const Span<const char* const> rows = halls ? Span<const char* const>(kHalls) : m_where == Where::Field ? Span<const char* const>(kField) : Span<const char* const>(kTown);
     plan.resize(halls ? 30 : 28, rows.size(), halls);
     plan.seed = 5;
     for (u32 y = 0; y < plan.height; ++y) {
         const StringView row = rows[y];
         for (u32 x = 0; x < plan.width; ++x) plan.set(x, y, placeCell(x < row.size() ? cellOf(row[x]) : halls ? "wall" : "grass"));
     }
+    // Beside the houses of cells, one that was built as a whole: with its rooms, stairs and furniture
+    if (m_where == Where::Town) plan.homes.push({.kind = packs::models::findKind("Buildings/House"), .x = 23, .y = 1, .w = 3, .h = 3, .door = 0, .luck = 3});
     m_place.build(engine(), m_placeKit, m_things, plan);
     m_lairs.clear();
     if (halls) m_start = m_place.at(3, 5), m_lairs.pushAll(m_place.at(18, 3), m_place.at(25, 4), m_place.at(4, 11), m_place.at(24, 14), m_place.at(7, 15));
+    else if (m_where == Where::Field) m_start = m_place.at(13, 10), m_lairs.pushAll(m_place.at(13, 3), m_place.at(4, 10), m_place.at(23, 10), m_place.at(11, 16));
     else m_start = m_place.at(11, 12), m_lairs.pushAll(m_place.at(17, 8), m_place.at(24, 8), m_place.at(4, 8), m_place.at(11, 2));
 }
 
@@ -343,13 +357,19 @@ void PartyDemo::frame(f32 dt) {
     m_voyage.update(dt);
     if (m_steed.engine()) m_steed.update(dt);
     if (m_where == Where::Land) {
-        m_land.update(m_leader.member() ? m_leader.member()->feet() : m_start, dt);
+        const Vec3 seen = m_leader.member() ? m_leader.member()->feet() : m_start;
+        m_land.update(seen, dt);
+        Array<Vec3> walkers;
+        for (const UniquePtr<FrayMember>& member : m_fray.members()) {
+            if (!member->down) walkers.push(member->feet());
+        }
+        m_wildlife.update(dt, seen, walkers.span(), [this](f32 x, f32 z, packs::places::Site& site) { return m_land.site(x, z, site); });
         for (i32 x, y; m_land.asks(x, y);) {
             packs::places::LandTile tiles[256];
             someLand(x, y, tiles);
             m_land.give(x, y, tiles);
         }
-    } else if (m_where != Where::Field) {
+    } else {
         Array<Vec3> walkers;
         for (const UniquePtr<FrayMember>& member : m_fray.members()) {
             if (!member->down) walkers.push(member->feet());
@@ -374,6 +394,7 @@ void PartyDemo::frame(f32 dt) {
 
 void PartyDemo::step(f32 dt) {
     m_voyage.step(dt, m_helm);
+    if (m_where == Where::Land) m_wildlife.step(dt);
     m_leader.step(dt);
     m_fray.step(dt);
 }

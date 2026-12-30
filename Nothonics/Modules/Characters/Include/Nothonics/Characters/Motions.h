@@ -59,10 +59,14 @@ public:
     struct Settings {
         f32 sink = 0.0f;     // meters, into the knees
         bool crouch = false; // goes bent low
+        f32 swim = 0.0f;     // 0 to 1: how much of it is swimming. Lies in the water and kicks when it goes somewhere, treads it when not
+        f32 afloat = 0.34f;  // meters that the hips of somebody who lies in the water are above those of somebody who treads it
     } settings;
 
     void use(const MotionSet& set); // which must outlive it
     bool ready() const { return m_set != nullptr; }
+    bool swims() const { return m_set && m_swim != MotionSet::kNone && m_tread != MotionSet::kNone; } // there is motion for it
+    f32 lies() const { return m_lies; } // 0 to 1: how far a swimmer lies in the water, and goes somewhere
     void reset(Vec3 feet, f32 yaw);
     // Where the body is: the point on the ground below it, and the way it faces (0: -z, more is left).
     void update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bool grounded = true);
@@ -71,6 +75,7 @@ public:
     // Something that the whole body does once, over the walking: a roll, a blow that is taken. kNone ends it.
     void act(u32 clip, f32 fadeIn = 0.1f, f32 fadeOut = 0.2f, f32 speed = 1.0f);
     bool acts() const { return m_act != MotionSet::kNone; }
+    void end(f32 fadeOut = 0.25f); // lets what it does go over that time: for clips that go round, and for what is broken off
     // A moment of a clip over the walking, for whoever keeps the time themselves, as a blow does: it stays until weight 0
     // is given. Legs, hips and arms take `weight` of it, spine and chest `upper` of that, the head nothing. Jumps in the
     // time are taken over a moment.
@@ -124,7 +129,8 @@ private:
     u32 m_way = kAhead;                  // that it goes now
     f32 m_share[kWays] = {1.0f, 0, 0, 0}; // of each way in the pose: they change over a moment
     f32 m_warp = 0.0f;                   // how far the legs are turned off that way, more is right
-    u32 m_air = MotionSet::kNone, m_land = MotionSet::kNone;
+    u32 m_air = MotionSet::kNone, m_land = MotionSet::kNone, m_swim = MotionSet::kNone, m_tread = MotionSet::kNone;
+    f32 m_lies = 0.0f, m_stroke = 0.0f; // of a swimmer: how far the body lies in the water, and the time in the stroke
     Transform m_local[kJointCount];
     Foot m_feet[2];
     Vec3 m_body{};
@@ -132,6 +138,7 @@ private:
     f32 m_yaw = 0.0f, m_phase = 0.0f, m_time = 0.0f, m_low01 = 0.0f, m_flies = 0.0f, m_flown = 0.0f, m_drop = 0.0f, m_stride = 1.0f;
     u32 m_act = MotionSet::kNone;
     f32 m_actTime = 0.0f, m_actIn = 0.1f, m_actOut = 0.2f, m_actSpeed = 1.0f;
+    f32 m_actLeft = -1.0f, m_actFade = 0.25f; // seconds until an act that was ended is over, of so many. Below 0: it has not been ended
     u32 m_steps = 0;
     bool m_grounded = true, m_started = false, m_touched[2] = {};
     u32 m_held = MotionSet::kNone;

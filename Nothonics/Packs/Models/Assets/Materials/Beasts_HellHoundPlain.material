@@ -1,0 +1,7 @@
+{
+  "metallic": 0,
+  "roughness": 0.8,
+  "baseColorTexture": "Beasts_HellHound/Color.jpg",
+  "normalTexture": "Beasts_HellHound/Normal.jpg",
+  "_tintable": true
+}

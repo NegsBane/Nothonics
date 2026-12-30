@@ -1,17 +1,16 @@
 #include <Game/DemoSelector.h>
 
+#include <Game/Look.h>
+
 #include <Nothonics/Math/Scalar.h>
 
 namespace sandbox {
 
 using namespace nt;
+using namespace look; // colors and letters, shared with the Gallery
 using ui::Color, ui::Rect;
 
 namespace {
-
-constexpr Color kBright = Color::hex(0xECEEF5), kMuted = Color::hex(0x9AA1B5), kAccent = Color::hex(0xFFC45C), kAccentBright = Color::hex(0xFFD98A);
-constexpr Color kPanel = Color::hex(0x171A25), kEdge = Color::hex(0x2A3042), kChosen = Color::hex(0x323B58), kHover = Color::hex(0x222739);
-constexpr Color kOnAccent = Color::hex(0x1B1E28), kBar = Color::hex(0x59627E), kSoft = Color::hex(0xC3C8D6);
 
 // In units, which are pixels on a display at 100%
 constexpr f32 kMargin = 24.0f, kHeader = 76.0f, kFooter = 38.0f, kPanelGap = 14.0f;
@@ -19,13 +18,6 @@ constexpr f32 kListPad = 8.0f, kRow = 30.0f, kRowGap = 2.0f, kHeadingRow = 24.0f
 constexpr f32 kInfoPad = 26.0f, kStartWide = 168.0f, kStartHigh = 46.0f;
 constexpr f32 kLeastBeside = 560.0f; // narrower than this, the information goes below the list
 constexpr f32 kTypingPause = 1.2f, kDoubleClick = 0.45f;
-
-ui::TextStyle textStyle(ui::Context& ui, f32 size) {
-    ui::TextStyle style;
-    style.family = ui.fontFamily();
-    style.size = size;
-    return style;
-}
 
 bool sameGroup(u32 a, u32 b) { return StringView(demos()[a].group) == StringView(demos()[b].group); }
 

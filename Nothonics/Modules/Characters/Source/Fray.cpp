@@ -125,6 +125,57 @@ bool Fray::fighting(u32 side) const {
     return false;
 }
 
+bool Fray::roomAt(const FrayMember& near, Vec3& at, f32 clear) const {
+    const physics::World& bodies = m_engine->physics();
+    const Vec3 from = near.feet();
+    // Ground to stand on, about as high as theirs
+    physics::QueryFilter ground;
+    ground.kinematics = false, ground.layers = ~m_engine->unseenLayers;
+    physics::RayHit hit;
+    if (!bodies.raycast({at.x, from.y + 1.3f, at.z}, {0, -1, 0}, 2.6f, hit, ground) || hit.normal.y < 0.7f) return false;
+    const Vec3 feet = hit.position;
+    // Nobody stands or lies there, and no enemy is near
+    for (const UniquePtr<FrayMember>& other : m_members) {
+        const Vec3 theirs = other->feet();
+        const f32 far = length(flat(theirs - feet));
+        if (abs(theirs.y - feet.y) > 2.5f) continue;
+        if (far < other->radius() + 0.6f || (!other->down && hostile(near.side, other->side) && far < clear + other->radius())) return false;
+    }
+    // Room for a body
+    if (bodies.overlaps(physics::Shape::makeCapsule(0.5f, 0.3f), physics::Pose{feet + Vec3{0, 1.15f, 0}, Quat{}})) return false;
+    // And no wall between the two
+    physics::QueryFilter walls;
+    walls.kinematics = walls.dynamics = false, walls.layers = ~m_engine->unseenLayers;
+    static constexpr f32 kHeights[] = {0.6f, 1.3f};
+    for (const f32 high : kHeights) {
+        const Vec3 start = from + Vec3{0, high, 0}, way = feet + Vec3{0, high, 0} - start;
+        const f32 far = length(way);
+        if (far > 0.01f && bodies.raycast(start, way * (1.0f / far), far, hit, walls)) return false;
+    }
+    at = feet;
+    return true;
+}
+
+bool Fray::roomNear(const FrayMember& near, u32 index, Vec3 eye, Vec3 ahead, FunctionRef<bool(Vec3)> allowed, Vec3& at, bool& unseen) const {
+    ahead = unit(flat(ahead), near.facing());
+    const Vec3 right{-ahead.z, 0, ahead.x}, from = near.feet();
+    const f32 back = max(dot(from - eye, ahead), 0.0f); // how far the eye is behind them
+    const f32 side = index % 2 ? 1.0f : -1.0f, row = static_cast<f32>(index / 2);
+    // Behind the eye, where nobody sees them come
+    for (u32 i = 0; i < 6; ++i) {
+        const f32 further = static_cast<f32>(i / 2);
+        Vec3 place = from - ahead * (back + 1.2f + 0.9f * (row + further)) + right * (side * (i % 2 ? -1.0f : 1.0f) * (0.7f + 0.5f * further));
+        if (allowed(place) && roomAt(near, place)) return at = place, unseen = true, true;
+    }
+    // Around them: from behind to the sides, and at last in front
+    for (u32 i = 0; i < 16; ++i) {
+        const f32 angle = kPi + side * (i % 2 ? -1.0f : 1.0f) * 0.4f * static_cast<f32>((i + 1) / 2), far = 1.7f + 0.5f * row + 0.35f * static_cast<f32>(i % 3);
+        Vec3 place = from + Quat::fromAxisAngle({0, 1, 0}, angle).rotate(ahead) * far;
+        if (allowed(place) && roomAt(near, place)) return at = place, unseen = false, true;
+    }
+    return false;
+}
+
 u32 Fray::attackersOf(const FrayMember& target, const FrayMember& but) const {
     u32 count = 0;
     for (const UniquePtr<FrayMember>& member : m_members) {

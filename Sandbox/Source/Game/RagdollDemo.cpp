@@ -23,9 +23,11 @@ bool RagdollDemo::build() {
     m_blast = button("blast", platform::Key::B, platform::GamepadButton::B);
     m_again = button("again", platform::Key::R, platform::GamepadButton::Y);
     ground(50.0f);
-    m_kits[0].make(engine(), {});
-    static constexpr u32 kOther[] = {0x8A5A3B, 0x111111, 0, 0xB5483A, 0x2F4A3A};
-    m_kits[1].make(engine(), {.build = 1.08f}, kOther);
+    characters::FolkLook one, other;
+    one.main = 0x5F86B8, one.trim = 0x34506E, one.legs = 0x4A4238, one.fists = false;
+    other.skin = 0x8A5A3B, other.hairColor = 0x111111, other.main = 0xB5483A, other.trim = 0x6E2A22, other.legs = 0x2F4A3A, other.width = 1.08f, other.fists = false, other.garment = characters::FolkLook::Garment::Vest;
+    wardrobe().dress(one, 61, m_kits[0]);
+    wardrobe().dress(other, 62, m_kits[1]);
     buildCloth();
 
     const render::MaterialId stone = paint(0x8D99A6, 0.8f);

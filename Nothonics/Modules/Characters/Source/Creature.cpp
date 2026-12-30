@@ -465,14 +465,16 @@ void Creature::pose(Span<Transform> local, f32 dt) {
         const u32 count = neck.joints.size();
         // Of several heads one or two strike at a time
         const bool mine = manner == Manner::Spit || headStrikes(rig.necks.size(), k, m_other);
+        const bool man = m_kit->look.head == Look::Head::Centaur; // his neck joints are a back: he turns his head, not his belly
         const f32 share = mine ? 1.0f : 0.3f, part = 1.0f / static_cast<f32>(count), between = 1.0f / static_cast<f32>(max(count, 2u) - 1);
         for (u32 i = 0; i < count; ++i) {
             const bool tip = i + 1 == count;
             const f32 along = static_cast<f32>(i) * between; // 0 at the body, 1 at the head
             const f32 sway = 0.05f * sin(m_time * 1.3f + static_cast<f32>(k) * 1.7f - static_cast<f32>(i) * 0.7f) * awake * (rig.slithers || count > 3 ? 1.8f : 0.6f);
-            f32 up = lookPitch * part + 0.5f * sway + (rig.necks.size() > 1 ? 0.06f * sin(m_time * 1.1f + static_cast<f32>(k) * 2.1f) : 0.0f);
+            const f32 looks = man ? (tip ? 0.85f : 0.15f * between) : part;
+            f32 up = lookPitch * looks + 0.5f * sway + (rig.necks.size() > 1 ? 0.06f * sin(m_time * 1.1f + static_cast<f32>(k) * 2.1f) : 0.0f);
             // The head stays on what it is after while the body rears and turns
-            f32 aside = lookYaw * part + sway - 0.7f * twist * part, bend = -0.6f * leans * part;
+            f32 aside = lookYaw * (man ? (tip ? 0.65f : 0.35f * between) : part) + sway - 0.7f * twist * part, bend = -0.6f * leans * part;
             switch (manner) {
             case Manner::Lunge: bend += tip ? 0.42f * hit - 0.35f * wind : (0.42f * wind - (count > 2 ? 0.95f : 0.5f) * hit) * between; break;
             case Manner::Spit: bend += tip ? 0.3f * hit - 0.35f * wind : (0.42f * wind - 0.5f * hit) * between; break;
@@ -604,6 +606,15 @@ void Creature::pose(Span<Transform> local, f32 dt) {
         if (manner == Manner::Dive) beat = lerp(lerp(beat, 0.95f, wind), -0.8f, landed), late = lerp(lerp(late, 0.7f, wind), -0.6f, landed); // held high, and swept down
         beat *= open, late *= open;
         const f32 fold = 1.0f - open;
+        if (wing.tucked >= 0) { // one shape gives way to the other at the shoulder
+            const f32 spread = smoothstep(0.1f, 0.7f, open), rests = 1.0f - smoothstep(0.3f, 0.8f, open);
+            joint[wing.inner].scale = Vec3{max(spread, 0.001f)}, joint[static_cast<u32>(wing.tucked)].scale = Vec3{max(rests, 0.001f)};
+        }
+        if (wing.hang != 0.0f) { // along the flank, the feathers down
+            turn(wing.inner, about(kX, -(0.1f + wing.raised) * fold) * about(kY, -wing.side * wing.turns * fold) * about(kZ, wing.side * (0.12f * open + 0.42f * fold + 0.55f * beat)) * about(kX, wing.hang * fold));
+            turn(wing.outer, about(kY, -wing.side * wing.wrist * fold) * about(kZ, wing.side * 0.42f * late));
+            continue;
+        }
         turn(wing.inner, about(kY, -wing.side * 1.12f * fold) * about(kZ, wing.side * (0.12f + 0.55f * beat + 0.12f * fold)));
         turn(wing.outer, about(kY, -wing.side * 0.25f * fold) * about(kZ, wing.side * (0.42f * late - 0.18f * fold)));
     }

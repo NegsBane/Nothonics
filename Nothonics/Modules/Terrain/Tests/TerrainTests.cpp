@@ -138,6 +138,26 @@ NT_TEST(TerrainGeneration, NoiseLayers) {
     NT_EXPECT(evaluateLayer(ridges, Vec2{1, 2}) >= 0.0f);
 }
 
+NT_TEST(TerrainGeneration, OnePointIsAsTheWholeField) {
+    // evaluateLayer keeps the tables of the seeds it was asked for. Asked for more seeds than it keeps, by turns, it still
+    // says for each what generate() makes of the same layer
+    constexpr u32 kSeeds = 11;
+    Heightfield fields[kSeeds];
+    NoiseLayer layers[kSeeds];
+    for (u32 s = 0; s < kSeeds; ++s) {
+        layers[s].seed = 100 + s * 7, layers[s].frequency = 1.0f / 24.0f, layers[s].amplitude = 1.0f, layers[s].octaves = 3, layers[s].warp = s % 2 ? 6.0f : 0.0f;
+        layers[s].type = s % 3 == 0 ? NoiseType::Ridged : NoiseType::Simplex;
+        fields[s].resize(9, 9, 5.0f, Vec3{40, 0, -20});
+        generate(fields[s], Span<const NoiseLayer>(&layers[s], 1));
+    }
+    for (u32 round = 0; round < 3; ++round) {
+        for (u32 s = 0; s < kSeeds; ++s) {
+            for (u32 i = 0; i < 9; ++i) NT_EXPECT_NEAR(evaluateLayer(layers[s], Vec2{40.0f + 5.0f * static_cast<f32>(i), -20.0f + 5.0f * static_cast<f32>(8 - i)}), fields[s].height(i, 8 - i), 1e-5f);
+        }
+    }
+    NT_EXPECT(abs(evaluateLayer(layers[1], Vec2{3, 4}) - evaluateLayer(layers[2], Vec2{3, 4})) > 1e-4f);
+}
+
 NT_TEST(TerrainGeneration, Erosion) {
     // Thermal: conserves material and relaxes slopes toward the talus angle.
     Heightfield spike(33, 33);

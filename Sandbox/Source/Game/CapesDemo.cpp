@@ -38,10 +38,13 @@ bool CapesDemo::build() {
     free = false;
     setSun(0.42f, 2.3f, 90000.0f, 0xFFE9CC);
     buildTerrace();
-    m_kits[0].make(engine(), {.beard = true}, {});
-    makeKnight(engine(), Knight::Crimson, m_kits[1]);
-    static constexpr u32 kDark[] = {0xE0B08C, 0x5A2C14, 0, 0x2B3440, 0x23262E, 0x3A2A20};
-    m_kits[2].make(engine(), {.fists = false, .build = 0.9f, .longHair = true}, kDark);
+    characters::FolkLook traveler, swordswoman;
+    traveler.beard = characters::FolkLook::Beard::Full, traveler.main = 0x6F8FA8, traveler.trim = 0x3E4A58, traveler.legs = 0x4A4238;
+    swordswoman.female = true, swordswoman.fists = false, swordswoman.width = 0.9f, swordswoman.skin = 0xE0B08C, swordswoman.hair = characters::FolkLook::Hair::Long, swordswoman.hairColor = 0x5A2C14;
+    swordswoman.garment = characters::FolkLook::Garment::Vest, swordswoman.main = 0x2B3440, swordswoman.trim = 0x8A6A3A, swordswoman.legs = 0x23262E, swordswoman.boots = 0x3A2A20, swordswoman.handwear = characters::FolkLook::Handwear::Bracers;
+    wardrobe().dress(traveler, 41, m_kits[0]);
+    wardrobe().dress(knightLook(Knight::Crimson), 42, m_kits[1]);
+    wardrobe().dress(swordswoman, 43, m_kits[2]);
     enter(0);
 
     input::InputContext& c = controls();

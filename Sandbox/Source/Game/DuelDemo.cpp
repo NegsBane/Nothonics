@@ -45,7 +45,7 @@ bool DuelDemo::build() {
     buildArena();
 
     const Knight knights[] = {Knight::Blue, Knight::Red};
-    for (u32 i = 0; i < 2; ++i) makeKnight(engine(), knights[i], m_kits[i]), m_colors[i] = paint(knightColor(knights[i]), 0.55f);
+    for (u32 i = 0; i < 2; ++i) wardrobe().dress(knightLook(knights[i]), 11 + i, m_kits[i]), m_colors[i] = paint(knightColor(knights[i]), 0.55f);
     m_gear = makeSwordAndShield(engine());
 
     for (u32 i = 0; i < 3; ++i) m_clang[i] = makeClang(0.85f + 0.16f * static_cast<f32>(i), 31 + i);
@@ -129,8 +129,13 @@ void DuelDemo::buildArena() {
         light.light.color = {1, 0.5f, 0.2f, 1}, light.light.intensity = 5000.0f, light.light.range = 7.0f;
         world().create(LocalTransform{Transform::fromTranslation(fire)}, EffectPlayer{&m_flame}, light, LightFlicker{.intensity = 5000.0f, .phase = fire.x});
     }
-    // Racks and barrels, out of the way
-    for (u32 i = 0; i < 5; ++i) thing({5.9f + 0.65f * static_cast<f32>(i % 2), 0.45f, -4.6f + 0.72f * static_cast<f32>(i / 2) + 0.2f * static_cast<f32>(i % 2)}, Shape::makeCapsule(0.17f, 0.28f), cylinder(0.3f, 0.9f), wood, 40.0f);
+    // Barrels, benches and stands with armor, out of the way: models of the Models pack
+    for (u32 i = 0; i < 5; ++i) models().place("Breakables/Barrel", 3 + i, Transform{{5.7f + 0.85f * static_cast<f32>(i % 2), 0, -4.9f + 0.85f * static_cast<f32>(i / 2) + 0.3f * static_cast<f32>(i % 2)}, about({0, 1, 0}, 0.7f * static_cast<f32>(i)), Vec3{1.0f}});
+    for (u32 i = 0; i < 2; ++i) {
+        const f32 side = i ? 1.0f : -1.0f;
+        models().place("Furniture/ArmorStand", 1 + i, Transform{{-6.4f, 0, side * 3.4f}, about({0, 1, 0}, -kHalfPi - side * 0.45f), Vec3{1.0f}});
+        models().place("Furniture/Bench", 4 + i, Transform{{side * 2.6f, 0, 7.6f}, about({0, 1, 0}, kPi - side * 0.33f), Vec3{1.0f}});
+    }
 }
 
 void DuelDemo::clear() {

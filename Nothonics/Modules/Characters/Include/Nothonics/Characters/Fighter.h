@@ -142,6 +142,14 @@ public:
     bool cast();                                // a gesture: true when it begins. What comes of it is let go when released() says so
     bool released();                            // once, for each cast
     Vec3 castsFrom() const;                     // the hand that casts, or the tip of a staff
+    // Work that the whole body does as it was recorded, with what the hands hold: felling, digging, picking something up.
+    // clip: one of the motions of the kit, by name. One that goes round is done `times` times, another one once. They turn
+    // to toYaw for it. It ends by itself, and at once when they go somewhere, strike, guard or are hurt. grip: how what the
+    // right hand holds is turned in it meanwhile, for a tool that lies in the hand another way than a sword. False: there
+    // is no such clip, or they cannot now.
+    bool work(StringView clip, f32 toYaw, f32 times = 1.0f, f32 speed = 1.0f, Quat grip = {});
+    bool works() const { return m_works; }
+    void rest();                                // ends it
     void push(Vec3 velocity) { m_push += velocity; }
     void stop(f32 seconds) { m_stop = m_stop > seconds ? m_stop : seconds; } // holds still for a moment: a blade that bites
     bool stopped() const { return m_stop > 0.0f; }
@@ -235,6 +243,9 @@ private:
     Vec3 m_askedWay{};
     f32 m_lunge = 0.0f;               // meters that this blow steps forward
     f32 m_parried = 9.0f;             // seconds since it has parried
+    bool m_works = false;             // does work that was recorded
+    f32 m_workLeft = 0.0f, m_workYaw = 0.0f, m_gripped = 0.0f; // seconds of it; where they look; how much of m_grip is shown
+    Quat m_grip{};                    // of what the right hand holds, while they work
     u32 m_strideClip = 0xFFFFFFFEu;   // what the legs do in a blow, with recorded motion
     f32 m_stride = 0.0f, m_strideTime = 0.0f; // how much of it, and where in it
 };

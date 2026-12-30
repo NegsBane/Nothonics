@@ -122,6 +122,11 @@ def palmate(radius, n=48, m=6, ribs=5, spread=2.5, vein=.3, cup=.12, hole=0.):
 def vary(col, by=.18): c = A3(col) * (1 + rnd(-by, by)); c[0] *= 1 + rnd(-by, by) * .8; c[2] *= 1 + rnd(-by, by); return c
 
 # ---------------------------------------------------------------- light meshes
+def mirrored(sides):
+    """How far across a mirrored texture each of the sides + 1 points around a tube is, 0 to 1: up one half of the way around and back down
+    the other, so that no seam shows. It turns only at points. A turn inside a face gives both its edges the same place in the texture,
+    which smears the texture into stripes all along the tube. With an odd number of sides one half has one side more than the other."""
+    j = np.arange(sides + 1); a = (sides + 2) // 4; h = sides // 2; k = (j - a) % sides; return np.where(k <= h, k / h, (sides - k) / (sides - h))
 class Build:
     """Points, normals, texture coordinates and shade, by material."""
     def __init__(s): s.M = {}; s.leafy = set(); s.twin = False
@@ -136,7 +141,7 @@ class Build:
         if shape:
             dv = np.gradient(V, axis=0); da = np.empty_like(V); da[:, 1:-1] = V[:, 2:] - V[:, :-2]; da[:, 0] = da[:, -1] = V[:, 1] - V[:, -2]; O = unit(np.cross(da, dv)); 
         else: tp = np.gradient(R, L + np.arange(n) * 1e-6) if n > 1 else R * 0; O = unit(O - T[:, None] * tp[:, None, None])
-        U = np.stack([np.broadcast_to(u0 + np.abs(((a / math.tau + .25) % 1) * 2 - 1) * big * .8 * math.pi * uv, (n, sides + 1)), np.broadcast_to((v0 + L * uv)[:, None], (n, sides + 1))], -1); i, j = np.meshgrid(np.arange(n - 1), np.arange(sides), indexing='ij'); i, j = i.ravel(), j.ravel(); k = sides + 1; q = i * k + j
+        U = np.stack([np.broadcast_to(u0 + mirrored(sides) * big * .8 * math.pi * uv, (n, sides + 1)),np.broadcast_to((v0 + L * uv)[:, None], (n, sides + 1))], -1); i, j = np.meshgrid(np.arange(n - 1), np.arange(sides), indexing='ij'); i, j = i.ravel(), j.ravel(); k = sides + 1; q = i * k + j
         F = np.concatenate([np.stack([q, q + 1, q + k + 1], 1), np.stack([q, q + k + 1, q + k], 1)]); c = np.broadcast_to(color[:, None], (n, k)).reshape(-1) if isinstance(color, np.ndarray) and len(color) == n else color; s.put(m, V.reshape(-1, 3), O.reshape(-1, 3), U.reshape(-1, 2), F, c)
         if cap:
             for e, z in ((0, -1), (n - 1, 1)):

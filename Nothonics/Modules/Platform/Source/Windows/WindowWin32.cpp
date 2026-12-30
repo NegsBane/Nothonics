@@ -1,11 +1,13 @@
 #include "Win32Common.h"
 
+#include "../MotionGuard.h"
 #include "../PlatformInternal.h"
 
 #include <Nothonics/Core/Allocator.h>
 #include <Nothonics/Core/Array.h>
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Platform/Time.h>
 #include <Nothonics/Platform/Window.h>
 
 #include <imm.h>
@@ -51,6 +53,7 @@ public:
     LONG lastRawX = 0;
     LONG lastRawY = 0;
     bool haveRawPosition = false;
+    internal::MotionGuard motion; // reports that cannot be true do not go on
 
     Event events[kEventCapacity] = {};
     u32 eventHead = 0;
@@ -180,7 +183,7 @@ void handleRawInput(Window* window, LPARAM lParam) {
             dx = static_cast<f32>(mouse.lLastX);
             dy = static_cast<f32>(mouse.lLastY);
         }
-        if (dx != 0.0f || dy != 0.0f) {
+        if ((dx != 0.0f || dy != 0.0f) && window->motion.pass(secondsNow(), dx, dy)) { // see MotionGuard.h
             Event event{};
             event.type = EventType::MouseRawMotion;
             event.mouseMotion = MouseMotionEvent{dx, dy};
@@ -904,6 +907,7 @@ void setCursorMode(Window* window, CursorMode mode) {
         return;
     }
     window->cursorMode = mode;
+    window->motion.reset();
     applyCursorClip(window);
     refreshCursor(window);
 }

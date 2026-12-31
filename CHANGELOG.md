@@ -5,6 +5,9 @@ All notable changes to Nothonics are recorded here, newest first.
 ## Not released yet
 
 ### Added
+- **Seafaring:** `ShipKind::RowBoat` and `Canoe`, for two: no mast and no sail. Those in them sit (`ShipPlan::seats`), row or paddle themselves, and steer with the stick as long as it is held.
+- **Characters:** `Rower`: hands on a pair of oars or a paddle through the whole stroke, with the trunk going along. `Person::sitIn()` seats somebody in a boat.
+- **Physics:** `VesselDesc::calms` takes the rolling out of hulls so light that they would roll more with every wave.
 - **Characters, Models:** `FolkLook::wears` names what somebody wears by its model, piece by piece: `ScaleMail`, or `Sallet_2` for that version of a kind. `FolkLook::cape` is its color.
 - **Models:** 42 suits of armor for both bodies, eight helmets, and gauntlets, arm plates, shin plates, shoes and three cloaks (`Blender/ArmorKit.py`, `Armor_Suits.py`, `Armor_Pieces.py`).
 - **Places:** the cells `trap`, `sprung_trap` and `disarmed_trap`: a plate in the floor whose spikes shoot up when it goes off, and which wedges can jam (`Place::spikes`).

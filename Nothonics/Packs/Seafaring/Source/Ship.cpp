@@ -700,8 +700,9 @@ void Ship::step(f32 dt) {
     m_wheel = towards(m_wheel, clamp(orders.wheel, -1.0f, 1.0f), 0.8f * dt);
     m_set = towards(m_set, lost ? m_set : saturate(orders.set), 0.22f * dt);
     f32 wanted = orders.brace;
-    if (ship && orders.trims) wanted = ship->bestAngle(min(2u, m_kit->plan.sailCount - 1));
-    if (ship) m_brace = towards(m_brace, clamp(wanted, -m_kit->vessel.sails[0].mostAngle, m_kit->vessel.sails[0].mostAngle), 0.32f * dt);
+    const bool sails = m_kit->plan.sailCount > 0;
+    if (ship && sails && orders.trims) wanted = ship->bestAngle(min(2u, m_kit->plan.sailCount - 1));
+    if (ship && sails) m_brace = towards(m_brace, clamp(wanted, -m_kit->vessel.sails[0].mostAngle, m_kit->vessel.sails[0].mostAngle), 0.32f * dt);
     if (ship) {
         const Vec3 felt = conjugate(m_place.rotation).rotate(ship->wind());
         m_swing = towards(m_swing, clamp(felt.x * 0.12f, -0.42f, 0.42f), 0.5f * dt); // away from the wind
@@ -853,7 +854,7 @@ void Ship::row(f32 dt) {
     physics::Vessel* const ship = vessel();
     if (plan.oars.empty()) return;
     const f32 wanted = sunk() ? 0.0f : clamp(orders.row, -1.0f, 1.0f);
-    m_out = towards(m_out, plan.rowsAlways || abs(wanted) > 0.02f ? 1.0f : 0.0f, 0.8f * dt);
+    m_out = towards(m_out, plan.rowsAlways || plan.oarsOnly() || abs(wanted) > 0.02f ? 1.0f : 0.0f, 0.8f * dt);
     m_row = towards(m_row, m_out < 0.9f ? 0.0f : wanted, 0.7f * dt);
     const Rowing how = rowingOf(plan.kind);
     const f32 before = m_stroke;
@@ -863,34 +864,62 @@ void Ship::row(f32 dt) {
     // The blades go in: rings of foam, not one for each, since the water has room for a hundred only
     for (u32 i = 0; i < plan.oars.size(); ++i) {
         const ShipPlan::Oar& oar = plan.oars[i];
-        if (plan.oars.size() > 6 && (oar.bank > 0 || i % 5 != 0)) continue;
-        m_engine->foam({.at = toWorld(oar.lock + Vec3{oar.side * plan.oarLength[oar.bank] * 0.9f, 0, -0.9f}), .radius = 0.28f, .spreads = 0.35f, .strength = 0.6f, .seconds = 1.6f});
+        if ((plan.oars.size() > 6 && (oar.bank > 0 || i % 5 != 0)) || (plan.paddled && !(manned >> i & 1))) continue;
+        const Vec3 blade = plan.paddled ? Vec3{oar.side * 0.2f, 0, -0.5f} : Vec3{oar.side * plan.oarLength[oar.bank] * 0.9f, 0, plan.oarsOnly() ? -0.6f : -0.9f};
+        m_engine->foam({.at = toWorld(oar.lock + blade), .radius = 0.28f, .spreads = 0.35f, .strength = 0.6f, .seconds = 1.6f});
     }
     m_engine->playAt(toWorld({0, 0, 0}), m_kit->splashes[0], 0.13f, 1.35f + 0.2f * m_random.nextFloat(), 7.0f);
 }
 
-void Ship::showOars(f32) {
+Transform Ship::oar(u32 index) const {
     const ShipPlan& plan = m_kit->plan;
-    ecs::World& world = m_engine->world();
+    if (plan.paddled) return paddle(index);
     const f32 works = saturate(abs(m_row) * 3.0f), out = smoothstep(0.0f, 1.0f, m_out);
-    for (u32 i = 0; i < plan.oars.size(); ++i) {
+    const ShipPlan::Oar& oar = plan.oars[index];
+    // Nobody pulls exactly as the one beside them
+    const f32 own = plan.oarsOnly() ? 0.0f : 0.012f * sin(static_cast<f32>(index) * 2.399f);
+    f32 ahead = 0.0f, down = 0.0f;
+    const f32 long_ = plan.oarLength[oar.bank];
+    stroke(m_stroke + own + 0.05f * static_cast<f32>(oar.bank), oar.lock.y, long_, ahead, down);
+    // The side to which she turns pulls less
+    ahead *= 1.0f - 0.55f * max(0.0f, -m_wheel * oar.side);
+    const f32 rests = asin(clamp((oar.lock.y - 0.3f) / long_, -0.5f, 0.5f));
+    ahead = lerp(0.0f, ahead, works), down = lerp(rests, down, works);
+    // Taken in: they lie along the edge, their blades toward the stern
+    const f32 aft = atan2(1.8f, plan.width(oar.lock.y - 0.15f, min(oar.lock.z + 1.8f, plan.table.box.max.z - 0.1f)) - plan.width(oar.lock.y - 0.15f, oar.lock.z));
+    ahead = lerp(-aft, ahead, out), down = lerp(-0.03f, down, out);
+    return {oar.lock, about(kUp, oar.side > 0.0f ? ahead : kPi - ahead) * about({0, 0, 1}, -down), Vec3{1.0f}};
+}
+
+// Both hands are on it. The blade goes in ahead, aft along the side, out behind them and forward again above the water, swung outwards
+Transform Ship::paddle(u32 index) const {
+    const ShipPlan& plan = m_kit->plan;
+    const ShipPlan::Oar& oar = plan.oars[index];
+    const f32 s = oar.side;
+    Vec3 at, way;
+    if (!(manned >> index & 1)) at = {s * 0.1f, plan.deck + 0.07f, oar.lock.z}, way = {s * 0.05f, 0.0f, 1.0f};
+    else {
+        constexpr f32 kPull = 0.52f;
+        const f32 p = m_stroke - floor(m_stroke);
+        const bool pulls = p < kPull;
+        const f32 t = pulls ? p / kPull : (p - kPull) / (1.0f - kPull), eased = t * t * (3.0f - 2.0f * t), aft = pulls ? eased : 1.0f - eased, high = pulls ? 0.0f : sin(kPi * t);
+        const f32 tilt = lerp(0.6f, -0.5f, aft);
+        at = oar.lock + Vec3{s * 0.06f * high, 0.28f * high, lerp(-0.24f, 0.2f, aft)};
+        way = {s * (0.34f + 0.45f * high), -cos(tilt), -sin(tilt)};
+        // While they rest it lies across the boat, before them
+        const f32 works = saturate(abs(m_row) * 3.0f);
+        at = lerp(Vec3{s * 0.22f, oar.lock.y + 0.05f, oar.lock.z}, at, works), way = lerp(Vec3{s, -0.05f, -0.12f}, way, works);
+    }
+    const Vec3 x = normalize(way), behind = abs(x.z) > 0.95f ? kUp : Vec3{0, 0, 1}, z = normalize(behind - x * dot(behind, x));
+    return {at, Quat::fromMat3(Mat3::fromColumns(x, cross(z, x), z)), Vec3{1.0f}};
+}
+
+void Ship::showOars(f32) {
+    ecs::World& world = m_engine->world();
+    for (u32 i = 0; i < m_kit->plan.oars.size(); ++i) {
         const Entity shown = m_hung[m_oarsShown + i].entity;
         if (!world.alive(shown) || m_hung[m_oarsShown + i].loose) continue;
-        const ShipPlan::Oar& oar = plan.oars[i];
-        // Nobody pulls exactly as the one beside them
-        const f32 own = 0.012f * sin(static_cast<f32>(i) * 2.399f);
-        f32 ahead = 0.0f, down = 0.0f;
-        const f32 long_ = plan.oarLength[oar.bank];
-        stroke(m_stroke + own + 0.05f * static_cast<f32>(oar.bank), oar.lock.y, long_, ahead, down);
-        // The side to which she turns pulls less
-        ahead *= 1.0f - 0.55f * max(0.0f, -m_wheel * oar.side);
-        const f32 rests = asin(clamp((oar.lock.y - 0.3f) / long_, -0.5f, 0.5f));
-        ahead = lerp(0.0f, ahead, works), down = lerp(rests, down, works);
-        // Taken in: they lie along the edge, their blades toward the stern
-        const f32 aft = atan2(1.8f, plan.width(oar.lock.y - 0.15f, min(oar.lock.z + 1.8f, plan.table.box.max.z - 0.1f)) - plan.width(oar.lock.y - 0.15f, oar.lock.z));
-        ahead = lerp(-aft, ahead, out), down = lerp(-0.03f, down, out);
-        const Quat turned = about(kUp, oar.side > 0.0f ? ahead : kPi - ahead) * about({0, 0, 1}, -down);
-        world.getMut<LocalTransform>(shown)->value.rotation = turned;
+        world.getMut<LocalTransform>(shown)->value = oar(i);
     }
 }
 

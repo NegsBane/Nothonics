@@ -67,6 +67,9 @@ struct VesselDesc {
     // Small boats lean with every wave, more than people can stand on. 0: as they do; 1: only the mean height of the water below
     // her lifts her, and its slope not at all
     f32 steady = 0.0f;
+    // How fast the water takes the rolling and pitching out of her, per second, beside what its drag does. A light hull with nobody in
+    // it that moves has so little of that, that it rolls more with every wave until it lies on its side
+    f32 calms = 0.0f;
     Vec3 rudderAt{0, -1, 10};
     f32 rudderPower = 0.05f;  // turning, times the speed squared
     f32 rudderSlow = 0.02f;   // and what is left of it at low speed

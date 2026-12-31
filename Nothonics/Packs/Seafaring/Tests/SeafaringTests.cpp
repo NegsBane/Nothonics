@@ -657,7 +657,7 @@ NT_TEST(Seafaring, EveryVesselSailsInItsOwnWay) {
         soon = speedOf(voyage.ship);
         sea.run(38.0f, [&](f32 dt) { voyage.step(dt, {0, 1.0f}), leans = min(leans, upright(voyage.ship)); });
         sea.run(16.0f, [&](f32 dt) { voyage.step(dt, {0, 1.0f}), speeds[k] += speedOf(voyage.ship) * dt / 16.0f; });
-        const bool rows = voyage.ship.plan().rowsAlways;
+        const bool rows = voyage.ship.plan().rowsAlways || voyage.ship.plan().oarsOnly();
         NT_EXPECT(rows == (voyage.ship.rowing() > 0.9f));
         sea.run(3.0f, [&](f32 dt) { voyage.step(dt, {-1.0f, 0}); });
         sea.run(5.0f, [&](f32 dt) { voyage.step(dt, {-1.0f, 0}), leans = min(leans, upright(voyage.ship)), turns[k] += voyage.ship.spin() * dt / 5.0f; });
@@ -669,9 +669,93 @@ NT_TEST(Seafaring, EveryVesselSailsInItsOwnWay) {
         NT_EXPECT(leans > 0.93f && astern > 0.7f && voyage.ship.lost() == 0 && voyage.ship.vessel()->flooded() < 0.05f);
         voyage.destroy();
     }
-    const f32 fishing = speeds[1], cog = speeds[2], unireme = speeds[3], bireme = speeds[4];
+    const f32 fishing = speeds[1], cog = speeds[2], unireme = speeds[3], bireme = speeds[4], rowed = speeds[5], paddled = speeds[6];
+    NT_EXPECT(rowed > 2.5f && paddled > rowed * 1.03f && fishing > paddled * 1.03f && turns[5] > turns[1] && turns[6] > turns[1]);
     NT_EXPECT(fishing > 3.0f && unireme > fishing * 1.03f && cog > unireme * 1.03f && bireme > cog * 1.03f);
     NT_EXPECT(turns[1] > turns[3] && turns[1] > turns[4]); // the galleys are long, and turn slowly
+}
+
+namespace {
+struct Nobody final : characters::FrayRules { // is hit
+    f32 worth(const characters::Strike&) override { return 0.0f; }
+    void falls(characters::FrayMember&, const characters::Strike&) override {}
+};
+} // namespace
+
+// A boat for two: they sit in it, on the bench and on the water, and their hands are on what they row with through the whole stroke
+NT_TEST(Seafaring, TwoSitInASmallBoatAndRow) {
+    constexpr ShipKind kKinds[] = {ShipKind::RowBoat, ShipKind::Canoe};
+    for (const ShipKind kind : kKinds) {
+        for (u32 version = 1; version <= ShipKit::versions(kind); ++version) {
+            Sea sea(0.3f, {}, version, kind);
+            NT_REQUIRE(sea.ready);
+            const ShipPlan& plan = sea.kit.plan;
+            NT_REQUIRE(plan.seats.size() == 2 && plan.oars.size() == 2 && plan.sailCount == 0 && plan.mastCount == 0 && plan.flagCount == 0);
+            // One piece, afloat, level
+            const auto& data = sea.kit.hull().data();
+            Array<u32> group;
+            for (u32 i = 0; i < data.pieces().size(); ++i) group.push(i);
+            const auto root = [&](u32 i) {
+                while (group[i] != i) i = group[i];
+                return i;
+            };
+            for (const auto& bond : data.bonds()) group[root(bond.a)] = root(bond.b);
+            u32 loose = 0;
+            for (u32 i = 0; i < data.pieces().size(); ++i) loose += root(i) != root(0);
+            NT_EXPECT_EQ(loose, 0u);
+
+            characters::PersonKit body;
+            characters::makeFolk(sea.engine, {}, body);
+            characters::Fighter fighters[2];
+            characters::Fray fray;
+            Nobody rules;
+            fray.create(sea.engine, rules);
+            Voyage voyage;
+            voyage.create(sea.engine, sea.kit, {0, 0.1f, 0}, 0.0f, vesselLook(kind, version));
+            u32 party[2];
+            for (u32 i = 0; i < 2; ++i) {
+                fighters[i].create(sea.engine, body, {}, {static_cast<f32>(i), 1.0f, 0}, 0.0f, i ? 0.62f : 1.0f); // a halfling at the back
+                party[i] = fray.add(fighters[i], 0);
+            }
+            fray.find(party[0])->led = true;
+            voyage.board(fray, {party, 2});
+            NT_EXPECT(voyage.seated() && voyage.helmsman() == party[0] && voyage.ship.manned == (plan.paddled ? 3u : 0u));
+            f32 farthest = 0.0f, lowest = 9.0f, highest = -9.0f;
+            const auto run = [&](f32 seconds, Vec2 stick) {
+                sea.run(seconds, [&](f32 dt) {
+                    voyage.step(dt, stick), voyage.update(dt);
+                    for (u32 i = 0; i < 2; ++i) {
+                        const characters::Person& person = fighters[i].person;
+                        if (!person.sits() || !person.rower.on || person.rower.holds() < 1.0f) continue;
+                        for (u32 side = 0; side < 2; ++side) {
+                            const Transform hand = person.joints()[side ? characters::kWristR : characters::kWristL];
+                            const f32 off = distance(hand.transformPoint(characters::kGrip), person.rower.grips.hands[side]);
+                            if (i == 0) farthest = max(farthest, off);
+                        }
+                    }
+                    if (voyage.ship.rowing() > 0.5f) {
+                        const Transform oar = voyage.ship.oar(0);
+                        const f32 blade = oar.transformPoint({plan.oarLength[0] - 0.2f, 0, 0}).y;
+                        lowest = min(lowest, blade), highest = max(highest, blade);
+                    }
+                });
+            };
+            run(2.0f, {});
+            NT_EXPECT(fighters[0].person.inBoat() && fighters[1].person.inBoat());
+            run(10.0f, {0, 1.0f});
+            const f32 speed = speedOf(voyage.ship);
+            NT_LOG_INFO("Ship", "%s %u: %u parts, %.0f kg, %.1f m/s, upright %.3f, hands off by %.0f mm at most, the blade from %.2f to %.2f m", shipName(kind), version, static_cast<u32>(data.pieces().size()), static_cast<f64>(sea.engine.physics().body(voyage.ship.vessel()->body()).mass()), static_cast<f64>(speed), static_cast<f64>(upright(voyage.ship)), static_cast<f64>(farthest * 1000.0f), static_cast<f64>(lowest), static_cast<f64>(highest));
+            NT_EXPECT(speed > 2.0f && upright(voyage.ship) > 0.96f && farthest < 0.05f && lowest < -0.08f && highest > 0.1f);
+            // They go along with her, and look where their seats do
+            const Vec3 hips = voyage.ship.toShip(sea.engine.shownTransform(fighters[0].person.entity).translation);
+            NT_EXPECT(abs(hips.x) < 0.1f && abs(hips.z - plan.seats[0].at.z) < 0.2f);
+            NT_EXPECT(dot(fighters[0].person.facing(), voyage.ship.place().rotation.rotate({0, 0, -1})) * (plan.paddled ? 1.0f : -1.0f) > 0.9f);
+            // Ashore they stand on their own feet again
+            voyage.destroy();
+            NT_EXPECT(!fighters[0].person.sits() && !fighters[1].person.sits() && sea.engine.world().alive(fighters[0].person.entity) && sea.engine.world().get<runtime::Character>(fighters[1].person.entity) != nullptr);
+            fray.clear();
+        }
+    }
 }
 
 // They run onto a bank as the great ship does, stay whole, and are rowed off again

@@ -341,7 +341,7 @@ void Archer::pose(Pose& pose, Span<Transform> model, f32 dt) {
     if (away > 0.001f) {
         for (u32 i = 0; i < kJointCount; ++i) pose.joints[i].rotation = slerp(pose.joints[i].rotation, own[i].rotation, away);
         animation::localToModel(skeleton, pose.joints.span(), model);
-        if (m_person->climber.climbs()) m_person->holdOn(skeleton, pose, model);
+        if (m_person->climber.climbs() || m_person->inBoat()) m_person->holdOn(skeleton, pose, model);
     }
     m_hand = inverse(model[kChest]) * model[wrist];
     NT_UNUSED(dt);

@@ -1,4 +1,4 @@
-"""The smaller vessels that Seafaring sails (ShipKind there), as they were built: bl.sh Vessels.py [FishingBoat Cog Unireme Bireme]
+"""The smaller vessels that Seafaring sails (ShipKind there), as they were built: bl.sh Vessels.py [FishingBoat Cog Unireme Bireme RowBoat Canoe]
 Each in two versions, 1 well kept and 2 old. VesselKit.py says how the program reads the files.
 
   FishingBoat  9 m, open, pointed at both ends, planks that overlap, tarred; a dipping lug sail, two pairs of oars
@@ -6,6 +6,9 @@ Each in two versions, 1 well kept and 2 old. VesselKit.py says how the program r
                rudder at the stern
   Unireme      27 m with its ram, low and narrow; a rowing deck with twelve oars a side below the upper one, two steering oars
   Bireme       35 m, tarred; two rowing decks, one above the other, with an oar at each port; bronze ram, painted eyes
+  RowBoat      4.6 m, open, with a flat stern; a bench for whoever rows, one at the stern for a second
+  Canoe        5 m, of bark over ribs, or of boards; two low seats, and a paddle for each
+Nobody walks about in the last two: seat<n>_a and seat<n>_f say where they sit, looking astern or ahead.
 Every deck is walked on: people of 2.1 m go upright along the middle of all of them, and two pass each other there."""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from VesselKit import *
@@ -354,7 +357,55 @@ def Bireme(n):
     return galley(n, 'Bireme', dict(keel=tab((0, .07, .2, .5, .8, .89, .95, 1), (-1.0, -1.75, -2.04, -2.08, -2.0, -1.65, -.5, 1.25)), top=top, half=tab(S, (.08, .75, 1.72, 2.6, 3.02, 3.1, 3.0, 2.45, 1.6, .35)), stem=stem, stern=stern, deck=D, deckhalf=3.62, out=.55, gang=.92, lattice=.86, well=(-8.2, 8.3), wells=9, fore=-12.6, aft=13.2, ends=(-15.8, 16.2), lengths=8, ribs=19, wale=.82, rail=.95, lower=[(L1, -12.4, 12.9), (L2, -11.25, 11.1)], stairs=[(D, L1, 11.9, 8.75), (L1, L2, -11.2, -8.0)], between=[(5, 3), (2, 2), (2, 2)], lamps=[(-6.3, .2, 7.0, 11.9), (-7.6, -2., 3.6, 9.4)], stores=stores,
         hull='WoodDark', strake=PAINT, railmat='WoodOak@timber', oars=(lo, up), ports=(.36, 2.12), oar=(3.9, 5.1), inner=(1.05, 1.1), blade=PAINT if n == 1 else 'WoodPale', bow=bow, tail=tail, helm=14.3, steer=5.2, mast=-1.1, masttop=16.6, mastr=.26, yard=15.1, yardr=.15, sail=(5.4, 5.7, 8.6), stay=(4.7, -15.9)))
 
-KINDS = dict(FishingBoat=FishingBoat, Cog=Cog, Unireme=Unireme, Bireme=Bireme)
+def pull(L, inside, grip, mat, blade, w=.075, tall=.5, cross=False):
+    """An oar along +x from where it turns; its blade stands upright, against the water. cross: a paddle, with a handle across its upper end."""
+    p = Piece('oar', .001); end = L - inside; p.tube([(x, 0, 0) for x in (-inside, -inside + .05, -inside + .15, -inside + .17, 0, end * .5, end - tall * .6)], [.015, grip, grip, grip * 1.35, grip * 1.4, grip * 1.25, grip * .9], mat, 8)
+    if cross: p.tube([(-inside, -.055, 0), (-inside, 0, 0), (-inside, .055, 0)], .016, mat, 7)
+    else: p.lathe([(grip * 1.55, -.08), (grip * 1.75, -.06), (grip * 1.75, .06), (grip * 1.55, .08)], 'Leather', (0, 0, 0), upto(V3(1, 0, 0)), 8)
+    p.loft([[V3(x, s * h, t) for s, t in ((-1, 0), (-.3, d), (.3, d), (1, 0), (.3, -d), (-.3, -d))] for x, h, d in ((end - tall, .018, .017), (end - tall * .8, w * .62, .013), (end - tall * .45, w * .95, .010), (end - .06, w, .007), (end, w * .8, .005))], blade); return p
+
+def RowBoat(n):
+    old = n == 2; T = 'WoodOak' if not old else 'WoodOld'; h = Lines(tab((0, .08, .2, .5, .8, 1), (-.02, -.17, -.23, -.25, -.23, -.15)), tab((0, .2, .5, .8, 1), (.66, .50, .42, .45, .54)), tab((0, .08, .2, .4, .6, .8, 1), (.03, .25, .5, .7, .75, .69, .52)),
+              tab((-.25, 0, .4, .8), (-1.95, -2.15, -2.32, -2.44)), tab((-.25, 0, .4, .8), (1.98, 2.02, 2.1, 2.18)), ((0, 0), (.36, .02), (.68, .12), (.88, .36), (.96, .64), (1, 1)), ((0, 0), (.16, .14), (.42, .42), (.74, .74), (1, 1)), ((0, 0), (.4, .03), (.72, .16), (.9, .42), (.97, .7), (1, 1)))
+    b = Vessel('RowBoat', n, h); P = b.sides(6, 3, lambda r, s: PAINT if r == 5 else ('WoodOld' if old and (r * 2 + (s > 0)) % 3 == 1 else TRIM if r == 4 and not old else T), halves=False, thick=.024, lap=.018, nails=True, seam=.007, inner=T)
+    keel, _, stem, _, post = (b.backbone('WoodDark', .07, .13, .10, .02) + [0])[:5]; b.ribs(keel, np.linspace(.12, .9, 9), T, .04, .035, .024, steps=7); b.gunwale('WoodDark' if not old else 'WoodOld', .07, .04, 3, .015, .99, .008, .015)
+    Y = np.linspace(h.keel(.985) + .02, h.top(.985) - .015, 7); W = [max(abs(h.at(1, .985, h.v(.985, y))[0]) - .022, .02) for y in Y]; zt = lambda y: h.stern(y) - .055 # the flat stern
+    p = b.piece(); p.loft([[V3(-w, y, zt(y) - .03), V3(w, y, zt(y) - .03), V3(w, y, zt(y)), V3(-w, y, zt(y))] for y, w in zip(Y, W)], PAINT if not old else 'WoodOld'); b.put(p, 'transom')
+    F = -.11; fl = b.boards(F, -1.35, 1.72, -.5, .5, 5, 1, 'WoodPale' if not old else 'WoodOld', .02, group=5, wide=lambda z: h.width(F - .01, z) - .04)
+    def bench(z, y, wide, legs=True):
+        w = h.width(y - .02, z) - .03; p = b.piece(); p.box((2 * w, .035, wide), T, (0, y - .0175, z), edge=.008, along='x', ends=True)
+        if legs: p.box((.05, y - .03 - F, wide * .6), 'WoodDark', (0, (y - .03 + F) / 2, z), edge=.008, along='y')
+        i = b.put(p, 'bench', 'Deck'); q = b.piece(); [q.prism([(0, 0), (.13, 0), (.04, .06), (0, max(h.edge(z) - y - .03, .05))], .028, 'WoodDark', (s * (w + .004), y, z), about((0, 1, 0), math.pi if s > 0 else 0), .005) for s in (-1, 1)]; b.hang(i, 'knees', q); return i
+    zr, zl, zp = -.36, .14, 1.42; bench(zr, .15, .27); st = bench(zp, .17, .36); bow = bench(-1.42, .22, .24, False)
+    lock = lambda s: h.at(s, h.s(zl, .42), 1) + V3(-s * .012, .085, 0); iron = 'Iron'
+    for i, s in enumerate((-1, 1)):
+        a = lock(s); q = b.piece(0); q.box((.045, .03, .2), 'WoodDark', a - V3(0, .055, 0), edge=.006, along='z'); q.tube([a - V3(0, .05, 0), a - V3(0, .032, 0)], .009, iron, 6); q.tube([a + V3(0, y, z) for z, y in ((-.044, .045), (-.041, .0), (-.024, -.026), (0, -.034), (.024, -.026), (.041, .0), (.044, .045))], .008, iron, 5); b.hang(P[s, 5][1], 'lock', q)
+        b.turn(pull(2.45, .66, .018, 'WoodPale' if not old else 'WoodOld', TRIM if not old else 'WoodOld'), a, ONE if s > 0 else about((0, 1, 0), math.pi), f'oar{i}_0', 'oar')
+    q = b.piece(0); q.ring(.05, .008, 'Iron', V3(0, .5, h.stem(.5) + .02), about((0, 0, 1), math.pi / 2), 12, 5); coil(q, V3(.08, F + .035, -1.12), .15, about((1, 0, 0), -math.pi / 2), 4); b.hang(stem, 'ring', q)
+    b.hang(fl[0], 'pail', (lambda p: (pail(p, (-.28, F, 1.02), .1, .17), p)[1])(b.piece(0)))
+    if old: q = b.piece(.002); o_ = h.out(1, .42, .7); X = facing(o_); c = h.at(1, .42, .7, .03); [q.box((.6, .11, .016), 'WoodPale', c + X @ V3(0, u, 0), X @ about((0, 0, 1), r_), .004, along='x') for u, r_ in ((-.055, .06), (.055, -.05))]; b.hang(P[1, 4][1], 'mended', q)
+    b.spots.update(deck=V3(0, F, 0), helm=V3(0, F, zr + .5), seat0_a=V3(0, .24, zr), seat1_f=V3(0, .26, zp)); [b.spots.__setitem__(f'post{i}', V3(0, F, z)) for i, z in enumerate((zr + .45, zp - .5))]; [b.spots.__setitem__(f'rail{i}', V3(0, F, z)) for i, z in enumerate((.6, -1.0))]
+    return b
+
+def Canoe(n):
+    bark = n == 1; h = Lines(tab((0, .06, .16, .5, .84, .94, 1), (.10, -.06, -.13, -.15, -.13, -.06, .10)), tab((0, .1, .28, .5, .72, .9, 1), (.62, .46, .36, .33, .36, .46, .62)), tab((0, .06, .18, .35, .5, .65, .82, .94, 1), (.015, .13, .3, .42, .45, .42, .3, .13, .015)),
+              tab((-.15, 0, .2, .45, .75), (-2.12, -2.34, -2.5, -2.54, -2.46)), tab((-.15, 0, .2, .45, .75), (2.12, 2.34, 2.5, 2.54, 2.46)), ((0, 0), (.4, .015), (.74, .10), (.95, .34), (1.03, .62), (1, 1)), ((0, 0), (.2, .12), (.5, .4), (.8, .74), (1, 1)), ((0, 0), (.2, .12), (.5, .4), (.8, .74), (1, 1)))
+    b = Vessel('Canoe', n, h); T, K = 'WoodPale', 'WoodDark'; skin = lambda r, s: 'BarkBirch' if bark else (PAINT if r == 3 else 'WoodRed'); P = b.sides(4, 3, skin, halves=False, thick=.016, lap=0 if bark else .010, nails=False, seam=.003, inner=T); keel = b.backbone(K, .035, .05, .03, .03)[0]
+    b.ribs(keel, np.linspace(.09, .91, 17), T, .045, .014, .016, steps=8); b.gunwale(T if bark else K, .042, .034, 3, .02, .98, .004, .008); q = b.piece(0)
+    if bark: # its seams, dark with resin, and the roots that sew the edge
+        for s in (-1, 1): [q.tube([h.at(s, t, v, .004) for v in np.linspace(.05, .97, 8)], .008, K, 4) for t in (.3, .52, .74)]; [q.box((.05, .046, .018), 'Rope', h.at(s, t, 1) + V3(-s * .004, .008, 0), edge=.006) for t in np.linspace(.05, .95, 30)]
+        b.hang(P[1, 2][1], 'seams', q)
+    F = -.10; fl = b.boards(F, -1.75, 1.75, -.3, .3, 4, 1, T, .014, group=4, wide=lambda z: h.width(F - .005, z) - .03); zs = (1.32, -1.12); ys = .14
+    for i, z in enumerate(zs):
+        w = h.width(ys, z) - .014; p = b.piece(); [p.box((2 * w, .026, .03), T, (0, ys - .013, z + d), edge=.006, along='x') for d in (-.11, .11)]; p.box((2 * w - .06, .014, .215), 'Wicker', (0, ys - .009, z), edge=.003, along='x'); b.put(p, 'bench', 'Deck')
+    for z in (-.1, .72): w = h.width(h.edge(z) - .03, z) - .012; p = b.piece(); p.box((2 * w, .026, .05), T, (0, h.edge(z) - .03, z), edge=.008, along='x'); b.put(p, 'thwart', 'Deck')
+    pad = lambda: pull(1.36, .49, .0155, T if bark else K, T if bark else TRIM, .085, .46, True)
+    for i, (z, s) in enumerate(zip(zs, (1, -1))): zl = z - .33; b.turn(pad(), V3(s * (h.width(h.edge(zl), zl) + .035), h.edge(zl) + .06, zl), ONE if s > 0 else about((0, 1, 0), math.pi), f'oar{i}_0', 'oar')
+    q = b.piece(0); coil(q, V3(.05, F + .03, -1.68), .10, about((1, 0, 0), -math.pi / 2), 4); basket(q, (0, F, .32), .15, .22); b.hang(fl[0], 'basket', q)
+    b.spots.update(deck=V3(0, F, 0), helm=V3(0, F, zs[0] - .5), seat0_f=V3(0, ys + .09, zs[0]), seat1_f=V3(0, ys + .09, zs[1])); [b.spots.__setitem__(f'post{i}', V3(0, F, z - .5)) for i, z in enumerate(zs)]; [b.spots.__setitem__(f'rail{i}', V3(0, F, z)) for i, z in enumerate((.3, -.5))]
+    return b
+
+KINDS = dict(FishingBoat=FishingBoat, Cog=Cog, Unireme=Unireme, Bireme=Bireme, RowBoat=RowBoat, Canoe=Canoe)
 if __name__ == '__main__':
     want = [a for a in ARGS if '=' not in a]; opt = dict(a.split('=') for a in ARGS if '=' in a)
     for i, (name, f) in enumerate(KINDS.items()):

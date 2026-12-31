@@ -214,6 +214,11 @@ void Vessel::step(const ForceFields& fields, f32 dt) {
     const Vec3 heart = body.centerOfMass(), ballast = pose.toWorld(m_desc.ballast);
     m_world.applyTorque(m_body, cross(ballast - heart, Vec3{0, -heavy * gravity, 0}));
 
+    if (m_desc.calms > 0.0f) {
+        const Vec3 tips = body.angularVelocity - up * dot(body.angularVelocity, up);
+        body.angularVelocity -= tips * (1.0f - exp(-m_desc.calms * swims * dt));
+    }
+
     // --- What the crew does
     if (swims > 0.0f) {
         const f32 turn = clamp(rudder, -1.0f, 1.0f), bite = m_desc.rudderPower * m_speed * abs(m_speed) + m_desc.rudderSlow * clamp(m_speed, -1.0f, 1.0f);

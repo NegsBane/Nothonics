@@ -2,6 +2,7 @@
 
 #include <Nothonics/Animation/RagdollBinding.h>
 #include <Nothonics/Characters/Climber.h>
+#include <Nothonics/Characters/Rower.h>
 #include <Nothonics/Characters/Humanoid.h>
 #include <Nothonics/Characters/Motions.h>
 #include <Nothonics/Runtime/Engine.h>
@@ -68,6 +69,9 @@ public:
 
     // On a horse, or at the oars: sits astride at a joint of something else, and goes along with it, without colliding.
     void sitOn(ecs::Entity animated, u32 joint, Vec3 seat, f32 theirSize = 1.0f); // seat: where the hips are, from the joint
+    // On a bench of something that has no joints, a boat: turned so far to the left of where it looks. `rower` says what the hands do.
+    void sitIn(ecs::Entity boat, Vec3 seat, f32 turned);
+    bool inBoat() const { return m_sits && m_bench; }
     void standUp(Vec3 feet, f32 yaw);
     bool sits() const { return m_sits; }
     // Falls to the ground and stays there, or gets up again. Nothing collides with those who lie.
@@ -79,9 +83,13 @@ public:
     f32 afloat() const { return m_swims; } // 0 to 1, as it comes and goes
     // On a ladder both hands are on it, so what they held is put away: how much of that, 0 to 1, as it comes and goes
     bool onLadder() const;
-    f32 climbs() const { return climber.climbs() ? climber.hands() : m_climbs; }
-    // The hands and feet on the rungs again, after others have changed the pose
-    void holdOn(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model) const { climber.holdOn(skeleton, pose, model); }
+    // The same at the oars.
+    f32 climbs() const { return inBoat() ? rower.holds() : climber.climbs() ? climber.hands() : m_climbs; }
+    // The hands and feet on the rungs or at the oars again, after others have changed the pose
+    void holdOn(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model) const {
+        if (inBoat()) rower.holdOn(skeleton, pose, model);
+        else climber.holdOn(skeleton, pose, model);
+    }
     f32 swimShare = 0.45f;              // of the speed that is wanted: nobody swims as fast as they run
 
     Vec3 feet() const;      // after the last step
@@ -103,6 +111,7 @@ public:
     Gait gait;
     Walker motion;          // takes the place of the gait when the kit has motions
     Climber climber;
+    Rower rower;
     bool walks() const { return motion.ready(); }
     // Only the legs again, after the hips of a pose have changed: the feet stay where they stand
     void poseLegs(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model) const;
@@ -126,7 +135,7 @@ private:
     void climbing(f32 dt, bool climbs, const animation::Skeleton& skeleton);
     f32 standing() const;
     f32 m_size = 1.0f, m_radius = kRadius;
-    bool m_sits = false, m_lies = false, m_forward = false;
+    bool m_sits = false, m_bench = false, m_lies = false, m_forward = false;
     f32 m_lying = 0.0f, m_lieSpeed = 0.0f;
     void lying(f32 dt, const animation::Skeleton& skeleton);
     f32 m_halfHeight = 0.0f, m_crouch = 0.0f, m_swims = 0.0f, m_stroke = 0.0f, m_ahead = 0.0f, m_climbs = 0.0f, m_rung = 0.0f;

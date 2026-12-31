@@ -35,7 +35,7 @@ bool readShip(Span<const geometry::ModelData> files, ShipShape& out);
 
 // The smaller vessels: Models/Ship/<shipName><one of these>_<version>.glb, and the patch
 inline constexpr const char* kVesselFiles[] = {"Hull", "Deck", "Rig", "Lower", "Hold", "Rail"};
-inline constexpr u32 kVesselFileCount[] = {0, 3, 4, 4, 6}; // of them, by ShipKind: the last ones are the decks below
+inline constexpr u32 kVesselFileCount[] = {0, 3, 4, 4, 6, 3, 3}; // of them, by ShipKind: the last ones are the decks below
 inline constexpr const char* kVesselLines = "Hull"; // …_solid.glb
 inline constexpr u32 kVesselVersions = 2;
 bool readVessel(ShipKind kind, Span<const geometry::ModelData> files, ShipShape& out);

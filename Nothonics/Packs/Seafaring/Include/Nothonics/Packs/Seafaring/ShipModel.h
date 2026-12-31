@@ -48,6 +48,8 @@ enum class ShipKind : u8 {
     Cog,         // high, one square sail, a castle aft
     Unireme,     // a long low galley with a bank of oars a side
     Bireme,      // a larger one, with two
+    RowBoat,     // for two: one pulls a pair of oars, the other sits at the stern
+    Canoe,       // for two, who paddle
     Count
 };
 const char* shipName(ShipKind kind);
@@ -146,7 +148,17 @@ struct ShipPlan {
     Array<Oar> oars;
     u32 oarPart = 0;
     f32 oarLength[2] = {3.0f, 3.0f};   // outside of its lock, by bank
+    f32 oarInside[2] = {0.9f, 0.9f};   // and inside of it: where the hands are, or the upper one on a paddle
     bool rowsAlways = false;           // a galley: they help the sail. Others take them in while they sail
+    // A small boat without a sail. Those in it do not walk about, but sit; its oars are theirs
+    struct Seat {
+        Vec3 at{};                     // of the hips
+        f32 yaw = 0.0f;                // which way they look, compared with the boat
+        f32 floor = 0.0f;              // below their feet
+    };
+    Array<Seat> seats;
+    bool paddled = false;              // each has a paddle of their own, by the number of the seat; else the first has all oars
+    bool oarsOnly() const { return !seats.empty(); }
     struct Line {                      // a rope from the sail to the hull: moves along with both
         u32 from = 0;                  // a corner as in SailSpot, or 4, 5: the left or right end of the yard
         Vec3 to{};

@@ -114,6 +114,9 @@ public:
     // A stroke of an oar: 0 to 0.42 the blade goes aft through the water, and then forward above it. ahead: radians toward the bow,
     // down: how far it dips below the level, when its lock lies so high above the water
     static void stroke(f32 phase, f32 height, f32 length, f32& ahead, f32& down);
+    // Where an oar is now, in the ship: laid out along its own +x from where it turns, or from the lower hand on a paddle
+    Transform oar(u32 index) const;
+    u32 manned = kMaxU32; // bits: which paddles somebody holds. The others lie in the boat
 
     void step(f32 dt);   // each fixed step, before the physics
     void update(f32 dt); // each frame: wheel, yards and guns turn
@@ -216,6 +219,7 @@ private:
     void turnDoors(f32 dt);
     void row(f32 dt);
     void showOars(f32 dt);
+    Transform paddle(u32 index) const;
     void showLines();
     void carryPeople(bool exists = true);
 

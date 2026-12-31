@@ -12,7 +12,7 @@ namespace nt::packs::seafaring {
 using namespace geometry;
 
 const char* shipName(ShipKind kind) {
-    static constexpr const char* kNames[] = {"GreatShip", "FishingBoat", "Cog", "Unireme", "Bireme"};
+    static constexpr const char* kNames[] = {"GreatShip", "FishingBoat", "Cog", "Unireme", "Bireme", "RowBoat", "Canoe"};
     return kNames[min(static_cast<u32>(kind), static_cast<u32>(ShipKind::Count) - 1)];
 }
 
@@ -147,7 +147,9 @@ Transform placed(const Mat4& m) {
 bool readVessel(ShipKind kind, Span<const ModelData> files, ShipShape& out) {
     ShipPlan& plan = out.plan;
     plan = {};
-    plan.kind = kind, plan.mastCount = plan.sailCount = plan.flagCount = 1, plan.gunCount = plan.doorCount = 0, plan.flagMast = 0, plan.rooms = false;
+    const bool small = kind == ShipKind::RowBoat || kind == ShipKind::Canoe; // no mast, no sail and no flag
+    plan.paddled = kind == ShipKind::Canoe;
+    plan.kind = kind, plan.mastCount = plan.sailCount = plan.flagCount = small ? 0 : 1, plan.gunCount = plan.doorCount = 0, plan.flagMast = 0, plan.rooms = false;
     out.looks.clear(), out.looks.resize(kStuffs);
     for (u32 i = 0; i < kStuffs; ++i) out.looks[i].stuff = i;
 
@@ -185,6 +187,10 @@ bool readVessel(ShipKind kind, Span<const ModelData> files, ShipShape& out) {
                     (rest == "a" ? plan.ways[index].top : plan.ways[index].foot) = at;
                 }
                 else if (name == "helm") plan.helmFeet = at;
+                else if (number(name, "seat", index, rest) && index < 4) { // seat0_a: looks astern, seat1_f: ahead
+                    while (plan.seats.size() <= index) plan.seats.emplace();
+                    plan.seats[index].at = at, plan.seats[index].yaw = rest == "a" ? kPi : 0.0f;
+                }
                 else if (name.startsWith("light")) out.lights.push(at);
                 else if (number(name, "sail0_", index, rest) && index < 4) corners[index] = at, ++found;
                 else if (number(name, "sailon_", index, rest)) sail.part = index;
@@ -223,14 +229,14 @@ bool readVessel(ShipKind kind, Span<const ModelData> files, ShipShape& out) {
             else if (number(name, "door", index, rest) || name == "door0" || name == "door1") {
                 const u32 leaf = name == "door1" ? 1 : 0;
                 plan.doors[leaf].hinge = at, plan.doors[leaf].side = leaf ? 1.0f : -1.0f, plan.doorCount = 2;
-            } else if (number(name, "oar", index, rest)) plan.oarLength[plan.oars.back().bank] = mesh.bounds().max.x;
+            } else if (number(name, "oar", index, rest)) plan.oarLength[plan.oars.back().bank] = mesh.bounds().max.x, plan.oarInside[plan.oars.back().bank] = -mesh.bounds().min.x;
             ShipShape::Piece& piece = out.pieces.emplace();
             piece.name = number(name, "oar", index, rest) ? String::format("oar%u", plan.oars.back().bank) : node.name, piece.mesh = move(mesh);
             geometry::mergeSubmeshes(piece.mesh);
             geometry::makeModelLods(piece.mesh, piece.lods);
         }
     }
-    if (meshes.empty() || found != 4 || !measure(lines, plan.table)) {
+    if (meshes.empty() || found != (small ? 0u : 4u) || (small && plan.seats.empty()) || !measure(lines, plan.table)) {
         NT_LOG_ERROR("Ship", "%u parts, %u corners of a sail, %u corners of a hull in %u files", meshes.size(), found, static_cast<u32>(lines.positions.size()), static_cast<u32>(files.size()));
         return false;
     }
@@ -264,7 +270,8 @@ bool readVessel(ShipKind kind, Span<const ModelData> files, ShipShape& out) {
     sail.yard = max(sail.corners[1].x, -sail.corners[0].x) * 1.07f;
     const Aabb& box = plan.table.box;
     plan.deck = deck;
-    plan.ropes = {0, deck, plan.masts[0].foot.z + 0.72f};
+    plan.ropes = {0, small ? -100.0f : deck, plan.masts[0].foot.z + 0.72f}; // without a sail there is nobody at its ropes
+    for (ShipPlan::Seat& seat : plan.seats) seat.floor = deck;
     plan.front = box.min.z - 0.8f, plan.back = box.max.z + 0.3f;
     // Over the rail where the hull is wide
     const f32 length_ = box.max.z - box.min.z, middle = (box.max.z + box.min.z) * 0.5f;
@@ -272,7 +279,7 @@ bool readVessel(ShipKind kind, Span<const ModelData> files, ShipShape& out) {
 
     // Dry as high as the deck, or as the edge of an open boat
     f32 low = box.min.y + 0.08f;
-    const f32 high = kind == ShipKind::FishingBoat ? 0.7f : deck - 0.04f;
+    const f32 high = kind == ShipKind::FishingBoat ? 0.7f : kind == ShipKind::RowBoat ? 0.38f : kind == ShipKind::Canoe ? 0.28f : deck - 0.04f;
     // (One sees where it ends, in the open boat and below the decks: it reaches into the planks, or a line of water would lie there. Its
     // rows are close where the waves are)
     if (!plan.floors.empty()) low = min(plan.floors.back() - 0.12f, -0.6f);
@@ -299,7 +306,7 @@ bool readVessel(ShipKind kind, Span<const ModelData> files, ShipShape& out) {
         }
     }
     plan.rowsAlways = kind == ShipKind::Unireme || kind == ShipKind::Bireme;
-    constexpr Vec2 kViews[] = {{8.0f, 2.6f}, {6.4f, 1.5f}, {8.0f, 2.2f}, {8.6f, 4.1f}, {9.6f, 4.9f}}; // over the ornament at a galley's stern
+    constexpr Vec2 kViews[] = {{8.0f, 2.6f}, {6.4f, 1.5f}, {8.0f, 2.2f}, {8.6f, 4.1f}, {9.6f, 4.9f}, {4.6f, 0.9f}, {4.6f, 0.9f}}; // over the ornament at a galley's stern
     plan.rooms = !plan.floors.empty();
     plan.room = kViews[static_cast<u32>(kind)].x, plan.lift = kViews[static_cast<u32>(kind)].y;
     physics::makeFloatCells(lines, 5, 14, plan.cells);
@@ -318,6 +325,8 @@ Rowing rowingOf(ShipKind kind) {
     case ShipKind::FishingBoat: return {2.2f, 0.7f, 2.3f};
     case ShipKind::Unireme: return {5.2f, 0.9f, 1.75f};
     case ShipKind::Bireme: return {6.4f, 1.0f, 1.7f};
+    case ShipKind::RowBoat: return {4.0f, 1.1f, 2.0f};
+    case ShipKind::Canoe: return {4.7f, 1.3f, 1.35f};
     default: return {};
     }
 }
@@ -325,7 +334,7 @@ Rowing rowingOf(ShipKind kind) {
 void describeSmall(const ShipPlan& plan, physics::VesselDesc& desc) {
     desc = {};
     for (const physics::FloatCell& cell : plan.cells) desc.cells.push(cell);
-    physics::divideHolds(desc.cells, plan.kind == ShipKind::FishingBoat ? 1 : 3);
+    physics::divideHolds(desc.cells, plan.kind == ShipKind::FishingBoat || plan.oarsOnly() ? 1 : 3);
     desc.waterline = 0.0f;
     // She lies level: her weight is below the middle of what she displaces
     f32 volume = 0.0f, along = 0.0f;
@@ -335,15 +344,17 @@ void describeSmall(const ShipPlan& plan, physics::VesselDesc& desc) {
     }
     const f32 draft = -plan.table.box.min.y;
     desc.ballast = {0, 0, volume > 0.0f ? along / volume : 0.0f};
-    const ShipPlan::SailSpot& spot = plan.sails[0];
-    physics::SailDesc sail;
-    sail.center = spot.pivot + (spot.corners[0] + spot.corners[1] + spot.corners[2] + spot.corners[3]) * 0.25f;
-    sail.center.x = 0.0f;
-    sail.area = 0.5f * length(cross(spot.corners[1] - spot.corners[2], spot.corners[3] - spot.corners[0]));
-    sail.mostAngle = 0.95f;
-    desc.sails.push(sail);
+    if (plan.sailCount) {
+        const ShipPlan::SailSpot& spot = plan.sails[0];
+        physics::SailDesc sail;
+        sail.center = spot.pivot + (spot.corners[0] + spot.corners[1] + spot.corners[2] + spot.corners[3]) * 0.25f;
+        sail.center.x = 0.0f;
+        sail.area = 0.5f * length(cross(spot.corners[1] - spot.corners[2], spot.corners[3] - spot.corners[0]));
+        sail.mostAngle = 0.95f;
+        desc.sails.push(sail);
+    }
     // Water comes over the edge of the open boat, and through the gratings of the others
-    desc.hatches.push({{0, max(plan.deck, 0.7f) + 0.15f, 0.5f}, plan.kind == ShipKind::FishingBoat ? 1.0f : 0.5f});
+    desc.hatches.push({{0, max(plan.deck, 0.7f) + 0.15f, 0.5f}, plan.kind == ShipKind::FishingBoat ? 1.0f : plan.oarsOnly() ? 0.2f : 0.5f});
     desc.rudderAt = {0, -0.6f * draft, plan.table.box.max.z - 0.6f};
     desc.leaking = 0.15f;
     // How she answers the wind, the water and the rudder. A light boat gains speed at once and loses it as fast; the galleys are long
@@ -353,7 +364,9 @@ void describeSmall(const ShipPlan& plan, physics::VesselDesc& desc) {
         f32 steady, damped; // see VesselDesc::steady; and how fast the water takes the swing out of her
         f32 deep; // where her weight pulls, m below the water: small hulls would follow every wave, and nobody could fight on them
     };
-    constexpr Manner kManners[] = {{}, {1.0f, 0.06f, 0.016f, 0.012f, 0.5f, 0.045f, 0.15f, 0.8f, 6.0f, 1.8f}, {4.2f, 0.12f, 0.009f, 0.008f, 0.5f, 0.018f, 0.10f, 0.6f, 3.0f, 2.0f}, {5.2f, 0.05f, 0.009f, 0.007f, 0.7f, 0.013f, 0.10f, 0.65f, 3.5f, 2.4f}, {9.6f, 0.05f, 0.008f, 0.006f, 0.7f, 0.012f, 0.10f, 0.65f, 3.5f, 3.0f}};
+    constexpr Manner kManners[] = {{}, {1.0f, 0.06f, 0.016f, 0.012f, 0.5f, 0.045f, 0.15f, 0.8f, 6.0f, 1.8f}, {4.2f, 0.12f, 0.009f, 0.008f, 0.5f, 0.018f, 0.10f, 0.6f, 3.0f, 2.0f}, {5.2f, 0.05f, 0.009f, 0.007f, 0.7f, 0.013f, 0.10f, 0.65f, 3.5f, 2.4f}, {9.6f, 0.05f, 0.008f, 0.006f, 0.7f, 0.012f, 0.10f, 0.65f, 3.5f, 3.0f},
+                                    {0.0f, 0.0f, 0.020f, 0.030f, 0.6f, 0.02f, 0.10f, 0.8f, 6.0f, 0.8f}, {0.0f, 0.0f, 0.016f, 0.022f, 0.6f, 0.02f, 0.10f, 0.8f, 6.0f, 0.8f}}; // these two turn by their oars
+    desc.calms = plan.oarsOnly() ? 7.0f : 0.0f;
     const Manner& m = kManners[static_cast<u32>(plan.kind)];
     desc.ballast.y = -max(m.deep, draft), desc.steady = m.steady, desc.dragUpSlow = m.damped;
     desc.windPower = m.wind, desc.heeling = m.heeling, desc.dragAhead = m.fast, desc.dragAheadSlow = m.slow, desc.dragAside = m.aside, desc.rudderPower = m.rudder, desc.rudderSlow = m.rudderSlow;

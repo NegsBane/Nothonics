@@ -116,6 +116,8 @@ ShipLook vesselLook(ShipKind kind, u32 seed) {
     case ShipKind::FishingBoat: look.wood = one({0, 1, 5}), look.paint = one({0, 1, 8}), look.sails = one({11, 11, 13}); break;
     case ShipKind::Cog: look.wood = one({0, 1, 2, 5}), look.paint = one({0, 1, 2}), look.sails = one({3, 4, 8, 13, 7}); break;
     case ShipKind::Unireme: look.wood = one({0, 1, 2}), look.paint = one({0, 1, 4}), look.sails = one({12, 3, 5, 13}); break;
+    case ShipKind::RowBoat:
+    case ShipKind::Canoe: look.wood = one({0, 1, 5}), look.paint = one({0, 1, 2, 4, 8}), look.sails = 11; break;
     default: look.wood = one({0, 1}), look.paint = one({0, 1, 4}), look.sails = one({10, 12, 3, 9}); break;
     }
     return look;

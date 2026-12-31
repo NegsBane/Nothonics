@@ -72,7 +72,7 @@ void Person::create(Engine& engine, const PersonKit& kit, Vec3 feet, f32 facingY
     m_size = size;
     m_radius = kRadius * (size < 1.0f ? sqrt(size) : size);
     m_halfHeight = standing();
-    m_crouches = m_sits = m_lies = false;
+    m_crouches = m_sits = m_bench = m_lies = false;
     m_lying = m_lieSpeed = 0.0f;
     m_crouch = m_swims = m_stroke = m_ahead = m_climbs = m_rung = 0.0f;
     climber.reset(), m_ladder = {};
@@ -162,12 +162,21 @@ void Person::sitOn(ecs::Entity animated, u32 joint, Vec3 seat, f32 theirSize) {
     ecs::setParent(world, entity, animated);
 }
 
+void Person::sitIn(ecs::Entity boat, Vec3 seat, f32 turned) {
+    if (m_sits) return;
+    sitOn(boat, 0, seat);
+    m_bench = true, rower.reset();
+    ecs::World& world = m_engine->world();
+    world.remove<JointAttachment>(entity); // it stays where it is put
+    world.getMut<LocalTransform>(entity)->value.rotation = Quat::fromAxisAngle({0, 1, 0}, turned);
+}
+
 void Person::standUp(Vec3 at, f32 facingYaw) {
     if (!m_sits) return;
     ecs::World& world = m_engine->world();
     ecs::setParent(world, entity, {});
     world.remove<JointAttachment>(entity);
-    m_sits = false;
+    m_sits = m_bench = false;
     teleport(at, facingYaw);
     Character character;
     character.desc.radius = m_radius, character.desc.halfHeight = m_halfHeight, character.swimsAt = 0.6f;
@@ -342,7 +351,10 @@ void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton
         person.gait.settings.crouch = crouch;
     }
     if (person.m_sits || person.m_lies) person.m_swims = person.motion.settings.swim = 0.0f;
-    if (person.m_sits) {
+    if (person.inBoat()) {
+        person.rower.update(dt);
+        person.rower.pose(skeleton, person.m_pose, person.m_model.span());
+    } else if (person.m_sits) {
         person.m_pose = skeleton.restPose();
         const auto turned = [](f32 x, f32 z = 0.0f) { return Quat::fromAxisAngle({0, 0, 1}, z) * Quat::fromAxisAngle({1, 0, 0}, x); };
         Array<Transform>& joint = person.m_pose.joints;

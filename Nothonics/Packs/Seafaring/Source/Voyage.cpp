@@ -30,6 +30,7 @@ void Voyage::create(Engine& engine, const ShipKit& kit, Vec3 at, f32 yaw, const 
 
 void Voyage::destroy() {
     if (!m_engine) return;
+    rise(); // they are carried by her, and would go with her
     ship.destroy();
     m_engine->forceFields().remove(m_wind);
     m_hands.clear(), m_guests.clear();
@@ -48,7 +49,74 @@ void Voyage::board(Fray& fray, Span<const u32> party) {
         who->fighter->person.teleport(who->post + Vec3{0, 0.08f, 0}, ship.yaw());
     }
     for (const Hand& hand : m_hands) {
-        if (FrayMember* const who = fray.find(hand.id); who->led) return takeHelm(*who);
+        if (FrayMember* const who = fray.find(hand.id); who->led && !seated()) return takeHelm(*who);
+    }
+    if (seated()) sit();
+}
+
+void Voyage::rise() {
+    for (Hand& hand : m_hands) {
+        FrayMember* const who = m_fray && seated() ? m_fray->find(hand.id) : nullptr;
+        if (who && who->fighter && who->fighter->person.inBoat()) who->fighter->person.standUp(ship.toWorld(ship.plan().seats[hand.seat].at), ship.yaw());
+        hand.seat = kMaxU32;
+    }
+}
+
+void Voyage::sit() {
+    const ShipPlan& plan = ship.plan();
+    if (ship.sunk()) return rise();
+    // Whoever is led takes the oars when all come aboard. Later everybody stays where they are
+    const auto taken = [&](u32 seat) {
+        for (const Hand& hand : m_hands) {
+            if (hand.seat == seat && m_fray->find(hand.id)) return true;
+        }
+        return false;
+    };
+    for (u32 round = 0; round < 2; ++round) {
+        for (Hand& hand : m_hands) {
+            const FrayMember* const who = m_fray->find(hand.id);
+            if (!who || !who->fighter || hand.seat < plan.seats.size() || (round == 0 && !who->led)) continue;
+            u32 seat = 0;
+            while (seat < plan.seats.size() && taken(seat)) ++seat;
+            hand.seat = seat < plan.seats.size() ? seat : kMaxU32;
+        }
+    }
+    ship.manned = 0;
+    for (const Hand& hand : m_hands) {
+        FrayMember* const who = m_fray->find(hand.id);
+        if (!who || !who->fighter) continue;
+        if (who->led) m_helmsman = who->id;
+        if (hand.seat >= plan.seats.size() || who->down) continue;
+        characters::Person& person = who->fighter->person;
+        const ShipPlan::Seat& seat = plan.seats[hand.seat];
+        const Quat turned = Quat::fromAxisAngle({0, 1, 0}, seat.yaw);
+        // Short arms reach the oars from the edge of the bench
+        const f32 size = person.size();
+        const Vec3 at = seat.at + turned.rotate({0, 0, -0.3f * max(1.0f - size, 0.0f)});
+        if (person.lies()) continue;
+        if (!person.sits()) person.sitIn(ship.entity, at, seat.yaw);
+        const f32 hips = person.kit().skeleton.rest[characters::kHips].translation.y;
+        const auto body = [&](Vec3 p) { return conjugate(turned).rotate(p - at) / size + Vec3{0, hips, 0}; };
+        characters::Rower::Grips& grips = person.rower.grips;
+        grips.feet = body(seat.at + turned.rotate({0, 0, -0.56f * size}) * Vec3{1, 0, 1} + Vec3{0, seat.floor, 0});
+        // The oars that are theirs: a paddle for both hands, or one oar for each
+        person.rower.on = plan.paddled ? hand.seat < plan.oars.size() : hand.seat == 0 && plan.oars.size() > 1;
+        if (!person.rower.on) continue;
+        const auto hold = [&](u32 side, const Transform& oar, Vec3 grip, Vec3 along) { grips.hands[side] = body(oar.transformPoint(grip)), grips.along[side] = conjugate(turned).rotate(oar.rotation.rotate(along)); };
+        if (plan.paddled) {
+            ship.manned |= 1u << hand.seat;
+            const Transform oar = ship.oar(hand.seat);
+            const u32 low = plan.oars[hand.seat].side > 0.0f ? 1u : 0u; // the hand on the side of the blade
+            hold(low, oar, {0, 0, 0}, {-1, 0, 0});
+            hold(1 - low, oar, {0.03f - plan.oarInside[0], 0, 0}, {0, low ? 1.0f : -1.0f, 0});
+            grips.twist = low ? 0.35f : -0.35f; // the shoulder above the blade goes ahead
+        } else {
+            for (u32 i = 0; i < 2; ++i) {
+                const u32 side = (plan.oars[i].side > 0.0f) == (seat.yaw == 0.0f) ? 1u : 0u; // they look astern
+                hold(side, ship.oar(i), {0.08f - plan.oarInside[plan.oars[i].bank], 0, 0}, {-1, 0, 0});
+            }
+            grips.twist = 0.0f;
+        }
     }
 }
 
@@ -133,11 +201,13 @@ void Voyage::step(f32 dt, Vec2 stick) {
     if (!m_engine) return;
     m_engine->forceFields().at(m_wind).velocity = Quat::fromAxisAngle({0, 1, 0}, ship.yaw()).rotate({0, 0, -wind});
     if (!m_helmsman) stick = {};
-    ship.orders.set = saturate(ship.orders.set + stick.y * 0.5f * dt);
+    ship.orders.set = seated() ? 0.0f : saturate(ship.orders.set + stick.y * 0.5f * dt);
     ship.orders.wheel = clamp(stick.x == 0.0f ? ship.orders.wheel * (1.0f - 0.9f * dt) : ship.orders.wheel - stick.x * 1.3f * dt, -1.0f, 1.0f);
     // Galleys row whenever they are under way. Others take to the oars where the sails do not help
     const bool astern_ = stick.y < -0.1f && ship.orders.set <= 0.0f;
     ship.orders.row = astern_ ? -0.8f : ship.plan().rowsAlways || wind < 2.0f ? ship.orders.set : 0.0f;
+    // In a small boat they pull while the stick is held, and turn her by pulling at one side
+    if (seated() && !astern_) ship.orders.row = max(saturate(stick.y), 0.3f * abs(stick.x));
     ship.step(dt);
 
     // Sails only push ahead: with them down the crew takes to the oars, and turns her where the rudder has nothing to bite on
@@ -148,16 +218,25 @@ void Voyage::step(f32 dt, Vec2 stick) {
     const f32 speed = dot(ship.velocity(), ahead);
     if (astern_) {
         body.velocity -= ahead * (clamp((speed + astern) * 4.0f, 0.0f, 3.0f) * dt);
-        if (stick.x != 0.0f) body.angularVelocity.y += clamp(-0.12f * stick.x - body.angularVelocity.y, -0.1f, 0.1f) * 2.0f * dt;
+        if (stick.x != 0.0f && !seated()) body.angularVelocity.y += clamp(-0.12f * stick.x - body.angularVelocity.y, -0.1f, 0.1f) * 2.0f * dt;
     }
-    m_stuck = ship.set() > 0.3f && length(Vec3{ship.velocity().x, 0, ship.velocity().z}) < 0.25f ? m_stuck + dt : 0.0f;
+    if (seated() && stick.x != 0.0f) body.angularVelocity.y += clamp(-0.5f * stick.x - body.angularVelocity.y, -0.6f, 0.6f) * 2.5f * dt;
+    m_stuck = (seated() ? stick.y > 0.3f && ship.rowing() > 0.3f : ship.set() > 0.3f) && length(Vec3{ship.velocity().x, 0, ship.velocity().z}) < 0.25f ? m_stuck + dt : 0.0f;
 }
 
 void Voyage::update(f32 dt) {
     if (!m_engine) return;
     ship.update(dt);
     m_overboard = 0;
-    for (u32 i = 0; i < m_hands.size(); ++i) {
+    if (seated()) {
+        for (Hand& hand : m_hands) { // where they sit is where they are wanted
+            FrayMember* const who = m_fray->find(hand.id);
+            if (who) who->leader = 0, who->post = who->feet(), m_overboard += inWater(*who);
+            if (who && !who->down && inWater(*who) && (hand.wet += dt) > 2.0f) hand.wet = 0.0f, climb(*who);
+        }
+        sit();
+    }
+    for (u32 i = 0; i < m_hands.size() && !seated(); ++i) {
         Hand& hand = m_hands[i];
         FrayMember* const who = m_fray->find(hand.id);
         if (!who || !who->fighter) continue;

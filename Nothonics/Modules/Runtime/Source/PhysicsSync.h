@@ -74,7 +74,7 @@ private:
     struct Climb { // a Ladder as it stands in the world
         Entity entity;
         Vec3 foot, top, ahead;
-        f32 reach;
+        f32 reach, leans;
     };
 
     void syncBodies();

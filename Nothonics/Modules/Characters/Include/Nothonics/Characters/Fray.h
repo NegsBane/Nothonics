@@ -31,6 +31,7 @@ struct Strike {
     bool behind = false;      // did not see it coming
     i32 spell = -1;           // as the shot says; -1: hand to hand
     f32 worth = 1.0f;         // less at the edge of a blast
+    bool shaft = false;       // with the shaft of a pole, from too near for its point: half of it, which `worth` has counted
 };
 
 struct Shot {

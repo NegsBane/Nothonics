@@ -5,6 +5,13 @@ All notable changes to Nothonics are recorded here, newest first.
 ## Not released yet
 
 ### Added
+- **Characters:** `Climber`: hands and feet on the rungs and rails of a ladder, hand over hand, up to the floor above; what they hold is put away meanwhile. `forearmInward` for whoever walks or runs.
+- **Places:** heights and steps also in places under a roof, with one ceiling for a room, and 34 new words for what stands and lies in halls, caves, mines and cells.
+- **Places:** where two grounds meet the line wanders, and stones break off along it (`GroundSeam.slang`); walls have worn corners, dirt and moss at their foot, and cap stones (`Seams`, `Walls`).
+- **Render:** a material can choose for each pixel which of two it is: `NT_MATERIAL_CHOICE` in `Mesh.slang`.
+- **Characters:** `Fighter::looses()` tells an arrow from a spell. Whoever is led with a bow shoots at `wish.attack` and casts only at `wish.cast`.
+- **Characters:** `Arms::point`: a pole strikes with its shaft whoever is too near for the point, for half (`Strike::shaft`). The step into a blow goes as near as the weapon needs, and follows a foe who gets away: a dagger lands.
+- **Places:** the leaves of a door hang on their hinges from the moment they are made (`Place::leafOf`).
 - **Render:** water in the country and in buildings (`WaterSheet.slang`): any mesh whose material is `render::waterSheet()` shows its bed, mirrors what is in the picture, and runs with the current that lies in its vertices. In all art styles, with ice along its shore. `Engine::ripple()` makes a ring.
 - **Render, Runtime:** thin things between the camera and whom it follows are cut open there: tents, awnings, posts, trees, furniture. Their shadows stay.
 - **Characters:** `Leader::look()` finds a direction to look with room behind and a view ahead. The camera feels for what is about to come between, and glides in and out.

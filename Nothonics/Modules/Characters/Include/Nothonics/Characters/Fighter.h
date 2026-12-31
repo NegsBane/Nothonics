@@ -62,6 +62,7 @@ struct Arms {
     f32 from = 0.1f;         // where what hurts begins, along the weapon, and how far it goes from there. The grip is at 0
     f32 reach = 0.78f;
     f32 thick = 0.03f;
+    f32 point = 0.0f;        // of a pole: where its point begins, along the weapon. What is nearer meets the shaft, and that is half a blow
     f32 pace = 1.0f;         // of its attacks: daggers are faster than hammers
     bool twoHanded = false;
     f32 second = -0.16f;     // where the left hand holds it, along the weapon
@@ -89,6 +90,7 @@ struct Contact {
     Vec3 at{};        // in the world
     Vec3 velocity{};  // of the blade there
     f32 when = 1.0f;  // 0 to 1, of this frame
+    bool shaft = false; // before the point of a pole
 };
 
 // Something else than a fighter in the way of the blade: a body of the physics.
@@ -97,6 +99,7 @@ struct BladeHit {
     Vec3 at{};
     Vec3 velocity{}; // of the blade there
     bool first = false;  // it was there already when the blade set out
+    bool shaft = false;  // met by the shaft of a pole, and not by its point
 };
 enum class BladePasses : u8 { Through, Stops };
 
@@ -139,7 +142,8 @@ public:
     void strikes();                             // its blade has met somebody
     void defends(f32 power, bool parry);    // its shield has stopped a blade
     void hurt(BodyPart part, f32 damage, Vec3 at, Vec3 push);
-    bool cast();                                // a gesture: true when it begins. What comes of it is let go when released() says so
+    bool cast(bool arrow = false);              // a gesture: true when it begins. What comes of it is let go when released() says so
+    bool looses() const { return m_arrow; }     // it is an arrow that was meant by the last cast, and no spell
     bool released();                            // once, for each cast
     Vec3 castsFrom() const;                     // the hand that casts, or the tip of a staff
     // Work that the whole body does as it was recorded, with what the hands hold: felling, digging, picking something up.
@@ -210,7 +214,7 @@ private:
     runtime::Engine* m_engine = nullptr;
     const PersonKit* m_kit = nullptr;
     Arms m_arms;
-    bool m_sprint = false, m_crouch = false, m_jump = false, m_released = false;
+    bool m_sprint = false, m_crouch = false, m_jump = false, m_released = false, m_arrow = false;
     Act m_act = Act::Ready;
     Attack m_attack = Attack::Slash, m_next = Attack::Slash;
     u32 m_attacks = 0;
@@ -236,12 +240,13 @@ private:
     Vec3 m_face{};
     f32 m_clockBefore = 0.0f;
     void stride(f32 dt);
-    f32 strikesFrom() const;          // how far from the middle of somebody a blow lands well
+    f32 strikesFrom() const;
+    bool withShaft(Vec3 at, Vec3 hilt, Vec3 tip) const; // whether the shaft has met it, of a blade from there to there          // how far from the middle of somebody a blow lands well
     f32 m_stop = 0.0f;                // seconds that are left of holding still
     f32 m_asked = 0.0f, m_askedDodge = 0.0f; // seconds for which a blow or a dodge that was asked for is remembered
     bool m_askedThrust = false, m_askedHeavy = false, m_reels = false;
     Vec3 m_askedWay{};
-    f32 m_lunge = 0.0f;               // meters that this blow steps forward
+    f32 m_lunge = 0.0f, m_went = 0.0f; // meters that this blow steps forward, and those that it has
     f32 m_parried = 9.0f;             // seconds since it has parried
     bool m_works = false;             // does work that was recorded
     f32 m_workLeft = 0.0f, m_workYaw = 0.0f, m_gripped = 0.0f; // seconds of it; where they look; how much of m_grip is shown

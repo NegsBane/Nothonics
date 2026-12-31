@@ -323,6 +323,8 @@ struct Character {
     bool grounded = false;
     bool climbing = false;
     Vec3 ladder{}; // while climbing: which way it looks then, horizontal
+    ecs::Entity on{};      // while climbing: the Ladder
+    bool stepsOver = false; // climbing still, but between the ladder and the floor above, on their feet
     Vec3 achieved{};
     bool swimming = false;
     f32 turned = 0.0f; // with the ground, radians: for games that keep the direction themselves
@@ -335,7 +337,14 @@ struct Ladder {
     Vec3 foot{};               // where one stands before it: they go straight up from there,
     Vec3 top{0, 3.0f, -0.8f};  // and forward to where one stands above
     f32 reach = 0.4f;          // how near to it they must be, m
+    f32 leans = 0.0f;          // m that the way straight up comes forward until it is as high as `top`: beside a ladder that leans
     bool enabled = true;
+    // What hands and feet take hold of, for whoever shows people that climb. No rungs: nobody has said where they are
+    u32 rungs = 0;
+    Vec3 rung{};               // the middle of the lowest one
+    Vec3 next{0, 0.3f, 0};     // and from each to the one above
+    Vec3 ends{};               // between the upper ends of its two rails, which may stand up beyond the floor
+    f32 width = 0.5f;          // between the rails, m
 };
 
 // Two bodies started or stopped touching during a fixed step.

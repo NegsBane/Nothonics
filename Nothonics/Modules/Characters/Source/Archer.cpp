@@ -230,6 +230,10 @@ void Archer::pose(Pose& pose, Span<Transform> model, f32 dt) {
     const u32 bowWrist = s > 0.0f ? kWristR : kWristL, bowShoulder = s > 0.0f ? kShoulderR : kShoulderL;
     const u32 wrist = s > 0.0f ? kWristL : kWristR, shoulder = s > 0.0f ? kShoulderL : kShoulderR;
     const f32 raised = smoothstep(0.0f, 1.0f, m_raised), ready = smoothstep(0.0f, 1.0f, m_ready);
+    // On a ladder and in the water both hands have something else to do, and the bow is put away
+    const f32 away = max(m_person->climbs(), m_person->afloat());
+    Transform own[kJointCount];
+    for (u32 i = 0; away > 0.001f && i < kJointCount; ++i) own[i] = pose.joints[i];
 
     // Where to, from the body
     const Transform place = m_person->shownPlace();
@@ -334,17 +338,22 @@ void Archer::pose(Pose& pose, Span<Transform> model, f32 dt) {
         const Reach reach = reachFor(model, wrist, point, turned, pole);
         animation::applyTwoBone(skeleton, pose, model, wrist, reach.wrist, pole, 1.0f, &reach.turned);
     }
+    if (away > 0.001f) {
+        for (u32 i = 0; i < kJointCount; ++i) pose.joints[i].rotation = slerp(pose.joints[i].rotation, own[i].rotation, away);
+        animation::localToModel(skeleton, pose.joints.span(), model);
+        if (m_person->climber.climbs()) m_person->holdOn(skeleton, pose, model);
+    }
     m_hand = inverse(model[kChest]) * model[wrist];
     NT_UNUSED(dt);
 
     // What they hold, by their hips
     ecs::World& world = m_engine->world();
     const Transform root = inverse(model[kHips]);
-    world.getMut<JointAttachment>(bow)->offset = root * bowPlace;
+    world.getMut<JointAttachment>(bow)->offset = root * Transform{bowPlace.translation, bowPlace.rotation, Vec3{max(1.0f - 1.6f * away, 0.001f)}};
     const Vec3 held = model[wrist].transformPoint({0, -kFingers, 0});
     m_arrowPlace = {m_phase == Phase::Nocked ? nock : held, Quat::lookRotation(points, abs(points.y) > 0.98f ? kX : kY), Vec3{1.0f}};
     world.getMut<JointAttachment>(arrow)->offset = root * arrowAt(m_arrowPlace.translation, m_arrowPlace.rotation, m_gear->arrowLength);
-    world.getMut<MeshRenderer>(arrow)->visible = shows;
+    world.getMut<MeshRenderer>(arrow)->visible = shows && away < 0.3f;
 }
 
 // --- The arrows ----------------------------------------------------------------------------------------------------------------------

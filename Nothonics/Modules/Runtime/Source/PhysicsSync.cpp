@@ -454,6 +454,7 @@ void PhysicsSync::beforeStep(f32 dt) {
         }
         Character& character = *m_world.getMut<Character>(record.entity);
         character.climbing = climb(record, character, dt);
+        if (!character.climbing) character.on = {}, character.stepsOver = false;
         if (character.jumpSpeed > 0.0f) record.controller->jump(character.jumpSpeed);
         character.jumpSpeed = 0.0f;
         f32 surface;
@@ -479,12 +480,13 @@ void PhysicsSync::findLadders() {
         const Vec3 foot = at.transformPoint(ladder.foot), top = at.transformPoint(ladder.top);
         Vec3 ahead{top.x - foot.x, 0, top.z - foot.z};
         if (lengthSquared(ahead) < 1e-4f) ahead = at.rotation.rotate({0, 0, -1}), ahead.y = 0.0f;
-        m_ladders.push({entity, foot, top, normalize(ahead), ladder.reach});
+        m_ladders.push({entity, foot, top, normalize(ahead), ladder.reach, ladder.leans});
     });
 }
 
 bool PhysicsSync::climb(CharacterRecord& record, Character& character, f32 dt) {
     record.letsGo = max(record.letsGo - dt, 0.0f);
+    character.stepsOver = false;
     physics::CharacterController& walker = *record.controller;
     const Vec3 feet = walker.position() - Vec3{0, character.desc.halfHeight + character.desc.radius, 0};
     const Vec3 wish{character.velocity.x, 0, character.velocity.z};
@@ -517,10 +519,11 @@ bool PhysicsSync::climb(CharacterRecord& record, Character& character, f32 dt) {
     }
     const Vec3 moves = dt > 0.0f ? (on->foot - record.rung) / dt : Vec3{};
     record.rung = on->foot;
-    character.ladder = on->ahead;
+    character.ladder = on->ahead, character.on = on->entity;
     const f32 push = wanted > 0.1f ? dot(wish, on->ahead) / wanted : 0.0f;
-    const f32 up = abs(push) > 0.3f ? (push > 0.0f ? 1.0f : -1.0f) * min(wanted / 1.5f, 1.4f) * character.climbSpeed : 0.0f;
-    const Vec3 toLine{on->foot.x - feet.x, 0, on->foot.z - feet.z}, toTop{on->top.x - feet.x, 0, on->top.z - feet.z};
+    const f32 up = abs(push) > 0.3f ? (push > 0.0f ? 1.0f : -1.0f) * min(wanted / 1.5f, 1.0f) * character.climbSpeed : 0.0f;
+    const Vec3 line = on->foot + on->ahead * (on->leans * saturate((feet.y - on->foot.y) / max(on->top.y - on->foot.y, 0.01f)));
+    const Vec3 toLine{line.x - feet.x, 0, line.z - feet.z}, toTop{on->top.x - feet.x, 0, on->top.z - feet.z};
     Vec3 velocity{};
     if (feet.y > on->top.y - 0.05f && push > -0.3f && dot(toTop, on->ahead) < 0.2f) { // stands above, and may go anywhere
         record.ladder = {};
@@ -533,6 +536,7 @@ bool PhysicsSync::climb(CharacterRecord& record, Character& character, f32 dt) {
         }
         velocity = normalize(toTop) * 1.6f;
         velocity.y = (on->top.y + 0.04f - feet.y) * 8.0f;
+        character.stepsOver = true;
     } else if (feet.y < on->foot.y + 0.1f && up <= 0.0f && wanted > 0.1f) { // down, or away from it to one side
         record.ladder = {};
         return false;
@@ -540,7 +544,7 @@ bool PhysicsSync::climb(CharacterRecord& record, Character& character, f32 dt) {
         const f32 off = length(toLine);
         velocity = off > 1e-3f ? toLine * (min(off * 10.0f, 1.6f) / off) : Vec3{};
         // First all the way back from the edge, then down
-        if (up <= 0.0f && off > 0.1f && feet.y > on->top.y - 0.2f) velocity.y = (on->top.y + 0.04f - feet.y) * 8.0f;
+        if (up <= 0.0f && off > 0.1f && feet.y > on->top.y - 0.2f) velocity.y = (on->top.y + 0.04f - feet.y) * 8.0f, character.stepsOver = true;
         else velocity.y = up;
     }
     walker.swim(velocity + moves, dt, 16.0f);

@@ -50,6 +50,11 @@ private:
     f32 m_rate = 30.0f;
 };
 
+// With the elbows off the body the hands would swing out beside it. This turn of a forearm brings them before the hips, as those
+// of people who walk at ease are: it points inward a little, more so the farther it reaches forward, past the thigh. One
+// that does so already stays. forearm: from the elbow to the wrist, for somebody who faces -z. side: 1 the right one, -1 the left one
+Quat forearmInward(Vec3 forearm, f32 side, f32 weight = 1.0f);
+
 // Legs and body of somebody who goes wherever they are moved, from recorded walks: the one that fits speed and direction best,
 // mixed with its neighbors, at the pace at which its feet do not slide. A foot that stands stays where it stands, on uneven
 // ground too, and takes a step when the body has turned or moved away from it. Lengths are those of a grown human, as in Gait.
@@ -63,12 +68,14 @@ public:
         f32 afloat = 0.34f;  // meters that the hips of somebody who lies in the water are above those of somebody who treads it
         f32 arms = 0.24f;    // radians that the arms of somebody who runs are held farther from the body than recorded: people are wider
                              // in their clothes than those who were recorded. About half of it for a walk, nothing for standing
+        f32 inward = 1.0f;   // 0 to 1: how much of forearmInward() is done to those who go somewhere
     } settings;
 
     void use(const MotionSet& set); // which must outlive it
     bool ready() const { return m_set != nullptr; }
     bool swims() const { return m_set && m_swim != MotionSet::kNone && m_tread != MotionSet::kNone; } // there is motion for it
     f32 lies() const { return m_lies; } // 0 to 1: how far a swimmer lies in the water, and goes somewhere
+    f32 inward() const { return m_inward; } // how much of forearmInward() is in the pose now, for whoever changes the elbows after it
     void reset(Vec3 feet, f32 yaw);
     // Where the body is: the point on the ground below it, and the way it faces (0: -z, more is left).
     void update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bool grounded = true);
@@ -132,6 +139,7 @@ private:
     f32 m_share[kWays] = {1.0f, 0, 0, 0}; // of each way in the pose: they change over a moment
     f32 m_warp = 0.0f;                   // how far the legs are turned off that way, more is right
     u32 m_air = MotionSet::kNone, m_land = MotionSet::kNone, m_swim = MotionSet::kNone, m_tread = MotionSet::kNone;
+    f32 m_inward = 0.0f;
     f32 m_lies = 0.0f, m_stroke = 0.0f; // of a swimmer: how far the body lies in the water, and the time in the stroke
     Transform m_local[kJointCount];
     Foot m_feet[2];

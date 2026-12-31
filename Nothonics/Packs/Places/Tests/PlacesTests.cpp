@@ -1232,6 +1232,49 @@ NT_TEST(Places, HiddenCountryIsShutUntilItOpens) {
     engine.shutdown();
 }
 
+// Both leaves of a shut door lie in its frame, each from its own post to the middle, also of a door that is made anew long after
+// the place was: they stood across the opening, in its middle, until somebody came near
+NT_TEST(Places, DoorsHangInTheirFrames) {
+    Engine engine;
+    packs::medieval::MedievalKit things;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)) && things.make(engine));
+    PlaceKit kit;
+    kit.create(engine);
+    constexpr const char* kTwoDoors[] = {"###########", "#....#....#", "#....D....#", "#....#....#", "###D###D###", "#....#....#", "#....#....#", "###########"};
+    Place place;
+    place.build(engine, kit, things, planOf(kTwoDoors, true, 5));
+    const Vec3 far{200.0f, 0, 200.0f};
+    const auto shut = [&] {
+        constexpr i32 kDoors[][3] = {{5, 2, 1}, {3, 4, 0}, {7, 4, 0}}; // and whether people go through along x
+        for (const auto& at : kDoors) {
+            const Vec3 middle = place.at(at[0], at[1]);
+            for (u32 side = 0; side < 2; ++side) {
+                const Transform leaf = place.leafOf(at[0], at[1], side);
+                const Vec3 post = leaf.translation - middle, end = leaf.transformPoint({1.0f, 0, 0}) - middle;
+                const f32 along = at[2] ? post.z : post.x, off = at[2] ? post.x : post.z;
+                NT_EXPECT(abs(along - (side ? 1.0f : -1.0f)) < 0.01f && abs(off) < 0.01f); // at its own post
+                NT_EXPECT(length(Vec3{end.x, 0, end.z}) < 0.02f);                          // and its free edge in the middle
+            }
+        }
+    };
+    for (u32 i = 0; i < 90; ++i) place.update(1.0f / 60.0f, {}, far), engine.update(1.0 / 60.0);
+    shut();
+    place.change(4, 2, placeCell("table")), place.change(3, 5, placeCell("barrel"));
+    shut();
+    // Whoever comes has them turn on their hinges, both the same way and away from him
+    const Vec3 comes = place.at(4, 1);
+    const Vec3 walker = place.at(5, 2) - Vec3{1.5f, 0, 0};
+    for (u32 i = 0; i < 90; ++i) place.update(1.0f / 60.0f, Span<const Vec3>(&walker, 1), comes), engine.update(1.0 / 60.0);
+    for (u32 side = 0; side < 2; ++side) {
+        const Transform leaf = place.leafOf(5, 2, side);
+        const Vec3 end = leaf.transformPoint({1.0f, 0, 0}) - place.at(5, 2);
+        NT_EXPECT(end.x > 0.9f && abs(end.z - (side ? 1.0f : -1.0f)) < 0.2f);
+    }
+    place.clear();
+    kit.library.clear();
+    engine.shutdown();
+}
+
 NT_TEST(Places, LeversHangOnWallsOrStandOnTheFloorAndStayPulled) {
     Engine engine;
     packs::medieval::MedievalKit things;

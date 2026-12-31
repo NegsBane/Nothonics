@@ -109,6 +109,59 @@ NT_TEST(Motions, ArmsAreHeldOffTheBody) {
     NT_EXPECT(walk > 0.02f && run > walk && run < 0.25f);
 }
 
+// The forearms of whoever walks or runs lead inward from the elbows, so that the hands swing before the hips and not out beside
+// them, but not into the thighs. The elbows stay where they were, and somebody who stands is as recorded
+NT_TEST(Motions, ForearmsPointInward) {
+    MotionSet set;
+    NT_REQUIRE(motions(set));
+    const animation::Skeleton skeleton = makeHumanSkeleton();
+    animation::Pose pose;
+    Transform model[kJointCount];
+    struct Seen {
+        f32 out = 0.0f, most = -9.0f;           // how far the forearm points outward, radians
+        f32 elbow = 0.0f, near = 9.0f, wide = -9.0f; // of elbow and wrist beside the hip joint, m
+        f32 step = 0.0f;                        // that the wrist moves in a frame, from the body
+    };
+    const auto walk = [&](f32 speed, f32 inward, u32 side) {
+        Walker walker;
+        walker.use(set);
+        walker.settings.inward = inward;
+        Vec3 at{}, before{};
+        walker.reset(at, 0.0f);
+        Seen seen;
+        const f32 m = side ? 1.0f : -1.0f;
+        for (u32 i = 0; i < 360; ++i) {
+            const f32 pace = speed * saturate((static_cast<f32>(i) - 20.0f) / 40.0f); // from standing
+            at.z -= pace / 60.0f;
+            walker.update(1.0f / 60.0f, at, 0.0f, {0, 0, -pace}, [](Vec3) { return 0.0f; });
+            walker.pose(skeleton, pose, model);
+            const Vec3 e = model[side ? kElbowR : kElbowL].translation, w = model[side ? kWristR : kWristL].translation, h = model[side ? kThighR : kThighL].translation;
+            if (i > 0) seen.step = max(seen.step, distance(w, before));
+            before = w;
+            if (i < 120) continue;
+            const f32 out = asin(clamp(m * (w.x - e.x) / length(w - e), -1.0f, 1.0f)), off = m * (w.x - h.x);
+            seen.out += out / 240.0f, seen.most = max(seen.most, out), seen.elbow += m * (e.x - h.x) / 240.0f, seen.near = min(seen.near, off), seen.wide = max(seen.wide, off);
+        }
+        return seen;
+    };
+    static constexpr f32 kSpeeds[] = {0.0f, 0.8f, 1.35f, 2.35f, 3.5f, 5.0f, 6.4f};
+    for (const f32 speed : kSpeeds) {
+        for (u32 side = 0; side < 2; ++side) {
+            const Seen was = walk(speed, 0.0f, side), is = walk(speed, 1.0f, side);
+            NT_LOG_INFO("Motions", "%.2f m/s, %s: forearm %.2f outward (at most %.2f), as recorded %.2f (%.2f); wrist %.3f to %.3f m beside the hip, elbow %.3f, moves %.3f m a frame", static_cast<f64>(speed), side ? "right" : "left", static_cast<f64>(is.out), static_cast<f64>(is.most), static_cast<f64>(was.out), static_cast<f64>(was.most), static_cast<f64>(is.near), static_cast<f64>(is.wide), static_cast<f64>(is.elbow), static_cast<f64>(is.step));
+            NT_EXPECT_NEAR(is.elbow, was.elbow, 1e-3f);
+            NT_EXPECT(is.step < was.step + 0.02f); // nothing jerks as they set out, nor on the way
+            if (speed == 0.0f) {
+                NT_EXPECT_NEAR(is.out, was.out, 1e-3f);
+                continue;
+            }
+            NT_EXPECT(is.most < 0.0f && is.out < was.out - 0.05f && is.out > -0.5f);
+            NT_EXPECT(is.wide < is.elbow + 0.01f);
+            if (speed < 1.0f) NT_EXPECT(is.near > 0.1f); // arms that hang pass the thigh
+        }
+    }
+}
+
 // A moment of a clip that is held over the standing, as a blow does: the hips go down into the step and come up again, no
 // foot leaves the ground far or goes into it, and a jump in the time is not a jump of the body
 NT_TEST(Motions, AHeldBlowIsAStepAndBack) {

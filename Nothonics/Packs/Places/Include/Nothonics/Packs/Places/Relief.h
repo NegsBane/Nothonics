@@ -29,7 +29,9 @@ public:
         Loose = 0,  // ground: it bends to what is beside it
         Level = 1,  // a floor, a door, the ground under a well: as flat as a table, and the ground beside it comes up to it
         Stairs = 2, // steps, if there is something to climb beside it
-        Shut = 4    // nobody walks there: stairs neither begin nor end at it. Together with one of the others
+        Shut = 4,   // nobody walks there: stairs neither begin nor end at it. Together with one of the others
+        Block = 8   // filled from below the lowest ground up to the ceiling, as a wall under the earth is: it has no ground, nothing
+                    // stands at its sides, and the ground beside it goes on to it as if it were not there. Together with Shut
     };
 
     void make(u32 width, u32 height, Span<const i8> levels, Span<const u8> kinds);
@@ -54,6 +56,7 @@ public:
     Vec2 slope(f32 x, f32 z) const; // how much it rises to the east and to the south there, m per m
     // Of a cell: 0 north-west, 1 north-east, 2 south-east, 3 south-west. m
     f32 corner(i32 x, i32 y, u32 k) const { return m_flat ? 0.0f : m_corner[index(x, y) * 4 + k]; }
+    Vec3 normal(i32 x, i32 y, u32 k) const { return m_flat ? Vec3{0, 1, 0} : m_normal[index(x, y) * 4 + k]; } // of the ground there
 
     enum class Skin : u8 {
         Ground, // of the cell, sloping or not

@@ -43,11 +43,12 @@ struct PlacePlan {
     // the thing stands on what its neighbors have
     Array<u8> under;
     u32 walls = 0, floors = 0; // sRGB: other colors than the usual ones
-    // Under the sky: how high each cell lies, in steps of Relief::kStep, as many as `cells`. Empty: all is flat. Neighbors one step
+    // How high each cell lies, in steps of Relief::kStep, as many as `cells`. Empty: all is flat. Neighbors one step
     // apart are a slope; where it is more a wall holds the higher ground, and a cell of "steps" or "timber_steps" on the lower
     // side is a flight of stairs up to it, turned and as high as it has to be (Relief). At the edge of a town it should be 0:
-    // so high is the land beyond. Whole houses level their lot, within a
-    // step of the ground before their door
+    // so high is the land beyond. Whole houses level their lot, within a step of the ground before their door. Under the earth walls
+    // reach from the lowest ground beside them to the ceiling whatever their own level is, and a room has one ceiling, as high as its
+    // highest floor needs (Place::ceiling)
     Array<i8> heights;
     bool crags = false; // what holds higher ground is rock, as in the wild, and not a wall that somebody built
     // What stands in the "mist": a cell like "tree", "pine" or "cactus" (woodOf() of Land.h knows them by the country). It counts
@@ -88,6 +89,11 @@ public:
     void create(runtime::Engine& engine);
     void rest(); // lets go of all that places have used. Nothing may show it anymore
     render::MaterialId ground(Ground kind, u32 color = 0, u32 luck = 0);
+    // Where two or three of these meet, from the lowest to the highest (kInvalidId: there are two): the shader GroundSeam. How much there
+    // is of the second and the third say the vertices, as 1 less their red and their green. kinds: any number below 16 for each, four
+    // bits each from the lowest on, always the same for the same ground: chance goes by it. laid: a bit for each that is of stones or
+    // boards with joints. wander: how far the line gets from the middle, up to 1.5; 0: a straight joint
+    render::MaterialId seam(const render::MaterialId (&grounds)[3], u32 kinds, u32 laid, f32 wander = 1.3f);
     render::MaterialId wall(u32 cell, u32 color = 0, u32 luck = 0);
     render::MaterialId roof(u32 luck);
     // What a roof is covered with: thatch lies thick and steep, slate and tiles thin. Its edge is seen all around a roof
@@ -101,6 +107,9 @@ public:
     // Water of a place under the sky and of one under the earth, and of the rivers of the country (render::waterSheet)
     enum class Water : u8 { Pond, Cave, River, Count };
     render::MaterialId water(Water kind);
+    // What lies on walls near the ground and in corners: moss, on stone, or earth that the rain has thrown up, snow, sand
+    render::MaterialId grime(bool stone, bool inside, Ground around, u32 luck);
+    render::MaterialId crumbs();   // what falls off the walls of a dungeon and stays at their foot
     render::MaterialId wetStone(); // along the edge of water in a cave
     render::MaterialId glow(u32 color) { return plain(color, 0.5f, 9000.0f); } // of marks on the ground
     u32 kindFor(u32 cell, u32 luck) const; // of the library; models::kNoKind: has none
@@ -119,8 +128,16 @@ private:
         f32 roughness, nits;
         render::MaterialId material;
     };
+    struct Seam {
+        render::MaterialId of[3];
+        u32 kinds;
+        f32 wander;
+        render::MaterialId material;
+    };
     render::MaterialId version(const char* name, u32 luck, u32 color);
     runtime::Engine* m_engine = nullptr;
+    render::MaterialShaderId m_seamShader = render::kStandardShader;
+    Array<Seam> m_seams;
     Array<render::MaterialId> m_paints;
     Array<render::MeshId> m_drawn;
     Array<Plain> m_plain;
@@ -189,6 +206,7 @@ public:
     // How far the handle of the one on that cell has gone over, from 0 to 1; less than 0: there is none
     f32 pulled(i32 x, i32 y) const;
     runtime::Entity leverOn(i32 x, i32 y) const;
+    Transform leafOf(i32 x, i32 y, u32 side) const; // where a leaf of the door there hangs: from its hinges along its own x. Nowhere: no door
     // Which way people go through an arch, a gate of the place without leaves: along x, or along y. It stands across that way,
     // also in a corner of the plan and where a wall ends beside it
     bool wayAlongX(i32 x, i32 y) const;
@@ -197,6 +215,7 @@ public:
     // How far it is to the next cell with a floor that somebody laid, planks as well as paving, m; 0: on it. Only near ones count,
     // farther off than a cell it is 99. For Site::floor: plants keep off it
     f32 toFloor(f32 x, f32 z) const;
+    f32 toPath(f32 x, f32 z) const; // the same, only to paths and squares under the sky, whose edges may be overgrown. For Site::verge
     // What the ground of a cell looks like. Under the sky the land around goes on where the plan has nothing, and beyond it
     Ground groundUnder(i32 x, i32 y, u32 corner) const; // the quarter of a thin wall's cell in that corner. Bit 0: to the east, bit 1: to the south
     Ground groundOn(i32 x, i32 y) const;
@@ -220,6 +239,9 @@ public:
     Sight lookedAt(Vec3 eye, Vec3 along, Vec3 around, f32 reach) const;
     bool sees(Vec3 from, Vec3 to) const; // over furniture, but not through walls and shut doors
     f32 tall() const { return m_plan.inside ? 4.0f : 3.2f; }
+    // Under the earth: how high the ceiling over a cell is, m. A room has one, over its dais as over its sunken middle. Along a passage
+    // that climbs it goes up with the floor, in steps
+    f32 ceiling(i32 x, i32 y) const { return m_ceiling.empty() || !m_plan.has(x, y) ? tall() : m_ceiling[static_cast<u32>(y) * m_plan.width + static_cast<u32>(x)]; }
     u32 torches() const { return m_torches; }
 
 private:
@@ -313,6 +335,7 @@ private:
     bool homeAt(i32 x, i32 y) const { return !m_taken.empty() && m_taken[static_cast<u32>(y) * m_plan.width + static_cast<u32>(x)] != 0; }
     void buildHomes();
     void bend();                          // the ground, to what stands on it now
+    void vault();                         // the ceilings, over the ground
     void levelHomes();                    // the lots of whole houses
     void layBottom();                     // below all ground: nobody falls out of the world
     Vec3 wayByCells(u32 who, Vec3 from, Vec3 to, f32 radius, bool asNear);
@@ -327,7 +350,9 @@ private:
     void findWood();
     void drop(runtime::Entity entity);
     void addDoor(Section& section, i32 x, i32 y);
+    Transform hung(const Door& door, u32 side) const;
     void addThing(Section& section, i32 x, i32 y);
+    void shutDoor(Section& section, i32 x, i32 y, Vec3 at, const Quat& turn);
     void find(Route& route, i32 fx, i32 fy, i32 tx, i32 ty, Vec3 to, bool asNear);
 
     static constexpr u32 kSection = 10; // cells
@@ -339,6 +364,7 @@ private:
     Array<u8> m_lots; // with heights: for each cell, whether a whole house stands on it
     Array<u8> m_bent; // what the ground was made for: of each cell its Relief::Kind and its level
     Array<i8> m_leveled;
+    Array<f32> m_ceiling; // of each cell under the earth, m. Empty: all as high as tall()
     Array<Retired> m_retired;
     runtime::Entity m_bottom;
     Array<Section> m_sections;

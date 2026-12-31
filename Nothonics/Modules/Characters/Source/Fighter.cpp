@@ -300,9 +300,9 @@ Vec3 Fighter::castsFrom() const {
     return person.shownPlace().transformPoint(person.joints()[kWristL].transformPoint({0, -0.1f, 0}));
 }
 
-bool Fighter::cast() {
-    if (m_act != Act::Ready && m_act != Act::Rebound) return false;
-    m_blend = 0.18f, m_released = false;
+bool Fighter::cast(bool arrow) {
+    if ((m_act != Act::Ready && m_act != Act::Rebound) || person.onLadder()) return false;
+    m_blend = 0.18f, m_released = false, m_arrow = arrow;
     begin(Act::Cast);
     return true;
 }
@@ -312,7 +312,7 @@ bool Fighter::released() {
 }
 
 bool Fighter::work(StringView clip, f32 toYaw, f32 times, f32 speed, Quat grip) {
-    if (!person.walks() || m_act != Act::Ready || person.sits() || person.lies() || person.swims()) return false;
+    if (!person.walks() || m_act != Act::Ready || person.sits() || person.lies() || person.swims() || person.onLadder()) return false;
     const MotionSet& set = *person.kit().motions;
     const u32 found = set.find(clip);
     if (found == MotionSet::kNone) return false;
@@ -365,7 +365,7 @@ void Fighter::beginAttack(Attack next) {
     ++m_attacks;
     m_asked = 0.0f;
     // One step into it; a longer one if that is what it takes to reach them
-    m_lunge = moveOf(next).lunge * person.size();
+    m_lunge = moveOf(next).lunge * person.size(), m_went = 0.0f;
     if (const Vec3 to = m_opponent - person.feet(); m_opponentStands && abs(to.y) < 1.5f) m_lunge = clamp(length(Vec3{to.x, 0, to.z}) - strikesFrom(), m_lunge, m_lunge + 0.9f * person.size());
     landed = m_queued = false;
     m_met.clear();
@@ -428,7 +428,13 @@ void Fighter::hurt(BodyPart part, f32 damage, Vec3 at, Vec3 push) {
     begin(Act::Hurt);
 }
 
-void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponentStands) {
+void Fighter::update(f32 dt, const Command& asked, Vec3 opponent, bool opponentStands) {
+    // Both hands are on the ladder: they go up or down, or let go with a jump
+    Command command = asked;
+    if (person.onLadder()) {
+        command.attack = command.thrust = command.heavy = command.dodge = command.block = command.crouch = false;
+        if (m_act == Act::Attack || m_act == Act::Cast) m_queued = false, m_blend = 0.12f, begin(Act::Ready);
+    }
     if (Health* const shown = m_engine->world().getMut<Health>(person.entity)) shown->now = health;
     m_opponent = opponent;
     m_opponentStands = opponentStands;
@@ -539,8 +545,14 @@ void Fighter::update(f32 dt, const Command& command, Vec3 opponent, bool opponen
     stride(dt);
 }
 
+bool Fighter::withShaft(Vec3 at, Vec3 hilt, Vec3 tip) const {
+    const Vec3 along = tip - hilt;
+    const f32 far = m_arms.from + m_arms.reach * saturate(dot(at - hilt, along) / max(lengthSquared(along), 1e-6f));
+    return far < m_arms.point;
+}
 // Where the middle of the blade meets somebody, from their middle to the own one
-f32 Fighter::strikesFrom() const { return (0.5f + m_arms.from + 0.7f * m_arms.reach) * person.size() + opponentRadius; }
+// Its last quarter of a meter at least: with something short the middle of it was hardly there
+f32 Fighter::strikesFrom() const { return (0.5f + m_arms.from + min(0.7f * m_arms.reach, m_arms.reach - 0.25f)) * person.size() + opponentRadius; }
 
 // With recorded motion the legs and the hips take part in a blow: back, a long step into it, low, and up again. The clip
 // goes at the pace of the blow, so both stop together where a blade bites.
@@ -593,10 +605,17 @@ void Fighter::step(f32 dt) {
     case Act::Attack: {
         // The step comes before the swing: the foot is down when the blade is half way. Not into somebody
         const Move& move = moveOf(m_attack);
+        // Longer yet when they get away meanwhile, as far as one step goes
+        if (m_opponentStands && m_clock < move.to && abs(to.y) < 1.5f) m_lunge = clamp(m_went + distance - strikesFrom(), m_lunge, (move.lunge + 0.9f) * person.size());
         const f32 begins = move.from * 0.5f, lasts = move.from + (move.to - move.from) * 0.5f - begins;
         const f32 t = saturate((m_clock - begins) / lasts), bump = sin(kPi * t);
-        const f32 room = m_opponentStands ? saturate((distance - apart() - 0.1f) / 0.3f) : 1.0f;
-        wanted = ahead * (m_lunge * m_arms.pace * 0.5f * kPi / lasts * bump * room) + m_move * (0.6f * (1.0f - bump));
+        // With something short in the hand it has to go nearer than that: a dagger stopped where a sword does, and cut the air
+        const f32 stops = max(min(apart() + 0.1f, strikesFrom() - 0.35f), person.radius() + opponentRadius);
+        const f32 room = m_opponentStands ? saturate((distance - stops) / 0.3f) : 1.0f;
+        // Toward them, also when they step aside meanwhile: only with a long blade does the swing make up for it
+        const Vec3 way = distance > 0.1f ? Vec3{to.x, 0, to.z} * (1.0f / distance) : ahead;
+        wanted = (m_opponentStands && dot(way, ahead) > 0.6f ? way : ahead) * (m_lunge * m_arms.pace * 0.5f * kPi / lasts * bump * room) + m_move * (0.6f * (1.0f - bump));
+        m_went += length(wanted) * dt;
         agility = m_lunge > 0.8f * person.size() ? 70.0f : 30.0f;
         // Toward them while the arm goes back; a blade on its way goes where it goes
         turn = m_clock < move.from * 0.7f ? 13.0f : m_clock < move.from ? 6.0f : 1.2f;
@@ -703,10 +722,10 @@ void Fighter::solve(animation::Pose& pose, Span<Transform> model, f32 dt) {
     m_attention += ((!m_opponentStands ? 0.0f : m_act == Act::Stagger ? 0.3f : 0.9f) - m_attention) * (1.0f - exp(-7.0f * dt));
 
     // With nobody to fight the arms swing as the motion has them, and so does all of the body while it rolls or reels
-    const bool whole = (person.walks() && person.motion.acts() && (m_act == Act::Dodge || m_act == Act::Hurt || m_act == Act::Stagger)) || person.swims() || m_works; // arms that swim or work do not guard
+    const bool whole = (person.walks() && person.motion.acts() && (m_act == Act::Dodge || m_act == Act::Hurt || m_act == Act::Stagger)) || person.swims() || person.climbs() > 0.0f || m_works; // arms that swim, climb or work do not guard
     m_calm = m_opponentStands || m_act != Act::Ready || m_block ? 0.0f : m_calm + dt;
     const bool calm = person.walks() && !m_arms.twoHanded && m_calm > 1.2f;
-    m_loose += ((whole || calm ? 1.0f : 0.0f) - m_loose) * (1.0f - exp(-(whole ? 22.0f : 5.0f) * dt));
+    m_loose += ((whole || calm ? 1.0f : 0.0f) - m_loose) * (1.0f - exp(-(person.climbs() > 0.0f ? 10.0f : whole ? 22.0f : 5.0f) * dt));
     m_gripped += ((m_works ? 1.0f : 0.0f) - m_gripped) * (1.0f - exp(-14.0f * dt));
     m_base = pose;
     compose(pose, model);
@@ -761,6 +780,7 @@ f32 Fighter::sweepWorld(const FighterShape& next, f32 dt) {
             found.at = hit.position;
             found.velocity = nt::lerp(hilt, tip, saturate(length(hit.position - a) / max(length(along), 1e-3f))) * (1.0f / dt);
             found.first = m_setsOut && i == 0;
+            found.shaft = withShaft(hit.position, a, b);
             BladePasses passes = BladePasses::Through;
             meets(meetsUser, found, passes);
             if (passes == BladePasses::Stops) stopped = t;
@@ -793,6 +813,7 @@ Contact Fighter::sweep(const FighterShape& next, f32 dt) const {
         const auto met = [&](Contact::Kind kind) {
             const f32 part = saturate(length(contact.at - blade.a) / max(length(blade.b - blade.a), 1e-3f));
             contact.kind = kind;
+            contact.shaft = withShaft(contact.at, blade.a, blade.b);
             contact.when = t;
             contact.velocity = nt::lerp(hilt, tip, part) * (1.0f / dt);
             return contact;
@@ -886,19 +907,42 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
     if (m_loose > 0.001f) { // back to the arms that the motion has
         static constexpr u32 kArms[] = {kShoulderL, kElbowL, kWristL, kShoulderR, kElbowR, kWristR};
         // An arm that carries something swings less at the elbow: a blade stays low, and does not wave about
-        const bool whole = person.motion.acts() || person.swims();
+        const bool whole = person.motion.acts() || person.swims() || person.climbs() > 0.0f;
         for (const u32 joint : kArms) {
             const bool carries = !whole && (joint == kElbowR ? m_arms.weapon != render::kInvalidMesh : joint == kElbowL && m_arms.other != render::kInvalidMesh);
             const Quat free = carries ? nlerp(Quat{}, m_base.joints[joint].rotation, 0.4f) : m_base.joints[joint].rotation;
             pose.joints[joint].rotation = nlerp(pose.joints[joint].rotation, free, m_loose);
         }
         animation::localToModel(skeleton, pose.joints.span(), model);
+        // Less of its bend leaves less of the turn that brings the hand before the hip
+        if (const f32 inward = whole ? 0.0f : m_loose * person.motion.inward(); inward > 1e-3f) {
+            for (u32 hand = 0; hand < 2; ++hand) {
+                if ((hand ? m_arms.weapon : m_arms.other) == render::kInvalidMesh) continue;
+                const u32 elbow = hand ? kElbowR : kElbowL;
+                const Quat above = model[elbow - 1].rotation;
+                const f32 outside = hand ? 1.0f : -1.0f;
+                const Quat turned = forearmInward(model[elbow + 1].translation - model[elbow].translation, outside, !hand && m_arms.shield ? inward * 0.65f : inward); // room for the shield
+                pose.joints[elbow].rotation = conjugate(above) * turned * above * pose.joints[elbow].rotation;
+                if (!hand && m_arms.shield) continue;
+                // What they hold would then point across them, through skirt and thighs: the forearm rolls until it points ahead
+                const Quat fist = turned * model[elbow + 1].rotation;
+                const Vec3 along = unit(turned.rotate(model[elbow + 1].translation - model[elbow].translation)), points = fist.rotate(-kZ), across = cross(along, points);
+                const f32 a = outside * points.x, b = outside * across.x, far = sqrt(a * a + b * b), ahead = 0.06f;
+                if (a >= ahead || far <= ahead) continue;
+                const f32 first = atan2(b, a), open = acos(ahead / far), one = wrapAngle(first - open), other = wrapAngle(first + open), roll = inward * (abs(one) < abs(other) ? one : other);
+                // Half of it in the forearm, as in real ones
+                const Quat half = Quat::fromAxisAngle(along, roll * 0.5f), bone = half * turned * model[elbow].rotation;
+                pose.joints[elbow].rotation = conjugate(above) * bone, pose.joints[elbow + 1].rotation = conjugate(bone) * half * half * fist;
+            }
+            animation::localToModel(skeleton, pose.joints.span(), model);
+        }
     }
+    person.holdOn(skeleton, pose, model);
     for (u32 i = 0; i < kJointCount; ++i) m_model[i] = model[i];
     // What is held goes with the hands
     ecs::World& world = m_engine->world();
     const Transform hand = m_model[kWristR];
-    const Vec3 shownSize{person.size() * max(1.0f - 1.6f * person.afloat(), 0.001f)}; // whoever swims has put away what they held
+    const Vec3 shownSize{person.size() * max(1.0f - 1.6f * max(person.afloat(), person.climbs()), 0.001f)}; // whoever swims or climbs has put away what they held
     // A tool lies in the hand as the work wants it
     const Quat gripped = m_gripped > 0.001f ? hand.rotation * slerp(Quat{}, m_grip, m_gripped) : hand.rotation;
     world.getMut<LocalTransform>(sword)->value = Transform{place.transformPoint(hand.translation + hand.rotation.rotate(kGrip)), place.rotation * gripped, shownSize};

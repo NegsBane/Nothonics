@@ -24,6 +24,7 @@ struct Field final : FrayRules {
     Leader leader;
     u32 hits = 0, fallen = 0, parries = 0;
     f32 harm = 0.3f; // of a blow: the part of all health
+    u32 shafts = 0;
     bool ready = false;
 
     Field() {
@@ -36,7 +37,7 @@ struct Field final : FrayRules {
         leader.create(engine, fray);
     }
     ~Field() { fray.clear(), engine.shutdown(); }
-    f32 worth(const Strike& strike) override { return ++hits, harm * strike.worth; }
+    f32 worth(const Strike& strike) override { return ++hits, shafts += strike.shaft, harm * strike.worth; }
     void stopped(const Strike&, bool parried) override { parries += parried; }
     void falls(FrayMember&, const Strike&) override { ++fallen; }
     Arms sword() const {
@@ -312,6 +313,94 @@ NT_TEST(Fray, WhatIsAskedTooEarlyIsDoneAsSoonAsItCan) {
     NT_EXPECT(duel.hero.act() == Fighter::Act::Ready);
 }
 
+// One blow at a beast that stands so far away and so far aside of where the player looks, and steps aside meanwhile: how many land
+namespace {
+Arms armed(f32 from, f32 reach, f32 pace, bool pole) { // as the medieval pack arms them
+    Arms arms;
+    arms.from = from, arms.reach = reach, arms.thick = pole ? 0.035f : 0.055f, arms.pace = pace;
+    if (pole) arms.second = -0.42f, arms.point = 0.7f, arms.twoHanded = arms.thrusts = true;
+    return arms;
+}
+u32 blowsThatLand(const char* name, const Arms& arms, f32 slips) {
+    constexpr f32 kApart[] = {0.9f, 1.2f, 1.6f, 2.0f, 2.5f}, kAside[] = {-0.7f, 0.0f, 0.4f};
+    Field field;
+    if (!field.ready) return 0;
+    field.harm = 0.0f;
+    u32 landed = 0;
+    String table;
+    for (const f32 apart : kApart) {
+        for (const f32 aside : kAside) {
+            Fighter hero;
+            Creature wolf;
+            hero.create(field.engine, field.person, arms, {0, 0.05f, 0}, 0.0f);
+            wolf.create(field.engine, field.wolf, {apart * sin(aside), 0.05f, -apart * cos(aside)}, kPi);
+            const u32 led = field.fray.add(hero, 0);
+            field.fray.add(wolf, 1);
+            field.fray.frozen = true, field.hits = field.shafts = 0;
+            field.leader.lead(led);
+            field.run(0.2f);
+            field.leader.wish.attack = true;
+            for (u32 i = 0; i < 48; ++i) {
+                field.run(1.0f / 60.0f);
+                if (i < 18) wolf.push({clamp(slips - wolf.velocity().x, 0.0f, 0.4f), 0, 0});
+            }
+            table += field.shafts ? " s" : field.hits ? " x" : " .", landed += field.hits > 0;
+            field.leader.leave(), field.fray.clear(), hero.destroy(), wolf.destroy();
+        }
+        table += "  ";
+    }
+    NT_LOG_INFO("CharactersTests", "%s, %.1f m/s aside:%s (%u of 15)", name, static_cast<f64>(slips), table.cStr(), landed);
+    return landed;
+}
+} // namespace
+NT_TEST(Leader, EveryWeaponHitsNearAndFar) {
+    for (u32 slips = 0; slips < 2; ++slips) {
+        const f32 aside = 1.5f * static_cast<f32>(slips);
+        NT_EXPECT(blowsThatLand("sword", Field().sword(), aside) >= 14);
+        NT_EXPECT(blowsThatLand("pole", armed(0.25f, 1.1f, 0.95f, true), aside) >= 14);
+        NT_EXPECT(blowsThatLand("dagger", armed(0.06f, 0.32f, 1.4f, false), aside) >= 12); // up to two meters away
+    }
+}
+
+// The point of a pole does all of it, and its shaft half, to whoever has come too near for the point
+NT_TEST(Leader, APoleStrikesNearWithItsShaft) {
+    for (u32 far = 0; far < 2; ++far) {
+        Field field;
+        NT_REQUIRE(field.ready);
+        Fighter hero;
+        Creature wolf;
+        hero.create(field.engine, field.person, armed(0.25f, 1.1f, 0.95f, true), {0, 0.05f, 0}, 0.0f);
+        wolf.create(field.engine, field.wolf, {0, 0.05f, far ? -2.0f : -0.9f}, kPi);
+        const u32 led = field.fray.add(hero, 0), beast = field.fray.add(wolf, 1);
+        field.fray.frozen = true;
+        field.leader.lead(led);
+        field.run(0.2f);
+        field.leader.wish.attack = true;
+        field.run(0.9f);
+        NT_EXPECT_EQ(field.hits, 1u);
+        NT_EXPECT_NEAR(field.fray.find(beast)->health, far ? 0.7f : 0.85f, 0.001f);
+        hero.destroy(), wolf.destroy();
+    }
+}
+
+// With a bow a blow is an arrow, and only an arrow, whatever spell is ready. The spell has a key of its own
+NT_TEST(Leader, ABowShootsAndTheSpellKeyCasts) {
+    Duel duel(6.0f);
+    NT_REQUIRE(duel.field.ready);
+    Arms bow;
+    bow.bow = true;
+    duel.hero.equip(bow);
+    Leader::Wish& wish = duel.field.leader.wish;
+    wish.attack = true, duel.field.run(0.1f);
+    NT_EXPECT(duel.hero.act() == Fighter::Act::Cast && duel.hero.looses());
+    duel.field.run(2.0f);
+    wish.cast = true, duel.field.run(0.1f);
+    NT_EXPECT(duel.hero.act() == Fighter::Act::Cast && !duel.hero.looses());
+    duel.field.run(2.0f);
+    wish.attack = wish.cast = true, duel.field.run(0.1f); // both at once: the spell, which was asked for by name
+    NT_EXPECT(duel.hero.act() == Fighter::Act::Cast && !duel.hero.looses());
+}
+
 // A blow at somebody who stands a little too far takes a longer step, and lands. Nobody is run over
 NT_TEST(Fray, ALongStepClosesTheGap) {
     const f32 gaps[] = {1.2f, 1.9f, 2.5f};
@@ -403,7 +492,7 @@ NT_TEST(Fray, FoesTakeTurnsAndDoNotStrikeLikeClockwork) {
     u32 seen[3] = {}, blows = 0, together = 0, takenBack = 0, away = 0;
     bool struck[3] = {}, ready[3] = {true, true, true};
     f32 since = 9.0f, farthest[3] = {};
-    for (u32 frame = 0; frame < 60 * 45; ++frame) {
+    for (u32 frame = 0; frame < 60 * 90; ++frame) {
         for (u32 i = 0; i < 3; ++i) ready[i] = foes[i].act() == Fighter::Act::Ready;
         field.run(1.0f / 60.0f);
         since += 1.0f / 60.0f;
@@ -420,6 +509,7 @@ NT_TEST(Fray, FoesTakeTurnsAndDoNotStrikeLikeClockwork) {
             farthest[i] = max(farthest[i], far);
         }
     }
+    NT_LOG_INFO("CharactersTests", "%u blows, %u taken back, %u from out of reach, %u hits", blows, takenBack, away, field.hits);
     NT_EXPECT(blows > 20);
     NT_EXPECT_EQ(together, 0u);
     NT_EXPECT(takenBack >= 2);

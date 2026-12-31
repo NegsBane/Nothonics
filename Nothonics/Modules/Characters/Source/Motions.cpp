@@ -123,6 +123,17 @@ Vec3 MotionSet::moved(u32 clip, f32 from, f32 to) const {
     return total;
 }
 
+Quat forearmInward(Vec3 forearm, f32 side, f32 weight) {
+    const f32 far = length(forearm);
+    if (weight < 1e-3f || far < 1e-4f) return {};
+    const Vec3 way = forearm * (1.0f / far);
+    const f32 out = asin(clamp(side * way.x, -1.0f, 1.0f)), wanted = -0.02f - 0.2f * saturate(-way.z), over = out - wanted;
+    // The smaller of both, without a corner: nothing jerks where the arm swings from one into the other
+    const Vec3 axis = cross(way, Vec3{-side, 0, 0});
+    if (length(axis) < 0.05f) return {};
+    return about(normalize(axis), 0.5f * weight * (over + sqrt(over * over + 0.0144f)));
+}
+
 // --- Walking -------------------------------------------------------------------------------------------------------------
 
 void Walker::use(const MotionSet& set) {
@@ -161,7 +172,7 @@ void Walker::use(const MotionSet& set) {
 
 void Walker::reset(Vec3 feet, f32 yaw) {
     m_body = feet, m_yaw = yaw, m_wanted = {}, m_flies = 0.0f, m_flown = 0.0f, m_drop = 0.0f, m_act = MotionSet::kNone, m_started = false;
-    m_held = MotionSet::kNone, m_heldWeight = 0.0f, m_holds = false;
+    m_held = MotionSet::kNone, m_heldWeight = 0.0f, m_holds = false, m_inward = 0.0f;
     m_way = kAhead, m_warp = 0.0f, m_lies = 0.0f;
     for (u32 i = 0; i < kWays; ++i) m_share[i] = i == kAhead ? 1.0f : 0.0f;
     for (Foot& foot : m_feet) foot = {};
@@ -288,6 +299,14 @@ void Walker::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bo
             const f32 way = side ? out : -out;
             Quat& shoulder = m_local[side ? kShoulderR : kShoulderL].rotation;
             shoulder = about({0, 0, 1}, way) * about(kUp, -0.8f * way) * shoulder;
+        }
+    }
+    if (m_inward = settings.inward * saturate(moving / max(total, 1e-3f)); m_inward > 1e-3f) {
+        const Quat chest = m_local[kHips].rotation * m_local[kSpine].rotation * m_local[kChest].rotation;
+        for (u32 side = 0; side < 2; ++side) {
+            const Quat upper = chest * m_local[side ? kShoulderR : kShoulderL].rotation;
+            Quat& elbow = m_local[side ? kElbowR : kElbowL].rotation;
+            elbow = conjugate(upper) * forearmInward((upper * elbow).rotate({0, -1, 0}), side ? 1.0f : -1.0f, m_inward) * upper * elbow;
         }
     }
     // Footfalls, for whoever counts steps

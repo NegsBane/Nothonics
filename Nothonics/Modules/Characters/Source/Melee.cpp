@@ -35,7 +35,7 @@ Exchange settle(Fighter& by, Fighter& to, const Contact& contact, f32 harm) {
     } else {
         // The faster the blade is where it hits, the worse
         const f32 strength = clamp(length(contact.velocity) / 9.0f, 0.55f, 1.15f), open = to.open() ? 1.5f : 1.0f;
-        result.damage = by.power() * partDamage(contact.part) * strength * open * harm;
+        result.damage = by.power() * partDamage(contact.part) * strength * open * harm * (contact.shaft ? 0.5f : 1.0f);
         result.push = unit(level(contact.velocity) * 0.12f + way, way);
         to.hurt(contact.part, result.damage, contact.at, result.push);
         by.strikes();

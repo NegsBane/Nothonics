@@ -1,5 +1,6 @@
 #include "HouseShape.h"
 
+#include <Nothonics/Core/Algorithm.h>
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Navigation/NavMeshBuilder.h>
 #include <Nothonics/Geometry/ModelFile.h>
@@ -31,12 +32,13 @@ void addBox(navigation::NavGeometry& level, const Aabb& box, const Mat4& place, 
     level.add(corners, kFaces, place, area);
 }
 
-// Whether a body has room all the way up there
-bool freeAbove(const geometry::Mesh& walls, Vec3 at, f32 from, f32 to) {
+// Whether a body has room all the way up there. leans: how far the way goes aside with each meter
+bool freeAbove(const geometry::Mesh& walls, Vec3 at, f32 from, f32 to, Vec3 leans = {}, f32 room = 0.35f) {
+    const auto upright = [&](Vec3 p) { return p - leans * (p.y - from); };
     for (u32 k = 0; k < 13; ++k) {
-        const f32 turn = static_cast<f32>(k) * kTwoPi / 12.0f, x = at.x + (k < 12 ? 0.35f * sin(turn) : 0.0f), z = at.z + (k < 12 ? 0.35f * cos(turn) : 0.0f);
+        const f32 turn = static_cast<f32>(k) * kTwoPi / 12.0f, x = at.x + (k < 12 ? room * sin(turn) : 0.0f), z = at.z + (k < 12 ? room * cos(turn) : 0.0f);
         for (u32 i = 0; i + 2 < walls.indices.size(); i += 3) {
-            const Vec3 a = walls.positions[walls.indices[i]], b = walls.positions[walls.indices[i + 1]] - a, c = walls.positions[walls.indices[i + 2]] - a;
+            const Vec3 a = upright(walls.positions[walls.indices[i]]), b = upright(walls.positions[walls.indices[i + 1]]) - a, c = upright(walls.positions[walls.indices[i + 2]]) - a;
             const f32 area = b.x * c.z - c.x * b.z;
             if (abs(area) < 1e-9f) continue;
             const f32 u = ((x - a.x) * c.z - c.x * (z - a.z)) / area, v = (b.x * (z - a.z) - (x - a.x) * b.z) / area;
@@ -46,6 +48,65 @@ bool freeAbove(const geometry::Mesh& walls, Vec3 at, f32 from, f32 to) {
         }
     }
     return true;
+}
+
+// The ladder that is modeled before where somebody climbs: of all that is there, the pieces that hang together, and among them
+// two long rails and what lies across between them
+void findRungs(const geometry::ModelData& model, Vec3 ahead, HouseShape::Rungs& ladder) {
+    const Vec3 right{-ahead.z, 0, ahead.x};
+    const auto local = [&](Vec3 p) { const Vec3 off = p - ladder.foot; return Vec3{dot(off, right), off.y, dot(off, ahead)}; };
+    Array<Vec3> points;
+    Array<u32> corners;
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        if (model.nodes[n].mesh < 0) continue;
+        const Mat4 place = model.worldMatrix(static_cast<i32>(n));
+        const geometry::Mesh& mesh = model.meshes[static_cast<u32>(model.nodes[n].mesh)];
+        for (u32 i = 0; i + 2 < mesh.indices.size(); i += 3) {
+            Vec3 p[3];
+            bool near = true;
+            for (u32 k = 0; k < 3; ++k) {
+                p[k] = local(place.transformPoint(mesh.positions[mesh.indices[i + k]]));
+                near = near && abs(p[k].x) < 0.5f && p[k].y > -0.2f && p[k].y < ladder.top.y - ladder.foot.y + 1.3f && p[k].z > -0.1f && p[k].z < 1.5f;
+            }
+            for (u32 k = 0; near && k < 3; ++k) corners.push(points.size()), points.push(p[k]);
+        }
+    }
+    if (points.empty()) return;
+    // What shares a point hangs together
+    Array<u32> order, whole;
+    for (u32 i = 0; i < points.size(); ++i) order.push(i), whole.push(i);
+    const auto key = [&](u32 i) { return points[i]; };
+    sort(order.span(), [&](u32 a, u32 b) { const Vec3 p = key(a), q = key(b); return p.x != q.x ? p.x < q.x : p.y != q.y ? p.y < q.y : p.z < q.z; });
+    const auto root = [&](u32 i) { while (whole[i] != i) i = whole[i] = whole[whole[i]]; return i; };
+    for (u32 i = 1; i < order.size(); ++i) {
+        if (points[order[i]] == points[order[i - 1]]) whole[root(order[i])] = root(order[i - 1]);
+    }
+    for (u32 i = 0; i + 2 < corners.size(); i += 3) whole[root(corners[i + 1])] = root(corners[i]), whole[root(corners[i + 2])] = root(corners[i]);
+    Array<Aabb> pieces;
+    for (u32 i = 0; i < points.size(); ++i) pieces.push(Aabb::empty());
+    for (u32 i = 0; i < points.size(); ++i) pieces[root(i)].expand(points[i]);
+    Aabb rails[2];
+    bool found[2]{};
+    for (const Aabb& piece : pieces) {
+        const Vec3 size = piece.max - piece.min, middle = piece.center();
+        if (size.y < 1.4f || size.x > 0.16f || size.z > 1.0f || abs(middle.x) < 0.1f) continue;
+        found[middle.x > 0.0f] = true, rails[middle.x > 0.0f] = piece;
+    }
+    if (!found[0] || !found[1]) return;
+    const f32 low = max(rails[0].min.y, rails[1].min.y), high = min(rails[0].max.y, rails[1].max.y), thick = 0.03f;
+    const auto plane = [&](f32 y) { return lerp(0.5f * (rails[0].min.z + rails[1].min.z) + thick, 0.5f * (rails[0].max.z + rails[1].max.z) - thick, (y - low) / (high - low)); };
+    Array<Vec3> rungs;
+    for (const Aabb& piece : pieces) {
+        const Vec3 size = piece.max - piece.min, middle = piece.center();
+        if (size.x > 0.25f && size.x < 0.9f && size.y < 0.09f && size.z < 0.09f && abs(middle.x) < 0.06f && abs(middle.z - plane(middle.y)) < 0.06f) rungs.push(middle);
+    }
+    if (rungs.size() < 3) return;
+    sort(rungs.span(), [](Vec3 a, Vec3 b) { return a.y < b.y; });
+    const auto back = [&](Vec3 p) { return ladder.foot + right * p.x + Vec3{0, p.y, 0} + ahead * p.z; };
+    const f32 aside = 0.5f * (rails[0].center().x + rails[1].center().x);
+    ladder.count = rungs.size(), ladder.width = rails[1].center().x - rails[0].center().x;
+    ladder.rung = back(rungs[0]), ladder.next = (back(rungs.back()) - back(rungs[0])) * (1.0f / static_cast<f32>(rungs.size() - 1));
+    ladder.ends = back({aside, high, plane(high)});
 }
 
 // How many floors have a place that can be reached from there, and how many such places there are
@@ -109,13 +170,30 @@ bool readHouse(u32 kind, u32 version, const geometry::ModelData& outside, const 
     for (u32 i = 0; i < min(feet.size(), tops.size()); ++i) {
         // One stands before the ladder, and goes up below its hatch: as far ahead as that needs
         const Vec3 ahead = normalize(flat(tops[i] - feet[i]));
+        HouseShape::Rungs ladder{.foot = feet[i], .top = tops[i]};
+        findRungs(inside, ahead, ladder);
+        if (!ladder.count) findRungs(outside, ahead, ladder);
         Vec3 line = feet[i];
-        for (f32 d = 0.0f; d < 1.2f; d += 0.05f) {
+        bool found = false;
+        if (ladder.count) {
+            // As near to it as an arm wants it, and along with it as it leans, if there is room for them through the hatch: for
+            // the feet and for the head, which are elsewhere on their way as they pass it
+            const Vec3 slope = flat(ladder.next) * (1.0f / ladder.next.y), from = ladder.rung + slope * (feet[i].y - ladder.rung.y);
+            const f32 deep = dot(from - feet[i], ahead);
+            for (f32 off = 0.36f; !found && off < 0.5f; off += 0.02f) {
+                const Vec3 at = feet[i] + ahead * (deep - off);
+                found = true;
+                for (f32 up = 0.0f; found && up < 1.9f; up += 0.45f) found = freeAbove(walls, at, feet[i].y + 0.2f + up, tops[i].y + up, slope, up > 1.7f ? 0.15f : 0.29f); // a head is less wide
+                if (found) line = at, ladder.leans = dot(slope, ahead) * (tops[i].y - feet[i].y);
+            }
+        }
+        for (f32 d = 0.0f; !found && d < 1.2f; d += 0.05f) {
             if (!freeAbove(walls, feet[i] + ahead * d, feet[i].y + 0.2f, tops[i].y + 1.7f)) continue;
             line = feet[i] + ahead * d;
             break;
         }
-        out.ladders.push(HouseShape::Rungs{line, tops[i]});
+        ladder.foot = line;
+        out.ladders.push(ladder);
         // Nobody walks through its rungs
         addBox(level, Aabb{{-0.35f, 0.05f, 0.3f}, {0.35f, 1.6f, 0.5f}}, Transform{line, Quat::fromAxisAngle({0, 1, 0}, atan2(ahead.x, ahead.z)), Vec3{1.0f}}.toMat4(), navigation::NavGeometry::kBlocked);
     }
@@ -218,7 +296,7 @@ void Houses::update(f32 dt, Span<const Vec3> walkers) {
         if (!shape || !world.alive(house.entity)) continue;
         if (!house.climbs) {
             house.climbs = true;
-            for (const HouseShape::Rungs& ladder : shape->ladders) ecs::setParent(world, world.create(LocalTransform{}, Ladder{.foot = ladder.foot, .top = ladder.top, .reach = 0.28f}), house.entity);
+            for (const HouseShape::Rungs& ladder : shape->ladders) ecs::setParent(world, world.create(LocalTransform{}, Ladder{.foot = ladder.foot, .top = ladder.top, .reach = 0.28f, .leans = ladder.leans, .rungs = ladder.count, .rung = ladder.rung, .next = ladder.next, .ends = ladder.ends, .width = ladder.width}), house.entity);
         }
         for (u32 i = 0; i < min(shape->leaves.size(), 4u); ++i) {
             const HouseShape::Leaf& leaf = shape->leaves[i];
@@ -309,8 +387,9 @@ bool Houses::way(u32 house, Vec3 from, Vec3 to, Vec3& next) {
     for (const HouseShape::Rungs& ladder : shape->ladders) { // already on it: up or down?
         const Vec3 ahead = normalize(flat(ladder.top - ladder.foot)), off = flat(a - ladder.foot);
         const f32 along = dot(off, ahead), deep = length(flat(ladder.top - ladder.foot));
-        if (length(off - ahead * along) > 0.35f || along < -0.35f || a.y < ladder.foot.y + 0.1f || a.y > ladder.top.y + 0.15f) continue;
-        if (a.y > ladder.top.y - 0.3f ? along > deep - 0.15f : along > 0.45f) continue; // above it: over the hatch
+        const f32 leant = ladder.leans * saturate((a.y - ladder.foot.y) / max(ladder.top.y - ladder.foot.y, 0.01f)); // the way up goes with the ladder
+        if (length(off - ahead * along) > 0.35f || along - leant < -0.35f || a.y < ladder.foot.y + 0.1f || a.y > ladder.top.y + 0.15f) continue;
+        if (a.y > ladder.top.y - 0.3f ? along > deep - 0.15f : along - leant > 0.45f) continue; // above it: over the hatch
         const bool up = far(ladder.top) < far(ladder.foot);
         next = h.at.transformPoint(ladder.foot + ahead * (up ? 2.0f : -2.0f));
         return true;

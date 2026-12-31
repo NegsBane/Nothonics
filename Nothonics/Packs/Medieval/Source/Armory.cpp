@@ -193,13 +193,15 @@ Arms Armory::arms(Weapon weapon, OffHand other, u32 magic, u32 shield) {
         f32 from, reach, thick, pace, second;
         bool two, thrusts;
     };
+    // A spear strikes with its shaft too, for half (`point`): with the point alone, whoever had come close was never hit
     static constexpr Way kWays[] = {
         {0.0f, 0.1f, 0.09f, 1.25f, 0, false, true}, {0.1f, 0.78f, 0.03f, 1.0f, 0, false, false}, {0.1f, 1.1f, 0.035f, 0.82f, -0.17f, true, false}, {0.45f, 0.33f, 0.06f, 0.92f, 0, false, false}, {0.45f, 0.28f, 0.07f, 0.92f, 0, false, false},
-        {0.6f, 0.34f, 0.09f, 0.74f, -0.2f, true, false}, {0.06f, 0.28f, 0.035f, 1.4f, 0, false, false}, {0.75f, 0.6f, 0.035f, 0.95f, -0.42f, true, true}, {0.3f, 0.62f, 0.045f, 1.0f, -0.36f, true, false}, {0.3f, 0.7f, 0.05f, 1.0f, -0.36f, true, false},
+        {0.6f, 0.34f, 0.09f, 0.74f, -0.2f, true, false}, {0.06f, 0.32f, 0.055f, 1.4f, 0, false, false}, {0.25f, 1.1f, 0.035f, 0.95f, -0.42f, true, true}, {0.3f, 0.62f, 0.045f, 1.0f, -0.36f, true, false}, {0.3f, 0.7f, 0.05f, 1.0f, -0.36f, true, false},
         {0.0f, 0.12f, 0.09f, 1.2f, 0, false, true}, {0.03f, 0.2f, 0.09f, 1.3f, 0, false, false}, {0.0f, 0.14f, 0.09f, 1.15f, 0, false, true}, {0.1f, 0.38f, 0.05f, 1.1f, 0, false, false}, {0.1f, 0.4f, 0.06f, 0.95f, 0, false, false},
     };
     const Way& way = kWays[static_cast<u32>(weapon)];
     arms.from = way.from, arms.reach = way.reach, arms.thick = way.thick, arms.pace = way.pace, arms.second = way.second, arms.twoHanded = way.two && other == OffHand::None, arms.thrusts = way.thrusts;
+    if (weapon == Weapon::Spear) arms.point = 0.7f;
     if (weapon == Weapon::Bow) { // in the left hand, and the right one draws
         arms.other = arms.weapon, arms.otherMaterials = arms.materials;
         arms.weapon = render::kInvalidMesh, arms.shield = false, arms.bow = true;

@@ -29,7 +29,7 @@ void Relief::make(u32 width, u32 height, Span<const i8> levels, Span<const u8> k
             const u32 of = static_cast<u32>(by * w + bx), at = index(x, y);
             const f32 here = static_cast<f32>(levels[of]);
             m_level[at] = off ? here * (1.0f - smoothstep(0.0f, static_cast<f32>(kMargin), static_cast<f32>(off))) : here;
-            m_kind[at] = off || of >= kinds.size() ? u8{Loose} : kinds[of];
+            m_kind[at] = of >= kinds.size() || (off && !(kinds[of] & Block)) ? u8{Loose} : kinds[of];
             m_beyond = m_beyond || (off == 1 && levels[of] != 0);
             m_low = min(m_low, here * kStep), m_high = max(m_high, here * kStep);
         }
@@ -74,7 +74,7 @@ void Relief::light(i32 x, i32 y) {
         for (u32 c = 0; c < 4; ++c) { // the cell whose corner c lies there
             const i32 cx = lx - (c == 1 || c == 2 ? 1 : 0), cy = ly - (c >= 2 ? 1 : 0);
             const f32* const of = &m_corner[index(cx, cy) * 4];
-            if (abs(of[c] - m_corner[at * 4 + k]) > kSame || way(cx, cy) >= 0) continue;
+            if (abs(of[c] - m_corner[at * 4 + k]) > kSame || way(cx, cy) >= 0 || (m_kind[index(cx, cy)] & Block)) continue;
             sum += normalize(Vec3{(of[0] + of[3] - of[1] - of[2]) * 0.5f / kCell, 1.0f, (of[0] + of[1] - of[2] - of[3]) * 0.5f / kCell});
         }
         m_normal[at * 4 + k] = (m_kind[at] & Level) || m_way[at] >= 0 || lengthSquared(sum) < 0.01f ? Vec3{0, 1, 0} : normalize(sum);
@@ -116,7 +116,7 @@ void Relief::bend(i32 x, i32 y) {
     }
     for (u32 i = 0; i < 4; ++i) {
         const u32 next = (i + 1) % 4, a = group[i], b = group[next];
-        if (a == b || abs(wants[i] - wants[next]) > static_cast<f32>(kWalkUp) + kSame) continue;
+        if (a == b || ((m_kind[cells[i]] | m_kind[cells[next]]) & Block) || abs(wants[i] - wants[next]) > static_cast<f32>(kWalkUp) + kSame) continue;
         for (u32& g : group) g = g == b ? a : g;
     }
     for (u32 i = 0; i < 4; ++i) {
@@ -155,7 +155,7 @@ bool Relief::sameStairs(i32 x, i32 y, i32 nx, i32 ny) const {
 // Not between two cells of one flight, and not where the ground beside them is as high as their top
 bool Relief::cheek(i32 x, i32 y, i32 side) const {
     const i32 k = way(x, y), nx = x + kAround[side][0], ny = y + kAround[side][1];
-    if (k < 0 || sameStairs(x, y, nx, ny)) return false;
+    if (k < 0 || (m_kind[index(nx, ny)] & Block) || sameStairs(x, y, nx, ny)) return false;
     const u32 a = static_cast<u32>((side + 2) % 4), b = static_cast<u32>((side + 3) % 4); // its corners along this edge
     return min(corner(nx, ny, a), corner(nx, ny, b)) < floor(x + kAround[k][0], y + kAround[k][1]) - 0.1f || way(nx, ny) >= 0;
 }
@@ -205,6 +205,7 @@ Vec2 Relief::slope(f32 x, f32 z) const {
 }
 
 void Relief::cell(i32 x, i32 y, Array<Quad>& out, bool coping) const {
+    if (!m_flat && (m_kind[index(x, y)] & Block)) return;
     const auto quad = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 normal, Skin skin) { out.push(Quad{{a, b, c, d}, {normal, normal, normal, normal}, skin, x, y}); };
     if (const i32 k = way(x, y); k >= 0) {
         const Vec3 along = toward(k), right = toward((k + 1) % 4);
@@ -253,7 +254,7 @@ void Relief::cell(i32 x, i32 y, Array<Quad>& out, bool coping) const {
 // meet
 void Relief::edge(i32 x, i32 y, bool west, bool coping, Array<Quad>& out) const {
     const i32 nx = west ? x - 1 : x, ny = west ? y : y - 1;
-    if (m_flat || sameStairs(x, y, nx, ny)) return;
+    if (m_flat || ((m_kind[index(x, y)] | m_kind[index(nx, ny)]) & Block) || sameStairs(x, y, nx, ny)) return;
     const Vec3 from = corner3(x, y, 0, 0.0f), along = west ? Vec3{0, 0, kCell} : Vec3{kCell, 0, 0}, away = west ? Vec3{-1, 0, 0} : Vec3{0, 0, -1};
     // How high each side is along it. Beside stairs it is the low wall along them, or their foot where the ground beside them is higher
     struct Side {

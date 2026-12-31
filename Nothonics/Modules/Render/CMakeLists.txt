@@ -61,5 +61,6 @@ nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Foliage.slang
 if(TARGET RenderTests)
     nt_add_shaders(RenderTests SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/Tests/Shaders/Texels.slang ENTRIES loadTexels:compute)
     nt_add_material_shader(RenderTests SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/Tests/Shaders/TestMaterial.slang)
+    nt_add_material_shader(RenderTests SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/Tests/Shaders/ChoiceMaterial.slang)
     nt_add_shaders(RenderTests SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/Tests/Shaders/TestPost.slang ENTRIES swapChannels:compute scaleRadiance:compute)
 endif()

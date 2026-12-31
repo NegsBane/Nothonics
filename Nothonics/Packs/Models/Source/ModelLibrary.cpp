@@ -637,8 +637,13 @@ void ModelLibrary::light(const Model& model, const Placed& placed) {
         LightSource glow;
         glow.light.color = fire ? LinearColor{1, 0.58f, 0.28f, 1} : LinearColor{1, 0.76f, 0.46f, 1};
         glow.light.range = (small ? 5.0f : fire ? 9.0f : 7.0f) * (outside ? 1.4f : 1.0f), glow.light.intensity = nits, glow.light.castShadows = false;
-        world.add(here, glow);
-        if (fire) world.add(here, LightFlicker{.intensity = nits, .amount = small ? 0.4f : 1.0f, .phase = static_cast<f32>(mixLuck(placed.luck, burning) % 100u)});
+        // A candle that stands on the floor would burn a white spot into it: its light comes from over it, and is weaker
+        const bool low = small && at.translation.y < 0.6f;
+        if (low) glow.light.intensity *= 0.35f;
+        const Entity from = low ? world.create(LocalTransform{Transform::fromTranslation({at.translation.x, 0.8f, at.translation.z})}) : here;
+        if (low) ecs::setParent(world, from, placed.entity);
+        world.add(from, glow);
+        if (fire) world.add(from, LightFlicker{.intensity = glow.light.intensity, .amount = small ? 0.4f : 1.0f, .phase = static_cast<f32>(mixLuck(placed.luck, burning) % 100u)});
     });
 }
 

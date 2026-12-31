@@ -98,6 +98,24 @@ void Cover::grow(i32 px, i32 pz, bool turf, bool rest, f32 density, SiteOf site,
         }
         out.push(plant);
     };
+    // Where nobody mows and few step: small tufts close beside a path
+    if (turf) {
+        constexpr f32 kApart = 0.6f, kFar = 0.4f;
+        Pcg32 random(hashOf(px, pz, 11));
+        const u32 side = static_cast<u32>(kPatch / kApart);
+        small = true;
+        for (u32 i = 0; i < side * side; ++i) {
+            const f32 x = static_cast<f32>(px) * kPatch + (static_cast<f32>(i % side) + random.nextFloat()) * kApart, z = static_cast<f32>(pz) * kPatch + (static_cast<f32>(i / side) + random.nextFloat()) * kApart;
+            const f32 luck = random.nextFloat(), size = random.nextFloat(), yaw = random.nextFloat() * kTwoPi;
+            const u32 version = random.nextU32();
+            Site s;
+            if (luck > 0.6f * density || !site(x, z, s) || !s.free || s.verge <= 0.0f || s.verge > kFar || s.floor < s.verge || s.water <= 0.0f || s.snow > 0.4f || s.biome == Biome::Desert) continue;
+            Plant plant;
+            plant.kind = GrassTuft, plant.small = true, plant.version = static_cast<u8>(1 + version % min(max(models::versionsOf(models::findKind(kRows[GrassTuft].name)), 1u), kVersions));
+            plant.scale = lerp(0.45f, 1.0f, size * size), plant.at = {x, s.height - 0.02f, z}, plant.yaw = yaw, plant.slope = {clamp(s.slope.x, -0.7f, 0.7f), clamp(s.slope.y, -0.7f, 0.7f)};
+            out.push(plant);
+        }
+    }
     // Three layers: the small ones 1.5 m apart, herbs 3 m, what is large 6 m
     constexpr f32 kCells[3] = {1.5f, 3.0f, 6.0f};
     for (u32 layer = turf ? 0u : 1u; layer < (rest ? 3u : 1u); ++layer) {

@@ -296,10 +296,14 @@ def basket(p, r=.22, h=.24, mat='Wicker', fill=None, handle=False, sides=14):
         if fill: lat([(r * .9, h * .8), (r * .5, h * 1.0), (0, h * 1.08)], sides, mat=fill)
         if handle: rod([(r * .95 * math.cos(a), 0, h + r * math.sin(a)) for a in [math.pi * i / 6 for i in range(7)]], .012, 5, mat)
 def pot(p, r=.12, h=.24, mat='Terracotta', sides=12, neck=.55, turn=(0, 0, 0)): lat([(0, 0), (r * .6, 0), (r, h * .42), (r * .92, h * .62), (r * neck, h * .85), (r * neck * 1.25, h), (r * neck, h), (r * neck * .8, h * .84), (0, h * .8)], sides, p, turn, mat)
-def ladder(p, q, w=.5, r=.03, step=.3, mat='WoodOld', rung='WoodPale', side=(1, 0, 0)):
+def ladder(p, q, w=.5, r=.03, step=.3, mat='WoodOld', rung='WoodPale', side=(1, 0, 0), till=1e9):
+    """till: no rungs above that height, where one steps through between the rails."""
     p, q, s = Vector(p), Vector(q), Vector(side) * w / 2; n = max(2, int((q - p).length / step))
     for k in (-1, 1): log(p + s * k, q + s * k, r * 1.15, r, mat, 7, n=2)
-    for i in range(n): c = p + (q - p) * ((i + .6) / n) + Vector((0, 0, rnd(-.01, .01))); rod([c - s * 1.15, c + s * 1.15], r * .72, 6, rung)
+    for i in range(n):
+        c = p + (q - p) * ((i + .6) / n) + Vector((0, 0, rnd(-.01, .01)))
+        if c.z > till: rnd(0, 7), rnd(0, 7) # the chance that a rung takes, so that nothing after it changes
+        else: rod([c - s * 1.15, c + s * 1.15], r * .72, 6, rung)
 
 # ---------------------------------------------------------------- roofs
 def shingles(a, b, c, d, rows, cols, mat='WoodOld', t=.022, gone=.03, wild=.5, over=.35, mats=None):

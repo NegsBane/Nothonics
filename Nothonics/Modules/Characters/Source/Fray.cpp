@@ -223,6 +223,7 @@ void Fray::meets(void* user, const BladeHit& hit, BladePasses& passes) {
     strike.by = by.id, strike.to = to->id, strike.at = hit.at;
     strike.push = unit(unit(flat(hit.velocity)) + unit(flat(to->feet() - by.feet())) * 1.2f);
     strike.heavy = by.fighter->attack() == Attack::Overhead;
+    if (hit.shaft) strike.shaft = true, strike.worth = 0.5f;
     fray.m_strikes.push(strike);
 }
 

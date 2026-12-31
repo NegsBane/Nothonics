@@ -140,7 +140,9 @@ must not look like it: then it is plainly too low, or shut for good (a locker, a
 - **Furniture is not modeled again.** Empty nodes `put_Table`, `put_Bed`, `put_Chest` (`put_<Kind>`, further ones `put_<Kind>.001`) say what
   stands where, so that no two houses look alike: the game takes any version of that kind.
 - Further empty nodes: `ladder1_a` where one stands at its foot and `ladder1_b` where one stands at its top, both turned the way one looks
-  while climbing; `light`, `fire`, `smoke` as everywhere; `door` in front of the main door.
+  while climbing. The hands of whoever climbs hold the ladder that is modeled there: two upright rails and round rungs across, each a piece
+  of its own, are found in the file (`findRungs` in `Houses.cpp`). There are no rungs above the upper floor: there one steps through between the
+  rails, which go on for 0.9 m as something to hold (`ladder_to` in `RoomKit.py`). `light`, `fire`, `smoke` as everywhere; `door` in front of the main door.
 
 ## Look
 

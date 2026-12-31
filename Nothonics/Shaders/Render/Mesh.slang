@@ -127,6 +127,27 @@ VertexOut meshVertex(uint vertexIndex : SV_VertexID, NT_INSTANCE_INPUTS) {
 
 GpuMaterial materialOf(VertexOut input) { return gMaterials[input.material & kInstanceMask]; }
 
+#if NT_MATERIAL_CHOICE
+// Of the material shader: the number of the material that the pixel is of, where one mesh shows several. color: the vertices',
+// which may have told it; what it leaves there multiplies the surface's.
+uint materialChoice(VertexOut input, GpuMaterial material, inout float3 color);
+void chooseMaterial(inout VertexOut input) {
+    float3 color = input.color;
+    const uint chosen = materialChoice(input, materialOf(input), color);
+    input.material = (input.material & ~kInstanceMask) | chosen;
+    input.color = color;
+}
+#else
+void chooseMaterial(inout VertexOut input) {}
+#endif
+
+// How fast the material's coordinates change. Not taken of them: beside another material's pixel they jump.
+UvGradients scaledGradients(VertexOut input, GpuMaterial m) {
+    UvGradients g = uvGradients(input.uv);
+    g.dx *= m.uvScale, g.dy *= m.uvScale;
+    return g;
+}
+
 // Whether a level of detail that is fading in or out leaves this pixel to the other one.
 bool hidden(VertexOut input) {
     return fadedOut(input.material, input.position.xy, (gFrame.flags & kFrameTemporal) != 0 ? gFrame.frameIndex : 0);
@@ -262,7 +283,7 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
     const GpuMaterial m = materialOf(input);
     const uint drawn = drawnAs(m);
     const float2 uv = input.uv * m.uvScale;
-    const UvGradients g = uvGradients(uv);
+    const UvGradients g = scaledGradients(input, m);
     const float3 geometricNormal = normalize(input.normal);
     const float size = pictureSize(input.world, g);
     const float3 face = cross(ddx(input.world), ddy(input.world));
@@ -370,7 +391,7 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
 void combed(inout Surface s, VertexOut input) {
     const GpuMaterial m = materialOf(input);
     const float2 uv = input.uv * m.uvScale;
-    UvGradients g = uvGradients(uv);
+    UvGradients g = scaledGradients(input, m);
     const uint drawn = drawnAs(m);
     const float3 L = gFrame.sunDirection.xyz;
     if ((gFrame.flags & kFramePixelArt) != 0) {
@@ -447,7 +468,7 @@ void clumped(inout Surface s, float4 ball) {
 void crowned(inout Surface s, VertexOut input) {
     const GpuMaterial m = materialOf(input);
     const float2 uv = input.uv * m.uvScale;
-    const UvGradients g = uvGradients(uv);
+    const UvGradients g = scaledGradients(input, m);
     const float size = pictureSize(input.world, g);
     if (!leafy(m) || m.baseColorTexture == kNoTexture) return;
     const float3 tint = m.baseColor.rgb * input.color;
@@ -519,6 +540,7 @@ float4 markFragment(VertexOut input) : SV_Target {
 // Depth + normal prepass: the normals, roughness and metalness screen-space effects need before lighting.
 [shader("fragment")]
 float4 depthNormalFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) : SV_Target {
+    chooseMaterial(input);
     const Surface s = materialSurface(input, frontFacing);
     const GpuMaterial m = materialOf(input);
     if (hidden(input) || inTheWay(input, m) || cutOut(m, s.alpha)) discard;
@@ -543,6 +565,7 @@ struct ForwardOut {
 
 [shader("fragment")]
 ForwardOut forwardFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
+    chooseMaterial(input);
     Surface s = materialSurface(input, frontFacing);
     combed(s, input);
     crowned(s, input);
@@ -579,6 +602,7 @@ float3 bakedColor(Surface s) { return s.baked.rgb * diffuseColor(s) * s.occlusio
 
 [shader("fragment")]
 GBufferOut gbufferFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
+    chooseMaterial(input);
     Surface s = materialSurface(input, frontFacing);
     combed(s, input);
     crowned(s, input);
@@ -626,6 +650,7 @@ struct TiledGBufferOut {
 
 [shader("fragment")]
 TiledGBufferOut tiledGbufferFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
+    chooseMaterial(input);
     Surface s = materialSurface(input, frontFacing);
     combed(s, input);
     crowned(s, input);

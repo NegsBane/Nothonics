@@ -346,6 +346,30 @@ NT_TEST(Runtime, LaddersAreClimbedBothWays) {
     NT_EXPECT(!is().climbing);
 }
 
+// Beside a ladder that leans the way up leans too, so that whoever climbs stays within an arm's length of its rungs
+NT_TEST(Runtime, TheWayUpLeansWithTheLadder) {
+    Headless h;
+    h.ground();
+    h.world->create(LocalTransform{Transform::fromTranslation({0, 2.9f, -2.95f})}, Collider{physics::Shape::makeBox({2, 0.1f, 2}), {}, {}, false});
+    const Entity ladder = h.world->create(LocalTransform{}, Ladder{.foot = {0, 0, 0}, .top = {0, 3.0f, -1.5f}, .leans = 0.45f});
+    const Entity who = h.world->create(LocalTransform{Transform::fromTranslation({0, 0.92f, 0.2f})}, Character{});
+    const auto is = [&]() -> const Character& { return *h.world->get<Character>(who); };
+    f32 off = 0.0f;
+    u32 over = 0, up = 0;
+    h.world->getMut<Character>(who)->velocity = {0, 0, -2};
+    for (u32 i = 0; i < 400 && (i < 30 || is().climbing); ++i) {
+        h.run(1);
+        const Vec3 at = h.position(who) - Vec3{0, 0.9f, 0};
+        if (!is().climbing) continue;
+        NT_EXPECT(is().on == ladder);
+        if (is().stepsOver) ++over;
+        else if (at.y > 0.3f) ++up, off = max(off, abs(at.z + 0.45f * at.y / 3.0f));
+    }
+    NT_EXPECT(up > 60 && off < 0.06f);
+    NT_EXPECT(over > 10 && !is().climbing && is().on.isNull() && !is().stepsOver);
+    NT_EXPECT_NEAR(h.position(who).y - 0.9f, 3.0f, 0.06f);
+}
+
 NT_TEST(Runtime, CharactersTurnWithTheirGround) {
     Headless h;
     const Entity table = h.world->create(LocalTransform{Transform::fromTranslation({0, -0.1f, 0})}, Collider{.shape = Shape::makeBox({3, 0.1f, 3}), .material = {}, .filter = {}}, RigidBody{.type = BodyType::Kinematic});

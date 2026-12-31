@@ -5,6 +5,8 @@
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Packs/Basics/Effects.h>
 
+#include "GroundSeam.material.h"
+
 namespace nt::packs::places {
 
 using namespace runtime;
@@ -232,6 +234,42 @@ Span<const Cell> cells() {
         {"reeds", Thing, kAsAround, "Plants/Reeds"},
         {"drift", Thing, kAsAround}, // a dune on sand, a bank of snow elsewhere: driftBank()
         {"tar_pool", Hazard, G::Water}, // a pond of black tar
+        // What stands in halls, crypts, mines and caves. Pillars reach from the floor to the ceiling, however high that is
+        {"pillar", Thing, kAsAround, "Rocks/Column"},
+        {"broken_pillar", Thing, kAsAround, "Rocks/ColumnBroken"},
+        {"cave_pillar", Thing, kAsAround, "Rocks/CaveColumn"},
+        {"stalagmites", Thing, kAsAround}, // a few of them: Place::addThing
+        {"boulder", Thing, kAsAround, "Rocks/Boulder"},
+        {"giant_mushroom", Thing, kAsAround, "Trees/GiantMushroom"},
+        {"tomb", Thing, kAsAround, "Rocks/Tomb"},
+        {"idol", Thing, kAsAround, "Rocks/Idol", true},
+        {"obelisk", Thing, kAsAround, "Rocks/Obelisk"},
+        {"throne", Thing, kAsAround, "Furniture/Throne", true},
+        {"cauldron", Thing, kAsAround, "Furniture/Cauldron"},
+        {"cook_spit", Thing, kAsAround, "Works/CookSpit"},
+        {"armor_stand", Thing, kAsAround, "Furniture/ArmorStand", true},
+        {"tool_rack", Thing, kAsAround, "Furniture/ToolRack", true},
+        {"trunk", Thing, kAsAround, "Furniture/Trunk", true},
+        {"desk", Thing, kAsAround, "Furniture/Desk", true},
+        {"cupboard", Thing, kAsAround, "Furniture/Cupboard", true},
+        {"bookstand", Thing, kAsAround, "Furniture/Bookstand"},
+        {"gong", Thing, kAsAround, "Furniture/Gong", true},
+        {"stocks", Thing, kAsAround, "Works/Stocks"},
+        {"cage", Thing, kAsAround, "Works/Cage"},
+        {"millstone", Thing, kAsAround, "Works/Millstone"},
+        {"press", Thing, kAsAround, "Works/Press", true},
+        {"charcoal", Thing, kAsAround, "Works/CharcoalPile"},
+        // What lies on a floor, and people walk over it: Place::addThing strews it
+        {"bones", Ornament, kAsAround},
+        {"skeleton", Ornament, kAsAround},
+        {"pebbles", Ornament, kAsAround},
+        {"mushrooms", Ornament, kAsAround},
+        {"litter", Ornament, kAsAround},
+        {"papers", Ornament, kAsAround},
+        {"candles", Ornament, kAsAround},
+        {"straw_mats", Ornament, kAsAround},
+        {"stalactites", Ornament, kAsAround}, // they hang from the ceiling
+        {"cobwebs", Ornament, kAsAround},     // high up in a corner, where there is one
     };
     return kCells;
 }
@@ -273,6 +311,10 @@ void PlaceKit::create(Engine& engine) {
 }
 
 void PlaceKit::rest() {
+    if (m_engine && !m_engine->headless()) {
+        for (const Seam& seam : m_seams) m_engine->scene().removeMaterial(seam.material);
+    }
+    m_seams.clear();
     library.clear();
     m_paints.clear();
     if (!m_engine || m_engine->headless()) return void(m_paints.resize(Paints));
@@ -322,6 +364,13 @@ render::MaterialId PlaceKit::water(Water kind) {
     return material;
 }
 
+render::MaterialId PlaceKit::grime(bool stone, bool inside, Ground around, u32 luck) {
+    if (!inside && (around == Ground::Snow || around == Ground::Sand)) return ground(around, 0, luck);
+    return !stone || (inside ? luck / 3 % 3 : luck / 3 % 4) == 0 ? library.material("Ground_Dirt_1", 0x9CA4B0) : library.material("Moss", inside ? 0xD8D8C0 : 0xC8CCB0);
+}
+
+render::MaterialId PlaceKit::crumbs() { return library.material("Ground_Gravel_2", 0x8C857A); }
+
 render::MaterialId PlaceKit::wetStone() { return library.material("Ground_Cave_1", 0x6E7478); }
 
 void PlaceKit::frost(f32 much) {
@@ -349,6 +398,24 @@ render::MaterialId PlaceKit::ground(Ground kind, u32 color, u32 luck) {
                                                    "Ground_Cobbles", "Ground_Soil", nullptr, "Ground_Lava", "Ground_Ice", nullptr, nullptr};
     if (const char* const name = kNames[static_cast<u32>(kind)]) return version(name, luck, color);
     return kind == Ground::Water ? plain(0x2A5570, 0.05f) : plain(0x050507, 1.0f);
+}
+
+render::MaterialId PlaceKit::seam(const render::MaterialId (&grounds)[3], u32 kinds, u32 laid, f32 wander) {
+    if (!m_engine || m_engine->headless()) return {};
+    for (const Seam& s : m_seams) {
+        if (s.of[0] == grounds[0] && s.of[1] == grounds[1] && s.of[2] == grounds[2] && s.kinds == kinds && s.wander == wander) return s.material;
+    }
+    if (m_seamShader == render::kStandardShader) m_seamShader = m_engine->renderer().addMaterialShader(kGroundSeamMaterial, "Ground seam");
+    render::MaterialDesc desc; // (for what does not run the shader, as light that bounces)
+    desc.baseColor = {0.25f, 0.22f, 0.16f, 1}, desc.roughness = 0.9f, desc.ground = true, desc.shader = m_seamShader;
+    f32 number[3], dark[3];
+    for (u32 i = 0; i < 3; ++i) {
+        const bool any = grounds[i] != render::kInvalidId;
+        number[i] = any ? static_cast<f32>(grounds[i]) : -1.0f, dark[i] = !any ? 0.0f : wander == 0.0f ? 0.0f : laid >> i & 1 ? 0.9f : 0.3f; // (joints between stones fill first)
+    }
+    desc.custom[0] = {number[0], number[1], number[2], static_cast<f32>(kinds)}, desc.custom[1] = {dark[0], dark[1], dark[2], wander};
+    m_seams.push(Seam{{grounds[0], grounds[1], grounds[2]}, kinds, wander, m_engine->scene().addMaterial(desc)});
+    return m_seams.back().material;
 }
 
 render::MaterialId PlaceKit::wall(u32 cell, u32 color, u32 luck) {

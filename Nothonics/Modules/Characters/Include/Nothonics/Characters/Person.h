@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Nothonics/Animation/RagdollBinding.h>
+#include <Nothonics/Characters/Climber.h>
 #include <Nothonics/Characters/Humanoid.h>
 #include <Nothonics/Characters/Motions.h>
 #include <Nothonics/Runtime/Engine.h>
@@ -76,6 +77,11 @@ public:
     // In water that is deep enough they swim: flat along their way with strokes and kicks, or treading it where they stay
     bool swims() const { return m_swims > 0.5f; }
     f32 afloat() const { return m_swims; } // 0 to 1, as it comes and goes
+    // On a ladder both hands are on it, so what they held is put away: how much of that, 0 to 1, as it comes and goes
+    bool onLadder() const;
+    f32 climbs() const { return climber.climbs() ? climber.hands() : m_climbs; }
+    // The hands and feet on the rungs again, after others have changed the pose
+    void holdOn(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model) const { climber.holdOn(skeleton, pose, model); }
     f32 swimShare = 0.45f;              // of the speed that is wanted: nobody swims as fast as they run
 
     Vec3 feet() const;      // after the last step
@@ -96,6 +102,7 @@ public:
     ecs::Entity body;   // the mesh, below it
     Gait gait;
     Walker motion;          // takes the place of the gait when the kit has motions
+    Climber climber;
     bool walks() const { return motion.ready(); }
     // Only the legs again, after the hips of a pose have changed: the feet stay where they stand
     void poseLegs(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model) const;
@@ -124,6 +131,7 @@ private:
     void lying(f32 dt, const animation::Skeleton& skeleton);
     f32 m_halfHeight = 0.0f, m_crouch = 0.0f, m_swims = 0.0f, m_stroke = 0.0f, m_ahead = 0.0f, m_climbs = 0.0f, m_rung = 0.0f;
     bool m_crouches = false;
+    ecs::Entity m_ladder;
     ecs::Entity m_ground; // that it stood on in the last frame, and where that was
     Transform m_groundPlace;
 };

@@ -247,15 +247,21 @@ struct Town {
     packs::medieval::MedievalKit things;
     Place place;
     bool ready = false;
-    explicit Town(Span<const char* const> rows, Span<const PlacePlan::Home> homes = {}) {
+    // levels: below the earth instead, '#' rock, '.' floor, '/' steps, 'D' a door, 'I' a pillar, each as high as they say
+    explicit Town(Span<const char* const> rows, Span<const PlacePlan::Home> homes = {}, Span<const char* const> levels = {}) {
         ready = static_cast<bool>(engine.initialize(nullptr)) && things.make(engine);
         if (!ready) return;
         kit.create(engine);
         PlacePlan plan;
-        plan.resize(static_cast<u32>(StringView(rows[0]).size()), rows.size(), false);
+        plan.resize(static_cast<u32>(StringView(rows[0]).size()), rows.size(), !levels.empty());
         for (u32 y = 0; y < plan.height; ++y) {
             for (u32 x = 0; x < plan.width; ++x) {
                 const char c = rows[y][x];
+                if (!levels.empty()) {
+                    plan.set(x, y, placeCell(c == '#' ? "rock" : c == '/' ? "steps" : c == 'D' ? "door" : c == 'I' ? "pillar" : "floor"));
+                    plan.raise(x, y, levels[y][x] - '4'); // (4 is 0: there is ground below that)
+                    continue;
+                }
                 const bool house = c == '#' || c == '.' || c == 'D';
                 plan.set(x, y, placeCell(c == '#' ? "timber_wall" : c == 'D' ? "door" : c == '.' ? "planks" : c == 'T' ? "tree" : c == '~' ? "water" : c == 'R' ? "masonry" : c >= 'a' ? "steps" : "grass"));
                 plan.raise(x, y, house ? 2 : c == 'T' ? 0 : c == '~' || c == 'R' ? 1 : c >= 'a' ? c - 'a' : c - '0');
@@ -349,4 +355,45 @@ NT_TEST(Relief, GroundIsLeveledWhileSomebodyStandsThere) {
     place.raise(5, 1, 1);
     place.update(1.0f / 60.0f, {}, {}), town.engine.update(1.0 / 60.0);
     NT_EXPECT(place.at(5, 1).y > 0.1f && town.walks(place.at(1, 1), place.at(5, 1)));
+}
+
+// A hall with a dais and a sunken end, and a passage from its door that climbs a meter: rooms below the earth have heights too
+NT_TEST(Relief, HallsBelowTheEarthHaveHeightsUnderOneCeiling) {
+    const char* const rows[] = {"##################", "#.......##########", "#.......##########", "#.../...D......###", "#.......######.###", "#.../...######.###", "#.......######.###", "##################"};
+    const char* const levels[] = {"444444444444444444", "444666444444444444", "444666444444444444", "444444444566666444", "444444444444446444", "422222224444446444", "422222224444446444", "444444444444444444"};
+    Town town(rows, {}, levels);
+    NT_REQUIRE(town.ready);
+    Place& place = town.place;
+    const Relief& relief = place.relief();
+    // Walls bend no floor and hold none: what they are said to be as high as does not matter
+    NT_EXPECT_NEAR(relief.at(1 * kCell + 0.05f, 1.5f * kCell), 0.0f, 1e-3f);
+    NT_EXPECT_NEAR(relief.corner(1, 1, 0), 0.0f, 1e-3f);
+    Array<Relief::Quad> quads;
+    for (i32 x = 0; x < 18; ++x) relief.cell(x, 0, quads), relief.cell(x, 7, quads);
+    NT_EXPECT(quads.empty());
+    // The hall has one ceiling, a room's height over its dais. The door has its own, and the passage climbs with its floor
+    NT_EXPECT_NEAR(place.ceiling(1, 1), place.tall() + 1.0f, 1e-3f);
+    NT_EXPECT_NEAR(place.ceiling(4, 2), place.tall() + 1.0f, 1e-3f);
+    NT_EXPECT_NEAR(place.ceiling(2, 6), place.tall() + 1.0f, 1e-3f);
+    NT_EXPECT_NEAR(place.ceiling(8, 3), place.tall(), 1e-3f);
+    NT_EXPECT_NEAR(place.ceiling(14, 6), place.tall() + 1.0f, 1e-3f);
+    // Down the steps into the sunken end, out of the door and up the passage, on their own feet
+    NT_EXPECT_NEAR(place.at(1, 6).y, -1.0f, 1e-3f);
+    NT_EXPECT(relief.way(4, 3) == 0 && relief.way(4, 5) == 0);
+    NT_EXPECT(town.walks(place.at(4, 1), place.at(14, 6)));
+    NT_EXPECT(town.walks(place.at(14, 6), place.at(1, 6)));
+}
+
+NT_TEST(Relief, StairsUpEndAtADoorInTheWall) {
+    // Below the earth a flight of five steps against bare rock led nowhere. It has a landing now, as high as its last step
+    const char* const rows[] = {"#####", "#...#", "#...#", "#####"};
+    const char* const levels[] = {"44444", "44444", "44444", "44444"};
+    Town town(rows, {}, levels);
+    NT_REQUIRE(town.ready);
+    town.place.change(2, 1, placeCell("stairs_up"));
+    town.place.update(1.0f / 60.0f, {}, {}), town.engine.update(1.0 / 60.0);
+    physics::RayHit hit;
+    const Vec3 stair = town.place.at(2, 1);
+    NT_REQUIRE(town.engine.physics().raycast(stair + Vec3{0, 2.5f, -1.3f}, {0, -1, 0}, 4.0f, hit));
+    NT_EXPECT_NEAR(stair.y + 2.5f - hit.distance, 1.2f, 0.02f);
 }

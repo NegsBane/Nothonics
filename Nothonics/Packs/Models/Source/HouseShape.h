@@ -15,6 +15,11 @@ struct HouseShape {
     };
     struct Rungs {
         Vec3 foot{}, top{};
+        f32 leans = 0.0f;
+        // As in runtime::Ladder, from the ladder that is modeled there. 0: there is none to be seen
+        u32 count = 0;
+        Vec3 rung{}, next{}, ends{};
+        f32 width = 0.5f;
     };
     navigation::NavWorld ways{navigation::NavWorldDesc{.agentRadius = 0.3f}};
     Array<Leaf> leaves;

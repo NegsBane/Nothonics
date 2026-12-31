@@ -492,7 +492,13 @@ void ladder(Fields& f, Ladder& l) {
     f("foot", l.foot);
     f("top", l.top);
     f("reach", l.reach);
+    f("leans", l.leans);
     f("enabled", l.enabled);
+    f("rungs", l.rungs);
+    f("rung", l.rung);
+    f("next", l.next);
+    f("ends", l.ends);
+    f("width", l.width);
 }
 
 void collider2D(Fields& f, Collider2D& c) {

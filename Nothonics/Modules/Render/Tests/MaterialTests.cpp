@@ -3,6 +3,7 @@
 #include <Nothonics/Platform/Time.h>
 
 #include "RenderTestUtil.h"
+#include "ChoiceMaterial.material.h"
 #include "TestMaterial.material.h"
 
 using namespace rendertest;
@@ -222,6 +223,33 @@ NT_TEST(RenderMaterials, CustomShader) {
     }
     NT_REQUIRE(s.draw(kFront, up));
     NT_EXPECT_EQ(s.channels(up + Vec3{0.25f, -0.25f, 0.0f}), kGreen);
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(s.gpu.device), 0u);
+}
+
+// One mesh that shows two materials of the scene (NT_MATERIAL_CHOICE): each half is drawn as its own, in every path, and follows when
+// that one changes, as when its pictures arrive.
+NT_TEST(RenderMaterials, ShaderThatChoosesMaterials) {
+    Stage s(rhi::Tier::Desktop, true);
+    if (!s) return;
+    const MaterialShaderId shader = s.renderer.addMaterialShader(kChoiceMaterialMaterial, "Choice");
+    NT_REQUIRE(shader != kStandardShader);
+    geometry::Mesh mesh = square(1.0f);
+    for (const Vec3& p : mesh.positions) mesh.colors.push(p.x > 0.0f ? Vec4{1, 1, 1, 1} : Vec4{0, 0, 0, 1});
+    const MaterialId red = s.t.scene.addMaterial(s.flat({1, 0, 0, 1})), green = s.t.scene.addMaterial(s.flat({0, 1, 0, 1}));
+    MaterialDesc both = s.flat({0, 0, 1, 1});
+    both.shader = shader, both.custom[0] = {static_cast<f32>(red), static_cast<f32>(green), 0.0f, 0.0f};
+    s.t.scene.addInstance(s.t.scene.addMesh(mesh), s.t.scene.addMaterial(both), trs(Stage::kCenter));
+    const Vec3 left = Stage::kCenter + Vec3{-0.3f, 0.1f, 0.0f}, right = Stage::kCenter + Vec3{0.3f, 0.1f, 0.0f};
+    const RenderPath paths[] = {RenderPath::Forward, RenderPath::Deferred, RenderPath::TiledDeferred, RenderPath::Forward};
+    for (u32 variant = 0; variant < 4; ++variant) {
+        s.renderer.settings.path = paths[variant];
+        s.renderer.settings.meshShaders = variant == 3;
+        NT_REQUIRE(s.draw(kFront));
+        NT_EXPECT(s.channels(left) == kRed && s.channels(right) == kGreen);
+    }
+    s.t.scene.setMaterial(green, s.flat({1, 0, 0, 1}));
+    NT_REQUIRE(s.draw(kFront));
+    NT_EXPECT_EQ(s.channels(right), kRed);
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(s.gpu.device), 0u);
 }
 

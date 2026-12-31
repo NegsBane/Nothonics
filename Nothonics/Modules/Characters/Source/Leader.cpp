@@ -202,13 +202,15 @@ void Leader::update(f32 dt) {
     c.attack |= wish.attack, c.heavy |= wish.heavy, c.thrust |= wish.thrust, c.dodge |= wish.dodge, c.jump |= wish.jump;
     const Vec3 to = target ? target->feet() - who->feet() : ahead;
     c.face = to, c.aim = target ? clamp((target->middle().y - eyes.y + 0.35f) * 1.4f, -1.2f, 1.0f) : clamp((camera.angles.pitch + 0.2f) * 2.4f, -1.0f, 1.0f);
+    bool shoots = false;
     if (wish.attack || wish.heavy || wish.thrust) {
         if (!target) who->smash.aim(c, ahead);
-        if (fighter.arms().bow) c.attack = c.heavy = c.thrust = false, wish.cast = true; // it shoots
+        if (fighter.arms().bow) c.attack = c.heavy = c.thrust = false, shoots = !wish.cast;
     }
-    if (wish.cast) {
+    // An arrow and a spell have the same gesture. Which of them it is has to be told: a spell that was ready flew at each shot of the bow
+    if (wish.cast || shoots) {
         fighter.person.turn(camera.angles.yaw, 40.0f, dt);
-        fighter.cast();
+        fighter.cast(shoots);
     }
     wish.attack = wish.heavy = wish.thrust = wish.cast = wish.dodge = wish.jump = wish.mount = false;
 }

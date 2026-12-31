@@ -266,10 +266,11 @@ def turning(n, z0, z1, a0, a1, r0, r1, c=(0, 0), mat='StoneCut', thick=.24, rail
             rod([(q[0], q[1], q[2] + .92) for q in Q], .022, 6, iron); rod([(q[0], q[1], q[2] + .5) for q in Q], .012, 4, iron)
             for a, b in zip(Q[::2], Q[2::2]): d = Vector((b[1] - a[1], a[0] - b[0], 0)).normalized() * .03; o = [Vector(a) - d, Vector(b) - d, Vector(b) + d, Vector(a) + d]; o = o[::-1]; hexa([tuple(v) for v in o] + [tuple(v + Vector((0, 0, .95))) for v in o])
 def ladder_to(n, foot, z1, turn, w=.55, lean=.45, over=.9, back=.62, on_=.6):
-    """A ladder that one climbs while looking toward `turn` (0 is -y). foot: where it stands. Its top is held by the edge of the floor at z1."""
+    """A ladder that one climbs while looking toward `turn` (0 is -y). foot: where it stands. Its top is held by the edge of the floor at z1, over
+    which its rails go on as something to hold: one steps through between them, so there are no rungs."""
     x, y, z0 = foot; k = number('ladder')
     with on(n), at((x, y, 0), (0, 0, turn)):
-        L = z1 + over - z0; f = lean / (z1 - z0); ladder((0, 0, z0), (0, -f * L, z0 + L), w); mark(f'ladder{k}_a', (0, back, z0), 0); mark(f'ladder{k}_b', (0, -lean - on_, z1), 0)
+        L = z1 + over - z0; f = lean / (z1 - z0); ladder((0, 0, z0), (0, -f * L, z0 + L), w, till=z1 + .02); mark(f'ladder{k}_a', (0, back, z0), 0); mark(f'ladder{k}_b', (0, -lean - on_, z1), 0)
 
 # ---------------------------------------------------------------- round rooms
 @contextmanager

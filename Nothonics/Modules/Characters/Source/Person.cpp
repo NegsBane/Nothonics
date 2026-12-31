@@ -75,6 +75,7 @@ void Person::create(Engine& engine, const PersonKit& kit, Vec3 feet, f32 facingY
     m_crouches = m_sits = m_lies = false;
     m_lying = m_lieSpeed = 0.0f;
     m_crouch = m_swims = m_stroke = m_ahead = m_climbs = m_rung = 0.0f;
+    climber.reset(), m_ladder = {};
     m_velocity = {};
     yaw = facingYaw;
     Character character;
@@ -108,7 +109,7 @@ void Person::walk(Vec3 wanted, f32 dt) {
     wanted.y = 0.0f;
     yaw = wrapAngle(yaw + character.turned);
     if (character.swimming) wanted = wanted * swimShare; // nobody swims as fast as they run
-    const f32 change = agility * (character.grounded ? 1.0f : 0.3f) * dt;
+    const f32 change = agility * (character.grounded || character.climbing ? 1.0f : 0.3f) * dt; // whoever lets go of the way stops on a ladder at once
     const Vec3 difference = wanted - m_velocity;
     const f32 size = length(difference);
     m_velocity = size <= change ? wanted : m_velocity + difference * (change / size);
@@ -255,9 +256,25 @@ void Person::swimming(f32 dt, bool swims, const animation::Skeleton& skeleton) {
     animation::localToModel(skeleton, m_pose.joints.span(), m_model.span());
 }
 
-// Hand over hand: each hand goes up with the foot of the other side, a rung at a time.
+bool Person::onLadder() const {
+    const Character* const on = m_engine && !m_sits && !m_lies ? m_engine->world().get<Character>(entity) : nullptr;
+    return on && on->climbing;
+}
+
+// Hand over hand: each hand goes up with the foot of the other side. On a ladder that says where its rungs are they take hold of
+// those (Climber); on others a rung at a time by a formula.
 void Person::climbing(f32 dt, bool climbs, const animation::Skeleton& skeleton) {
-    m_climbs += ((climbs ? 1.0f : 0.0f) - m_climbs) * (1.0f - exp(-9.0f * dt));
+    const Character* const who = m_engine->world().get<Character>(entity);
+    if (climbs && who->on != m_ladder) m_ladder = who->on;
+    const Ladder* const ladder = m_engine->world().alive(m_ladder) ? m_engine->world().get<Ladder>(m_ladder) : nullptr;
+    if (!ladder) climber.reset();
+    else climber.update(dt, climbs ? ladder : nullptr, inverse(shownPlace()) * m_engine->shownTransform(m_ladder), m_size, climbs && who->stepsOver, m_model.span());
+    if (climber.climbs()) {
+        climber.pose(skeleton, m_pose, m_model.span());
+        m_climbs = 0.0f;
+        return;
+    }
+    m_climbs += ((climbs && !who->stepsOver ? 1.0f : 0.0f) - m_climbs) * (1.0f - exp(-9.0f * dt));
     if (m_climbs < 0.01f) return;
     if (const Character* const on = m_engine->world().get<Character>(entity); on && climbs) m_rung = modulo(m_rung + on->achieved.y / m_size * dt * (kTwoPi / 0.6f), kTwoPi);
     const auto turned = [](f32 x, f32 z = 0.0f) { return Quat::fromAxisAngle({0, 0, 1}, z) * Quat::fromAxisAngle({1, 0, 0}, x); };
@@ -313,12 +330,15 @@ void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton
         person.m_crouch += ((person.m_crouches ? 0.47f : 0.0f) - person.m_crouch) * (1.0f - exp(-12.0f * dt));
         const f32 crouch = person.gait.settings.crouch;
         person.gait.settings.crouch = crouch + person.m_crouch;
-        const Vec3 speed = (walker->velocity() - Vec3{carried.x, 0, carried.z}) / size;
+        // On a ladder the legs neither walk nor fall; between it and the floor above they walk
+        const Character* const self = engine.world().get<Character>(person.entity);
+        const bool hangs = self && self->climbing && !self->stepsOver, stands = walker->grounded() || (self && self->climbing);
+        const Vec3 speed = hangs ? Vec3{} : (walker->velocity() - Vec3{carried.x, 0, carried.z}) / size;
         if (!person.motion.ready() && person.m_kit->motions) person.motion.use(*person.m_kit->motions), person.motion.reset(feet / size, shownYaw);
         if (person.motion.ready()) {
             person.motion.settings.sink = crouch, person.motion.settings.crouch = person.m_crouches;
-            person.motion.update(dt, feet / size, shownYaw, speed, height, walker->grounded());
-        } else person.gait.update(dt, feet / size, shownYaw, speed, height, walker->grounded());
+            person.motion.update(dt, feet / size, shownYaw, speed, height, stands);
+        } else person.gait.update(dt, feet / size, shownYaw, speed, height, stands);
         person.gait.settings.crouch = crouch;
     }
     if (person.m_sits || person.m_lies) person.m_swims = person.motion.settings.swim = 0.0f;

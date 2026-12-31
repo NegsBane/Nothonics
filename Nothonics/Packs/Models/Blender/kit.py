@@ -61,7 +61,10 @@ def smooth(x, a, b): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2
 FLAT = {'Wood': (.30, .18, .09), 'Bark': (.16, .12, .09), 'Stone': (.38, .36, .33), 'Rock': (.28, .27, .25), 'Iron': (.12, .12, .13), 'Steel': (.55, .56, .58), 'Gold': (.83, .60, .22), 'Brass': (.70, .52, .25), 'Copper': (.72, .38, .24), 'Bronze': (.45, .31, .16),
         'Linen': (.72, .66, .54), 'Wool': (.6, .6, .6), 'Cloth': (.65, .65, .65), 'Canvas': (.66, .60, .48), 'Leather': (.24, .13, .07), 'Fur': (.35, .27, .2), 'Rope': (.52, .42, .27), 'Straw': (.68, .55, .27), 'Wicker': (.5, .36, .19), 'Clay': (.55, .32, .2),
         'Leaf': (.12, .22, .05), 'Moss': (.09, .14, .02), 'Bone': (.75, .70, .58), 'Soil': (.14, .09, .055), 'Glow': (1, .8, .5), 'Crystal': (.45, .65, .9), 'Skin': (.8, .6, .48), 'Hair': (.5, .5, .5), 'Roof': (.4, .2, .13), 'Plaster': (.75, .70, .6), 'Brick': (.42, .2, .14)}
-TINTS = {'main': (.16, .24, .45), 'trim': (.62, .47, .2), 'belt': (.2, .11, .06), 'legs': (.25, .19, .14), 'skin': (.80, .55, .42), 'hair': (.16, .08, .04), 'accent': (.45, .08, .06), 'coat': (.35, .27, .2), 'light': (.7, .62, .5), 'glow': (.3, .75, 1.)}
+TINTS = {'main': (.16, .24, .45), 'trim': (.62, .47, .2), 'belt': (.2, .11, .06), 'legs': (.25, .19, .14), 'skin': (.80, .55, .42), 'hair': (.16, .08, .04), 'accent': (.45, .08, .06), 'coat': (.35, .27, .2), 'light': (.7, .62, .5), 'glow': (.3, .75, 1.),
+         # Metals and lights of arms: the same as in ModelLibrary.cpp (kArms), here linear
+         'black': (.07, .07, .09), 'blued': (.17, .25, .48), 'crimson': (.43, .04, .027), 'violet': (.19, .1, .39), 'silvery': (.9, .94, 1.), 'greenish': (.21, .39, .24), 'fire': (1., .25, .023), 'frost': (.32, .72, 1.), 'lightning': (1., .79, .14),
+         'holy': (1., .82, .39), 'death': (.2, .74, .25), 'shadow': (.25, .1, .63), 'arcane': (.11, .46, 1.), 'blood': (1., .04, .023), 'moon': (.62, .75, 1.), 'star': (1., .89, .53)}
 def mat(name):
     """'WoodOak', or 'ClothFine@main': a pale material that the game multiplies with the color it calls `main`."""
     m = bpy.data.materials.get(name)

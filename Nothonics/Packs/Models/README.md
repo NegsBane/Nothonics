@@ -35,6 +35,10 @@ models.update(whereThePlayerIs);                                           // ea
   The word `helmet` is one of four kinds of them (`SkullCap`, `Helmet`, `Sallet`, `CrestedHelm`): light caps with light clothes, closed ones with
   armor, now and then one that marks a leader, and only what fits the face. `Blender/People_Helmets.py` makes them.
 
+**What is held.** The group `Arms` has one model for each weapon, shield and tool, by its name (`Arms/Katana`, `Arms/KiteShield`), and not versions of a kind: `check.cjs`
+says "only one version" of them, and that is right here. How they lie in a hand is at the top of `Blender/ArmsKit.py`; `bash bl.sh Arms_show.py out.png Katana KiteShield`
+takes their pictures. `medieval::Armory` puts them into hands.
+
 Other packs use these when a game has them: Medieval for what breaks, Places for dungeons, towns and open country, Seafaring for its ship.
 
 Animals are made after pictures of them where there are such: [Blender/BEASTS.md](Blender/BEASTS.md) says how, and `Blender/BeastRef.py` has the

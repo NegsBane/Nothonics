@@ -1,4 +1,6 @@
+#include <Nothonics/Core/Log.h>
 #include <Nothonics/Packs/Medieval/Arms.h>
+#include <Nothonics/Packs/Medieval/Armory.h>
 #include <Nothonics/Packs/Models/Wardrobe.h>
 #include <Nothonics/Test/Test.h>
 
@@ -31,4 +33,35 @@ NT_TEST(Arms, KnightsAreDressedByTheirWords) {
     }
     // Two who fight each other can be told apart
     NT_EXPECT(knightLook(Knight::Blue).main != knightLook(Knight::Red).main);
+}
+
+// Everything that is held has a model of its own, lies in the hand as the files' rules say (Models/Blender/ArmsKit.py), and
+// reaches as far as it is long
+NT_TEST(Armory, EachThingHasAModelOfItsOwn) {
+    runtime::Engine engine;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)));
+    packs::models::ModelLibrary library;
+    Armory armory;
+    armory.create(engine, &library);
+    const auto reaches = [&](Weapon weapon, StringView model) { const characters::Arms arms = armory.arms({.weapon = weapon, .model = model}); return arms.from + arms.reach; };
+    NT_EXPECT(reaches(Weapon::Spear, "Pike") > reaches(Weapon::Spear, "Spear") + 0.2f && reaches(Weapon::Spear, "Spear") > reaches(Weapon::Spear, "Javelin") + 0.2f);
+    NT_EXPECT(reaches(Weapon::Sword, "Longsword") > reaches(Weapon::Sword, "Gladius") + 0.1f);
+    NT_EXPECT_NEAR(reaches(Weapon::Sword, "NobodyMadeThis"), reaches(Weapon::Sword, "Longsword"), 1e-4f); // the usual one of its kind
+    NT_EXPECT(armory.arms({.other = OffHand::Shield, .otherModel = "TowerShield"}).upright && !armory.arms({.other = OffHand::Dagger, .otherModel = "Dirk"}).upright);
+    u32 things = 0;
+    for (u32 kind = 0; kind < packs::models::kinds(); ++kind) {
+        const StringView name = packs::models::kindName(kind);
+        if (!name.startsWith("Arms/")) continue;
+        ++things;
+        const Aabb box = packs::models::boundsOf(kind, 1);
+        // Through the ground, or out of the house
+        const bool fits = box.min.y > -0.85f && box.max.y < 0.85f && box.min.z > -1.95f && box.max.z < 0.9f && box.max.x - box.min.x < 0.9f;
+        if (!NT_EXPECT(fits)) NT_LOG_ERROR("Armory", "%.*s: %.2f..%.2f, %.2f..%.2f, %.2f..%.2f", static_cast<int>(name.size()), name.data(), static_cast<f64>(box.min.x), static_cast<f64>(box.max.x), static_cast<f64>(box.min.y), static_cast<f64>(box.max.y), static_cast<f64>(box.min.z), static_cast<f64>(box.max.z));
+    }
+    NT_EXPECT(things > 150);
+    for (u32 weapon = 0; weapon < static_cast<u32>(Weapon::Count); ++weapon) {
+        const StringView usual = Armory::usual(static_cast<Weapon>(weapon));
+        NT_EXPECT(usual.empty() || packs::models::findKind(String::format("Arms/%.*s", static_cast<int>(usual.size()), usual.data()).view()) != packs::models::kNoKind);
+    }
+    engine.shutdown();
 }

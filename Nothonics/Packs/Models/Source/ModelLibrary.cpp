@@ -51,6 +51,15 @@ u32 hashOf(StringView text) {
 
 // What chance makes of a slot that nobody chose a color for
 u32 colorFor(StringView base, StringView slot, u32 luck) {
+    // Metals and lights of arms, which are never left to chance: `Steel@black`, `Glow@fire` (Blender/ArmsKit.py, kit.py)
+    static constexpr struct {
+        const char* slot;
+        u32 color;
+    } kArms[] = {{"black", 0x4A4C55}, {"blued", 0x7288B8}, {"crimson", 0xB0382E}, {"violet", 0x7A58A8}, {"silvery", 0xF4F8FF}, {"greenish", 0x7FA886}, {"fire", 0xFF8A2A}, {"frost", 0x9ADCFF}, {"lightning", 0xFFE66A},
+                 {"holy", 0xFFE9A8}, {"death", 0x7BE08A}, {"shadow", 0x8A5BD0}, {"arcane", 0x5FB4FF}, {"blood", 0xFF3A2A}, {"moon", 0xCFE0FF}, {"star", 0xFFF2C0}};
+    for (const auto& one : kArms) {
+        if (slot == one.slot) return one.color;
+    }
     const u32 chance = mixLuck(luck, hashOf(slot));
     const auto of = [&](Span<const u32> colors) { return colors[chance % static_cast<u32>(colors.size())]; };
     if (base == "Glow") return 0xFFC98A;

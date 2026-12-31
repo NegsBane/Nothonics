@@ -11,6 +11,9 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Render:** a material can choose for each pixel which of two it is: `NT_MATERIAL_CHOICE` in `Mesh.slang`.
 - **Characters:** `Fighter::looses()` tells an arrow from a spell. Whoever is led with a bow shoots at `wish.attack` and casts only at `wish.cast`.
 - **Characters:** `Arms::point`: a pole strikes with its shaft whoever is too near for the point, for half (`Strike::shaft`). The step into a blow goes as near as the weapon needs, and follows a foe who gets away: a dagger lands.
+- **Models:** the group `Arms`: 176 weapons, shields and tools, each a model of its own (`Blender/ArmsKit.py`, `Arms_*.py`).
+- **Medieval:** `Armory` takes what is held from the models by name (`InHand`), in its colors, and a weapon reaches as far as its model is long. Until a file has come a simple shape is in the hand.
+- **Characters:** a shield with a top stays upright on an arm that hangs, and leans away from the shoulder (`Arms::upright`).
 - **Characters:** `Fray::forgives`: a blow of whoever is led that has met nobody halfway is for whoever is in a cone before them, and not behind a wall.
 - **Characters:** whoever shoots or casts turns to where it is meant to fly, and lets go only then.
 - **Places:** webs hang from wall to wall, in corners and on walls (`Place::webOn`).

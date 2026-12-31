@@ -1,5 +1,6 @@
 #include <Nothonics/Packs/Medieval/Armory.h>
 
+#include <Nothonics/Core/Log.h>
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Packs/Medieval/Arms.h>
@@ -63,8 +64,9 @@ OffHand offHandNamed(StringView word) {
 }
 bool shoots(Weapon weapon) { return weapon == Weapon::Bow || weapon == Weapon::Staff || weapon == Weapon::LeafStaff || weapon == Weapon::Orb; }
 
-void Armory::create(runtime::Engine& engine) {
-    m_engine = &engine;
+void Armory::create(runtime::Engine& engine, models::ModelLibrary* library) {
+    m_engine = &engine, m_library = library;
+    m_pieces.clear();
     for (Made& made : m_weapons) made = {};
     for (Made& made : m_others) made = {};
     m_paints.clear();
@@ -174,7 +176,70 @@ render::MeshId Armory::meshOf(OffHand other) {
     return made.mesh = m_engine->scene().addMesh(s.mesh, "Arms");
 }
 
-Arms Armory::arms(Weapon weapon, OffHand other, u32 magic, u32 shield) {
+// --- From files -------------------------------------------------------------------------------------------------------------------
+
+StringView Armory::usual(Weapon weapon) {
+    constexpr const char* kModels[] = {"", "Longsword", "Greatsword", "Battleaxe", "Mace", "Warhammer", "Dagger", "Spear", "ArcaneStaff", "DruidsStaff", "Longbow", "", "ArcaneOrb", "Torch", "Lute"};
+    static_assert(sizeof(kModels) / sizeof(kModels[0]) == static_cast<u32>(Weapon::Count));
+    return weapon < Weapon::Count ? StringView(kModels[static_cast<u32>(weapon)]) : StringView{};
+}
+StringView Armory::usual(OffHand other) {
+    constexpr const char* kModels[] = {"", "RoundShield", "Spellbook", "Dagger", "Torch"};
+    return kModels[static_cast<u32>(other)];
+}
+
+namespace {
+u32 kindOf(StringView model, StringView usual) {
+    const auto find = [](StringView name) { return name.empty() ? models::kNoKind : models::findKind(String::format("Arms/%.*s", static_cast<int>(name.size()), name.data()).view()); };
+    const u32 kind = find(model);
+    return kind != models::kNoKind ? kind : find(usual);
+}
+} // namespace
+
+u32 Armory::pieceOf(u32 kind, const InHand& held) {
+    if (kind == models::kNoKind || !m_library || !m_engine || m_engine->headless()) return 0;
+    for (u32 i = 0; i < m_pieces.size(); ++i) {
+        const Piece& p = m_pieces[i];
+        if (p.kind == kind && p.magic == held.magic && p.shield == held.shield && p.trim == held.trim) return i + 1;
+    }
+    Piece& p = m_pieces.emplace();
+    p.kind = kind, p.magic = held.magic, p.shield = held.shield, p.trim = held.trim;
+    p.file = m_library->load(kind, 1);
+    return m_pieces.size();
+}
+
+bool Armory::update() {
+    bool any = false;
+    for (Piece& p : m_pieces) {
+        const runtime::Model* const model = p.arrived ? nullptr : p.file.get();
+        if (!model) continue;
+        p.arrived = any = true;
+        const u32 magic = p.magic ? p.magic : 0x6FC8FF, front = p.shield ? p.shield : 0x2456A6, trim = p.trim ? p.trim : 0xD8D2C0;
+        const models::Tint tints[] = {{Name("glow"), magic}, {Name("main"), front}, {Name("trim"), trim}};
+        p.looks = m_library->looksOf(*model, 1, tints);
+        model->forEachRigidPart([&](render::MeshId mesh, Span<const render::MaterialId>, const Mat4&) {
+            if (p.mesh == render::kInvalidMesh) p.mesh = mesh; // each is one node: Blender/ArmsKit.py
+        });
+        if (p.mesh == render::kInvalidMesh) NT_LOG_WARNING("Armory", "'%.*s' has nothing to hold", static_cast<int>(models::kindName(p.kind).size()), models::kindName(p.kind).data());
+    }
+    return any;
+}
+
+bool Armory::complete(Arms& arms) {
+    const auto put = [&](u32& number, render::MeshId& mesh, Array<render::MaterialId>& materials) {
+        if (!number || number > m_pieces.size() || !m_pieces[number - 1].arrived) return false;
+        const Piece& p = m_pieces[number - 1];
+        number = 0;
+        if (p.mesh == render::kInvalidMesh) return false;
+        mesh = p.mesh, materials = p.looks;
+        return true;
+    };
+    const bool weapon = put(arms.model, arms.weapon, arms.materials);
+    return put(arms.otherModel, arms.other, arms.otherMaterials) || weapon;
+}
+
+Arms Armory::arms(const InHand& held) {
+    const auto [weapon, other, model, otherModel, magic, shield, trim] = held;
     Arms arms;
     if (m_engine && !m_engine->headless()) {
         const bool glows = weapon == Weapon::Staff || weapon == Weapon::Orb || weapon == Weapon::Torch;
@@ -202,10 +267,37 @@ Arms Armory::arms(Weapon weapon, OffHand other, u32 magic, u32 shield) {
     const Way& way = kWays[static_cast<u32>(weapon)];
     arms.from = way.from, arms.reach = way.reach, arms.thick = way.thick, arms.pace = way.pace, arms.second = way.second, arms.twoHanded = way.two && other == OffHand::None, arms.thrusts = way.thrusts;
     if (weapon == Weapon::Spear) arms.point = 0.7f;
+    // As far as this one reaches, and not all of its kind
+    const u32 kind = kindOf(model, usual(weapon)), second = other == OffHand::None ? models::kNoKind : kindOf(otherModel, usual(other));
+    if (kind != models::kNoKind) {
+        const f32 tip = -models::boundsOf(kind, 1).min.z;
+        switch (weapon) {
+        case Weapon::Sword:
+        case Weapon::Greatsword:
+        case Weapon::Dagger: arms.reach = max(tip - arms.from, 0.12f); break;
+        case Weapon::Spear: arms.reach = max(tip - arms.from, 0.4f), arms.point = max(tip - 0.65f, 0.3f); break;
+        case Weapon::Axe:
+        case Weapon::Mace:
+        case Weapon::Hammer:
+        case Weapon::Staff:
+        case Weapon::LeafStaff: arms.from = max(tip - arms.reach, 0.1f); break;
+        default: break;
+        }
+        arms.model = pieceOf(kind, held);
+    }
+    if (arms.shield && second != models::kNoKind) {
+        const Aabb box = models::boundsOf(second, 1);
+        arms.upright = true;
+        // A tall one hangs nearly straight: its lower end would go through the knee
+        if (box.max.y - box.min.y > 0.95f) arms.lean = 0.05f, arms.away = 0.075f;
+    }
+    arms.otherModel = pieceOf(second, held);
     if (weapon == Weapon::Bow) { // in the left hand, and the right one draws
         arms.other = arms.weapon, arms.otherMaterials = arms.materials;
         arms.weapon = render::kInvalidMesh, arms.shield = false, arms.bow = true;
+        arms.otherModel = arms.model, arms.model = 0;
     }
+    complete(arms);
     return arms;
 }
 

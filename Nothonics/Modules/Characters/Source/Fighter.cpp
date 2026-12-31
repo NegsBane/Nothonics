@@ -953,8 +953,9 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
     const Transform left = m_model[kWristL];
     const Vec3 fist = left.translation + left.rotation.rotate(kGrip);
     // A shield on an arm that hangs faces away from the body
-    const Vec3 faces = unit(nt::lerp(normal, left.rotation.rotate({-1, 0, 0}), m_loose), normal), top = unit(nt::lerp(up, left.rotation.rotate({0, 0, -1}), m_loose), up);
-    if (m_arms.shield) world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist + faces * 0.062f), place.rotation * Quat::lookRotation(faces, unit(top - faces * dot(top, faces), up)), shownSize};
+    // One that stays upright leans outward: a tall one would go through the shoulder, and the forearm through the rim of a deep one
+    const Vec3 hangs = unit(nt::lerp(normal, left.rotation.rotate({-1, 0, 0}), m_loose), normal), faces = m_arms.upright ? unit(hangs - kY * (hangs.y + m_arms.lean) * m_loose, hangs) : hangs, top = m_arms.upright ? up : unit(nt::lerp(up, left.rotation.rotate({0, 0, -1}), m_loose), up);
+    if (m_arms.shield) world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist + faces * (0.062f + m_arms.away * m_loose)), place.rotation * Quat::lookRotation(faces, unit(top - faces * dot(top, faces), up)), shownSize};
     else world.getMut<LocalTransform>(shield)->value = Transform{place.transformPoint(fist), place.rotation * left.rotation, shownSize};
 }
 

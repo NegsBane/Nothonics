@@ -59,6 +59,8 @@ struct Arms {
     render::MeshId other = render::kInvalidMesh; // in the left hand: a shield, or something that is held as the weapon is
     Array<render::MaterialId> otherMaterials;
     bool shield = false;     // `other` is a round shield that faces -z
+    bool upright = false;    // and one with a top: that stays up while the arm hangs, and leans away from the shoulder
+    f32 lean = 0.26f, away = 0.0f; // so much, and so far from the leg, m
     f32 from = 0.1f;         // where what hurts begins, along the weapon, and how far it goes from there. The grip is at 0
     f32 reach = 0.78f;
     f32 thick = 0.03f;
@@ -68,6 +70,7 @@ struct Arms {
     f32 second = -0.16f;     // where the left hand holds it, along the weapon
     bool thrusts = false;    // spears
     bool bow = false;        // `other`, whose limbs go along z: a cast draws it
+    u32 model = 0, otherModel = 0; // for whoever made them: which files they come from, when those have not arrived yet
     f32 power = 1.0f;
 };
 

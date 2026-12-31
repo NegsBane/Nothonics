@@ -96,7 +96,7 @@ void addDenoiser(FrameGraph& graph, FrameContext* fp, DenoisedEffect effect, FgT
                 cmdDispatch(cmd, (fc.width + 7) / 8, (fc.height + 7) / 8);
             });
     };
-    const u32 frame32 = static_cast<u32>(f.frame);
+    const u32 frame32 = noiseFrame(f);
     pass("Denoise (time)", f.r->denoiseTemporalPipeline, raw, valid ? history : FgTexture{}, averaged,
          EffectPush{maxFrames, 0, 0, frame32, Vec2{}, mode | (valid ? 0u : 2u), 0});
     // The history keeps what was averaged over time alone: blurring it again in every frame would wash shadows out.
@@ -141,7 +141,7 @@ void addScreenEffects(FrameContext& f) {
     FrameGraph& graph = *f.r->graph;
     Handles& h = f.h;
     FrameContext* fp = &f;
-    const u32 frame32 = static_cast<u32>(f.frame);
+    const u32 frame32 = noiseFrame(f);
     bool denoised[3] = {};
     const bool denoising = s.denoise && f.viewState->denoiseGeometry;
     const ResourceState before = f.viewState->denoiseGeometryValid ? ResourceState::ShaderRead : ResourceState::Undefined;
@@ -226,7 +226,7 @@ void addGlobalIllumination(FrameContext& f) {
     FrameGraph& graph = *f.r->graph;
     Handles& h = f.h;
     FrameContext* fp = &f;
-    const u32 frame32 = static_cast<u32>(f.frame);
+    const u32 frame32 = noiseFrame(f);
     const FgTexture scratch = graph.importTexture(f.viewState->giScratch, ResourceState::Undefined, ResourceState::ShaderRead, "GI probes (update)");
     const FgBuffer rays = graph.importBuffer(f.viewState->giRays, ResourceState::ShaderReadWrite, ResourceState::ShaderReadWrite, "GI rays");
     for (u32 i = 0; i < 3; ++i) {
@@ -317,7 +317,7 @@ void addVolumetricFog(FrameContext& f) {
             cmdBindGroup(cmd, 0, fc.litFrameGroup);
             cmdBindGroup(cmd, 1, fc.sceneGroup);
             cmdBindGroup(cmd, 2, transientGroup(fc, ri.fogLayout, entries, "Fog injection"));
-            cmdPushConstants(cmd, EffectPush{0, 0, 0, static_cast<u32>(fc.frame), Vec2{}, 0, 0});
+            cmdPushConstants(cmd, EffectPush{0, 0, 0, noiseFrame(fc), Vec2{}, 0, 0});
             cmdDispatch(cmd, (kFroxels[0] + 7) / 8, (kFroxels[1] + 7) / 8, kFroxels[2]);
         });
     graph.addPass(

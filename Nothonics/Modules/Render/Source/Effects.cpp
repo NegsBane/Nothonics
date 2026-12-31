@@ -557,6 +557,13 @@ void ParticleEffects::transparent(FeatureContext& context) {
             const f32 glow = e.lit ? 1.0f : e.intensity;
             return LinearColor{c.r * p.tint.r * glow, c.g * p.tint.g * glow, c.b * p.tint.b * glow, c.a * p.tint.a};
         };
+        // Pixel art: nothing is thinner than a square, or it would be a line of dots
+        const bool squares = context.constants->flags & gpu::kFramePixelArt;
+        const auto squareAt = [&](Vec3 p) {
+            const Mat4& projection = context.constants->projection;
+            const f32 away = context.constants->lod.y != 0.0f ? max(-context.constants->view.transformPoint(p).z, 1e-3f) : 1.0f;
+            return 2.0f / (abs(projection(1, 1)) * context.constants->viewport.y) * away;
+        };
         const auto place = [&](Vec3 p) { return e.attached ? batch.effect->transform.transformPoint(p) : p; };
         const auto flameOf = [&](const EffectParticle& p, f32 life) {
             const f32 high = max(e.size.at(life) * p.scale, 1e-3f), rises = sqrt(9.81f * high), wild = saturate(e.flameWildness);
@@ -581,10 +588,13 @@ void ParticleEffects::transparent(FeatureContext& context) {
                     const Vec3 here = pointAt(i), along = pointAt(min(i + 1, trail.count)) - pointAt(i > 0 ? i - 1 : 0);
                     const Vec3 across = cross(along, here - eye);
                     const f32 age = saturate(ageAt(i)), size = length(across);
-                    const Vec3 side = size > 1e-9f ? across * (width * 0.5f * (1.0f - age) / size) : Vec3{};
+                    const f32 least = squares ? squareAt(here) * 1.05f : 0.0f;
+                    const bool thin = width * (1.0f - age) < least * 1.5f;
+                    const Vec3 side = size > 1e-9f ? across * ((thin ? least : width * (1.0f - age)) * 0.5f / size) : Vec3{};
                     LinearColor faded = color;
                     faded.a *= 1.0f - age;
-                    const Vertex now[2] = {{here - side, {1.0f - age, 0.0f}, faded}, {here + side, {1.0f - age, 1.0f}, faded}};
+                    Vertex now[2] = {{here - side, {1.0f - age, 0.0f}, faded}, {here + side, {1.0f - age, 1.0f}, faded}};
+                    if (thin) now[0].uv = now[1].uv = Vec2{0.25f + 0.5f * (1.0f - age), 0.5f};
                     if (i > 0) {
                         *out++ = previous[0], *out++ = previous[1], *out++ = now[1];
                         *out++ = previous[0], *out++ = now[1], *out++ = now[0];

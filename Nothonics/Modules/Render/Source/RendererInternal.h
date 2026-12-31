@@ -244,7 +244,7 @@ struct ShadowMapSet {
 enum class DenoisedEffect : u8 { Shadows, Occlusion, Reflections };
 
 // Pipelines that draw to a view's target, whatever its format.
-enum class OutputPass : u8 { Tonemap, Copy, Fxaa, Outlines };
+enum class OutputPass : u8 { Tonemap, Copy, Fxaa, Outlines, Pixels };
 struct OutputPipeline {
     OutputPass pass;
     rhi::Format format;
@@ -266,6 +266,11 @@ struct alignas(16) OutlineParams {
 enum class DrawPass : u8 { DepthNormal, Forward, Transparent, GBuffer, TiledGBuffer, Shadow, Marks };
 inline constexpr u32 kDrawPasses = 7;
 inline constexpr u32 kMultisamples = 4;
+struct alignas(16) PixelParams {
+    Vec4 steps; // shades, hues, distance of the strengths, contrast
+    Vec4 more;  // shift; pixels of the output that a square is wide; size of the output
+    f32 colorful;
+};
 inline constexpr rhi::Format kMarkFormat = rhi::Format::R8Unorm; // outlines
 
 // A material shader and its pipelines, created when first needed. Number 0 is the standard material.
@@ -367,7 +372,7 @@ struct Renderer::Internal {
     rhi::ShaderModule* fullscreenVertex = nullptr;
     rhi::ShaderModule* tonemapFragment = nullptr;
     rhi::ShaderModule* displayVertex = nullptr;
-    rhi::ShaderModule* displayFragments[3] = {}; // copy, FXAA, outlines
+    rhi::ShaderModule* displayFragments[4] = {}; // copy, FXAA, outlines, pixel art
     rhi::Pipeline* blitPipeline = nullptr; // a target into its material texture
     rhi::Pipeline* aoPipeline = nullptr;
     rhi::Pipeline* blurPipeline = nullptr;

@@ -20,7 +20,7 @@ constexpr f32 kTurnsBy = 0.35f;      // of the turntable, radians per second
 constexpr Color kBack = Color::hex(0x0E1018); // of the window, behind the panels
 
 const char* const kPartNames[] = {"5 Outside", "5 With rooms", "5 From afar"};
-const char* const kStyleNames[render::kArtStyles] = {"6 Realistic", "6 Anime"};
+const char* const kStyleNames[render::kArtStyles] = {"6 Realistic", "6 Anime", "6 Pixel art"};
 
 // 12345 -> "12,345"
 String counted(u32 number) {

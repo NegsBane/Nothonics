@@ -168,7 +168,12 @@ WaterOut waterVertex(uint vertexId : SV_VertexID) {
     const float2 reach = select(at < 0.0, focus - low, high - focus);
     const float2 xz = focus + reach * at * (0.12 + 0.88 * at * at);
     const float2 cells = reach * (0.12 + 2.64 * at * at) * 2.0 / float(n);
-    const float3 world = float3(xz.x, gWater.area.w, xz.y) + waveOffset(xz, max(cells.x, cells.y) * 2.0);
+    float3 world = float3(xz.x, gWater.area.w, xz.y) + waveOffset(xz, max(cells.x, cells.y) * 2.0);
+    if ((gFrame.flags & kFramePixelArt) != 0) {
+        // Where the highest crest is lower than a square the sea is flat: the horizon is a straight line, without single squares on it
+        const float square = 2.0 * length(gFrame.cameraPosition.xz - xz) / (abs(gFrame.projection[1][1]) * gFrame.viewport.y);
+        world.y = lerp(world.y, gWater.area.w, smoothstep(0.4, 1.0, square / max(gWater.more.z, 1e-3)));
+    }
     WaterOut out;
     out.position = mul(gFrame.viewProjection, float4(world, 1.0));
     out.world = world;
@@ -217,9 +222,10 @@ float stepped(float x, float soft) {
 // with one lighter and one darker tone, the sky as one flat color over it, foam with hard edges, and the sun as strokes of light.
 // Where the waves are and what they do is the same as in the realistic style.
 float3 animeWater(WaterOut input, float3 normal, float3 V, float2 ripple, float pixel, float waterZ) {
+    const bool squares = (gFrame.flags & kFramePixelArt) != 0;
     const float time = gWater.misc.y;
     const float2 p = input.flat + gWater.ripples.xy, wind = gWater.waves[0].xy;
-    const float soft = 0.05;
+    const float soft = squares ? 0.01 : 0.05;
     // (Of a calm sea: what a pixel covers changes from wave to wave, and with it the size of the cells would)
     const float calm = 2.0 * length(gFrame.cameraPosition.xyz - input.world) / (abs(gFrame.projection[1][1]) * gFrame.viewport.y) / max(V.y, 0.03);
     // Two noises that drift through each other make shapes that come and go
@@ -258,7 +264,8 @@ float3 animeWater(WaterOut input, float3 normal, float3 V, float2 ripple, float 
 
     // The sky, as one color for each direction: that of a calm surface
     const float grazing = 1.0 - saturate(V.y + 0.05);
-    const float mirrors = 0.03 + 0.45 * pow(grazing, 4.0);
+    float mirrors = 0.03 + 0.45 * pow(grazing, 4.0);
+    if (squares) mirrors = (floor(mirrors * 8.0) + 0.5) / 8.0; // in few steps, or the last rows before the horizon would be stripes
     float3 sky = gFrame.ambient.rgb;
     if ((gFrame.flags & kFrameIbl) != 0) {
         const float3 R = normalize(float3(-V.x, max(V.y, 0.0) + 0.32, -V.z));
@@ -292,20 +299,24 @@ float3 animeWater(WaterOut input, float3 normal, float3 V, float2 ripple, float 
 
     // Foam: a line where the water ends, and one that runs up to it again and again
     const float shore = below + 0.25 * min(along, 1.0) * (1.0 - V.y);
-    const float shreds = noiseSlope(p * 1.6 + 0.15 * time).x + 0.6 * noiseSlope(float2(3.0 * p.x + 4.0 * p.y, 3.0 * p.y - 4.0 * p.x) * 0.8).x * saturate(0.3 / pixel);
-    const float edge = max(pixel * 0.6, 0.012);
-    const float rim = 0.07 + 0.07 * shreds + 0.03 * sin(time * 0.9 + shreds * 2.0);
+    float shreds = noiseSlope(p * 1.6 + 0.15 * time).x + 0.6 * noiseSlope(float2(3.0 * p.x + 4.0 * p.y, 3.0 * p.y - 4.0 * p.x) * 0.8).x * saturate(0.3 / pixel);
+    // (In squares: shreds that are some of them wide, or it would be specks)
+    if (squares) shreds = 1.5 * seaNoise(laid, float2(-0.2, 0.1) * time, 0.7, calm * 0.6);
+    const float edge = squares ? 0.002 : max(pixel * 0.6, 0.012);
+    float rim = 0.07 + 0.07 * shreds + 0.03 * sin(time * 0.9 + shreds * 2.0);
+    if (squares) rim = rim > 0.03 ? max(rim, min(pixel, 0.4) * 1.3) : 0.0; // a square wide, or not there
     float foam = 1.0 - smoothstep(rim - edge, rim + edge, shore);
-    const float turn = frac(time * 0.11 + 0.35 * noiseSlope(p * 0.11).x), at = lerp(0.62, 0.10, turn), wide = 0.05 * sin(turn * kPi);
+    const float turn = frac(time * 0.11 + 0.35 * noiseSlope(p * 0.11).x), at = lerp(0.62, 0.10, turn), wide = squares ? max(0.05, min(pixel, 0.4) * 0.6) * smoothstep(0.0, 0.3, sin(turn * kPi)) : 0.05 * sin(turn * kPi);
     const float line = abs(shore + 0.12 * shreds - at);
     foam = max(foam, (1.0 - smoothstep(wide - edge, wide + edge, line)) * step(0.004, wide) * toneEdge(shreds, -0.25, 0.08));
     // Crests that break, wakes and splashes: the same places as ever, with a border, and a paler one around it
     const float crest = (input.world.y - gWater.area.w) / gWater.misc.w;
-    const float broken = smoothstep(2.0, 3.3, crest + shreds * 1.2) * gWater.misc.z * saturate(0.6 / pixel);
+    const float broken = smoothstep(2.0, 3.3, crest + shreds * 1.2) * gWater.misc.z * (squares ? 1.0 - smoothstep(0.5, 1.6, calm) : saturate(0.6 / pixel));
     const float churned = foamAt(input.world.xz);
-    const float white = max(broken * 1.3, churned * (1.0 + 1.3 * shreds * saturate(1.0 / pixel)));
-    foam = max(foam, toneEdge(white, 0.42, 0.04));
-    const float pale = toneEdge(white, 0.2, 0.04) * 0.35;
+    const float white = max(broken * 1.3, churned * (1.0 + 1.3 * shreds * (squares ? 1.0 : saturate(1.0 / pixel))));
+    const float hard = squares ? 0.005 : 0.04;
+    foam = max(foam, toneEdge(white, 0.42, hard));
+    const float pale = toneEdge(white, 0.2, hard) * 0.35;
     const float3 bright = (ambient + sun * lerp(0.25, 0.9, visibility)) * 0.92;
     return lerp(color, bright, max(foam * 0.95, pale));
 }
@@ -393,7 +404,7 @@ WaterTargets waterFragment(WaterOut input) {
 
     // The sun's highlight.
     Surface s;
-    s.skin = false;
+    s.skin = false, s.figure = 0.0;
     s.position = input.world;
     s.normal = normal;
     s.view = V;

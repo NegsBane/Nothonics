@@ -9,7 +9,7 @@
 
 struct OutlineParams {
     float4 color[8];   // by style; a: opacity
-    float4 options[8]; // width in pixels, opacity where hidden, opacity of the fill
+    float4 options[8]; // width in pixels, opacity where hidden, opacity of the fill. Of 0: size of the output, pixels of it that a square is wide
 };
 
 struct DisplayOut {
@@ -103,7 +103,8 @@ float4 outlineFragment(DisplayOut input) : SV_Target {
     gPicture.GetDimensions(w, h);
     gSceneDepth.GetDimensions(dw, dh);
     const int2 size = int2(int(w), int(h));
-    const int2 p = clamp(int2(input.uv * float2(size)), int2(0), size - 1);
+    const bool squares = gOutlines.options[0].z > 1.0; // pixel art, whose last squares may be cut off
+    const int2 p = clamp(int2(input.uv * (squares ? gOutlines.options[0].xy / gOutlines.options[0].z : float2(size))), int2(0), size - 1);
     const uint own = styleAt(p);
     // The nearest pixel of an instance whose outline reaches here.
     float best = 1e9;
@@ -127,7 +128,7 @@ float4 outlineFragment(DisplayOut input) : SV_Target {
     }
     const uint shown = own != 0 ? own : style;
     if (shown == 0) discard;
-    float alpha = own != 0 ? gOutlines.options[own].z : saturate(gOutlines.options[style].x + 0.5 - best);
+    float alpha = own != 0 ? gOutlines.options[own].z : squares ? 1.0 : saturate(gOutlines.options[style].x + 0.5 - best);
     // Hidden behind something else: the scene is nearer (its picture may have another size and be shifted by a fraction of a pixel).
     const float mark = gMarkDepth.Load(int3(from, 0));
     const int2 at = int2((float2(from) + 0.5) / float2(size) * float2(float(dw), float(dh)));
@@ -138,4 +139,93 @@ float4 outlineFragment(DisplayOut input) : SV_Target {
     }
     if (scene > mark * 1.02) alpha *= gOutlines.options[shown].y;
     return float4(gOutlines.color[shown].rgb, gOutlines.color[shown].a * alpha);
+}
+
+// --- Pixel art ----------------------------------------------------------------------------------------
+// gPicture has one pixel for each square. Its colors become those of a small palette, laid out in Oklab (Björn Ottosson, public
+// domain), where equal steps look equal: so many shades, hues and strengths of color, and no others.
+
+struct PixelParams {
+    float4 steps; // shades, hues, distance of the strengths, contrast
+    float4 more;  // shift; pixels of the output that a square is wide; size of the output
+    float colorful;
+};
+[[vk::binding(4, 0)]] ConstantBuffer<PixelParams> gPixels;
+
+float3 toOklab(float3 c) {
+    const float3 lms = float3(dot(c, float3(0.4122214708, 0.5363325363, 0.0514459929)), dot(c, float3(0.2119034982, 0.6806995451, 0.1073969566)),
+                              dot(c, float3(0.0883024619, 0.2817188376, 0.6299787005)));
+    const float3 r = pow(max(lms, 0.0), 1.0 / 3.0);
+    return float3(dot(r, float3(0.2104542553, 0.7936177850, -0.0040720468)), dot(r, float3(1.9779984951, -2.4285922050, 0.4505937099)),
+                  dot(r, float3(0.0259040371, 0.7827717662, -0.8086757660)));
+}
+float3 fromOklab(float3 c) {
+    const float3 r = float3(c.x + 0.3963377774 * c.y + 0.2158037573 * c.z, c.x - 0.1055613458 * c.y - 0.0638541728 * c.z,
+                            c.x - 0.0894841775 * c.y - 1.2914855480 * c.z);
+    const float3 lms = r * r * r;
+    return float3(dot(lms, float3(4.0767416621, -3.3077115913, 0.2309699292)), dot(lms, float3(-1.2684380046, 2.6097574011, -0.3413193965)),
+                  dot(lms, float3(-0.0041960863, -0.7034186147, 1.7076147010)));
+}
+
+// The color of the palette that is nearest, in Oklab.
+float3 paletteColor(float3 linearColor) {
+    float3 lab = toOklab(linearColor);
+    lab.x = saturate((lab.x - 0.5) * gPixels.steps.w + 0.5);
+    lab.yz *= gPixels.colorful;
+    // Shadows lean to blue and violet, light to yellow
+    lab.yz += gPixels.more.x * (lab.x < 0.5 ? (0.5 - lab.x) * float2(0.050, -0.130) : (lab.x - 0.5) * float2(0.0, 0.020));
+    const float shades = gPixels.steps.x;
+    const float light = floor(lab.x * shades + 0.5) / shades;
+    const float strength = floor(length(lab.yz) / gPixels.steps.z + 0.5) * gPixels.steps.z;
+    const float turn = 2.0 * kPi / gPixels.steps.y;
+    const float hue = floor(atan2(lab.z, lab.y + 1e-6) / turn + 0.5) * turn;
+    return float3(light, strength * cos(hue), strength * sin(hue));
+}
+
+[shader("fragment")]
+float4 pixelFragment(DisplayOut input) : SV_Target {
+    uint w, h;
+    gPicture.GetDimensions(w, h);
+    const int2 last = int2(int(w), int(h)) - 1;
+    const int2 p = clamp(int2(input.uv * gPixels.more.zw / gPixels.more.y), int2(0), last);
+    const float3 own = paletteColor(gPicture.Load(int3(p, 0)).rgb);
+    // A single square of nearly the color of all around it is dirt, not detail: it takes the color that most of them have
+    float3 near[8];
+    uint alike = 0;
+    for (uint i = 0; i < 8; ++i) {
+        const uint k = i < 4 ? i : i + 1;
+        near[i] = paletteColor(gPicture.Load(int3(clamp(p + int2(int(k % 3) - 1, int(k / 3) - 1), int2(0), last), 0)).rgb);
+        if (length(near[i] - own) < 0.01) ++alike;
+    }
+    float3 color = own;
+    if (alike == 0) {
+        // (Where every second square has the color, it is a pattern that was laid down, as in the sky)
+        uint again = 0;
+        for (uint i = 0; i < 4; ++i) {
+            const int2 next = i < 2 ? int2(int(i) * 4 - 2, 0) : int2(0, int(i) * 4 - 10);
+            if (length(paletteColor(gPicture.Load(int3(clamp(p + next, int2(0), last), 0)).rgb) - own) < 0.01) ++again;
+        }
+        if (again > 2) alike = 1;
+    }
+    if (alike == 0) {
+        uint most = 0;
+        for (uint i = 0; i < 8; ++i) {
+            uint same = 0;
+            for (uint k = 0; k < 8; ++k) same += length(near[k] - near[i]) < 0.01 ? 1 : 0;
+            // (A dark one in the middle of a plain surface is dirt too, such as the edge of a tile that only shows here and there)
+            if (same > most && (length(near[i] - own) < 0.16 || (same >= 6 && near[i].x > own.x))) {
+                most = same;
+                color = near[i];
+            }
+        }
+        // Taken for the wall behind, a rope, bar or line would tear: it takes the color that goes on on both sides
+        for (uint k = 0; k < 4 && most > 3; ++k) {
+            const float3 one = near[k], other = near[7 - k];
+            if (length(one - color) > 0.12 && length(other - color) > 0.12 && length(one - other) < 0.12) {
+                color = one;
+                break;
+            }
+        }
+    }
+    return float4(saturate(fromOklab(color)), 1.0);
 }

@@ -20,7 +20,8 @@ static const uint kFrameDecals = 64;
 static const uint kFrameSsr = 128;
 static const uint kFrameProbe = 256;
 static const uint kFrameTemporal = 512;
-static const uint kFrameAnime = 1024;
+static const uint kFrameAnime = 1024;    // drawn styles
+static const uint kFramePixelArt = 2048; // of those, the one in squares
 
 struct FrameConstants {
     float4x4 view;
@@ -98,7 +99,7 @@ struct GpuInstance {
     uint mesh;
     uint material;
     uint flags;
-    uint vertexOverride;
+    uint figure; // 1: of people and creatures
     float4 sphere;
     // Baked light (kInstanceBaked): from a lightmap if baked[2].w is negative (scale and offset of the coordinates; texture,
     // range), or as spherical harmonics: red, green and blue, each to multiply with (normal, 1).
@@ -117,6 +118,8 @@ static const uint kDrawnPlain = 1;
 static const uint kDrawnSkin = 2;
 static const uint kDrawnEye = 3;
 static const uint kDrawnHair = 4;
+// Pixel art: the numbers of materials in the normals' last channel (Ink.slang) below this are of people and creatures
+static const uint kFigureNumbers = 120;
 
 struct GpuMaterial {
     float4 baseColor;
@@ -254,6 +257,14 @@ float3 vertexColor(Vertex v) {
     const float3 root = 1.0 - float3(float(v.tint & 0x3FF), float((v.tint >> 10) & 0x3FF), float((v.tint >> 20) & 0x3FF)) / 1023.0;
     return root * root;
 }
+// A vertex of something long and thin (markRods in Mesh.cpp).
+bool isRod(Vertex v) { return (v.tint >> 30 & 1) != 0; }
+float3 rodDirection(Vertex v) {
+    const uint e = uint(v.lightmapUv.x);
+    return decodeOctahedral(float2(float(e & 0x3FF), float(e >> 10 & 0x3FF)) / 1023.0);
+}
+// A square larger than this leaves the rod out.
+float rodEnd(Vertex v) { return 0.01 * exp2(0.5 * float(uint(v.lightmapUv.x) >> 20)); }
 uint packTangent(float3 t) {
     const uint2 e = uint2(saturate(encodeOctahedral(t)) * 65535.0 + 0.5);
     return e.x | (e.y << 16);

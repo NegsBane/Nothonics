@@ -95,6 +95,7 @@ struct FrameContext {
     u32 outputWidth = 0; // size of `rect`
     u32 outputHeight = 0;
     f32 scale = 1.0f; // rendered size / output size
+    u32 square = 1;   // ArtStyle::PixelArt: how many pixels of the output a rendered one is wide
     RenderPath path = RenderPath::Forward;
     bool meshlets = false;
     bool compact = true;
@@ -142,7 +143,10 @@ void addShadowMaps(FrameContext& f);
 void addScreenEffects(FrameContext& f);
 void addGlobalIllumination(FrameContext& f);
 void addOpaque(FrameContext& f);
-void addInk(FrameContext& f); // lines of ArtStyle::Anime
+void addInk(FrameContext& f); // lines of drawn styles
+inline bool isDrawn(ArtStyle style) { return style != ArtStyle::Realistic; }
+// For noise that is another one in each frame. Pixel art stands still: nothing averages it there, and it would flicker.
+inline u32 noiseFrame(const FrameContext& f) { return f.settings.style == ArtStyle::PixelArt ? 0u : static_cast<u32>(f.frame); }
 void addVolumetricFog(FrameContext& f);
 void addTransparency(FrameContext& f);
 void addPostProcessing(FrameContext& f);

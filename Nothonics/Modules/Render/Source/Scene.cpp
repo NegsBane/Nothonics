@@ -206,7 +206,6 @@ InstanceId Scene::addInstance(MeshId mesh, Span<const MaterialId> materials, con
         g.mesh = part;
         g.material = materials[min(m_meshes.materialSlot(part), static_cast<u32>(materials.size()) - 1)];
         g.flags = (castShadows ? gpu::kInstanceCastShadow : 0) | (1u << gpu::kInstanceLayerShift);
-        g.vertexOverride = 0xFFFFFFFFu;
         g.sphere = worldSphere(transform, m_meshes.mesh(part));
         m_transforms[id] = transform;
         m_instanceAlive[id] = true;
@@ -229,6 +228,13 @@ void Scene::setTransform(InstanceId id, const Mat4& transform) {
         markInstance(id);
     }
     m_previousDirty = true;
+}
+
+void Scene::setFigure(InstanceId id) {
+    for (; id != kInvalidId; id = m_nextPart[id]) {
+        m_gpuInstances[id].figure = 1;
+        markInstance(id);
+    }
 }
 
 void Scene::shiftOrigin(Vec3 offset) {

@@ -22,10 +22,11 @@ struct alignas(16) Vertex {
     f32 v;
     u32 tangent; // two 16-bit octahedral coordinates
     // The highest bit: the bitangent is turned around. Below it, ten bits each for red, green and blue: what the color of the
-    // vertex takes away, 1 - sqrt(color). 0: white
+    // vertex takes away, 1 - sqrt(color). 0: white. The bit between them is kRodVertex
     u32 tint;
-    Vec2 lightmapUv;
+    Vec2 lightmapUv; // of a rod: see markRods in Mesh.cpp
 };
+inline constexpr u32 kRodVertex = 1u << 30; // part of something long and thin, which PixelArt keeps a square wide
 static_assert(sizeof(Vertex) == 48, "Must match Vertex in Common.slang");
 
 u32 packTint(Vec3 color, bool turned);

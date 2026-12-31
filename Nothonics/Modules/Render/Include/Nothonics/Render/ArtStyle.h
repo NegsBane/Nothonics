@@ -12,14 +12,16 @@
 //   Anime      drawn like a detailed, half realistic anime: ink lines around things and along their inner edges, light in a
 //              few flat tones with hard borders, shadows in a deeper color of the thing itself, and textures as shapes of a
 //              few colors. AnimeLook says how much of each.
+//   PixelArt   built of visible squares of one size, like a modern game in pixels: dark lines one square wide, light in clear
+//              steps, and few colors. Things are laid down in the shapes of Anime. PixelLook says how large and how many.
 
 #include <Nothonics/Core/StringView.h>
 #include <Nothonics/Core/Types.h>
 
 namespace nt::render {
 
-enum class ArtStyle : u8 { Realistic, Anime };
-inline constexpr u32 kArtStyles = 2;
+enum class ArtStyle : u8 { Realistic, Anime, PixelArt };
+inline constexpr u32 kArtStyles = 3;
 
 const char* artStyleName(ArtStyle style); // "Realistic"
 // The style with this name, in capital or small letters. False when there is none; `out` then stays as it is.
@@ -53,6 +55,20 @@ struct AnimeLook {
     f32 clouds = 0.5f;     // painted ones in the computed sky, 0 none to 1 nearly everywhere. A skybox has its own
     f32 hazeLayers = 1.0f; // how much of the fog lies in flat layers, one behind the other. 0: evenly
     f32 glitter = 1.0f;    // of the sun on water, as small hard strokes; 0: none
+};
+
+struct PixelLook {
+    f32 rows = 250.0f;      // about how many squares a picture is high. A square is a whole number of the display's pixels
+    f32 shades = 13.0f;     // steps from black to white
+    f32 hues = 36.0f;       // colors around the wheel
+    f32 strengths = 0.030f; // how far the steps from gray to a full color are apart; smaller: more colors
+    f32 contrast = 1.10f;
+    f32 colorful = 1.22f;   // strength of colors, their hue unchanged
+    f32 shift = 1.0f;       // shadows lean to blue, light to yellow, as pixel artists choose them; 0: not
+    f32 outline = 0.88f;    // darkness of the line around a thing; 0: none
+    f32 inner = 0.62f;      // and of those inside
+    // How surfaces, light, sky and water are laid down before that. Its lines are not used
+    AnimeLook drawn{.creaseAngle = 34.0f, .lineDistance = 45.0f, .shadowTone = 0.44f, .middleTone = 0.72f, .deepTone = 0.62f, .edgeSoftness = 0.002f, .highlight = 0.8f, .brushSize = 1.8f, .saturation = 1.0f};
 };
 
 } // namespace nt::render

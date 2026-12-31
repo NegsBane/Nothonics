@@ -149,7 +149,13 @@ void resolveSettings(FrameContext& f, RenderPath path) {
         s.globalIllumination = false;
         s.volumetricFog = false;
     }
-    if (s.style == ArtStyle::Anime) {
+    if (s.style == ArtStyle::PixelArt) {
+        // Squares have hard sides, and stay as they are while nothing moves
+        s.anime = s.pixel.drawn;
+        s.taa = s.msaa = s.fxaa = s.depthOfField = s.lodCrossFade = false;
+        s.exposureRest = max(s.exposureRest, 0.3f); // else whole lawns and walls would jump by a shade again and again
+    }
+    if (isDrawn(s.style)) {
         // What belongs to a camera and to polished things in the real world
         s.reflections = ReflectionMode::Off;
         s.motionBlur = false;
@@ -202,7 +208,7 @@ void fillConstants(FrameContext& f, const Camera& camera) {
     c.lightCount = f.scene->gpuLightCount();
     c.decalCount = f.settings.decals ? f.scene->gpuDecalCount() : 0;
     c.instanceCount = f.instanceCount;
-    c.frameIndex = static_cast<u32>(f.frame);
+    c.frameIndex = noiseFrame(f);
     c.shadowMapSize = f.settings.shadowMapSize;
     c.envMipCount = f.sceneState->environmentMipArrays.size();
     u32 flags = 0;
@@ -211,7 +217,8 @@ void fillConstants(FrameContext& f, const Camera& camera) {
     if (fog.enabled) flags |= gpu::kFrameFog;
     if (c.decalCount) flags |= gpu::kFrameDecals;
     if (f.settings.taa) flags |= gpu::kFrameTemporal;
-    if (f.settings.style == ArtStyle::Anime) flags |= gpu::kFrameAnime;
+    if (isDrawn(f.settings.style)) flags |= gpu::kFrameAnime;
+    if (f.settings.style == ArtStyle::PixelArt) flags |= gpu::kFramePixelArt;
     const AnimeLook& look = f.settings.anime;
     c.anime[0] = Vec4{look.shadowTone, look.middleTone, look.deepTone, look.edgeSoftness};
     c.anime[1] = Vec4{look.shadowSaturation, look.highlight, clamp(look.simplify, 0.0f, 1.0f), max(look.brushSize, 0.01f)};
@@ -219,6 +226,12 @@ void fillConstants(FrameContext& f, const Camera& camera) {
     c.anime[3] = Vec4{clamp(look.lineDarkness, 0.0f, 1.0f), cos(look.creaseAngle * kDegreesToRadians), look.lineDistance, max(look.tufts, 0.0f)};
     // (A probe captures the sky as it is: it is light for the scene)
     c.anime[4] = Vec4{clamp(look.clouds, 0.0f, 1.0f), max(look.glitter, 0.0f), clamp(look.hazeLayers, 0.0f, 1.0f), f.capture ? 0.0f : 1.0f};
+    if (f.settings.style == ArtStyle::PixelArt) {
+        const PixelLook& squares = f.settings.pixel;
+        c.anime[2].z = 1.0f;
+        c.anime[2].w = clamp(squares.inner, 0.0f, 1.0f);
+        c.anime[3].x = clamp(squares.outline, 0.0f, 1.0f);
+    }
     c.flags = flags;
 }
 
@@ -471,6 +484,12 @@ void Renderer::renderView(CommandList* commands, const RenderView& view, ViewSta
     f.scale = !s.taa ? 1.0f : clamp(s.renderScale, 0.25f, 1.0f); // upscaling is temporal
     f.width = max(1u, static_cast<u32>(static_cast<f32>(f.outputWidth) * f.scale));
     f.height = max(1u, static_cast<u32>(static_cast<f32>(f.outputHeight) * f.scale));
+    if (s.style == ArtStyle::PixelArt && !capture) {
+        f.square = max(static_cast<u32>(static_cast<f32>(f.outputHeight) / max(s.pixel.rows, 16.0f) + 0.5f), 1u);
+        f.width = (f.outputWidth + f.square - 1) / f.square, f.height = (f.outputHeight + f.square - 1) / f.square;
+        f.scale = 1.0f / static_cast<f32>(f.square);
+        f.settings.lodPixelError *= 0.35f; // simplified ropes and bars are flat, and break into dots where one sees their edge
+    }
     f.instanceCount = scene.instanceHighWater();
     prepareView(r, state, {f.width, f.height, f.outputWidth, f.outputHeight, f.instanceCount, !capture, s.globalIllumination,
                            {s.denoise && s.shadows == ShadowMode::RayTraced, s.denoise && s.ambientOcclusion == AmbientOcclusionMode::RayTraced,

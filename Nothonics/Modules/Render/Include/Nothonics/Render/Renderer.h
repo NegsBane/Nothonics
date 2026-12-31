@@ -37,6 +37,7 @@ struct RenderSettings {
     // and with tone mapping that leaves flat colors alone, whatever is set for those here.
     ArtStyle style = ArtStyle::Realistic;
     AnimeLook anime;
+    PixelLook pixel; // PixelArt also draws without what blurs squares: anti-aliasing, renderScale and depth of field
 
     RenderPath path = RenderPath::Auto;
     f32 renderScale = 1.0f; // < 1: render smaller and upscale temporally (TAAU)
@@ -87,6 +88,7 @@ struct RenderSettings {
     f32 exposureCompensation = 0.0f; // EV
     f32 exposureBrighter = 0.3f;     // seconds for most of the way to a brighter picture
     f32 exposureDarker = 2.5f;       // and to a darker one. Both for the last stop of it: what is further off comes faster
+    f32 exposureRest = 0.0f;         // stops that a picture may be off before the exposure follows. 0: it always does
     // What it may choose, as EV100: a sunny day is about 15, a room by day 8, one by a fire 4, a night under the moon -2.
     // A game that knows the day outside raises the lowest in its rooms, so that they stay dim and the door is no shock.
     f32 exposureLowest = -6.0f, exposureHighest = 18.0f;

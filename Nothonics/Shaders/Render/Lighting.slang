@@ -15,6 +15,7 @@ struct Surface {
     float alpha;
     float4 baked; // diffuse light over pi that was computed before; a: 1 if there is some, instead of the sky's and the probes'
     bool skin;    // for drawn styles: light and shadow only, nothing between (kDrawnSkin)
+    float figure; // pixel art, 0 to 1: how much it is set off from what is behind it, as somebody's body and clothes are
 };
 
 // --- BRDF ----------------------------------------------------------------------------------------
@@ -73,7 +74,8 @@ static const float2 kPoisson[16] = {
 // follows the average blocker distance (percentage-closer soft shadows).
 float filterShadow(uint layer, float3 shadowCoord, float2 pixel, float radiusTexels, float lightSize) {
     const float size = float(gFrame.shadowMapSize);
-    const float angle = interleavedGradientNoise(pixel, gFrame.frameIndex) * 2.0 * kPi;
+    float angle = interleavedGradientNoise(pixel, gFrame.frameIndex) * 2.0 * kPi;
+    if ((gFrame.flags & kFramePixelArt) != 0) angle = 0.4; // noise would fray the border of the shadow into single squares
     const float2x2 rotation = float2x2(cos(angle), -sin(angle), sin(angle), cos(angle));
     float radius = radiusTexels;
     if (lightSize > 0.0) {

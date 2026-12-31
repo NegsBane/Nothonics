@@ -81,6 +81,7 @@ struct MeshRenderer {
     u32 layers = 1;                      // see CameraView::layers
     bool castShadows = true;
     bool visible = true;
+    bool figure = false; // somebody wears or holds it: Scene::setFigure
 
     MeshRenderer() = default;
     MeshRenderer(render::MeshId meshId, render::MaterialId material) : mesh(meshId) { materials.push(material); }

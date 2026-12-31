@@ -77,6 +77,7 @@ struct FoliageOut {
     float3 normal : NORMAL;
     float height : HEIGHT; // 0 at the root, 1 at the tip
     float variation : VARIATION;
+    float above : ABOVE; // the ground at its root, in meters
     float4 current : CURRENT;
     float4 previous : PREVIOUS;
 };
@@ -97,8 +98,17 @@ float2 bladeVertex(uint v, out float t) {
     return float2(quad[c].x == 0 ? -w : w, t);
 }
 
+// Pixel art: how many meters a square is wide at a blade.
+float squareAt(FoliageInstance instance) {
+    const float away = gFrame.lod.y != 0.0 ? length(instance.positionYaw.xyz - gFoliage.origin.xyz - gFrame.cameraPosition.xyz) : 1.0;
+    return 2.0 * away / (abs(gFrame.projection[1][1]) * gFrame.viewport.y);
+}
+
 float3 bladeWorld(FoliageInstance instance, float2 local, float t, float time) {
     const float scale = instance.scale.x;
+    // A blade stands for a few of them, some squares wide: thin ones would be there in one row and gone in the next, and the dark
+    // ground between them would make strokes of a calm patch
+    if ((gFrame.flags & kFramePixelArt) != 0) local.x *= max(2.5, 5.0 * squareAt(instance) / max(gFoliage.blade.y * scale, 1e-4));
     const float yaw = instance.positionYaw.w;
     const float3 across = float3(cos(yaw), 0.0, -sin(yaw));
     const float3 facing = float3(sin(yaw), 0.0, cos(yaw));
@@ -130,6 +140,12 @@ FoliageOut foliageVertex(uint vertexId : SV_VertexID, uint instanceIndex : SV_In
     out.variation = instance.scale.y;
     // Drawn grass is lighter and darker in clumps, not blade by blade
     if ((gFrame.flags & kFrameAnime) != 0) out.variation = 0.85 * drawnChance(instance.positionYaw.xz * 0.6) + 0.15 * instance.scale.y;
+    out.above = world.y - (instance.positionYaw.y - gFoliage.origin.y);
+    // Pixel art: single tufts stand out (2 to 3), as long as a blade is some squares high. Of the others only chance is left
+    if ((gFrame.flags & kFramePixelArt) != 0) {
+        out.variation = instance.scale.y;
+        if (drawnChance(instance.positionYaw.xz * 1.7 + 71.0) > 0.86 && gFoliage.blade.x * instance.scale.x > 5.0 * squareAt(instance)) out.variation += 2.0;
+    }
     out.position = gFoliagePush.mode == 1 ? mul(gShadowMatrices[gFoliagePush.shadowLayer], float4(world, 1.0))
                                           : mul(gFrame.viewProjection, float4(world, 1.0));
     out.current = mul(gFrame.unjitteredViewProjection, float4(world, 1.0));
@@ -139,7 +155,7 @@ FoliageOut foliageVertex(uint vertexId : SV_VertexID, uint instanceIndex : SV_In
 
 Surface foliageSurface(FoliageOut input, bool frontFacing) {
     Surface s;
-    s.skin = false;
+    s.skin = false, s.figure = 0.0;
     s.position = input.world;
     s.normal = normalize(frontFacing ? input.normal : -input.normal);
     s.normal = normalize(s.normal + float3(0.0, 0.8, 0.0)); // grass reads as a lit canopy, not cards
@@ -152,6 +168,17 @@ Surface foliageSurface(FoliageOut input, bool frontFacing) {
         // Drawn blades have three greens, are lit as the ground they grow on, and begin in about its color
         const float up = 0.15 + 0.30 * step(0.28, input.height) + 0.30 * step(0.68, input.height) + 0.25 * smoothstep(0.42, 0.46, input.variation) - 0.05 * (1.0 - smoothstep(0.36, 0.40, input.variation));
         s.albedo = lerp(gFoliage.baseColor.rgb, gFoliage.tipColor.rgb, saturate(up));
+        if ((gFrame.flags & kFramePixelArt) != 0) {
+            const bool tuft = input.variation > 1.5;
+            // Patches of three greens lie on the ground, and a blade has the green of the ground that is seen through it: neighbors
+            // are one patch, whichever of them is in front, and the borders are a little frayed. Far away only wide patches are left
+            const float2 away = -s.view.xz * min(input.above / max(s.view.y, 0.05), 5.0);
+            const float2 at = input.world.xz + gFoliage.origin.xz + away * (0.94 + 0.06 * input.variation);
+            const float fine = 0.4 * (1.0 - smoothstep(10.0, 22.0, length(gFrame.cameraPosition.xyz - input.world)));
+            const float chance = (1.0 - fine) * drawnChance(at * 0.35) + fine * drawnChance(at * 1.3 + 31.0);
+            const float tone = 0.38 + 0.10 * step(0.40, chance) + 0.10 * step(0.62, chance) + (tuft ? 0.30 * step(0.45, input.height) : 0.0);
+            s.albedo = lerp(gFoliage.baseColor.rgb, gFoliage.tipColor.rgb, tone);
+        }
         s.normal = float3(0.0, 1.0, 0.0);
         s.occlusion = 1.0;
     }

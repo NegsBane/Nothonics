@@ -243,7 +243,7 @@ Surface terrainSurface(float3 world) {
         m = paintedLayers(world, gradients, n);
     }
     Surface s;
-    s.skin = false;
+    s.skin = false, s.figure = 0.0;
     s.position = world;
     s.normal = n;
     s.view = normalize(gFrame.cameraPosition.xyz - world);

@@ -32,7 +32,7 @@ nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Denoise.slang ENTRIES de
 nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Resolve.slang
     ENTRIES resolveVertex:vertex resolveGeometry:fragment resolveColor:fragment)
 nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Display.slang
-    ENTRIES displayVertex:vertex copyFragment:fragment fxaaFragment:fragment outlineFragment:fragment)
+    ENTRIES displayVertex:vertex copyFragment:fragment fxaaFragment:fragment outlineFragment:fragment pixelFragment:fragment)
 nt_add_shaders(NothonicsRender SOURCE ${shaders}/Render/Blit.slang ENTRIES blitVertex:vertex blitFragment:fragment)
 
 # Render features

@@ -16,6 +16,13 @@ float animeBumps() { return gFrame.anime[2].x; }
 float animeSaturation() { return gFrame.anime[2].y; }
 float animeTufts() { return gFrame.anime[3].w; }
 
+// How many meters a pixel covers at this depth. In pixel art one is a square of the picture.
+float pixelSize(float viewDepth) { return 2.0 / (abs(gFrame.projection[1][1]) * gFrame.viewport.y) * (gFrame.lod.y != 0.0 ? viewDepth : 1.0); }
+// Pixel art: 0 for a figure that fills the picture, 1 for one some 60 squares high, which has no room for more than its colors.
+float smallness(float square) { return smoothstep(0.015, 0.027, square); }
+// And 1 where a head is less than some 25 squares wide, so that an eye has no room for its white.
+float eyesClose(float square) { return smoothstep(0.006, 0.010, square); }
+
 float3 saturateColor(float3 c, float amount) { return max(lerp(float3(luminance(c)), c, amount), 0.0); }
 // A hard border with a little softness, so that it does not crawl.
 float toneEdge(float value, float at, float softness) { return smoothstep(at - softness, at + softness, value); }
@@ -25,6 +32,16 @@ float toneEdge(float value, float at, float softness) { return smoothstep(at - s
 float drawnPuff(float much, float left) {
     const float worn = lerp(0.5, 0.0, saturate(left * 1.4));
     return 0.55 * smoothstep(0.10 + worn, 0.16 + worn, much) + 0.45 * smoothstep(0.42 + worn, 0.49 + worn, much);
+}
+
+// Pixel art: a quad over the one square of the picture that the point is in, so that a small thing is always one whole square.
+float4 onOneSquare(float4 clip, float2 corner) {
+    const float2 square = (floor((clip.xy / clip.w * 0.5 + 0.5) * gFrame.viewport.xy) + 0.5 + corner * 0.5) * gFrame.viewport.zw;
+    return float4((square * 2.0 - 1.0) * clip.w, clip.zw);
+}
+// How large a square is at that point, in meters
+float squareAt(float3 world) {
+    return 2.0 / (abs(gFrame.projection[1][1]) * gFrame.viewport.y) * (gFrame.lod.y != 0.0 ? max(-mul(gFrame.view, float4(world, 1.0)).z, 1e-3) : 1.0);
 }
 
 // Chance that changes slowly from place to place, 0 to 1: where a painter would put another tone. One step of `p` is as large
@@ -73,20 +90,25 @@ float3 shadeAnime(Surface s, float2 pixel, float viewDepth, uint cluster) {
     // Under an open sky shadowTone holds; the less light there is from around, the darker it gets, down to a cave's black
     const float open = saturate(luminance(around) / max(luminance(full), 1e-6));
     const float shadowTone = lerp(pow(open, 0.35), 1.0, saturate(open * 5.0)) * animeShadowTone();
-    const float shade = lerp(shadowTone, 1.0, smoothstep(0.7, 1.0, open)); // no sun at all: what is around is the light
+    float shade = lerp(shadowTone, 1.0, smoothstep(0.7, 1.0, open)); // no sun at all: what is around is the light
+    shade = lerp(shade, 1.0, 0.25 * s.figure);
 
     // Corners and what looks down
     float ao = s.occlusion;
     if ((gFrame.flags & kFrameAo) != 0) ao = min(ao, gAmbientOcclusion.SampleLevel(gLinearClamp, uv, 0).r);
-    const float deep = 1.0 - toneEdge(ao, 0.5, soft * 3.0) * (s.skin ? 1.0 : toneEdge(N.y, -0.55, soft));
+    const float deep = (1.0 - toneEdge(ao, 0.5, soft * 3.0) * (s.skin ? 1.0 : toneEdge(N.y, -0.55, soft))) * (1.0 - 0.7 * s.figure);
 
     // Metal has no color of its own but what it mirrors: dark, with hard streaks of light
     const float metal = saturate(s.metallic);
     const float3 albedo = s.albedo * lerp(1.0, 0.4, metal);
     const float3 shadowColor = saturateColor(albedo, animeShadowSaturation());
     float3 color = shadowColor * full * shade * lerp(1.0, animeDeepTone(), deep);
+    // Somebody who stands against the light is no dark cutout: the sky across from the sun gives the shadow a shape
+    if (s.figure > 0.0) color *= 1.0 + s.figure * (0.34 * toneEdge(dot(N, normalize(float3(-L.x, 0.9, -L.z))), 0.45, soft) - 0.08);
     color = lerp(color, lerp(shadowColor, albedo, 0.5) * full * max(animeMiddleTone(), shade), middle * (1.0 - 0.6 * deep));
     color = lerp(color, albedo * full, lit * (1.0 - 0.6 * deep));
+    // Pixel art has one tone more: where the light falls straight on
+    if ((gFrame.flags & kFramePixelArt) != 0 && gFrame.sunDirection.w > 0.0) color *= 1.0 + 0.42 * lit * toneEdge(dot(N, L), 0.60, soft);
 
     // A few highlights, as hard shapes: on metal a wide streak where the sun is mirrored, on what is polished a small spot
     const float gloss = saturate(1.0 - s.roughness);
@@ -96,9 +118,11 @@ float3 shadeAnime(Surface s, float2 pixel, float viewDepth, uint cluster) {
     const float streak = toneEdge(between, lerp(0.76, 0.93, gloss), soft) * metal;
     const float glint = toneEdge(between, lerp(0.79, 0.96, gloss), soft) * metal;
     const float3 shine = (saturateColor(albedo, 0.8) + 0.08) * spot + (s.albedo + 0.03) * (0.9 * streak + 1.6 * glint);
-    color += shine * full * middle * animeHighlight();
+    color += shine * full * middle * animeHighlight() * (1.0 - 0.6 * s.figure);
 
-    // Lamps and fires: their light in two tones
+    // Lamps and fires: their light in two tones. In squares all of it together falls off in a few rings
+    const bool squares = (gFrame.flags & kFramePixelArt) != 0;
+    float3 lamps = float3(0.0);
     const uint4 cell = gClusterGrid[cluster];
     for (uint i = 0; i < cell.y; ++i) {
         const GpuLight light = gLights[gClusterItems[cell.x + i]];
@@ -108,7 +132,7 @@ float3 shadeAnime(Surface s, float2 pixel, float viewDepth, uint cluster) {
         if (!directional && d2 > light.range * light.range) continue;
         const float3 l = directional ? -light.direction : to * rsqrt(max(d2, 1e-8));
         float3 e = light.color;
-        if (!directional) e *= distanceAttenuation(max(d2, 0.04), light.range) * smoothstep(0.3, 0.7, localShadow(light, s, pixel));
+        if (!directional) e *= distanceAttenuation(max(d2, squares ? 0.35 : 0.04), light.range) * smoothstep(0.3, 0.7, localShadow(light, s, pixel));
         if (light.type == kLightSpot) {
             const float cone = saturate(dot(-l, light.direction) * light.spotScale + light.spotOffset);
             e *= toneEdge(cone * cone, 0.25, 0.1);
@@ -120,9 +144,15 @@ float3 shadeAnime(Surface s, float2 pixel, float viewDepth, uint cluster) {
         // Without a lamp it stays dark.
         if (!directional) {
             const float near = saturate(1.0 - d2 / (light.range * light.range)), wide = max(0.3 * light.range, 1.0);
-            color += shadowColor * light.color / kPi * (0.9 * near * near / (d2 + wide * wide)) * lerp(1.0, animeDeepTone(), deep);
+            color += shadowColor * light.color / kPi * ((squares ? 1.7 : 0.9) * near * near / (d2 + wide * wide)) * lerp(1.0, animeDeepTone(), deep);
         }
-        color += albedo * e / kPi * (0.55 * toneEdge(facing, 0.05, soft) + 0.45 * toneEdge(facing, 0.45, soft));
+        const float3 lamp = e / kPi * (0.55 * toneEdge(facing, 0.05, soft) + 0.45 * toneEdge(facing, 0.45, soft));
+        if (squares && !directional) lamps += lamp;
+        else color += albedo * lamp;
+    }
+    if (squares) {
+        const float bright = luminance(lamps);
+        if (bright > 1e-6) color += albedo * lamps * (exp2(floor(log2(bright) / 1.1 + 0.5) * 1.1) / bright);
     }
     return color + s.emissive;
 }

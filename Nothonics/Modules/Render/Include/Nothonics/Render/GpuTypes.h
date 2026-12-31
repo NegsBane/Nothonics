@@ -28,7 +28,8 @@ enum FrameFlags : u32 {
     kFrameSsr = 1u << 7,
     kFrameProbe = 1u << 8, // the environment is a box-projected reflection probe
     kFrameTemporal = 1u << 9, // frames are blended over time: noise may change every frame
-    kFrameAnime = 1u << 10,   // ArtStyle::Anime
+    kFrameAnime = 1u << 10,   // drawn styles: ArtStyle::Anime, and PixelArt with the next one
+    kFramePixelArt = 1u << 11,
 };
 
 struct alignas(16) FrameConstants {
@@ -114,7 +115,7 @@ struct alignas(16) GpuInstance {
     u32 mesh;
     u32 material;
     u32 flags;
-    u32 vertexOverride; // skinned instances read their own vertices (offset into the vertex pool), else 0xFFFFFFFF
+    u32 figure; // 1: of people and creatures (Scene::setFigure)
     Vec4 sphere;        // world-space bounds
     Vec4 baked[3];      // light that was computed before: see Common.slang
 };

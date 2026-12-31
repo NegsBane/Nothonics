@@ -138,17 +138,67 @@ float starsAt(float3 direction, float pixel) {
     return light * twinkle;
 }
 
+// --- Pixel art ----------------------------------------------------------------------------------------------------------
+// The sky in a few flat colors that follow the height above the horizon and nothing else, with a narrow pattern of single squares
+// where one goes over into the next.
+
+// 1/8, 3/8, 5/8 or 7/8 by turns: every second square of every second row comes first. The pattern goes with the sky when the
+// camera turns, by whole squares, and so it neither swims nor flickers.
+float skyPattern(float2 square, float pixel) {
+    const float3 ahead = -float3(gFrame.view[2][0], gFrame.view[2][1], gFrame.view[2][2]);
+    const int2 at = int2(square) + int2(int(round(atan2(ahead.z, ahead.x) / pixel)), -int(round(asin(clamp(ahead.y, -1.0, 1.0)) / pixel))) + 65536;
+    const uint x = uint(at.x) & 1u, y = uint(at.y) & 1u;
+    return (float((x ^ y) * 2u + y) + 0.5) * 0.25;
+}
+
+// Which step `x` is on. `wide`: over how many steps the pattern goes, around a border.
+float patternStep(float x, float wide, float pattern) { return floor(x + (pattern - 0.5) * wide); }
+
+// Few stars, most of one square, some of two, and a small cross here and there. A star lights the square it falls into and no
+// other: it is always as bright, and moves by whole squares when the camera turns.
+float pixelStars(float3 direction, float2 square) {
+    const float rows = 34.0;
+    const float height = asin(clamp(direction.y, -1.0, 1.0)) / (kPi * 0.5) * rows, row = floor(height);
+    const float places = max(floor(cos((row + 0.5) / rows * kPi * 0.5) * rows * 4.0), 1.0);
+    const float place = floor(frac(atan2(direction.z, direction.x) / (2.0 * kPi) + 1.0) * places);
+    const float4 r = skyRandom(uint(place), uint(int(row) + 1000));
+    if (r.x > 0.32) return 0.0;
+    const float elevation = (row + 0.25 + 0.5 * r.z) / rows * kPi * 0.5, azimuth = (place + 0.25 + 0.5 * r.y) / places * 2.0 * kPi;
+    const float3 star = float3(cos(elevation) * cos(azimuth), sin(elevation), cos(elevation) * sin(azimuth));
+    const float4 seen = mul(gFrame.unjitteredViewProjection, float4(gFrame.cameraPosition.xyz + star * 1e4, 1.0));
+    const float2 off = square - floor((seen.xy / seen.w * float2(0.5, -0.5) + 0.5) * gFrame.viewport.xy);
+    const float steps = abs(off.x) + abs(off.y);
+    if (steps < 0.5) return r.w > 0.5 ? 2.5 : 0.5;
+    if (r.w > 0.94) return steps < 1.5 ? 0.5 : 0.0; // a cross
+    return r.w > 0.84 && steps < 1.5 && off.x > 0.5 ? 2.5 : 0.0;
+}
+
 // What is seen in the direction. `ground`: whether the ground of the planet shows below the horizon.
-float3 animeSky(float3 direction, bool ground) {
+float3 animeSky(float3 direction, bool ground, float2 square) {
+    const bool squares = (gFrame.flags & kFramePixelArt) != 0;
     const float pixel = 2.0 / (abs(gFrame.projection[1][1]) * gFrame.viewport.y); // radians
     const float3 origin = viewPosition();
     const float bright = max(gAtmosphere.sun.w, gAtmosphere.other.w);
 
     // The sky in soft steps from the horizon to the zenith, in deeper colors than the air has
     const float steps = 7.0;
-    const float2 uv = skyViewUv(normalize(float3(direction.x, max(direction.y, 0.004), direction.z)));
+    float2 uv = skyViewUv(normalize(float3(direction.x, max(direction.y, 0.004), direction.z)));
     const float up = saturate(uv.y * 2.0 - 1.0) * steps;
-    const float stepped = (floor(up) + smoothstep(0.1, 0.9, frac(up))) / steps;
+    float stepped = (floor(up) + smoothstep(0.1, 0.9, frac(up))) / steps;
+    float pattern = 0.5;
+    if (squares) {
+        pattern = skyPattern(square, pixel);
+        const float bands = 9.0, at = saturate(uv.y * 2.0 - 1.0);
+        const float slope = bands / (kPi * max(at, 0.05)) * pixel; // steps in a square
+        stepped = (max(patternStep(at * bands, min(slope * 12.0, 0.8), pattern), 0.0) + 0.5) / bands;
+        // Around the sun when it is low the colors lie in wide, flat domes; otherwise they are the same all around
+        const float3 sun = gAtmosphere.sun.xyz;
+        const float low = smoothstep(-0.25, -0.10, sun.y) * (1.0 - smoothstep(0.02, 0.24, sun.y)) * step(3000.0, gAtmosphere.sun.w);
+        const float2 to = sun.xz / max(length(sun.xz), 1e-4);
+        const float away = saturate(acos(clamp(dot(direction.xz, to), -1.0, 1.0)) / kPi + 2.2 * at * at) * 6.0;
+        const float arc = (clamp(patternStep(away, min(6.0 / kPi * pixel * 12.0, 0.8), pattern), 0.0, 5.0) + 0.5) / 6.0;
+        uv.x = frac((atan2(to.y, to.x) + kPi * lerp(0.5, arc, low)) / (2.0 * kPi) + 1.0);
+    }
     float3 sky = gSkyViewLut.SampleLevel(gLinearClamp, float2(uv.x, 0.53 + 0.47 * stepped), 0).rgb * bright;
     const float3 zenith = gSkyViewLut.SampleLevel(gLinearClamp, float2(uv.x, 0.88), 0).rgb * bright;
     const float day = saturate((log2(max(luminance(zenith), 1e-3)) - 4.0) / 5.0); // 0 at night, 1 by day
@@ -163,7 +213,7 @@ float3 animeSky(float3 direction, bool ground) {
     // Stars, sun and moon
     const float above = smoothstep(0.02, 0.25, direction.y);
     const float dark = (1.0 - smoothstep(0.0, 0.12, day)) * smoothstep(-0.06, -0.16, gAtmosphere.sun.w > 3000.0 ? gAtmosphere.sun.y : -1.0); // not before it is dusk
-    if (dark > 0.0 && direction.y > 0.0) sky += float3(0.95, 0.97, 1.0) * (starsAt(direction, pixel) * above * dark * (luminance(zenith) * 14.0 + 6.0));
+    if (dark > 0.0 && direction.y > 0.0) sky += float3(0.95, 0.97, 1.0) * ((squares ? pixelStars(direction, square) : starsAt(direction, pixel)) * above * dark * (luminance(zenith) * 14.0 + 6.0));
     float3 light = float3(0.0), sunDirection = gAtmosphere.sun.xyz;
     for (uint i = 0; i < 2; ++i) {
         const float4 at = i == 0 ? gAtmosphere.sun : gAtmosphere.other, color = i == 0 ? gAtmosphere.sunColor : gAtmosphere.otherColor;
@@ -178,7 +228,7 @@ float3 animeSky(float3 direction, bool ground) {
         light += shines * high;
         if (at.y < -0.05) continue;
         const float radius = moon ? 0.034 : max(color.w * 3.2, 0.012), angle = acos(clamp(dot(direction, at.xyz), -1.0, 1.0));
-        const float disc = saturate((radius - angle) / pixel + 0.5);
+        const float disc = squares ? step(angle, radius) : saturate((radius - angle) / pixel + 0.5);
         const float ring = 0.5 * (1.0 - smoothstep(0.0, 1.0, (angle - radius) / (radius * 1.6))) + 0.5 * (1.0 - smoothstep(0.0, 1.0, (angle - radius) / (radius * 6.0)));
         float3 face = float3(1.0);
         if (moon) {
@@ -186,7 +236,7 @@ float3 animeSky(float3 direction, bool ground) {
             const float3 right = normalize(cross(float3(0.0, 1.0, 0.0), at.xyz)), top = cross(at.xyz, right);
             const float2 p = float2(dot(direction, right), dot(direction, top)) / radius;
             const float seas = max(max(0.42 - length(p - float2(-0.3, 0.32)), 0.30 - length(p - float2(0.22, 0.48))), max(0.26 - length(p - float2(-0.08, -0.2)), 0.16 - length(p - float2(0.5, -0.12))));
-            face = lerp(float3(1.0), float3(0.80, 0.85, 0.95), saturate(seas * radius / pixel + 0.5));
+            face = lerp(float3(1.0), squares ? float3(0.55, 0.62, 0.80) : float3(0.80, 0.85, 0.95), saturate(seas * radius / pixel + 0.5));
         }
         const float strength = moon ? luminance(zenith) * 30.0 + at.w * 0.5 : at.w * 1.1;
         sky += hue * color.rgb * strength * ring * ring * (moon ? 0.10 : 0.16) * smoothstep(-0.02, 0.02, direction.y);
@@ -205,7 +255,8 @@ float3 animeSky(float3 direction, bool ground) {
         const float2 flat = direction.xz / (direction.y + 0.12) * 1.6 + float2(gFrame.cameraPosition.w * 0.0006, 0.0);
         const float2 turned = float2(flat.x * 0.94 + flat.y * 0.34, flat.y * 0.94 - flat.x * 0.34);
         const float bend = skyNoise(turned * 0.9 + 31.0);
-        const float stroke = skyNoise(float2(turned.x * 0.9 + bend * 1.5, turned.y * 4.0 + bend * 4.0)) * 0.55 + skyNoise(float2(turned.x * 2.6 + 9.0, turned.y * 11.0 + bend * 9.0)) * 0.3 + skyNoise(float2(turned.x * 6.0 + 3.0, turned.y * 27.0 + bend * 20.0)) * 0.15;
+        const float stroke = skyNoise(float2(turned.x * 0.9 + bend * 1.5, turned.y * 4.0 + bend * 4.0)) * (squares ? 0.70 : 0.55) + skyNoise(float2(turned.x * 2.6 + 9.0, turned.y * 11.0 + bend * 9.0)) * (squares ? 0.225 : 0.3) +
+                             (squares ? 0.0375 : skyNoise(float2(turned.x * 6.0 + 3.0, turned.y * 27.0 + bend * 20.0)) * 0.15); // (what is too fine for squares would be dots)
         // (Fewer and thinner where there are none, so that each ends in a point)
         const float where = 0.22 * (1.0 - smoothstep(0.35, 0.65, skyNoise(turned * 0.55 + 60.0) + 0.3 * (amount - 0.5))) + 0.3 * (1.0 - smoothstep(0.16, 0.45, direction.y));
         sky = lerp(sky, lit * float3(0.92, 0.98, 1.10), 0.38 * smoothstep(0.50, 0.53, stroke - where) + 0.30 * smoothstep(0.60, 0.63, stroke - where));
@@ -221,7 +272,8 @@ float3 animeSky(float3 direction, bool ground) {
             const CloudSeen seen = cloudsIn(layer, direction, sunDirection, pixel);
             if (seen.cover <= 0.0) continue;
             // Shade in blue and violet, with some of the sky in it, and paler where the haze is
-            const float3 between = lerp(lit * float3(0.72, 0.77, 0.95), sky, 0.10), shade = lerp(lit * float3(0.52, 0.57, 0.84), sky, 0.20);
+            const float3 behind = squares ? horizon : sky; // (without the pattern of the sky)
+            const float3 between = lerp(lit * float3(0.72, 0.77, 0.95), behind, 0.10), shade = lerp(lit * float3(0.52, 0.57, 0.84), behind, 0.20);
             float3 color = lerp(lerp(shade, between, saturate(seen.tone)), lit, saturate(seen.tone - 1.0));
             const float haze = (i == 0 ? 0.62 : 0.30) * (1.0 - smoothstep(0.0, 0.42, direction.y)) + 0.10 * seen.low + 0.5 * (1.0 - smoothstep(0.0, 0.05, direction.y));
             color = lerp(color, horizon, saturate(haze));

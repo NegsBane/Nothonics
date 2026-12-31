@@ -24,7 +24,8 @@ float3 shadePixel(int2 p, float depth, float4 albedo, float2 normal, float4 mate
     s.emissive = emissive;
     s.alpha = 1.0;
     s.baked = float4(0.0, 0.0, 0.0, material.a); // its light is in the emissive part
-    s.skin = material.b > 0.1;
+    s.skin = material.b > 0.23;
+    s.figure = (gFrame.flags & kFramePixelArt) != 0 ? saturate((material.b - (s.skin ? 0.25 : 0.0)) * 5.0) : 0.0;
     if (material.b > 0.5) return s.albedo + s.emissive; // unlit
     const float viewDepth = -mul(gFrame.view, float4(s.position, 1.0)).z;
     float3 color = shadeSurface(s, float2(p) + 0.5, viewDepth);

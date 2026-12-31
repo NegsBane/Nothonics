@@ -80,8 +80,7 @@ void meshletMesh(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID, in p
     SetMeshOutputCounts(meshlet.vertexCount, meshlet.triangleCount);
     const float4x4 viewProjection = viewProjectionForPass();
     if (thread.x < meshlet.vertexCount) {
-        const uint base = instance.vertexOverride != 0xFFFFFFFF ? instance.vertexOverride : mesh.vertexOffset;
-        const Vertex v = gVertices[base + gMeshletVertices[meshlet.vertexOffset + thread.x]];
+        const Vertex v = gVertices[mesh.vertexOffset + gMeshletVertices[meshlet.vertexOffset + thread.x]];
         const MeshVertex placed = placeVertex(v, instance, payload.instance);
         VertexOut o;
         o.position = mul(viewProjection, float4(placed.position, 1.0));

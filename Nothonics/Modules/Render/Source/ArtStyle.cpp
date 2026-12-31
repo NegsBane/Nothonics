@@ -4,7 +4,7 @@ namespace nt::render {
 
 namespace {
 
-constexpr const char* kNames[kArtStyles] = {"Realistic", "Anime"};
+constexpr const char* kNames[kArtStyles] = {"Realistic", "Anime", "PixelArt"};
 
 } // namespace
 

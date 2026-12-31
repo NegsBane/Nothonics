@@ -53,7 +53,9 @@ LodChoice selectLod(GpuInstance instance) {
     if (gFrame.lod.x <= 0.0 || choice.mesh.nextLod == 0xFFFFFFFF) return choice;
     const float scale = max(length(instance.world[0].xyz), max(length(instance.world[1].xyz), length(instance.world[2].xyz)));
     const float nearest = max(length(instance.sphere.xyz - gFrame.cameraPosition.xyz) - instance.sphere.w, 0.0);
-    const float allowed = (gFrame.lod.y != 0.0 ? nearest : 1.0) / (gFrame.lod.x * scale);
+    float allowed = (gFrame.lod.y != 0.0 ? nearest : 1.0) / (gFrame.lod.x * scale);
+    // Pixel art counts its large squares as pixels. A coarser crown has fewer leaves, which are missed at any size
+    if ((gFrame.flags & kFramePixelArt) != 0 && (gMaterials[instance.material].flags & kMaterialPlant) != 0) allowed *= 0.25;
     float band = gFrame.lod.z; // how much farther than where it first shows a level replaces the finer one completely
     for (uint i = 0; i < 16 && choice.mesh.nextLod != 0xFFFFFFFF; ++i) {
         const GpuMesh coarser = gMeshes[choice.mesh.nextLod];

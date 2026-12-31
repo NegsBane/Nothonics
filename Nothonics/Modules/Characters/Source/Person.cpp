@@ -59,6 +59,7 @@ void PersonKit::dress(ecs::World& world, ecs::Entity wearer) const {
         MeshRenderer shown;
         shown.mesh = extra.mesh;
         shown.materials = extra.materials;
+        shown.figure = true;
         ecs::setParent(world, world.create(LocalTransform{extra.offset}, JointAttachment{extra.joint, extra.offset}, move(shown)), wearer);
     }
 }

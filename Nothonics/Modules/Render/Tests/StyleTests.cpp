@@ -294,4 +294,84 @@ NT_TEST(RenderStyle, PlainAndSkin) {
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
 }
 
+// Pixel art: squares of one size and one color each, few colors, in every path, and nothing of it is left afterwards.
+NT_TEST(RenderStyle, PixelArtIsSquaresOfFewColors) {
+    Gpu gpu;
+    if (!gpu) return;
+    StyleStage s;
+    NT_REQUIRE(s.start(gpu.device, false));
+    Image before, first, again, other;
+    s.renderer.settings.taa = false;
+    NT_REQUIRE(s.draw(ArtStyle::Realistic, before, "style_pixel_before"));
+    s.renderer.settings.taa = true; // which this style leaves out
+    s.renderer.settings.pixel.rows = 90.0f; // of 360: squares of 4
+    constexpr u32 kSquare = 4;
+    const RenderPath paths[] = {RenderPath::Forward, RenderPath::Deferred};
+    for (const RenderPath path : paths) {
+        s.renderer.settings.path = path;
+        NT_REQUIRE(s.draw(ArtStyle::PixelArt, other, path == RenderPath::Forward ? "style_pixel" : "style_pixel_deferred"));
+        u32 uneven = 0;
+        Array<u32> colors;
+        for (u32 y = 0; y < other.height; ++y) {
+            for (u32 x = 0; x < other.width; ++x) {
+                const u8 *p = other.at(x, y), *corner = other.at(x / kSquare * kSquare, y / kSquare * kSquare);
+                uneven += p[0] != corner[0] || p[1] != corner[1] || p[2] != corner[2];
+                if (x % kSquare || y % kSquare) continue;
+                const u32 color = static_cast<u32>(p[0]) << 16 | static_cast<u32>(p[1]) << 8 | p[2];
+                bool known = false;
+                for (const u32 c : colors) known = known || c == color;
+                if (!known) colors.push(color);
+            }
+        }
+        NT_LOG_INFO("RenderTests", "Pixel art: %u colors, %u uneven pixels", colors.size(), uneven);
+        NT_EXPECT_EQ(uneven, 0u);
+        NT_EXPECT(colors.size() > 8u && colors.size() < 160u);
+        if (path == RenderPath::Forward) first = other;
+        else NT_EXPECT(pixelsApart(first, other, 0.1f) < 6000u); // some hundred squares
+    }
+    // The picture stands still while nothing moves
+    s.renderer.settings.path = RenderPath::Forward;
+    s.renderer.settings.pixel.drawn.clouds = 0.0f; // they drift
+    NT_REQUIRE(s.draw(ArtStyle::PixelArt, first, "style_pixel_still"));
+    NT_REQUIRE(s.draw(ArtStyle::PixelArt, again, "style_pixel_still_again", 7));
+    // (The light of lamps differs by a rounding from frame to frame, in all styles: a square just between two shades may tip)
+    NT_EXPECT(pixelsApart(first, again, 0.0f) < again.width * again.height / 200);
+    NT_EXPECT_EQ(pixelsApart(first, again, 0.1f), 0u);
+    NT_EXPECT_GOLDEN(again, "pixel_art");
+    s.renderer.settings.taa = false;
+    NT_REQUIRE(s.draw(ArtStyle::Realistic, other, "style_pixel_after"));
+    NT_EXPECT(pixelsApart(before, other, 0.02f) < 200u);
+    s.stop();
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
+}
+
+// The outline of a marked thing lies on the same squares, also where the picture is no whole number of them wide.
+NT_TEST(RenderStyle, PixelArtOutlinesInSquares) {
+    Gpu gpu;
+    if (!gpu) return;
+    StyleStage s;
+    NT_REQUIRE(s.start(gpu.device, false));
+    s.renderer.settings.pixel.rows = 50.0f;
+    constexpr u32 kSquare = 7;
+    s.t.scene.outlines[1] = {{0, 1, 0, 1}, 2.0f, 0.0f, 0.0f};
+    for (InstanceId i = 0; i < s.t.scene.instanceHighWater(); ++i) {
+        if (s.t.scene.instanceAlive(i) && s.t.scene.instanceMesh(i) == s.t.sphere) s.t.scene.setInstanceOutline(i, 1);
+    }
+    NT_REQUIRE(s.t.scene.outlinedInstances() > 0u);
+    Image image;
+    NT_REQUIRE(s.draw(ArtStyle::PixelArt, image, "style_pixel_outlines"));
+    u32 uneven = 0, green = 0;
+    for (u32 y = 0; y < image.height; ++y) {
+        for (u32 x = 0; x < image.width; ++x) {
+            const u8 *p = image.at(x, y), *corner = image.at(x / kSquare * kSquare, y / kSquare * kSquare);
+            uneven += p[0] != corner[0] || p[1] != corner[1] || p[2] != corner[2];
+            green += p[0] == 0 && p[1] == 255 && p[2] == 0;
+        }
+    }
+    NT_EXPECT_EQ(uneven, 0u);
+    NT_EXPECT(green > kSquare * kSquare * 20);
+    s.stop();
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
+}
+
 #endif

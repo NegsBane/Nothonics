@@ -552,6 +552,23 @@ NT_TEST(RenderMesh, PackVertices) {
     }
 }
 
+// A rope is marked, for PixelArt to keep it a square wide; a cube and a plate are not.
+NT_TEST(RenderMesh, RodsAreFound) {
+    const auto box = [](nt::Vec3 size) {
+        geometry::Mesh mesh = geometry::makeCube().toMesh(0.6f);
+        for (nt::Vec3& p : mesh.positions) p = nt::Vec3{p.x * size.x, p.y * size.y, p.z * size.z};
+        nt::Array<nt::render::Vertex> vertices;
+        nt::render::packVertices(mesh, vertices);
+        nt::u32 marked = 0;
+        for (const nt::render::Vertex& v : vertices) marked += (v.tint & nt::render::kRodVertex) != 0 ? 1 : 0;
+        return marked == vertices.size() ? 1 : marked == 0 ? 0 : -1;
+    };
+    NT_EXPECT_EQ(box({0.02f, 3.0f, 0.02f}), 1);
+    NT_EXPECT_EQ(box({0.05f, 3.0f, 0.01f}), 1); // a flat bar
+    NT_EXPECT_EQ(box({1.0f, 1.0f, 1.0f}), 0);
+    NT_EXPECT_EQ(box({2.0f, 3.0f, 0.02f}), 0);
+}
+
 #if NT_ENABLE_SHADER_RELOAD
 // Every shader of a renderer with everything on is replaced (by the same): vertex, mesh, compute and ray tracing pipelines.
 NT_TEST(Renderer, AllShadersReload) {

@@ -46,6 +46,25 @@ struct MeshVertex {
 void materialVertex(inout float3 position, inout float3 normal, inout float4 tangent, float2 uv, float time, GpuMaterial material);
 #endif
 
+// Squares (PixelArt): what is long and thin is drawn a square wide where it would be less, so that ropes and bars stay lines
+// instead of dots. What is much thinner than that is left out: a line of a square would be far too heavy for it.
+void widenRod(Vertex v, GpuInstance instance, inout MeshVertex out) {
+    const float3 direction = transformVector(instance.world, rodDirection(v));
+    const float scale = max(length(direction), 1e-6), radius = v.lightmapUv.y * scale;
+    const float each = 2.0 / (abs(gFrame.projection[1][1]) * gFrame.viewport.y); // meters of a square, at distance 1
+    const bool perspective = gFrame.lod.y != 0.0;
+    // (Asked for the whole thing, or a rope would end in the middle)
+    const float middle = perspective ? length(instance.sphere.xyz - gFrame.cameraPosition.xyz) : 1.0;
+    if (middle * each > rodEnd(v) * scale) {
+        out.position = out.previousPosition = instance.sphere.xyz; // triangles without a surface
+        return;
+    }
+    const float away = perspective ? max(-mul(gFrame.view, float4(out.position, 1.0)).z, 0.0) : 1.0;
+    const float3 move = direction / scale * max(0.68 * away * each - radius, 0.0);
+    out.position += move;
+    out.previousPosition += move;
+}
+
 // Applies the instance's transforms and the material's vertex function.
 MeshVertex placeVertex(Vertex v, GpuInstance instance, uint drawInstance) {
     MeshVertex out;
@@ -58,6 +77,17 @@ MeshVertex placeVertex(Vertex v, GpuInstance instance, uint drawInstance) {
     out.lightmapUv = v.lightmapUv * instance.baked[0].xy + instance.baked[0].zw; // means nothing without a lightmap
     out.material = instance.material | (drawInstance & ~kInstanceMask);
     out.color = vertexColor(v);
+    if ((gFrame.flags & kFramePixelArt) != 0 && instance.figure != 0) {
+        // Bones, legs and fingers that are narrower than a square would break into dots: a small figure is a little fuller
+        const float square = pixelSize(max(-mul(gFrame.view, float4(out.position, 1.0)).z, 0.0));
+        // (An eye even more: from afar two dark squares are what makes a face)
+        const uint drawn = gMaterials[instance.material].flags >> 5 & 7;
+        const float much = drawn == kDrawnEye ? 0.3 + 0.25 * eyesClose(square) : 0.3;
+        float3 fuller = out.normal * min(much * square, 0.03);
+        // Clothes come a little closer than the skin under them, of which single squares would show through
+        if (drawn != kDrawnSkin && drawn != kDrawnEye) fuller += normalize(gFrame.cameraPosition.xyz - out.position) * min(0.4 * square * smallness(square), 0.03);
+        out.position += fuller, out.previousPosition += fuller;
+    } else if ((gFrame.flags & kFramePixelArt) != 0 && isRod(v)) widenRod(v, instance, out);
 #if NT_MATERIAL_VERTEX
     const GpuMaterial m = gMaterials[instance.material];
     float3 previousNormal = out.normal;
@@ -71,8 +101,7 @@ MeshVertex placeVertex(Vertex v, GpuInstance instance, uint drawInstance) {
 MeshVertex fetchVertex(uint vertexIndex, uint drawInstance) {
     const GpuInstance instance = gInstances[drawInstance & kInstanceMask];
     const GpuMesh mesh = gMeshes[instance.mesh];
-    const uint base = instance.vertexOverride != 0xFFFFFFFF ? instance.vertexOverride : mesh.vertexOffset;
-    return placeVertex(gVertices[base + vertexIndex], instance, drawInstance);
+    return placeVertex(gVertices[mesh.vertexOffset + vertexIndex], instance, drawInstance);
 }
 
 [shader("vertex")]
@@ -139,6 +168,24 @@ bool tufted(GpuMaterial m) {
 // Whether the art style draws the material as leaves of a crown (crowned).
 bool leafy(GpuMaterial m) { return (gFrame.flags & kFrameAnime) != 0 && (m.flags & kMaterialPlant) != 0; }
 
+// Pixel art: how many meters a square is wide at a place.
+float squareSize(float3 at) {
+    return 2.0 / (abs(gFrame.projection[1][1]) * gFrame.viewport.y) * (gFrame.lod.y != 0.0 ? length(at - gFrame.cameraPosition.xyz) : 1.0);
+}
+
+// The shape of its leaves.
+float leafAlpha(GpuMaterial m, float2 uv, UvGradients g, float size, float alpha) {
+    return (gFrame.flags & kFramePixelArt) != 0 ? leafClumps(m.baseColorTexture, uv, g, size, alpha) : fullLeaves(m.baseColorTexture, uv, g, size, alpha);
+}
+
+// Pixel art: whether it is of somebody, whose shape has to read at any size: what bones move, and skin, eyes, hair and fur.
+bool ofFigure(VertexOut input, GpuMaterial m) {
+    if ((gFrame.flags & kFramePixelArt) == 0) return false;
+    if (gInstances[input.instance].figure != 0) return true;
+    const uint drawn = drawnAs(m);
+    return !leafy(m) && (drawn == kDrawnSkin || drawn == kDrawnEye || drawn == kDrawnHair || tufted(m));
+}
+
 // How many meters the material's picture is large on the surface. Takes derivatives.
 float pictureSize(float3 world, UvGradients g) {
     return (length(ddx(world)) + length(ddy(world))) / max(length(g.dx) + length(g.dy), 1e-7);
@@ -155,7 +202,7 @@ float materialAlpha(GpuMaterial m, float2 uv, float3 world) {
             alpha *= lockAlpha(m, scaled, g);
         } else {
             float holes = sampleColor(m.baseColorTexture, scaled, g).a;
-            if (leafy(m)) holes = fullLeaves(m.baseColorTexture, scaled, g, size, holes);
+            if (leafy(m)) holes = leafAlpha(m, scaled, g, size, holes);
             alpha *= holes;
         }
     }
@@ -182,9 +229,11 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
     const UvGradients g = uvGradients(uv);
     const float3 geometricNormal = normalize(input.normal);
     const float size = pictureSize(input.world, g);
+    const float3 face = cross(ddx(input.world), ddy(input.world));
     const float3 dndx = ddx(geometricNormal), dndy = ddy(geometricNormal);
     Surface s;
     s.skin = drawnAs(materialOf(input)) == kDrawnSkin;
+    s.figure = 0.0;
     s.position = input.world;
     s.view = normalize(gFrame.cameraPosition.xyz - input.world);
     float4 base = m.baseColor;
@@ -194,17 +243,27 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
         else if (drawn == kDrawnPlain) texel.rgb = plainColor(m.baseColorTexture, uv, texel.rgb);
         else if (drawn == kDrawnEye) texel.rgb = float3(1.0);
         else if (tufted(m)) texel.a = (m.flags & kMaterialAlphaTest) != 0 && drawn == kDrawnHair ? lockAlpha(m, uv, g) : texel.a;
-        else if (leafy(m)) texel.a = fullLeaves(m.baseColorTexture, uv, g, size, texel.a);
+        else if (leafy(m)) texel.a = leafAlpha(m, uv, g, size, texel.a);
         else if ((gFrame.flags & kFrameAnime) != 0 && (m.flags & kMaterialAlphaTest) == 0) {
             if ((m.flags & kMaterialGround) != 0) texel.rgb = paintedGround(m.baseColorTexture, uv, g, input.world.xz, texel.rgb);
+            else if (m.uvScale < 0.9 && (gFrame.flags & kFramePixelArt) != 0) texel.rgb = pixelWall(m.baseColorTexture, m.metalRoughTexture, uv, g, smoothstep(0.86, 0.94, geometricNormal.y), texel.rgb);
             else if (m.uvScale < 0.9) texel.rgb = paintedWall(m.baseColorTexture, uv, g, smoothstep(0.86, 0.94, geometricNormal.y), texel.rgb); // more than a meter of it: masonry
             else texel.rgb = paintedColor(m.baseColorTexture, uv, g, texel.rgb);
         }
         base *= texel;
     }
     s.albedo = base.rgb * input.color;
-    if (drawn == kDrawnEye) s.albedo = drawnEye(base.rgb, uv, g, input.color.r);
+    if (drawn == kDrawnEye) {
+        s.albedo = drawnEye(base.rgb, uv, g, input.color.r);
+        const float square = pixelSize(-mul(gFrame.view, float4(input.world, 1.0)).z);
+        if ((gFrame.flags & kFramePixelArt) != 0) s.albedo = lerp(s.albedo, distantEye(base.rgb), gInstances[input.instance].figure != 0 ? eyesClose(square) : smallness(square));
+    }
     s.alpha = base.a;
+    if ((gFrame.flags & kFramePixelArt) != 0 && leafy(m)) {
+        // Blades and leaves of a small plant that are seen from the side would be single squares
+        const float4 ball = gInstances[input.instance].sphere;
+        if (ball.w < squareSize(ball.xyz) * 14.0 && abs(dot(face, s.view)) < 0.4 * length(face)) s.alpha = 0.0;
+    }
     s.metallic = m.metallic;
     s.roughness = m.roughness;
     s.occlusion = 1.0;
@@ -224,6 +283,7 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
         s.occlusion = lerp(1.0, mr.r, m.occlusionStrength);
         if ((gFrame.flags & kFrameAnime) != 0 && (m.flags & (kMaterialGround | kMaterialPlant)) != 0) s.occlusion = 1.0; // the shade between blades: dots
         if ((gFrame.flags & kFrameAnime) != 0 && m.uvScale < 0.9) s.occlusion = lerp(s.occlusion, 1.0, smoothstep(0.86, 0.94, geometricNormal.y)); // no dark lines between paving stones
+        if ((gFrame.flags & kFramePixelArt) != 0 && m.uvScale < 0.9) s.occlusion = 1.0; // pixelWall has the joints
         s.roughness *= mr.g;
         s.metallic *= mr.b;
     }
@@ -244,6 +304,8 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
         tn.z = sqrt(saturate(1.0 - dot(tn.xy, tn.xy))); // BC5 stores only x and y
         tn.xy *= simple ? 1.0 : m.normalScale * (broad ? animeBumps() : 1.0);
         if (drawn != 0 && !simple) tn = float3(0.0, 0.0, 1.0); // shapes alone make these
+        // Ground is flat, where bumps would be dots, and so are walls: light ends in clean rings on them
+        if ((gFrame.flags & kFramePixelArt) != 0 && ((m.flags & kMaterialGround) != 0 || m.uvScale < 0.9)) tn = float3(0.0, 0.0, 1.0);
         n = normalize(tn.x * t + tn.y * b + tn.z * n);
     }
     s.normal = n;
@@ -272,9 +334,14 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
 void combed(inout Surface s, VertexOut input) {
     const GpuMaterial m = materialOf(input);
     const float2 uv = input.uv * m.uvScale;
-    const UvGradients g = uvGradients(uv);
+    UvGradients g = uvGradients(uv);
     const uint drawn = drawnAs(m);
     const float3 L = gFrame.sunDirection.xyz;
+    if ((gFrame.flags & kFramePixelArt) != 0) {
+        // Tufts and folds of less than a few squares are noise: on a small figure they run together
+        const float broad = 1.0 + 2.0 * smallness(pixelSize(-mul(gFrame.view, float4(input.world, 1.0)).z));
+        g.dx *= broad, g.dy *= broad;
+    }
     if (drawn == kDrawnPlain) {
         if (m.tuftTexture != kNoTexture) {
             const float2 fold = sampleData(m.tuftTexture, uv, g).rg;
@@ -302,13 +369,57 @@ void combed(inout Surface s, VertexOut input) {
     if (t.bare > 0.0) s.normal = normalize(s.normal + gFrame.sunDirection.xyz * (dot(s.normal, gFrame.sunDirection.xyz) > t.bare ? 0.46 - t.bare : -0.24));
 }
 
+// Leaves in pixel art: a crown is a heap of round clumps, each light above and dark below, as large as a few squares at least.
+void clumped(inout Surface s, float4 ball) {
+    const bool low = ball.w < 2.0; // small plants are lit more as the ground they stand on
+    const float square = squareSize(ball.xyz);
+    const float wide = exp2(round(log2(max(ball.w * 0.34, square * 7.0)))); // in steps: it would swim if it changed all the time
+    const float3 plain = s.albedo;
+    float3 from = s.position - ball.xyz;
+    // Leaves lie one behind the other, and the wind moves them: clumps are painted mostly onto the round outside of the crown, where
+    // the eye meets it, and stay whole and still
+    if (gFrame.lod.y != 0.0) {
+        const float3 eye = gFrame.cameraPosition.xyz - ball.xyz, along = -s.view;
+        const float3 aside = eye - along * dot(eye, along);
+        const float outside = 0.85 * ball.w;
+        if (dot(eye, eye) > ball.w * ball.w) from = lerp(from, aside - along * sqrt(max(outside * outside - dot(aside, aside), 0.0)), low ? 0.5 : 0.8);
+    }
+    const float3 p = from / wide;
+    const float3 cell = floor(p);
+    float nearest = 1e3;
+    float3 away = float3(0.0, 1.0, 0.0);
+    for (int i = 0; i < 27; ++i) {
+        const float3 c = cell + float3(float(i % 3 - 1), float(i / 3 % 3 - 1), float(i / 9 - 1));
+        const uint h = hash(uint(int(c.x)) * 7919u + uint(int(c.y)) * 104729u + uint(int(c.z)) * 1299709u);
+        const float3 middle = c + 0.15 + 0.7 * float3(random01(h), random01(h * 31u + 7u), random01(h * 57u + 13u));
+        const float3 d = p - middle;
+        if (dot(d, d) < nearest) nearest = dot(d, d), away = d;
+    }
+    s.normal = normalize(normalize(away + 1e-4) * 0.8 + from / max(ball.w, 0.01) * 0.9 + float3(0.0, low ? 0.3 : 0.15, 0.0));
+    const float under = low ? 0.25 : 0.30;
+    s.albedo *= 1.0 - under + under * toneEdge(s.normal.y, -0.20, 0.01) + 0.16 * toneEdge(s.normal.y, 0.55, 0.01);
+    // What is only a few squares large has one tone, as the ground it stands on
+    if (ball.w < square * 4.5) s.normal = float3(0.0, 1.0, 0.0), s.albedo = plain;
+    // Shadows of a crown on itself would be crumbs: the light is asked for where it enters the crown
+    const float3 L = gFrame.sunDirection.xyz;
+    const float3 inside = s.position - ball.xyz;
+    const float b = dot(inside, L);
+    s.position += L * max(sqrt(max(b * b - dot(inside, inside) + ball.w * ball.w, 0.0)) - b, 0.0);
+}
+
 // Leaves in the art style Anime: the color of the crown, and a normal that lets light and shadow end in leaves.
 void crowned(inout Surface s, VertexOut input) {
     const GpuMaterial m = materialOf(input);
     const float2 uv = input.uv * m.uvScale;
     const UvGradients g = uvGradients(uv);
+    const float size = pictureSize(input.world, g);
     if (!leafy(m) || m.baseColorTexture == kNoTexture) return;
     const float3 tint = m.baseColor.rgb * input.color;
+    if ((gFrame.flags & kFramePixelArt) != 0) {
+        s.albedo = leafColor(m.baseColorTexture, uv, g, size, s.albedo / max(tint, 1e-4)) * tint;
+        clumped(s, gInstances[input.instance].sphere);
+        return;
+    }
     const Leaves l = paintedLeaves(m.baseColorTexture, uv, g, s.albedo / max(tint, 1e-4));
     s.albedo = l.color * tint;
     // Clumps: each looks a little to a side of its own. Those of a bush are smaller than those of a tree
@@ -317,6 +428,23 @@ void crowned(inout Surface s, VertexOut input) {
     s.normal = normalize(s.normal + clump * 1.9 + gFrame.sunDirection.xyz * l.chance * 0.3);
     // A crown does not throw shadows on itself, leaf by leaf: what stands in the light is asked for above it
     s.position += gFrame.sunDirection.xyz * 1.2;
+}
+
+// Pixel art: people and creatures. Dark clothes and dark fur are laid down lighter than they are, so that folds and limbs show
+// in them, and the more the smaller the figure is: it reads by its patches of color alone.
+void figured(inout Surface s, VertexOut input) {
+    const GpuMaterial m = materialOf(input);
+    if (!ofFigure(input, m)) return;
+    const uint drawn = drawnAs(m);
+    const float small = smallness(pixelSize(-mul(gFrame.view, float4(input.world, 1.0)).z));
+    const float light = max(luminance(s.albedo), 1e-4);
+    const float black = 1.0 - smoothstep(0.03, 0.07, luminance(m.baseColor.rgb)); // a coat that is nearly
+    s.figure = drawn == kDrawnSkin ? 0.3 : drawn == kDrawnHair || !tufted(m) ? 0.6 : 0.6 * black;
+    s.figure = max(s.figure, small);
+    if (drawn == kDrawnEye) return;
+    // (Bark and black cloth even more: under about a hundredth all of it is one black)
+    const float lift = light < 0.015 ? 0.034 * pow(light / 0.015, 0.4) / light : max(pow(light / 0.14, -0.36), 1.0);
+    s.albedo *= lerp(1.0, lift, s.figure);
 }
 
 float2 motionVector(VertexOut input) {
@@ -362,7 +490,12 @@ float4 depthNormalFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) :
     // (255 stands for leaves, which have lines only around the whole crown: Ink.slang; one ground ends at another without any,
     // 0; all of somebody's skin is one, and all of the hair)
     const uint drawn = drawnAs(m);
-    const uint number = leafy(m) ? 255 : (m.flags & kMaterialGround) != 0 ? 0 : drawn == kDrawnSkin || drawn == kDrawnHair ? drawn : hash(input.material & kInstanceMask) % 250 + 5;
+    uint number = leafy(m) ? 255 : (m.flags & kMaterialGround) != 0 ? 0 : drawn == kDrawnSkin || drawn == kDrawnHair ? drawn : hash(input.material & kInstanceMask) % 250 + 5;
+    const bool figure = ofFigure(input, m);
+    if (figure && number == 255) number = 5 + hash(input.material & kInstanceMask) % 250; // of a tree that walks
+    if ((gFrame.flags & kFramePixelArt) != 0 && number > 4 && number < 255) {
+        number = drawn == kDrawnEye ? kDrawnEye : figure ? 5 + number % (kFigureNumbers - 5) : kFigureNumbers + number % (255 - kFigureNumbers);
+    }
     const float last = (gFrame.flags & kFrameAnime) != 0 ? float(number) / 255.0 : s.metallic;
     return float4(encodeOctahedral(s.normal), s.roughness, last);
 }
@@ -377,6 +510,7 @@ ForwardOut forwardFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
     Surface s = materialSurface(input, frontFacing);
     combed(s, input);
     crowned(s, input);
+    figured(s, input);
     const GpuMaterial m = materialOf(input);
     const bool gone = hidden(input) || cutOut(m, s.alpha);
     if (gone) discard;
@@ -412,12 +546,13 @@ GBufferOut gbufferFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
     Surface s = materialSurface(input, frontFacing);
     combed(s, input);
     crowned(s, input);
+    figured(s, input);
     const GpuMaterial m = materialOf(input);
     if (hidden(input) || cutOut(m, s.alpha)) discard;
     GBufferOut out;
     out.albedo = float4(s.albedo, s.occlusion);
     out.normal = encodeOctahedral(s.normal);
-    out.material = float4(s.roughness, s.metallic, (m.flags & kMaterialUnlit) != 0 ? 1.0 : s.skin ? 0.25 : 0.0, s.baked.a);
+    out.material = float4(s.roughness, s.metallic, (m.flags & kMaterialUnlit) != 0 ? 1.0 : (s.skin ? 0.25 : 0.0) + 0.2 * s.figure, s.baked.a);
     out.emissive = float4(s.emissive + bakedColor(s), 0.0);
     out.motion = motionVector(input);
     return out;
@@ -458,12 +593,13 @@ TiledGBufferOut tiledGbufferFragment(VertexOut input, bool frontFacing : SV_IsFr
     Surface s = materialSurface(input, frontFacing);
     combed(s, input);
     crowned(s, input);
+    figured(s, input);
     const GpuMaterial m = materialOf(input);
     if (hidden(input) || cutOut(m, s.alpha)) discard;
     TiledGBufferOut out;
     out.albedo = float4(s.albedo, s.occlusion);
     out.normal = encodeOctahedral(s.normal);
-    out.material = float4(s.roughness, s.metallic, (m.flags & kMaterialUnlit) != 0 ? 1.0 : s.skin ? 0.25 : 0.0, s.baked.a);
+    out.material = float4(s.roughness, s.metallic, (m.flags & kMaterialUnlit) != 0 ? 1.0 : (s.skin ? 0.25 : 0.0) + 0.2 * s.figure, s.baked.a);
     out.linearDepth = -mul(gFrame.view, float4(input.world, 1.0)).z;
     out.hdr = float4(s.emissive + bakedColor(s), 1.0);
     out.motion = motionVector(input);

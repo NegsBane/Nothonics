@@ -5,7 +5,15 @@
 #include "Render/Anime.slang"
 
 // `plain`: the picture as it is, at uv.
-float3 paintedColor(uint texture, float2 uv, UvGradients g, float3 plain) { return paintedColor(texture, uv, g, plain, animeBrush()); }
+float3 paintedColor(uint texture, float2 uv, UvGradients g, float3 plain) {
+    const float3 laid = paintedColor(texture, uv, g, plain, animeBrush());
+    if ((gFrame.flags & kFramePixelArt) == 0) return laid;
+    // In squares, grain and marks that have no room are left out: the average of three squares is there instead
+    const float covers = max(length(g.dx), length(g.dy));
+    UvGradients calm;
+    calm.dx = float2(covers * 3.0, 0.0), calm.dy = float2(0.0, covers * 3.0);
+    return lerp(laid, sampleColor(texture, uv, calm).rgb, smoothstep(0.018, 0.036, covers) * animeSimplify());
+}
 float3 paintedColor(uint texture, float2 uv, UvGradients g, float3 plain, float brush) {
     // How far apart the samples are: a part of the picture, but never less than what a pixel covers
     const float covers = max(length(g.dx), length(g.dy));
@@ -70,6 +78,52 @@ float3 paintedWall(uint texture, float2 uv, UvGradients g, float floor, float3 p
     return color * lerp(1.0, clamp(pow(l / 0.22, -0.35), 1.0, 1.7), animeSimplify());
 }
 
+// The same in squares: each stone, tile or plank is one flat color of three, with a dark joint around it. The picture of the
+// dark places (`shade`: its red) knows where they are. Where stones have no room any more, there are fewer and larger ones, as
+// one draws a wall that is farther away: twice as large, four times, and then a calm color. Between two sizes both are
+// weak, so that one comes out of the other.
+float3 pixelWall(uint texture, uint shade, float2 uv, UvGradients g, float floor, float3 plain) {
+    const float covers = max(length(g.dx), length(g.dy));
+    const float least = lerp(5.5, 8.0, floor); // squares that a stone needs at least; it is about 0.11 of the picture wide
+    const float larger = clamp(ceil(log2(least * covers / 0.11)), 0.0, 2.0);
+    const float size = exp2(-larger), room = 0.11 / (covers * size);
+    const float begins = smoothstep(least, least * 1.1, room), ends = larger > 0.0 ? 1.0 - smoothstep(least * 1.85, least * 2.0, room) : 1.0;
+    const float clear = (larger > 1.5 ? begins : lerp(0.4, 1.0, begins)) * lerp(0.4, 1.0, ends) * (1.0 - 0.3 * larger);
+    const float2 at = uv * size;
+    UvGradients near, far, fine;
+    near.dx = g.dx * size, near.dy = g.dy * size;
+    far.dx = float2(1.0, 0.0), far.dy = float2(0.0, 1.0); // all of it
+    const float3 around = sampleColor(texture, at, far).rgb;
+    const float bright = max(luminance(around), 1e-4);
+
+    const float3 stone = paintedColor(texture, at, near, plain, animeBrush() * 2.0);
+    const float differs = log2(max(luminance(stone), 1e-4) / bright);
+    const float tone = toneEdge(differs, 0.20, 0.02) - toneEdge(-differs, 0.26, 0.02);
+    const float3 hue = lerp(around / bright, stone / max(luminance(stone), 1e-4), 0.5 * clear * abs(tone));
+    float3 color = hue * bright * exp2(0.30 * tone * clear * lerp(1.0, 0.6, floor));
+
+    // Farther away than that: a few flat marks, six to twelve squares apart
+    const float scale = log2(covers * 6.0), along = frac(scale);
+    const float mark = drawnChance(uv * float2(1.0, 2.2) * exp2(-ceil(scale)) + 71.0);
+    color *= 1.0 - 0.13 * toneEdge(mark, 0.70, 0.02) * (larger > 1.5 ? 1.0 - smoothstep(least * 0.9, least, room) : 0.0) * smoothstep(0.0, 0.12, along) * (1.0 - smoothstep(0.88, 1.0, along));
+
+    if (shade != kNoTexture) {
+        const float line = max(covers * size * 0.5, 1.0 / 100.0);
+        fine.dx = float2(line, 0.0), fine.dy = float2(0.0, line);
+        const float usual = max(sampleData(shade, at, far).r, 0.05);
+        const float deep = 1.0 - sampleData(shade, at, fine).r / usual;
+        // A joint goes on on both sides, one square and a half away; what does not would be a dark dot
+        const float2 ways[4] = {float2(1.0, 0.0), float2(0.0, 1.0), float2(0.7, 0.7), float2(0.7, -0.7)};
+        float goesOn = 0.0;
+        for (uint i = 0; i < 4; ++i) {
+            const float2 side = ways[i] * max(covers * size, line) * 1.5;
+            goesOn = max(goesOn, 1.0 - max(sampleData(shade, at + side, fine).r, sampleData(shade, at - side, fine).r) / usual);
+        }
+        color *= 1.0 - toneEdge(deep, 0.10, 0.02) * smoothstep(0.04, 0.07, goesOn) * clear * lerp(0.52, 0.28, floor);
+    }
+    return lerp(plain, color * clamp(pow(bright / 0.22, -0.35), 1.0, 1.7), animeSimplify());
+}
+
 // Normal maps: only the larger bumps. The finest ones would fray the borders between light and shadow.
 UvGradients paintedBumps(UvGradients g) {
     const float apart = max(animeBrush() / 90.0, max(length(g.dx), length(g.dy)));
@@ -79,20 +133,30 @@ UvGradients paintedBumps(UvGradients g) {
 }
 
 // --- Ground ------------------------------------------------------------------------------------------------------------
+// Pixel art: where the patches of paintedGround lie. It shows few squares of each repeat of the picture, and one sees it repeat:
+// farther away chance alone makes the patches, and larger ones.
+float groundPlace(float differs, float2 world, float covers) {
+    const float near = 1.0 - smoothstep(0.012, 0.045, covers), middle = 1.0 - smoothstep(0.05, 0.15, covers);
+    return clamp(differs * 0.7, -0.25, 0.25) * near + (0.4 + 0.2 * near) * middle * (drawnChance(world * 1.7 + 31.0) - 0.5) + 1.3 * (drawnChance(world * 0.45) - 0.5)
+         + (1.0 - near) * 0.9 * (drawnChance(world * 0.13 + 5.0) - 0.5);
+}
+
 // Grass, earth and sand are laid down broadly: patches of a lighter and a darker tone, whose borders follow the picture. Where
 // they lie is chance in the world, so that a picture that repeats does not show it. Far away it is one calm color.
 float3 paintedGround(uint texture, float2 uv, UvGradients g, float2 world, float3 plain) {
     const float covers = max(length(g.dx), length(g.dy));
-    const float wide = max(1.0 / 4.0, covers), some = max(1.0 / 30.0, covers);
+    // (Pixel art shows some twenty squares of each repeat: even a soft picture would be seen to repeat, so it asks for one color)
+    const float wide = (gFrame.flags & kFramePixelArt) != 0 ? 1.0 : max(1.0 / 4.0, covers), some = max(1.0 / 30.0, covers);
     UvGradients far, near;
     far.dx = float2(wide, 0.0), far.dy = float2(0.0, wide);
     near.dx = float2(some, 0.0), near.dy = float2(0.0, some);
     const float3 around = sampleColor(texture, uv, far).rgb, here = sampleColor(texture, uv, near).rgb;
     const float differs = log2(max(luminance(here), 1e-4) / max(luminance(around), 1e-4));
-    const float place = clamp(differs * 1.3, -0.5, 0.5) + 1.5 * (drawnChance(world * 0.45) - 0.5) + 0.6 * (drawnChance(world * 1.7 + 31.0) - 0.5);
+    float place = clamp(differs * 1.3, -0.5, 0.5) + 1.5 * (drawnChance(world * 0.45) - 0.5) + 0.6 * (drawnChance(world * 1.7 + 31.0) - 0.5);
+    if ((gFrame.flags & kFramePixelArt) != 0) place = groundPlace(differs, world, covers);
     const float edge = 0.03 + covers * 2.0;
     const float tone = smoothstep(0.42 - edge, 0.42 + edge, place) - smoothstep(0.38 - edge, 0.38 + edge, -place);
-    const float3 color = lerp(around, here, 0.35 * (1.0 - smoothstep(0.02, 0.15, covers)));
+    const float3 color = lerp(around, here, 0.35 * (1.0 - smoothstep(0.02, (gFrame.flags & kFramePixelArt) != 0 ? 0.05 : 0.15, covers)));
     return lerp(plain, color * (1.0 + 0.13 * tone * (1.0 - smoothstep(0.02, 0.2, covers))), animeSimplify());
 }
 
@@ -109,10 +173,42 @@ float fullLeaves(uint texture, float2 uv, UvGradients g, float size, float alpha
     return max(alpha, sampleColor(texture, uv, wide).a * 1.3 * smoothstep(1.2, 1.9, size));
 }
 
+// The same for pixel art: how much is leaves around here, over the cut of a half where the picture has clumps of them. A square is
+// larger than a leaf; asked one by one, most squares of a branch would be holes. Near by, where a leaf has a few squares, it
+// keeps its shape.
+float leafClumps(uint texture, float2 uv, UvGradients g, float size, float alpha) {
+    const float covers = max(length(g.dx), length(g.dy));
+    const float near = alpha * (1.0 - smoothstep(0.012, 0.022, covers));
+    UvGradients wide;
+    if (size < 1.5) {
+        // Grass, flowers and small plants stand on the lower side of their picture: gaps are closed only from blade to blade
+        const float some = max(covers * 0.8, 1.0 / 256.0), beside = max(covers * 0.9, 1.0 / 128.0);
+        wide.dx = float2(some, 0.0), wide.dy = float2(0.0, some);
+        const float three = 0.4 * sampleColor(texture, uv, wide).a + 0.3 * sampleColor(texture, uv + float2(beside, 0.0), wide).a + 0.3 * sampleColor(texture, uv - float2(beside, 0.0), wide).a;
+        return max(three * 0.5 / lerp(0.36, 0.14, saturate(covers * 12.0)), near);
+    }
+    const float apart = max(min(0.07 / size, 1.0 / 60.0), covers * 1.2);
+    wide.dx = float2(apart, 0.0), wide.dy = float2(0.0, apart);
+    return max(sampleColor(texture, uv, wide).a * 0.5 / lerp(0.40, 0.15, saturate(covers * 9.0)), near);
+}
+
 struct Leaves {
     float3 color;
     float chance; // -1 to 1, about the same all over a leaf
 };
+
+// Pixel art: all leaves of a crown have one green, and light alone makes others of it. Flowers and fruit are dots of their color.
+// `size`: how many meters the picture is large; a picture of many meters shows many plants.
+float3 leafColor(uint texture, float2 uv, UvGradients g, float size, float3 plain) {
+    const float covers = max(length(g.dx), length(g.dy));
+    const float wide = max(size > 20.0 ? 1.0 / 16.0 : 1.0 / 3.0, covers * 4.0), spot = max(1.0 / 60.0, covers);
+    UvGradients far, some;
+    far.dx = float2(wide, 0.0), far.dy = float2(0.0, wide);
+    some.dx = float2(spot, 0.0), some.dy = float2(0.0, spot);
+    const float3 around = sampleColor(texture, uv, far).rgb, here = sampleColor(texture, uv, some).rgb;
+    const float3 a = around / max(luminance(around), 1e-4), h = here / max(luminance(here), 1e-4);
+    return lerp(plain, lerp(around, saturateColor(here, 1.3) * 1.15, smoothstep(0.40, 0.55, length(a - h))), animeSimplify());
+}
 
 Leaves paintedLeaves(uint texture, float2 uv, UvGradients g, float3 plain) {
     const float covers = max(length(g.dx), length(g.dy));
@@ -205,6 +301,12 @@ float3 drawnSkin(uint texture, uint features, float2 uv, UvGradients g, float3 p
         color *= lerp(float3(1.0), float3(0.20, 0.10, 0.08), smoothstep(0.5 - 0.75 * pixel, 0.5 + 0.3 * pixel, f.r));
     }
     return lerp(plain, color, animeSimplify());
+}
+
+// Pixel art: an eye that is a square or two is all dark, or what glows in it.
+float3 distantEye(float3 tint) {
+    const float white = smoothstep(0.75, 0.95, min(tint.r, min(tint.g, tint.b)));
+    return lerp(tint * lerp(0.25, 1.0, smoothstep(0.2, 0.5, max(tint.r, max(tint.g, tint.b)))), float3(0.035, 0.018, 0.015), white);
 }
 
 // An eye: white, iris and pupil, each of one or two tones, and a spark. `shade`: how dark the lid makes it.

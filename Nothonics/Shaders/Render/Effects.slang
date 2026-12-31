@@ -186,7 +186,7 @@ void injectFog(uint3 id : SV_DispatchThreadID) {
     const float density = gFrame.fog.x * exp(-gFrame.fog.y * max(world.y - gFrame.fog.z, 0.0));
     const float3 V = normalize(world - gFrame.cameraPosition.xyz);
     Surface s;
-    s.skin = false;
+    s.skin = false, s.figure = 0.0;
     s.position = world;
     s.normal = -V;
     s.view = -V;
@@ -257,7 +257,12 @@ float4 applyFogFragment(FogOut input) : SV_Target {
     const float depth = gDepth.Load(int3(int2(input.position.xy), 0));
     const float z = depth <= 0.0 ? kFogFar : min(linearDepth(depth, gFrame.inverseProjection), kFogFar);
     const float slice = clamp(froxelSlice(z) / float(kFroxels.z), 0.0, 1.0);
-    const float4 fog = gFroxelIn.SampleLevel(gLinearClamp, float3(input.uv, slice), 0);
+    float4 fog = gFroxelIn.SampleLevel(gLinearClamp, float3(input.uv, slice), 0);
+    if ((gFrame.flags & kFramePixelArt) != 0 && depth <= 0.0) {
+        // Before the sky the haze is one color all around: brighter towards the sun, few colors would draw borders right across it
+        const float g = gFrame.fogColor.w, phase = (1.0 - g * g) / (4.0 * kPi * pow(1.0 + g * g - 0.4 * g, 1.5));
+        fog.rgb = (gFrame.fogColor.rgb + gFrame.sunColor.rgb * gFrame.sunDirection.w * phase) * (1.0 - fog.a);
+    }
     return float4(fog.rgb, fog.a);
 }
 

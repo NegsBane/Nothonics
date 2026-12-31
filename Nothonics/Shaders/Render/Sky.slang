@@ -306,7 +306,7 @@ SkyTargets skyFragment(SkyOut input) {
     float3 seen = direction;
     if (!hasSkybox() && gAtmosphere.skyboxTint.w < 0.5) seen = normalize(float3(seen.x, max(seen.y, 0.004), seen.z));
     const bool painted = (gFrame.flags & kFrameAnime) != 0 && gFrame.anime[4].w > 0.0 && !hasSkybox();
-    out.color = float4(painted ? animeSky(direction, gAtmosphere.skyboxTint.w >= 0.5) : skyRadiance(seen, true), 1.0);
+    out.color = float4(painted ? animeSky(direction, gAtmosphere.skyboxTint.w >= 0.5, floor(input.position.xy)) : skyRadiance(seen, true), 1.0);
     // The sky moves only with camera rotation.
     const float4 previous = mul(gFrame.previousViewProjection, float4(gFrame.cameraPosition.xyz + direction * 1e4, 1.0));
     const float4 current = mul(gFrame.unjitteredViewProjection, float4(gFrame.cameraPosition.xyz + direction * 1e4, 1.0));

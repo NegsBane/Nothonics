@@ -220,7 +220,8 @@ groupshared float gWeighted[256];
 groupshared float gCounted[256];
 
 // params: x compensation EV, y how fast it follows a brighter picture (1/s), z delta time, w min EV;
-// params2: x max EV, y how fast it follows a darker picture (1/s), z how much a bright part counts beyond its share
+// params2: x max EV, y how fast it follows a darker picture (1/s), z how much a bright part counts beyond its share,
+// w stops that the picture may be off before the exposure follows
 [shader("compute")]
 [numthreads(256, 1, 1)]
 void averageExposure(uint3 id : SV_GroupThreadID) {
@@ -264,6 +265,13 @@ void averageExposure(uint3 id : SV_GroupThreadID) {
             const float before = -log2(1.2 * previous);
             const float rate = (ev100 > before ? gPost.params.y : gPost.params2.y) * (1.0 + 0.5 * max(abs(ev100 - before) - 1.0, 0.0));
             ev = before + (ev100 - before) * (1.0 - exp(-gPost.params.z * rate));
+            // It rests while it is nearly right, and once it moves it goes all the way
+            if (gPost.params2.w > 0.0) {
+                const float off = abs(ev100 - before);
+                const bool follows = gExposureOut[3] > 0.0 ? off > 0.03 : off > gPost.params2.w;
+                if (!follows) ev = before;
+                gExposureOut[3] = follows ? 1.0 : 0.0;
+            }
         }
         gExposureOut[0] = 1.0 / (1.2 * exp2(ev));
         gExposureOut[1] = average;

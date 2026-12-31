@@ -400,6 +400,20 @@ NT_TEST(RenderPost, ExposureFollowsLikeAnEye) {
     NT_EXPECT(contrast > 2.0f);
     NT_EXPECT(seen.ev100 > plain + 0.5f && seen.ev100 < plain + 1.6f);
 
+    // Told to rest, it does not follow a small change at all, and a large one to its end
+    t.scene.sun.illuminance = 10000.0f, t.scene.environmentIntensity = 0.1f;
+    settings.exposureHighlights = 0.0f, settings.exposureRest = 0.3f;
+    NT_REQUIRE(after(240));
+    const f32 rests = seen.ev100;
+    t.scene.sun.illuminance *= 1.1f, t.scene.environmentIntensity *= 1.1f;
+    NT_REQUIRE(after(60));
+    NT_EXPECT_EQ(seen.ev100, rests);
+    t.scene.sun.illuminance *= 2.0f, t.scene.environmentIntensity *= 2.0f;
+    NT_REQUIRE(after(240));
+    NT_LOG_INFO("RenderTests", "Rested at EV %.2f, then went to EV %.2f", static_cast<f64>(rests), static_cast<f64>(seen.ev100));
+    NT_EXPECT(seen.ev100 > rests + 0.5f);
+    NT_EXPECT_NEAR(seen.over, 0.0f, 0.1f);
+
     rhi::destroyTexture(gpu.device, target);
     renderer.shutdown();
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);

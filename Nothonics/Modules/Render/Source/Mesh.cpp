@@ -97,6 +97,159 @@ Vec4 boundsOf(const geometry::Mesh& mesh, Span<const u32> indices) {
     return Vec4{center, sqrt(radius)};
 }
 
+// Finds what is long and thin in a mesh: ropes, bars, chains, legs of tables. The style PixelArt widens it to a whole square
+// where it would be less (rodVertex in Mesh.slang), or it would break into dots. Such vertices get a mark, and in place of
+// the second texture coordinates, which the mesh must not have, the direction away from the middle of the rod (two times ten
+// bits), how large a square may be before it is left out (four bits, rodEnd), and how far away from the middle they are.
+void markRods(const geometry::Mesh& mesh, Array<Vertex>& out) {
+    const u32 count = mesh.vertexCount();
+    if (count == 0) return;
+    // Vertices at the same place are one
+    u32 slots = 64;
+    while (slots < count * 2) slots *= 2;
+    Array<u32> table, first, part;
+    table.resize(slots), first.resize(count), part.resize(count);
+    for (u32& t : table) t = kInvalidMesh;
+    for (u32 v = 0; v < count; ++v) {
+        const Vec3 p = mesh.positions[v] + Vec3{0.0f}; // (-0 is 0)
+        u32 bits[3];
+        __builtin_memcpy(bits, &p, sizeof(bits));
+        u32 slot = bits[0] * 0x9E3779B1u ^ bits[1] * 0x85EBCA77u ^ bits[2] * 0xC2B2AE3Du;
+        slot = (slot ^ slot >> 15) & (slots - 1);
+        while (table[slot] != kInvalidMesh && !(mesh.positions[table[slot]] == mesh.positions[v])) slot = (slot + 1) & (slots - 1);
+        if (table[slot] == kInvalidMesh) table[slot] = v;
+        first[v] = table[slot];
+        part[v] = v;
+    }
+    const auto partOf = [&](u32 v) {
+        while (part[v] != v) v = part[v] = part[part[v]];
+        return v;
+    };
+    for (u32 i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const u32 a = partOf(first[mesh.indices[i]]);
+        for (u32 k = 1; k < 3; ++k) part[partOf(first[mesh.indices[i + k]])] = a;
+    }
+    // Volume and surface of each part tell how thick it is
+    struct Part {
+        Vec3 low{1e30f}, high{-1e30f}, facing{}, middle{};
+        f32 area = 0.0f, volume = 0.0f, thick = 0.0f, half = 0.0f;
+        u32 gone = 0;
+        f32 spread[6] = {};
+        Vec3 along{}, across{};
+        Vec2 range[2] = {{1e30f, -1e30f}, {1e30f, -1e30f}};
+        bool rod = false, straight = false;
+    };
+    Array<Part> parts;
+    Array<u32> index;
+    index.resize(count);
+    for (u32& i : index) i = kInvalidMesh;
+    for (u32 v = 0; v < count; ++v) {
+        const u32 root = partOf(first[v]);
+        if (index[root] == kInvalidMesh) index[root] = parts.size(), parts.push(Part{});
+        Part& p = parts[index[v] = index[root]];
+        p.low = min(p.low, mesh.positions[v]), p.high = max(p.high, mesh.positions[v]);
+    }
+    Array<Vec3> away; // normals of whole places, not of the faces that meet there
+    away.resize(count);
+    for (Vec3& n : away) n = Vec3{};
+    for (u32 i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const u32 at[3] = {first[mesh.indices[i]], first[mesh.indices[i + 1]], first[mesh.indices[i + 2]]};
+        Part& p = parts[index[at[0]]];
+        const Vec3 a = mesh.positions[at[0]] - p.low, b = mesh.positions[at[1]] - p.low, c = mesh.positions[at[2]] - p.low;
+        const Vec3 n = cross(b - a, c - a) * 0.5f;
+        const f32 area = length(n);
+        p.facing += n, p.area += area, p.volume += dot(a, cross(b, c)) / 6.0f, p.middle += (a + b + c) * (area / 3.0f);
+        // (Each face counts as much as its corner is wide: one with two triangles there not twice)
+        const Vec3 corners[3] = {a, b, c};
+        for (u32 k = 0; k < 3 && area > 0.0f; ++k) {
+            const Vec3 one = corners[(k + 1) % 3] - corners[k], other = corners[(k + 2) % 3] - corners[k];
+            const f32 both = length(one) * length(other);
+            if (both > 0.0f) away[at[k]] += n * (acos(clamp(dot(one, other) / both, -1.0f, 1.0f)) / area);
+        }
+    }
+    bool any = false;
+    for (Part& p : parts) {
+        if (p.area <= 0.0f) continue;
+        p.thick = 2.0f * abs(p.volume) / p.area; // the radius of a round rod
+        p.middle = p.middle / p.area + p.low;
+        // (What is open, such as a sheet of cloth, faces to one side)
+        p.rod = p.thick > 0.0f && length(p.high - p.low) > 14.0f * p.thick && length(p.facing) < 0.25f * p.area;
+        any |= p.rod;
+    }
+    if (!any) return;
+    // Its longest direction and the next one. A rod is thin in both others, or bent, and then fills little of its plane
+    for (u32 v = 0; v < count; ++v) {
+        Part& p = parts[index[v]];
+        if (!p.rod) continue;
+        const Vec3 d = mesh.positions[v] - p.middle;
+        const f32 s[6] = {d.x * d.x, d.y * d.y, d.z * d.z, d.x * d.y, d.y * d.z, d.z * d.x};
+        for (u32 k = 0; k < 6; ++k) p.spread[k] += s[k];
+    }
+    for (Part& p : parts) {
+        if (!p.rod) continue;
+        const auto times = [&](Vec3 d) {
+            return Vec3{p.spread[0] * d.x + p.spread[3] * d.y + p.spread[5] * d.z, p.spread[3] * d.x + p.spread[1] * d.y + p.spread[4] * d.z, p.spread[5] * d.x + p.spread[4] * d.y + p.spread[2] * d.z};
+        };
+        const auto longest = [&](Vec3 without) {
+            Vec3 d{0.61f, 0.53f, 0.59f};
+            for (u32 step = 0; step < 24; ++step) {
+                d -= without * dot(d, without);
+                const f32 l = length(d);
+                if (l < 1e-20f) return Vec3{};
+                d = times(d / l);
+            }
+            d -= without * dot(d, without);
+            return length(d) > 1e-20f ? normalize(d) : Vec3{};
+        };
+        p.along = longest({}), p.across = longest(p.along);
+    }
+    for (u32 v = 0; v < count; ++v) {
+        Part& p = parts[index[v]];
+        const f32 at[2] = {dot(mesh.positions[v], p.along), dot(mesh.positions[v], p.across)};
+        for (u32 k = 0; k < 2 && p.rod; ++k) p.range[k] = Vec2{min(p.range[k].x, at[k]), max(p.range[k].y, at[k])};
+    }
+    for (Part& p : parts) {
+        if (!p.rod) continue;
+        const f32 longSide = p.range[0].y - p.range[0].x, side = max(p.range[1].y - p.range[1].x, 1e-9f);
+        p.rod = longSide > 12.0f * p.thick && (side < 5.0f * p.thick || p.area < 1.5f * longSide * side);
+        if (!p.rod && side < 16.0f * p.thick && longSide > 6.0f * side) p.rod = true, p.half = side * 0.5f; // a flat bar
+        p.straight = p.rod && side < 16.0f * p.thick;
+        // Ropes across a ship are seen from far away. What is short and fine, such as the lead between small panes, goes sooner:
+        // drawn a square wide it would fill the window
+        const f32 radius = p.half > 0.0f ? p.half : 1.4f * p.thick;
+        const f32 square = radius * (longSide > 4.0f ? 11.0f : 5.0f + 4.0f * saturate((radius - 0.01f) / 0.02f));
+        p.gone = static_cast<u32>(clamp(2.0f * log2(max(square, 1e-6f) / 0.01f) + 0.5f, 0.0f, 15.0f));
+    }
+    // How far each place is from the middle: over how much of the way around the direction turns by how much
+    Array<f32> radius;
+    radius.resize(count);
+    for (f32& r : radius) r = 1e30f;
+    for (u32 v = 0; v < count; ++v) {
+        const Part& p = parts[index[v]];
+        Vec3& n = away[v];
+        if (p.straight) n -= p.along * dot(n, p.along); // the ends of a rod become wider too, not longer
+        n = length(n) > 1e-20f ? normalize(n) : Vec3{};
+    }
+    for (u32 i = 0; i < mesh.indices.size(); ++i) {
+        const u32 a = first[mesh.indices[i]], b = first[mesh.indices[i % 3 == 2 ? i - 2 : i + 1]];
+        const f32 turn = length(away[a] - away[b]);
+        if (!parts[index[a]].rod || turn < 0.4f) continue;
+        const f32 r = length(mesh.positions[a] - mesh.positions[b]) / turn;
+        radius[a] = min(radius[a], r), radius[b] = min(radius[b], r);
+    }
+    const auto unorm = [](f32 v) { return static_cast<u32>(saturate(v * 0.5f + 0.5f) * 1023.0f + 0.5f); };
+    for (u32 v = 0; v < count; ++v) {
+        const Part& p = parts[index[v]];
+        if (!p.rod || away[first[v]] == Vec3{}) continue;
+        Vec3 n = away[first[v]];
+        n = n / (abs(n.x) + abs(n.y) + abs(n.z));
+        Vec2 e{n.x, n.y};
+        if (n.z < 0.0f) e = Vec2{(1.0f - abs(n.y)) * (n.x >= 0.0f ? 1.0f : -1.0f), (1.0f - abs(n.x)) * (n.y >= 0.0f ? 1.0f : -1.0f)};
+        out[v].tint |= kRodVertex;
+        out[v].lightmapUv = Vec2{static_cast<f32>(unorm(e.x) | unorm(e.y) << 10 | p.gone << 20), p.half > 0.0f ? p.half : min(radius[first[v]], 2.0f * p.thick)};
+    }
+}
+
 } // namespace
 
 u32 packTint(Vec3 color, bool turned) {
@@ -121,6 +274,7 @@ void packVertices(const geometry::Mesh& source, Array<Vertex>& out) {
         out[v] = Vertex{mesh->positions[v], uvs ? mesh->uvs[v].x : 0.0f, mesh->normals[v], uvs ? mesh->uvs[v].y : 0.0f,
                         packTangent(mesh->tangents[v].xyz()), packTint(colors ? mesh->colors[v].xyz() : Vec3{1.0f}, mesh->tangents[v].w < 0.0f), uvs2 ? mesh->uvs2[v] : Vec2{}};
     }
+    if (!uvs2) markRods(*mesh, out);
 }
 
 // --- MeshPool ------------------------------------------------------------------------------------

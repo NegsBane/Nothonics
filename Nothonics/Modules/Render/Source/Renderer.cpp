@@ -21,6 +21,7 @@
 #include "Display.displayVertex.h"
 #include "Display.fxaaFragment.h"
 #include "Display.outlineFragment.h"
+#include "Display.pixelFragment.h"
 #include "Effects.ambientOcclusion.h"
 #include "Effects.applyFogFragment.h"
 #include "Effects.bilateralBlur.h"
@@ -489,6 +490,7 @@ Result<void> Renderer::initialize(Device* device, const RendererDesc& desc) {
     r.displayFragments[0] = shader(kDisplay_copyFragment);
     r.displayFragments[1] = shader(kDisplay_fxaaFragment);
     r.displayFragments[2] = shader(kDisplay_outlineFragment);
+    r.displayFragments[3] = shader(kDisplay_pixelFragment);
     const BindGroupLayoutEntry displayEntries[] = {texture(0, TextureType::Texture2D), sampler(1),
                                                    texture(2, TextureType::Texture2D, TextureSampleType::UnfilterableFloat),
                                                    texture(3, TextureType::Texture2D, TextureSampleType::UnfilterableFloat),

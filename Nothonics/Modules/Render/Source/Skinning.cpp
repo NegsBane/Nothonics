@@ -151,6 +151,7 @@ DeformableId SkinningSystem::add(const geometry::Mesh& mesh, Span<const geometry
     bounds.radius *= boundsScale;
     pool.setBounds(item.drawn, bounds);
     item.instance = m_scene->addInstance(item.drawn, materials, transform, castShadows);
+    if (skin) m_scene->setFigure(item.instance);
     item.vertexCount = vertices;
     item.used = true;
     if (skin) {

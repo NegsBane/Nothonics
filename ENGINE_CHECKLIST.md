@@ -414,6 +414,10 @@
     - [x] Sky, clouds, stars, haze, water
     - [x] Trees, grass, ground, buildings
     - [x] Fire, smoke, sparks
+  - [x] Pixel art
+    - [x] Squares, lines, palette, things and fur
+    - [x] Leaves, people, sky, water and rooms looked at and tuned
+    - [x] Thin things (ropes, bars, bones) as connected lines
 - [x] Shader hot reload
 - [x] Frame passes split into separate units
 

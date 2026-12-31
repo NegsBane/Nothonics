@@ -4,9 +4,9 @@ namespace nt::render {
 
 using namespace rhi;
 
-// The lines of ArtStyle::Anime, from depth and normals onto the light of what is opaque.
+// The lines of drawn styles, from depth and normals onto the light of what is opaque.
 void addInk(FrameContext& f) {
-    if (f.settings.style != ArtStyle::Anime || f.settings.anime.lineWidth <= 0.0f || f.capture) return;
+    if (!isDrawn(f.settings.style) || f.settings.anime.lineWidth <= 0.0f || f.capture) return;
     Handles& h = f.h;
     FrameContext* fp = &f;
     f.r->graph->addPass(

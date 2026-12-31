@@ -61,7 +61,7 @@ Pipeline* outputPipeline(Renderer::Internal& r, OutputPass pass, Format format) 
     desc.vertex = tonemap ? r.fullscreenVertex : r.displayVertex;
     desc.fragment = tonemap ? r.tonemapFragment : r.displayFragments[static_cast<u32>(pass) - 1];
     desc.colorTargets = {&output, 1};
-    const char* const names[] = {"Tonemap", "Display", "FXAA", "Outlines"};
+    const char* const names[] = {"Tonemap", "Display", "FXAA", "Outlines", "Pixel art"};
     desc.debugName = names[static_cast<u32>(pass)];
     Pipeline* pipeline = createGraphicsPipeline(r.device, desc);
     NT_ASSERT(pipeline, "The view's target format cannot be rendered to");
@@ -91,12 +91,30 @@ BindGroup* displayGroup(FrameContext& f, TextureView* picture, TextureView* mark
         const OutlineStyle& style = f.scene->outlines[i];
         params.color[i] = Vec4{style.color.r, style.color.g, style.color.b, style.color.a};
         params.options[i] = Vec4{clamp(style.width, 0.0f, 5.0f), style.hidden, style.fill, 0.0f};
+        // Pixel art: whole squares, without those that only touch the corner of a thing
+        if (f.square > 1 && style.width > 0.0f) params.options[i].x = max(floor(style.width / static_cast<f32>(f.square) + 0.5f), 1.0f) - 0.1f;
     }
+    params.options[0] = Vec4{static_cast<f32>(f.outputWidth), static_cast<f32>(f.outputHeight), static_cast<f32>(f.square), 0.0f}; // no style has this number
     const TransientAllocation buffer = allocateTransient(r.device, sizeof(params), 256);
     __builtin_memcpy(buffer.cpu, &params, sizeof(params));
     const BindGroupEntry entries[] = {textureEntry(0, picture), samplerEntry(1, r.linearClamp), textureEntry(2, marks), textureEntry(3, depth),
                                       bufferEntry(4, buffer.buffer, buffer.offset, sizeof(params))};
     return transientGroup(f, r.displayLayout, entries, "Display");
+}
+
+BindGroup* pixelGroup(FrameContext& f, TextureView* picture) {
+    Renderer::Internal& r = *f.r;
+    const PixelLook& look = f.settings.pixel;
+    PixelParams params{};
+    params.colorful = look.colorful;
+    params.steps = Vec4{max(look.shades, 2.0f), max(look.hues, 3.0f), max(look.strengths, 0.002f), look.contrast};
+    params.more = Vec4{look.shift, static_cast<f32>(f.square), static_cast<f32>(f.outputWidth), static_cast<f32>(f.outputHeight)};
+    const TransientAllocation buffer = allocateTransient(r.device, sizeof(params), 256);
+    __builtin_memcpy(buffer.cpu, &params, sizeof(params));
+    TextureView* unused = textureView(r.dummyDepth);
+    const BindGroupEntry entries[] = {textureEntry(0, picture), samplerEntry(1, r.linearClamp), textureEntry(2, unused), textureEntry(3, unused),
+                                      bufferEntry(4, buffer.buffer, buffer.offset, sizeof(params))};
+    return transientGroup(f, r.displayLayout, entries, "Pixel art");
 }
 
 bool runs(const CustomPostPass& p, const FrameContext& f, PostStage stage) {
@@ -108,15 +126,18 @@ FgTexture addCustomPasses(FrameContext& f, PostStage stage, FgTexture picture) {
     if (f.capture) return picture;
     FrameGraph& graph = *f.r->graph;
     FrameContext* fp = &f;
+    // Pixel art: before its colors are chosen, a square is one pixel
+    const bool small = f.square > 1 && stage == PostStage::BeforeTonemap;
+    const u32 width = small ? f.width : f.outputWidth, height = small ? f.height : f.outputHeight;
     for (PostPassId id : f.r->postOrder) {
         const CustomPostPass& custom = f.r->postPasses[id];
         if (!runs(custom, f, stage)) continue;
         TextureDesc desc;
         desc.format = kHdrFormat;
-        desc.width = f.outputWidth;
-        desc.height = f.outputHeight;
+        desc.width = width;
+        desc.height = height;
         const FgTexture input = picture, output = graph.createTexture(desc, custom.name);
-        PostPush push = postPush(f.outputWidth, f.outputHeight, custom.pass.params[0], static_cast<u32>(f.frame));
+        PostPush push = postPush(width, height, custom.pass.params[0], static_cast<u32>(f.frame));
         push.params2 = custom.pass.params[1];
         push.padding = __builtin_bit_cast(u32, static_cast<f32>(f.time));
         Pipeline* pipeline = custom.pipeline;
@@ -150,8 +171,8 @@ void addOutlines(FrameContext& f) {
     FrameContext* fp = &f;
     TextureDesc desc;
     desc.format = kMarkFormat;
-    desc.width = f.outputWidth;
-    desc.height = f.outputHeight;
+    desc.width = f.square > 1 ? f.width : f.outputWidth; // in pixel art of the same squares as the picture
+    desc.height = f.square > 1 ? f.height : f.outputHeight;
     const FgTexture marks = graph.createTexture(desc, "Outline marks");
     desc.format = kDepthFormat;
     const FgTexture depth = graph.createTexture(desc, "Outline depth");
@@ -272,7 +293,7 @@ void addPostProcessing(FrameContext& f) {
                 const RenderSettings& set = fc.settings;
                 const f32 brighter = 3.0f / max(set.exposureBrighter, 1e-3f), darker = 3.0f / max(set.exposureDarker, 1e-3f);
                 PostPush push = postPush(across, down, Vec4{set.exposureCompensation, brighter, static_cast<f32>(fc.deltaSeconds), set.exposureLowest}); // as many as were counted
-                push.params2 = Vec4{max(set.exposureHighest, set.exposureLowest), darker, set.exposureHighlights, 0};
+                push.params2 = Vec4{max(set.exposureHighest, set.exposureLowest), darker, set.exposureHighlights, set.exposureRest};
                 cmdBindPipeline(cmd, ri.exposurePipeline);
                 cmdPushConstants(cmd, push);
                 cmdDispatch(cmd, 1);
@@ -334,9 +355,13 @@ void addPostProcessing(FrameContext& f) {
     }
 
     // Passes after tonemapping need its result in a texture; the last one draws to the target.
-    bool more = s.fxaa && !f.capture;
-    for (PostPassId id : r.postOrder) more = more || (!f.capture && runs(r.postPasses[id], f, PostStage::AfterTonemap));
-    const FgTexture tonemapped = more ? graph.createTexture(outputDesc, "Tonemapped") : FgTexture{};
+    const bool pixels = s.style == ArtStyle::PixelArt && !f.capture;
+    bool after = false;
+    for (PostPassId id : r.postOrder) after = after || (!f.capture && runs(r.postPasses[id], f, PostStage::AfterTonemap));
+    const bool more = (s.fxaa && !f.capture) || after || pixels;
+    TextureDesc tonemappedDesc = outputDesc;
+    if (pixels) tonemappedDesc.width = f.width, tonemappedDesc.height = f.height;
+    const FgTexture tonemapped = more ? graph.createTexture(tonemappedDesc, "Tonemapped") : FgTexture{};
     const FgTexture tonemapInput = result;
     const FgTexture bloomInput = bloom;
     graph.addPass(
@@ -396,8 +421,35 @@ void addPostProcessing(FrameContext& f) {
             cmdDraw(cmd, 3);
             cmdEndRendering(cmd);
         });
-    if (more) {
-        const FgTexture picture = addCustomPasses(f, PostStage::AfterTonemap, tonemapped);
+    FgTexture shown = tonemapped;
+    if (pixels) {
+        // Few colors, and squares of the display's pixels. The passes of a game see the finished squares
+        shown = after ? graph.createTexture(outputDesc, "Pixel art") : FgTexture{};
+        const FgTexture small = tonemapped, large = shown;
+        graph.addPass(
+            "Pixel art",
+            [&](FrameGraph::Builder& b) {
+                b.read(small, ResourceState::ShaderRead);
+                b.write(after ? large : h.output, ResourceState::ColorAttachment);
+            },
+            [fp, small, large](FrameGraph::Context& ctx) {
+                CommandList* cmd = ctx.commands();
+                if (large.valid()) {
+                    const ColorAttachment color{ctx.view(large), LoadOp::DontCare, StoreOp::Store, {0, 0, 0, 1}};
+                    RenderingDesc pass;
+                    pass.colors = {&color, 1};
+                    cmdBeginRendering(cmd, pass);
+                } else {
+                    beginOutput(*fp, ctx, false);
+                }
+                cmdBindPipeline(cmd, outputPipeline(*fp->r, OutputPass::Pixels, large.valid() ? kHdrFormat : textureDesc(fp->target).format));
+                cmdBindGroup(cmd, 0, pixelGroup(*fp, ctx.view(small)));
+                cmdDraw(cmd, 3);
+                cmdEndRendering(cmd);
+            });
+    }
+    if (more && (after || !pixels)) {
+        const FgTexture picture = addCustomPasses(f, PostStage::AfterTonemap, shown);
         const OutputPass last = s.fxaa ? OutputPass::Fxaa : OutputPass::Copy;
         graph.addPass(
             s.fxaa ? "FXAA" : "Display",

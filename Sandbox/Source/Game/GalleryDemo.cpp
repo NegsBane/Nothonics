@@ -33,7 +33,7 @@ CVar<bool> gGrid("sandbox.galleryGrid", true, "Gallery demo: a grid on the groun
 CVar<bool> gPerson("sandbox.galleryPerson", false, "Gallery demo: a figure of 1.8 m beside the model, for scale");
 CVar<bool> gSky("sandbox.gallerySky", true, "Gallery demo: the sky behind the model; 0: a plain wall");
 CVar<i32> gPart("sandbox.galleryPart", 0, "Gallery demo: buildings: 0 from outside, 1 with rooms and furniture, 2 the simpler one for the distance");
-CVar<String> gStyle("sandbox.galleryStyle", "Realistic", "Gallery demo: the art style, Realistic or Anime");
+CVar<String> gStyle("sandbox.galleryStyle", "Realistic", "Gallery demo: the art style, Realistic, Anime or PixelArt");
 
 CVar<String> gCoat("sandbox.galleryCoat", "", "Gallery demo: the color of a beast's coat, such as 76543f; empty: a usual one");
 

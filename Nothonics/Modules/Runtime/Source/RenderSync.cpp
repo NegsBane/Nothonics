@@ -14,7 +14,7 @@ using ecs::QueryDesc;
 
 namespace {
 
-CVar<String> gStyle("render.style", "", "The art style of everything, whatever the game has set: Realistic or Anime. Empty: the game's");
+CVar<String> gStyle("render.style", "", "The art style of everything, whatever the game has set: Realistic, Anime or PixelArt. Empty: the game's");
 
 Transform placed(const WorldTransform& world) { return Transform::fromMat4(world.matrix.toMat4()); }
 
@@ -122,6 +122,7 @@ void RenderSync::updateMeshes() {
             record.mesh = mesh.mesh;
             record.castShadows = mesh.castShadows;
             if (record.instance == kInvalidId) return; // the scene is full, and says so
+            if (mesh.figure) scene.setFigure(record.instance);
         } else {
             scene.setInstanceMaterials(record.instance, mesh.materials.span());
         }

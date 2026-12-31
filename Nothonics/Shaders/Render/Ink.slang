@@ -7,6 +7,8 @@
 [[vk::binding(0, 2)]] Texture2D<float> gInkDepth;
 [[vk::binding(1, 2)]] Texture2D<float4> gInkNormals; // octahedral normal, roughness, a number for the material (0: none)
 
+static const float kSmallFigure = 0.016; // meters a square covers, from which on a figure counts as small: some 110 squares high
+
 struct InkOut {
     float4 position : SV_Position;
 };
@@ -19,12 +21,37 @@ InkOut inkVertex(uint vertexId : SV_VertexID) {
     return out;
 }
 
+// Pixel art: the line around a small figure lies outside of it, on what is behind: inside it would eat an arm of three squares.
+// How dark it is at p. `distance`: of what is there itself; of the sky more than anything.
+float lineAroundFigure(int2 p, int2 size, float distance, float own) {
+    float line = 0.0;
+    const int2 sides[4] = {int2(1, 0), int2(0, 1), int2(-1, 0), int2(0, -1)};
+    for (uint i = 0; i < 4; ++i) {
+        const int2 q = p + sides[i];
+        if (any(q < 0) || any(q >= size)) continue;
+        const float otherDepth = gInkDepth.Load(int3(q, 0));
+        if (otherDepth <= 0.0) continue;
+        const float other = linearDepth(otherDepth, gFrame.inverseProjection), square = pixelSize(other);
+        if (square < kSmallFigure || distance - other < square * 1.5 + max(0.012, other * 0.004)) continue;
+        const float4 its = gInkNormals.Load(int3(q, 0));
+        if (its.a * 255.0 < 1.0 || its.a * 255.0 > float(kFigureNumbers) - 0.5) continue;
+        const float lit = gFrame.sunDirection.w > 0.0 ? smoothstep(-0.2, 0.6, dot(decodeOctahedral(its.rg), gFrame.sunDirection.xyz)) : 0.5;
+        // An arm before the body: a hint is enough
+        const bool body = own * 255.0 > 1.0 && own * 255.0 < float(kFigureNumbers) - 0.5 && distance - other < 0.8;
+        line = max(line, gFrame.anime[3].x * lerp(1.0, 0.86, lit) * (body ? 0.35 : lerp(1.08, 0.6, smoothstep(0.04, 0.12, square))));
+    }
+    return line;
+}
+
 [shader("fragment")]
 float4 inkFragment(InkOut input) : SV_Target {
     const int2 p = int2(input.position.xy);
     const int2 size = int2(gFrame.viewport.xy);
     const float depth = gInkDepth.Load(int3(p, 0));
-    if (depth <= 0.0) return float4(1.0); // the sky has no lines of its own
+    if (depth <= 0.0) { // the sky has no lines of its own
+        const float figure = (gFrame.flags & kFramePixelArt) != 0 ? lineAroundFigure(p, size, 1e6, 0.0) : 0.0;
+        return float4(float3(1.0) - figure * float3(0.97, 1.0, 1.0), 1.0);
+    }
     const float4 own = gInkNormals.Load(int3(p, 0));
     const float3 normal = decodeOctahedral(own.rg);
     const float3 world = reconstructPosition(input.position.xy * gFrame.viewport.zw, depth, gFrame.inverseViewProjection);
@@ -47,6 +74,55 @@ float4 inkFragment(InkOut input) : SV_Target {
     const float inside = around * gFrame.anime[2].w * 0.5; // on both sides of the edge
     const float insideStrength = 1.0 - smoothstep(0.35, 1.0, away);
     const float gap = max(0.012, distance * 0.004);
+
+    if ((gFrame.flags & kFramePixelArt) != 0) {
+        // One square wide, whatever it is around: inside of the thing at its border, and on one side of an edge on it. A corner
+        // is a step, without the square that would fill it. In the light a line is less dark.
+        // Lines inside of a figure go as it gets smaller
+        float line = lineAroundFigure(p, size, distance, own.a);
+        const float number = own.a * 255.0;
+        const bool figure = number > 1.0 && number < float(kFigureNumbers) - 0.5, small = figure && pixel >= kSmallFigure;
+        const float few = figure ? 1.0 - smallness(pixel) : 1.0;
+        const int2 sides[4] = {int2(1, 0), int2(0, 1), int2(-1, 0), int2(0, -1)};
+        for (uint i = 0; i < 4; ++i) {
+            const int2 q = p + sides[i];
+            if (any(q < 0) || any(q >= size)) continue;
+            const float otherDepth = gInkDepth.Load(int3(q, 0));
+            const float4 other = gInkNormals.Load(int3(q, 0));
+            const float behind = otherDepth <= 0.0 ? 1e6 : linearDepth(otherDepth, gFrame.inverseProjection) - distance;
+            const float allowed = pixel * (1.0 + 1.5 * slope) + gap + crown;
+            const bool same = abs(own.a - other.a) < 0.5 / 255.0;
+            if (abs(own.a * 255.0 - float(kDrawnHair)) < 0.5 && otherDepth > 0.0 && same) continue;
+            if (behind > allowed) {
+                if (small) continue;
+                const float before = gInkDepth.Load(int3(clamp(p - sides[i], int2(0), size - 1), 0));
+                const bool plain = grazing && abs(otherDepth + before - 2.0 * depth) < 0.3 * abs(otherDepth - before);
+                // What is only a square or two wide would be nothing but line
+                const bool thin = before <= 0.0 || linearDepth(before, gFrame.inverseProjection) - distance > allowed;
+                float much = thin ? 0.45 : 1.0;
+                if (leaves) {
+                    // A crown has a line around it, but none in a hole of a square and none on a single leaf
+                    const float beyond = gInkDepth.Load(int3(clamp(p + sides[i] * 2, int2(0), size - 1), 0));
+                    const bool hole = beyond > 0.0 && linearDepth(beyond, gFrame.inverseProjection) - distance < allowed;
+                    much = thin || hole ? 0.0 : 0.85;
+                }
+                if (!plain) line = max(line, gFrame.anime[3].x * lerp(1.0, 0.86, lit) * much);
+            } else if (i < 2 && !leaves && other.a < 0.998 && behind > -allowed) {
+                // (An eye of two squares would vanish under a line of its own: the one of what is around it is enough)
+                const float4 back = gInkNormals.Load(int3(clamp(p - sides[i] * 2, int2(0), size - 1), 0));
+                const bool tiny = abs(back.a - own.a) > 0.5 / 255.0;
+                const bool meets = own.a > 0.0 && other.a > 0.0 && !same && !tiny;
+                if (meets || (same && dot(normal, decodeOctahedral(other.rg)) < gFrame.anime[3].y)) {
+                    // Both sides need three squares of room on what is not near, or small parts would be nothing but lines
+                    const float4 beyond = gInkNormals.Load(int3(clamp(q + sides[i] * 2, int2(0), size - 1), 0));
+                    const bool room = !tiny && dot(normal, decodeOctahedral(back.rg)) > 0.8 && abs(beyond.a - other.a) < 0.5 / 255.0 && dot(decodeOctahedral(other.rg), decodeOctahedral(beyond.rg)) > 0.8;
+                    line = max(line, gFrame.anime[2].w * min(few, room ? 1.0 : 1.0 - smoothstep(0.012, 0.045, pixel)) * (1.0 - smoothstep(0.35, 1.0, away)));
+                }
+            }
+        }
+        line *= heightFog(world).a;
+        return float4(float3(1.0) - line * float3(0.97, 1.0, 1.0), 1.0);
+    }
 
     const int reach = int(clamp(ceil(around), 1.0, 5.0));
     const bool hair = abs(own.a * 255.0 - float(kDrawnHair)) < 0.5; // locks have lines around all of them, not each

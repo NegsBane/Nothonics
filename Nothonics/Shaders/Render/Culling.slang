@@ -102,7 +102,14 @@ void emitDraw(uint instanceIndex, uint group, GpuMesh mesh, uint fade) {
     gDraws[gCull.drawOffset + gGroups.first[group / 4][group % 4] + slot] = command;
 }
 
+// Pixel art: a plant smaller than a few squares would be a crumb on the ground.
+bool isCrumb(GpuInstance instance) {
+    if ((gFrame.flags & kFramePixelArt) == 0 || (gMaterials[instance.material].flags & kMaterialPlant) == 0 || gFrame.lod.y == 0.0) return false;
+    return instance.sphere.w < 2.2 * 2.0 * length(instance.sphere.xyz - gFrame.cameraPosition.xyz) / (abs(gFrame.projection[1][1]) * gFrame.viewport.y);
+}
+
 void drawInstance(uint index, GpuInstance instance) {
+    if (isCrumb(instance)) return;
     const uint group = (instance.flags >> kInstanceGroupShift) % kDrawGroups;
     const LodChoice lod = selectLod(instance);
     if (lod.share >= 1.0 || gCull.mode == kCullShadow) {

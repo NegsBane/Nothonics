@@ -114,23 +114,49 @@ ParticleOut particleVertex(uint vertexId : SV_VertexID, uint instance : SV_Insta
         return out;
     }
     const float t = saturate(p.age / p.lifetime);
-    const float size = lerp(e.life.z, e.life.w, t);
+    float size = lerp(e.life.z, e.life.w, t);
+    float stretch = e.stretch;
+    bool small = false;
+    if ((gFrame.flags & kFramePixelArt) != 0) {
+        // What is smaller than a square is drawn as one, or as a stroke of that width, and in return fewer of many are drawn:
+        // drops and flakes that can be told apart instead of speckle
+        const float square = squareAt(p.position), covers = size / square;
+        const float kept = max(300.0 / float(e.capacity), lerp(0.05 * covers * covers, 1.0, smoothstep(1.0, 3.0, covers)));
+        if (random01(instance * 7919u + 17u) > kept) {
+            out.position = float4(2.0, 2.0, 2.0, 1.0);
+            out.color = float4(0.0);
+            out.viewDepth = 0.0;
+            return out;
+        }
+        small = covers < 1.6;
+        if (small) {
+            size = square * 1.05;
+            out.softness = 0.0;
+            stretch = max(stretch, 0.03);
+            if (length(p.velocity) * stretch < square) stretch = 0.0;
+        }
+    }
     const float3 right = gFrame.view[0].xyz;
     const float3 up = gFrame.view[1].xyz;
     float3 across = right * (size * 0.5), along = up * (size * 0.5);
-    if (e.stretch > 0.0) {
+    if (stretch > 0.0) {
         // As seen from the eye: what comes straight at it stays round
         const float3 flight = mul(gFrame.view, float4(p.velocity, 0.0)).xyz;
         const float speed = length(flight.xy);
         if (speed > 0.01) {
             const float2 way = flight.xy / speed;
             across = (right * way.y - up * way.x) * (size * 0.5);
-            along = (right * way.x + up * way.y) * (size * 0.5) + p.velocity * (e.stretch * 0.5);
+            along = (right * way.x + up * way.y) * (size * 0.5) + p.velocity * (stretch * 0.5);
         }
     }
     const float3 world = p.position + across * out.corner.x + along * out.corner.y;
     out.position = mul(gFrame.viewProjection, float4(world, 1.0));
     out.color = lerp(e.colorStart, e.colorEnd, t);
+    if (small) {
+        if (stretch <= 0.0) out.position = onOneSquare(mul(gFrame.viewProjection, float4(p.position, 1.0)), out.corner);
+        out.corner.x = 0.0;
+        out.color.a = out.color.a > 0.15 ? max(out.color.a, 0.8) : 0.0; // there, or gone
+    }
     out.viewDepth = -mul(gFrame.view, float4(world, 1.0)).z;
     if (e.shift.w > 0.0) {
         const float near = saturate(-mul(gFrame.view, float4(p.position, 1.0)).z / e.shift.w * 1.5 - 0.5); // gone at a third of it

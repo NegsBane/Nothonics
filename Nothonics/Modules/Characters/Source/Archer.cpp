@@ -134,12 +134,12 @@ void Archer::create(Engine& engine, Person& person, const ArcherGear& gear, cons
     bow = world.create(LocalTransform{}, JointAttachment{kHips, {}}, move(shape), move(player), PoseModifier{&Archer::bent, this});
     ecs::setParent(world, bow, person.body);
     MeshRenderer stick;
-    stick.mesh = gear.arrow, stick.materials = gear.arrowMaterials, stick.visible = false;
+    stick.mesh = gear.arrow, stick.materials = gear.arrowMaterials, stick.visible = false, stick.figure = true;
     arrow = world.create(LocalTransform{}, JointAttachment{kHips, {}}, move(stick));
     ecs::setParent(world, arrow, person.body);
     if (gear.quiverful != render::kInvalidMesh) {
         MeshRenderer many;
-        many.mesh = gear.quiverful, many.materials = gear.arrowMaterials;
+        many.mesh = gear.quiverful, many.materials = gear.arrowMaterials, many.figure = true;
         quiverful = world.create(LocalTransform{}, JointAttachment{kChest, Transform{m_settings.quiver, Quat::lookRotation(m_settings.into, kZ), Vec3{1.0f}}}, move(many));
         ecs::setParent(world, quiverful, person.body);
     }
@@ -380,7 +380,7 @@ ecs::Entity Arrows::shoot(const Archer::Shot& shot, const Person& by) {
         m_arrows.removeAt(0);
     }
     MeshRenderer shape;
-    shape.mesh = m_gear->arrow, shape.materials = m_gear->arrowMaterials;
+    shape.mesh = m_gear->arrow, shape.materials = m_gear->arrowMaterials, shape.figure = true;
     Flight& flight = m_arrows.emplace();
     flight.entity = world.create(LocalTransform{arrowAt(shot.at, shot.turned, m_gear->arrowLength)}, move(shape));
     flight.at = flight.from = shot.at, flight.velocity = shot.velocity;

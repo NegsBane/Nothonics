@@ -208,6 +208,9 @@ public:
     InstanceId addInstance(MeshId mesh, Span<const MaterialId> materials, const Mat4& transform, bool castShadows = true);
     InstanceId nextPart(InstanceId id) const { return m_nextPart[id]; } // kInvalidId after the last
     void setTransform(InstanceId id, const Mat4& transform);
+    // Somebody's body or clothes, people and creatures: pixel art keeps them readable however small they are (Mesh.slang).
+    // SkinningSystem says it of everything that bones move.
+    void setFigure(InstanceId id);
     void setInstanceMaterial(InstanceId id, MaterialId material);
     void setInstanceMaterials(InstanceId id, Span<const MaterialId> materials);
     // Which layers (bits) the instance is in; views draw those of RenderView::layers. New instances are in

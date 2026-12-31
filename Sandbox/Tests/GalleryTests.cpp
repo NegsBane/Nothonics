@@ -576,6 +576,8 @@ NT_TEST(Gallery, KeysTurnTheCameraAndSetTheSwitches) {
     NT_EXPECT(g.artStyle == render::ArtStyle::Realistic);
     screen.key(Key::Num6);
     NT_EXPECT(g.artStyle == render::ArtStyle::Anime);
+    screen.key(Key::Num6);
+    NT_EXPECT(g.artStyle == render::ArtStyle::PixelArt);
     screen.click(g.switchRect(GalleryScreen::kStyle).center());
     NT_EXPECT(g.artStyle == render::ArtStyle::Realistic);
     const f32 yaw = g.camera.yaw;

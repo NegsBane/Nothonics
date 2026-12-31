@@ -48,11 +48,33 @@ EffectOut effectVertex(float3 world, float2 uv, float4 color) {
 EffectOut quadVertex(EffectQuad quad, uint vertexId : SV_VertexID) {
     const float2 corner = kCorners[vertexId];
     const float3 center = quad.positionSize.xyz;
-    const float halfSize = quad.positionSize.w * 0.5;
-    const float2 uv = float2(lerp(quad.uvRect.x, quad.uvRect.z, corner.x * 0.5 + 0.5), lerp(quad.uvRect.w, quad.uvRect.y, corner.y * 0.5 + 0.5));
+    float halfSize = quad.positionSize.w * 0.5;
+    float2 uv = float2(lerp(quad.uvRect.x, quad.uvRect.z, corner.x * 0.5 + 0.5), lerp(quad.uvRect.w, quad.uvRect.y, corner.y * 0.5 + 0.5));
     const float3 right = gFrame.view[0].xyz, up = gFrame.view[1].xyz;
     float3 world;
-    if (dot(quad.axisRotation.xyz, quad.axisRotation.xyz) > 1e-12) {
+    const bool along = dot(quad.axisRotation.xyz, quad.axisRotation.xyz) > 1e-12;
+    // Pixel art: a spark is a square, and a streak a line that wide
+    const float square = squareAt(center);
+    const bool small = (gFrame.flags & kFramePixelArt) != 0 && halfSize < square * 0.8;
+    if (small) {
+        const float2 middle = (quad.uvRect.xy + quad.uvRect.zw) * 0.5;
+        if (halfSize < square * 0.04) { // burnt out
+            EffectOut none;
+            none.position = float4(2.0, 2.0, 2.0, 1.0);
+            none.uv = middle;
+            none.color = float4(0.0);
+            none.viewDepth = 0.0;
+            return none;
+        }
+        halfSize = square * 0.525;
+        if (!along || length(quad.axisRotation.xyz) < halfSize) {
+            EffectOut one = effectVertex(center, middle, quad.color);
+            one.position = onOneSquare(one.position, corner);
+            return one;
+        }
+        uv.x = middle.x;
+    }
+    if (along) {
         // Along the axis, and as wide as it is, seen from the camera.
         const float3 axis = quad.axisRotation.xyz;
         const float3 across = cross(axis, center - gFrame.cameraPosition.xyz);

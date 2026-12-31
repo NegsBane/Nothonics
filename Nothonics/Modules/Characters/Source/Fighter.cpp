@@ -236,7 +236,7 @@ void Fighter::hold() {
         entity = world.create(LocalTransform{});
         if (mesh == render::kInvalidMesh) return;
         MeshRenderer shown;
-        shown.mesh = mesh, shown.materials = materials;
+        shown.mesh = mesh, shown.materials = materials, shown.figure = true;
         world.add(entity, move(shown));
     };
     show(sword, m_arms.weapon, m_arms.materials);

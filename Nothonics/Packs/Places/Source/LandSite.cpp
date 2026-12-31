@@ -66,6 +66,7 @@ Land::Flow Land::flow(f32 x, f32 z) const {
     const i32 tx = below(x / kTile), tz = below(z / kTile);
     const Vec2 p{x, z};
     f32 sum = 0.0f, weights = 0.0f;
+    Vec2 runs{};
     constexpr f32 kStill = 0.3f; // of the way to the next tile, from each end: there the water lies still
     // Where the land is as low as the sea, the river has ended: its water goes down under the sea and on under the bed, so
     // that the sea lies in its last reach, and nothing shows where the sheet ends
@@ -74,15 +75,38 @@ Land::Flow Land::flow(f32 x, f32 z) const {
         const f32 high = level(x, y) - kRiverWater;
         return high < kSeaLevel + 0.3f ? kSunk : high;
     };
+    // How high the water stands down one arm of a river, at the next tile that is not as high as this one: to where that is
+    // lowest it runs, also where two tiles lie at the same height
+    const auto ahead = [&](i32 x, i32 y, u32 way, f32 from) {
+        f32 high = from;
+        for (u32 step = 0; step < 8 && abs(high - from) < 0.01f; ++step) {
+            x += kWays[way][0], y += kWays[way][1];
+            const LandTile* const t = tile(x, y);
+            if (!t) return high;
+            if (t->biome == Biome::Ocean) return kSunk;
+            high = water(x, y);
+            const u32 back = (way + 4) % 8;
+            u32 on = 8;
+            for (u32 k = 0; k < 8; ++k) on = (t->river >> k & 1) && k != back ? k : on;
+            if (on == 8) return high;
+            way = on;
+        }
+        return high;
+    };
     // One straight piece, from one part of the way between two tiles to another: its water is level across. Where two pieces
     // are near, the nearer one counts for more, without a step between them
     const auto piece = [&](Vec2 a, Vec2 b, f32 high, f32 low, f32 from, f32 to, f32 falls) {
         const Vec2 along = b - a;
         const f32 part = saturate(dot(p - a, along) / max(dot(along, along), 1e-6f)), far = length(p - a - along * part);
-        if (far >= kRiverKnows) return;
+        if (far >= kRiverKnows) return 0.0f;
         const f32 weight = square((kRiverKnows - far) / (far + 0.5f));
         sum += weight * lerp(high, low, smoothstep(kStill, falls, lerp(from, to, part))), weights += weight;
         out.far = min(out.far, far);
+        return weight;
+    };
+    const auto runsFrom = [&](Vec2 a, Vec2 b, f32 weight, f32 drop) { // drop: from a to b, m over the way between two tiles
+        const f32 way = drop < 0.0f ? -1.0f : 1.0f;
+        runs += normalize(b - a) * (way * weight * (1.0f + min(0.35f * abs(drop), 1.6f)));
     };
     for (i32 dz = -2; dz <= 2; ++dz) {
         for (i32 dx = -2; dx <= 2; ++dx) {
@@ -94,6 +118,7 @@ Land::Flow Land::flow(f32 x, f32 z) const {
                 Vec2 to;
                 f32 low;
                 bool mouth;
+                u32 way;
             } arms[8];
             u32 count = 0;
             for (u32 k = 0; k < 8; ++k) {
@@ -102,7 +127,7 @@ Land::Flow Land::flow(f32 x, f32 z) const {
                 const LandTile* const next = tile(bx, by);
                 const bool mouth = next && next->biome == Biome::Ocean;
                 if (!next || (!mouth && !next->river)) continue; // it ends here
-                arms[count++] = {mouth ? middleOf(ax, ay) + wayOf(k) * 12.0f : bend(bx, by), mouth ? kSunk : water(bx, by), mouth};
+                arms[count++] = {mouth ? middleOf(ax, ay) + wayOf(k) * 12.0f : bend(bx, by), mouth ? kSunk : water(bx, by), mouth, k};
             }
             const Vec2 a = bend(ax, ay);
             const f32 high = water(ax, ay);
@@ -110,21 +135,30 @@ Land::Flow Land::flow(f32 x, f32 z) const {
             for (u32 i = 0; i < count; ++i) {
                 const Arm& arm = arms[i];
                 const f32 from = round ? kStill : 0.0f, to = arm.mouth ? 1.0f : 0.5f;
-                piece(lerp(a, arm.to, from), lerp(a, arm.to, to), high, arm.low, from, to, arm.mouth ? 0.75f : 1.0f - kStill);
+                const f32 weight = piece(lerp(a, arm.to, from), lerp(a, arm.to, to), high, arm.low, from, to, arm.mouth ? 0.75f : 1.0f - kStill);
+                if (weight <= 0.0f) continue;
+                f32 drop = high - arm.low;
+                if (abs(drop) < 0.01f) { // as high here as there
+                    const f32 there = ahead(ax, ay, arm.way, high), here = ahead(ax + kWays[arm.way][0], ay + kWays[arm.way][1], (arm.way + 4) % 8, high);
+                    drop = there < here || (there == here && arm.way < 4) ? 0.01f : -0.01f; // (the other half of it says the same)
+                }
+                runsFrom(a, arm.to, weight, drop);
             }
             if (!round) continue;
             constexpr u32 kChords = 4;
             const Vec2 ends[2] = {lerp(a, arms[0].to, kStill), lerp(a, arms[1].to, kStill)};
+            const f32 one = ahead(ax, ay, arms[0].way, high), other = ahead(ax, ay, arms[1].way, high);
+            const f32 turns = one > other || (one == other && arms[1].way < 4) ? 0.01f : -0.01f;
             Vec2 before = ends[0];
             for (u32 i = 1; i <= kChords; ++i) {
                 const f32 u = static_cast<f32>(i) / kChords;
                 const Vec2 now = ends[0] * square(1.0f - u) + a * (2.0f * u * (1.0f - u)) + ends[1] * square(u);
-                piece(before, now, high, high, 0.0f, 0.0f, 1.0f);
+                if (const f32 weight = piece(before, now, high, high, 0.0f, 0.0f, 1.0f); weight > 0.0f) runsFrom(before, now, weight, turns);
                 before = now;
             }
         }
     }
-    if (weights > 0.0f) out.level = sum / weights;
+    if (weights > 0.0f) out.level = sum / weights, out.run = runs * ((1.0f - 0.8f * smoothstep(0.6f, 3.4f, out.far)) / weights);
     return out;
 }
 
@@ -233,7 +267,7 @@ void Land::found(Chunk& c, i32 x, i32 y, const Stand& s) {
         face({-w, h, d}, {w, h, d}, {w, h, -d}, {-w, h, -d}, {0, 1, 0}, {1, 0, 0});
         const StringView model = models::kindName(s.kind);
         const bool rock = model == "Landmarks/Dungeon" || model == "Landmarks/StoneCircle" || model == "Landmarks/Ruin";
-        foot.mesh = m_engine->scene().addMesh(wall);
+        foot.mesh = m_engine->scene().addMesh(wall, "Foundation");
         m_engine->world().add(foot.entity, runtime::MeshRenderer(foot.mesh, m_kit->library.material(rock ? "RockCliff" : "StoneRubble")));
     }
     c.feet.push(foot);

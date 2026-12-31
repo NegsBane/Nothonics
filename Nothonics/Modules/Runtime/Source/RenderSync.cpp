@@ -123,6 +123,7 @@ void RenderSync::updateMeshes() {
             record.castShadows = mesh.castShadows;
             if (record.instance == kInvalidId) return; // the scene is full, and says so
             if (mesh.figure) scene.setFigure(record.instance);
+            if (mesh.yields) scene.setYields(record.instance);
         } else {
             scene.setInstanceMaterials(record.instance, mesh.materials.span());
         }

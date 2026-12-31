@@ -7,10 +7,11 @@ namespace nt::packs::places {
 
 namespace {
 constexpr f32 kRound = 1.45f;               // m: how wide the corners of a shore are turned
-constexpr f32 kBed = -0.62f, kSinks = 0.95f; // m: how deep the bed lies, and so far from the edge it does
+constexpr f32 kShelf = -0.62f, kSinks = 0.95f; // m: how far the bank goes down at once, and so far from the edge it has
+constexpr f32 kEdge = 0.4f;                   // m from the ground's edge to where that bank goes under water
 const terrain::NoiseLayer kWinds{.frequency = 0.55f, .amplitude = 1.0f, .octaves = 2, .seed = 19};
 
-f32 sinks(f32 off) { return kBed * smoothstep(0.04f, kSinks, off); }
+f32 sinks(f32 off) { return kShelf * smoothstep(0.04f, kSinks, off) + (kPondBed - kShelf) * smoothstep(0.75f, 1.15f, off); }
 
 // How far a point of a cell is from the edge of what it belongs to, which is round at its corners. dx, dz: from the cell's corner,
 // m. ends(nx, ny): whether that neighbor is on the other side of the edge
@@ -78,7 +79,43 @@ void pondBank(const PlacePlan& plan, i32 x, i32 y, PondBank& out) {
     for (u32 j = 0; j < kFine; ++j) {
         for (u32 i = 0; i < kFine; ++i) {
             const u32 a = j * (kFine + 1) + i, b = a + 1, c = a + kFine + 1, d = c + 1;
-            if (max(max(out.at[a].y, out.at[b].y), max(out.at[c].y, out.at[d].y)) < kPondLevel - 0.05f) continue; // under water
+            out.indices.pushAll(a, c, b), out.indices.pushAll(b, c, d);
+        }
+    }
+}
+
+f32 shoreFar(const PlacePlan& plan, i32 x, i32 y, Vec2 at, f32 rim) {
+    const f32 dx = at.x - static_cast<f32>(x) * kCell, dz = at.y - static_cast<f32>(y) * kCell;
+    f32 far = 2.5f; // (beyond that two cells would not know the same shores)
+    bool soft = false;
+    for (i32 ny = -1; ny <= 1; ++ny) {
+        for (i32 nx = -1; nx <= 1; ++nx) {
+            const Shore shore = shoreAt(plan, x + nx, y + ny);
+            if (shore == Shore::Water) continue;
+            if (shore == Shore::Soft && !plan.inside) {
+                soft = true;
+                continue;
+            }
+            const f32 across = nx < 0 ? dx : nx > 0 ? kCell - dx : 0.0f, along = ny < 0 ? dz : ny > 0 ? kCell - dz : 0.0f;
+            far = min(far, length(Vec2{across, along}) - rim);
+        }
+    }
+    return soft ? min(far, pondDepth(plan, x, y, at) - kEdge) : far;
+}
+
+void pondSurface(const PlacePlan& plan, i32 x, i32 y, f32 level, f32 rim, geometry::Mesh& out) {
+    constexpr u32 kSquares = 6;
+    const u32 first = out.positions.size();
+    for (u32 j = 0; j <= kSquares; ++j) {
+        for (u32 i = 0; i <= kSquares; ++i) {
+            const Vec2 at{(static_cast<f32>(x) + static_cast<f32>(i) / kSquares) * kCell, (static_cast<f32>(y) + static_cast<f32>(j) / kSquares) * kCell};
+            out.positions.push(Vec3{at.x, level, at.y}), out.normals.push(Vec3{0, 1, 0}), out.tangents.push(Vec4{1, 0, 0, -1});
+            out.uvs.push(Vec2{}), out.uvs2.push(Vec2{shoreFar(plan, x, y, at, rim), plan.inside ? 0.0f : 1.0f}); // it stands still, and may freeze
+        }
+    }
+    for (u32 j = 0; j < kSquares; ++j) {
+        for (u32 i = 0; i < kSquares; ++i) {
+            const u32 a = first + j * (kSquares + 1) + i, b = a + 1, c = a + kSquares + 1, d = c + 1;
             out.indices.pushAll(a, c, b), out.indices.pushAll(b, c, d);
         }
     }

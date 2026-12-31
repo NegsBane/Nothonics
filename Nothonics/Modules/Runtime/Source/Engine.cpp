@@ -161,7 +161,7 @@ Result<void> Engine::initialize(rhi::Device* device, const EngineDesc& desc) {
     m_vehicleSync = makeUnique<VehicleSync>(*m_world, *m_physics, *m_physicsSync);
     m_vesselSync = makeUnique<VesselSync>(*m_world, *m_physics, *m_physicsSync, *m_breakableSync);
     m_softSync = makeUnique<SoftSync>(*m_world, *m_physics, device ? &m_graphics->scene : nullptr, device ? &m_graphics->skinning : nullptr);
-    m_waterSync = makeUnique<WaterSync>(*m_world, m_physicsSync->fields(), device ? &m_graphics->renderer : nullptr);
+    m_waterSync = makeUnique<WaterSync>(*m_world, m_physicsSync->fields(), device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
     m_terrainSync = makeUnique<TerrainSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
     m_detailSync = makeUnique<DetailSync>(*m_world, *m_physics, device ? &m_graphics->renderer : nullptr, device ? &m_graphics->scene : nullptr);
     m_modelSync->forgotten = [details = m_detailSync.get(), effects = device ? &m_graphics->effects : nullptr](const Model& model) {
@@ -573,10 +573,14 @@ gameplay::CameraHit Engine::cameraTouches(Vec3 from, Vec3 to, f32 radius, Entity
     if (!m_physics->shapeCast(physics::Shape::makeSphere(radius), physics::Pose{from, {}}, to - from, hit, filter)) return {};
     return {hit.fraction, hit.normal};
 }
+void Engine::seeThrough(Vec3 to, f32 around) {
+    m_seesThrough = around > 0.0f;
+    if (m_graphics) m_graphics->renderer.settings.yieldTo = to, m_graphics->renderer.settings.yieldAround = around;
+}
 f32 Engine::cameraBlocked(Vec3 from, Vec3 to, f32 radius, Entity ignore, Span<const Entity> ignoreAlso) const {
     physics::QueryFilter filter;
     // Things that move do not hold it up, except for the walls of a ship around somebody inside of it.
-    filter.dynamics = m_physicsSync->fields().dryAt(from), filter.layers = ~unseenLayers;
+    filter.dynamics = m_physicsSync->fields().dryAt(from), filter.layers = ~(unseenLayers | (m_seesThrough ? yieldingLayers : 0u));
     if (!ignore.isNull()) filter.ignore = bodyOf(ignore);
     Array<physics::BodyId> others;
     for (const Entity& entity : ignoreAlso) others.push(bodyOf(entity));
@@ -655,6 +659,7 @@ u32 Engine::mend(Entity breakable, Span<const u32> pieces, Span<const render::Ma
 Entity Engine::pieceOf(Entity breakable, u32 piece) const { return m_breakableSync->pieceOf(breakable, piece); }
 physics::Vessel* Engine::vesselOf(Entity entity) const { return m_vesselSync->find(entity); }
 void Engine::foam(const FoamRing& ring) { m_waterSync->foam(ring); }
+void Engine::ripple(const WaterRipple& ripple) { m_waterSync->ring(ripple); }
 physics::ForceFields& Engine::forceFields() { return m_physicsSync->fields(); }
 Entity Engine::entityOf(physics::BodyId body) const {
     const Entity entity = m_physicsSync->entityOf(body);

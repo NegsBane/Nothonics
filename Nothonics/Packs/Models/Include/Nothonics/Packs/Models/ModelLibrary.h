@@ -44,6 +44,9 @@ struct Wish {
     bool rooms = true;       // buildings: rooms and furniture when somebody is near
     bool castShadows = true;
     bool distant = true;     // the simpler one takes its place in the distance, if there is one
+    // It gives way where it hides whom a camera follows, and the camera passes it (Engine::seeThrough): for what stands about,
+    // as tents, arches, posts and trees, and not for walls and rock
+    bool yields = false;
     // Meters from its foot up to the ceiling or roof that it stands under; 0: under the sky. Under one, a fire burns small
     // and without a plume, and smoke is a wisp that is gone well below the ceiling, or none where there is no room for
     // that: nothing rises through a floor. (The smoke of a hearth leaves by the chimney: a `smoke` node on the roof.)
@@ -61,6 +64,8 @@ struct BreakableShape;
 
 class ModelLibrary {
 public:
+    static constexpr const char* const kWintered[] = {"Plants_Herb", "Plants_Heath", "Plants_Bloom", "Plants_Reed", "Plants_Grain", "Plants_Grass", "Plants_Frond", "Plants_TreesFar"}; // materials with a picture for the winter, <name>Winter
+    static constexpr u32 kYieldingLayer = 8; // of the bodies of what yields; create() tells the engine
     // False if the files of the pack are not there; everything else works then, but nothing is seen.
     bool create(runtime::Engine& engine);
     // Takes away what was placed, and lets go of all materials: nothing may use them anymore.
@@ -103,7 +108,7 @@ public:
         u32 plumes = 0, wisps = 0, open = 0, roofed = 0;
     };
     const Lit& lit() const { return m_lit; }
-    // Snow on leaves and needles, from 0 to 1
+    // Snow on leaves and needles, from 0 to 1. Flowers and herbs are dry then, with snow on their heads, from half of it on
     void frost(f32 much);
     // How bright a material of the library glows, against how it was made: panes by day and by night. "Works_PaneDay"
     void shine(StringView material, f32 much);
@@ -117,14 +122,14 @@ private:
         u32 color;
         u32 leaves; // of the trees far away: leavesOf()
         render::MaterialId id;
-        asset::AssetHandle<runtime::RenderMaterial> file;
-        bool ready = false;
+        asset::AssetHandle<runtime::RenderMaterial> file, winter; // winter: how it looks under snow, if it has a picture for that
+        bool ready = false, wintry = false;                       // wintry: that is what is shown
     };
     struct Placed {
         ecs::Entity entity;
         u32 kind = kNoKind, version = 1, luck = 0;
         Array<Tint> tints;
-        bool lit = true, rooms = false, castShadows = true, furnishes = false;
+        bool lit = true, rooms = false, castShadows = true, furnishes = false, yields = false;
         f32 ceiling = 0.0f; // Wish::ceiling
         asset::AssetHandle<runtime::Model> model; // until it has arrived
         ecs::Entity inside;
@@ -159,6 +164,7 @@ private:
     };
     void arrive(Placed& placed);
     void paint(const Paint& paint);
+    void chill(Paint& paint);
     void furnish(const runtime::Model& model, ecs::Entity parent, u32 luck);
     void light(const runtime::Model& model, const Placed& placed);
     void raise(Lid& lid, Span<const render::MaterialId> materials);

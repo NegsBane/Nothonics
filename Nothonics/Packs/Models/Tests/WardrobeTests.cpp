@@ -40,6 +40,18 @@ NT_TEST(Wardrobe, ClothesFollowTheWords) {
     NT_EXPECT(others >= 7);
 }
 
+// A breastplate is steel on everybody who wears one
+NT_TEST(Wardrobe, ArmorIsMadeOfWhatItIsSaidToBe) {
+    static constexpr const char* kSuits[] = {"", "ArmorF_1", "ArmorF_2", "ArmorF_3", "ArmorF_4"};
+    FolkLook look;
+    look.garment = FolkLook::Garment::Armor, look.female = true;
+    for (u32 suit = 1; suit <= 4; ++suit) {
+        look.suit = static_cast<FolkLook::Suit>(suit);
+        for (u32 luck = 0; luck < 12; ++luck) NT_EXPECT(wears(models::outfitOf(look, luck), String::format("People/%s", kSuits[suit]).view()));
+    }
+    NT_EXPECT(!wears(models::outfitOf([&] { FolkLook leather = look; return leather.suit = FolkLook::Suit::Leather, leather; }(), 3), "People/ShoulderPlates_"));
+}
+
 NT_TEST(Wardrobe, HelmetsFitWhoWearsThem) {
     static constexpr const char* kHelmets[] = {"People/SkullCap_", "People/Helmet_", "People/Sallet_", "People/CrestedHelm_"};
     const auto helmetOf = [&](const Array<String>& outfit) {

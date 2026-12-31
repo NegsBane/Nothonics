@@ -1,5 +1,7 @@
 #include <Nothonics/Packs/Seafaring/Looks.h>
 
+#include <Nothonics/Packs/Seafaring/ShipModel.h>
+
 #include <Nothonics/Core/Random.h>
 #include <Nothonics/Geometry/Clay.h>
 #include <Nothonics/Jobs/Jobs.h>
@@ -49,6 +51,10 @@ Span<const SailDesign> sailDesigns() {
         {"The cross", Weave::Cross, 0xF8F0DD, 0xB4272B},
         {"The eagle", Weave::Chevrons, 0xE9BE4B, 0xDBA935, Emblem::Eagle, 0x1C1A1E},
         {"Blood", Weave::Plain, 0x8E1D22},
+        // Only for the smaller vessels: randomLook does not come to them, so that a ship keeps the sails it has always had
+        {"Tanned", Weave::Plain, 0xA4603A},
+        {"Red and ochre", Weave::Stripes, 0xD9B06A, 0x96301F},
+        {"Undyed", Weave::Plain, 0xE3D3AE},
     };
     return kDesigns;
 }
@@ -94,8 +100,24 @@ ShipLook randomLook(u32 seed) {
     Pcg32 random(seed);
     const auto any = [&](usize count) { return random.nextBelow(static_cast<u32>(count)); };
     ShipLook look;
-    look.wood = any(woodKinds().size()), look.paint = any(sidePaints().size()), look.sails = any(sailDesigns().size()), look.flag = any(flagDesigns().size());
+    look.wood = any(woodKinds().size()), look.paint = any(sidePaints().size()), look.sails = any(sailDesigns().size() - 3), look.flag = any(flagDesigns().size());
     look.cannons = any(cannonFinishes().size()), look.figure = any(figureNames().size() - 1), look.finish = any(figureFinishes().size());
+    return look;
+}
+
+ShipLook vesselLook(ShipKind kind, u32 seed) {
+    if (kind == ShipKind::GreatShip) return randomLook(seed);
+    Pcg32 random(seed);
+    const auto one = [&]<usize N>(const u32 (&of)[N]) { return of[random.nextBelow(static_cast<u32>(N))]; };
+    ShipLook look;
+    look.figure = static_cast<u32>(Figure::None);
+    look.flag = one({1, 3, 4, 5});
+    switch (kind) {
+    case ShipKind::FishingBoat: look.wood = one({0, 1, 5}), look.paint = one({0, 1, 8}), look.sails = one({11, 11, 13}); break;
+    case ShipKind::Cog: look.wood = one({0, 1, 2, 5}), look.paint = one({0, 1, 2}), look.sails = one({3, 4, 8, 13, 7}); break;
+    case ShipKind::Unireme: look.wood = one({0, 1, 2}), look.paint = one({0, 1, 4}), look.sails = one({12, 3, 5, 13}); break;
+    default: look.wood = one({0, 1}), look.paint = one({0, 1, 4}), look.sails = one({10, 12, 3, 9}); break;
+    }
     return look;
 }
 

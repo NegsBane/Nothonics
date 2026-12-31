@@ -39,4 +39,12 @@ struct FoamRing {
     bool hollow = false;
 };
 
+// A ring on still or running water, around who wades or where something fell in. See Engine::ripple.
+struct WaterRipple {
+    Vec3 at{};
+    f32 radius = 0.25f, spreads = 0.7f; // m and m/s
+    f32 strength = 1.0f, seconds = 1.6f;
+    Vec3 drift{}; // with the current, m/s
+};
+
 } // namespace nt::runtime

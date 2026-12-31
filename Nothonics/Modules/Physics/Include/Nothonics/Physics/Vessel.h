@@ -64,6 +64,9 @@ struct VesselDesc {
     f32 dragAhead = 0.012f, dragAheadSlow = 0.004f;
     f32 dragAside = 0.55f, dragAsideSlow = 0.25f;
     f32 dragUp = 0.35f, dragUpSlow = 0.9f;
+    // Small boats lean with every wave, more than people can stand on. 0: as they do; 1: only the mean height of the water below
+    // her lifts her, and its slope not at all
+    f32 steady = 0.0f;
     Vec3 rudderAt{0, -1, 10};
     f32 rudderPower = 0.05f;  // turning, times the speed squared
     f32 rudderSlow = 0.02f;   // and what is left of it at low speed

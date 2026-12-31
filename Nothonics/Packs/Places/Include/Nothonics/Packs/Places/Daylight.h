@@ -29,7 +29,7 @@ struct Daylight {
     // measures under this light, about (EV100)
     f32 compensation = 0.5f, ev = 0.0f;
 };
-// hour: 0 to 24. dull: 1 under clouds that hide the sun, 0 without any
+// hour: 0 to 24. dull: 0 without clouds, 1 under clouds that hide the sun, 2 under those of a storm, where noon is a dusk
 Daylight daylightAt(f32 hour, f32 dull = 0.0f);
 
 // The hour, which glides to where a game sets it: always forward, over midnight too, and as fast as the game's own clock

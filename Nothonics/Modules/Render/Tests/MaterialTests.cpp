@@ -109,6 +109,70 @@ NT_TEST(RenderMaterials, LeavesBindless) { testLeaves(ntTestContext, rhi::Tier::
 NT_TEST(RenderMaterials, SidesBindless) { testSides(ntTestContext, rhi::Tier::Desktop); }
 NT_TEST(RenderMaterials, SidesArrays) { testSides(ntTestContext, rhi::Tier::Mobile); }
 
+// Leaves right in front of a camera that follows somebody give way; a wall there does not, and leaves far away do not.
+NT_TEST(RenderMaterials, PlantsNearTheCameraGiveWay) {
+    Stage s(rhi::Tier::Desktop);
+    if (!s) return;
+    const MeshId mesh = s.t.scene.addMesh(square(1.0f));
+    MaterialDesc desc = s.flat({1, 0, 0, 1});
+    desc.plant = true;
+    const MaterialId material = s.t.scene.addMaterial(desc);
+    s.t.scene.addInstance(mesh, material, trs(Stage::kCenter));
+    const RenderPath paths[] = {RenderPath::Forward, RenderPath::Deferred};
+    for (const RenderPath path : paths) {
+        s.renderer.settings.path = path;
+        constexpr f32 kClearings[] = {0.0f, 0.1f, 100.0f};
+        for (const f32 clearing : kClearings) {
+            s.renderer.settings.plantClearing = clearing;
+            NT_REQUIRE(s.draw(kFront));
+            NT_EXPECT((s.channels(Stage::kCenter + Vec3{0.25f, 0.25f, 0.0f}) == kRed) == (clearing < 1.0f));
+        }
+        // And in the middle of the picture as far as the one that is looked at
+        s.renderer.settings.plantClearing = 0.0f;
+        for (u32 far = 0; far < 2; ++far) {
+            s.renderer.settings.plantAisle = far ? 100.0f : 0.2f;
+            NT_REQUIRE(s.draw(kFront));
+            NT_EXPECT((s.channels(Stage::kCenter + Vec3{0.1f, 0.1f, 0.0f}) == kRed) == !far);
+        }
+        s.renderer.settings.plantAisle = 100.0f;
+        desc.plant = false, s.t.scene.setMaterial(material, desc);
+        NT_REQUIRE(s.draw(kFront));
+        NT_EXPECT_EQ(s.channels(Stage::kCenter + Vec3{0.25f, 0.25f, 0.0f}), kRed);
+        desc.plant = true, s.t.scene.setMaterial(material, desc);
+        s.renderer.settings.plantAisle = 0.0f;
+    }
+}
+
+// The cloth of a tent, an arch or a post gives way where it hides whom the camera follows, and only there: around them it stays,
+// and so does what is behind them, a wall that nobody said it of, and all of it for a camera that follows nobody.
+NT_TEST(RenderMaterials, ThingsBeforeTheOneWhoIsFollowedGiveWay) {
+    Stage s(rhi::Tier::Desktop);
+    if (!s) return;
+    const MeshId mesh = s.t.scene.addMesh(square(4.0f));
+    const MaterialId material = s.t.scene.addMaterial(s.flat({1, 0, 0, 1}));
+    const InstanceId cloth = s.t.scene.addInstance(mesh, material, trs(Stage::kCenter));
+    const Vec3 middle = Stage::kCenter + Vec3{0.1f, 0.1f, 0.0f}, side = Stage::kCenter + Vec3{1.8f, 0.0f, 0.0f}, behind = Stage::kCenter - Vec3{0, 0, 2.0f}, before = Stage::kCenter + Vec3{0, 0, 0.6f};
+    s.renderer.settings.yieldTo = behind, s.renderer.settings.yieldAround = 1.0f;
+    NT_REQUIRE(s.draw(kFront));
+    NT_EXPECT_EQ(s.channels(middle), kRed); // a wall
+    s.t.scene.setYields(cloth);
+    const ArtStyle styles[] = {ArtStyle::Realistic, ArtStyle::Anime, ArtStyle::PixelArt};
+    const RenderPath paths[] = {RenderPath::Forward, RenderPath::Deferred, RenderPath::Forward};
+    for (u32 i = 0; i < 3; ++i) {
+        s.renderer.settings.style = styles[i], s.renderer.settings.path = paths[i];
+        s.renderer.settings.yieldTo = behind, s.renderer.settings.yieldAround = 1.0f;
+        NT_REQUIRE(s.draw(kFront));
+        NT_EXPECT(s.channels(middle) != kRed && s.channels(side) == kRed);
+        s.renderer.settings.yieldTo = before;
+        NT_REQUIRE(s.draw(kFront));
+        NT_EXPECT_EQ(s.channels(middle), kRed);
+        s.renderer.settings.yieldTo = behind, s.renderer.settings.yieldAround = 0.0f;
+        NT_REQUIRE(s.draw(kFront));
+        NT_EXPECT_EQ(s.channels(middle), kRed);
+    }
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(s.gpu.device), 0u);
+}
+
 // The same square with the standard material and with a shader of its own, in every path.
 NT_TEST(RenderMaterials, CustomShader) {
     Stage s(rhi::Tier::Desktop, true);

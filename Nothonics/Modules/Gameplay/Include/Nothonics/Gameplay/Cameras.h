@@ -100,7 +100,9 @@ private:
     f32 m_distance = -1.0f, m_yaw = 0.0f, m_pitch = 0.0f, m_part = 1.0f;
 };
 
-// Over the shoulder of a character.
+// Over the shoulder of a character. A wall never comes between them, and yet it does not jump: it feels ahead to the sides and
+// upwards for what is about to come between, goes in before that, stays there for a while and glides out again. So a row of
+// pillars holds it near instead of pumping it in and out. Only when something is there from one frame to the next is it in at once.
 class FollowCamera {
 public:
     CameraAngles angles{.pitch = -0.25f, .lowest = -1.3f, .highest = 1.0f};
@@ -110,6 +112,8 @@ public:
     f32 lag = 0.12f;           // seconds
     f32 radius = 0.2f;         // of the camera: keeps this far from walls
     f32 returnTime = 0.5f;     // seconds to go back out when nothing is in the way any more
+    f32 holdTime = 0.0f;       // and seconds before it begins to
+    f32 feel = 0.45f;          // radians: so far to the sides it feels for what will be in the way. 0: not at all
     // Turns behind a target that walks, this long after the player has last turned it. 0: never.
     f32 alignAfter = 0.0f, alignSpeed = 1.5f; // seconds, radians per second
 
@@ -117,6 +121,9 @@ public:
     void update(f32 dt, Vec3 targetPosition);
     void update(f32 dt, Vec3 targetPosition, CameraBlocked blocked);
     void jump(Vec3 targetPosition); // after teleporting: at once
+    // For whoever arrives somewhere: the yaw nearest to `wanted` from which the camera has room behind them, and which does not
+    // look at a wall
+    f32 clearYaw(Vec3 targetPosition, f32 wanted, CameraBlocked blocked) const;
     CameraPose pose() const { return m_pose; }
     // For walking: what is ahead and to the right, along the ground.
     Vec3 ahead() const { return Quat::fromAxisAngle({0, 1, 0}, angles.yaw).rotate({0, 0, -1}); }
@@ -126,7 +133,13 @@ private:
     SmoothVec3 m_target;
     CameraPose m_pose;
     Vec3 m_before{};
-    f32 m_part = 1.0f; // of the distance
+    // Part of a way that is free, and how fast it changes
+    struct Glide {
+        f32 part = 1.0f, speed = 0.0f, free = 1e9f; // free: seconds since something was in the way
+        void update(f32 most, f32 soon, f32 hold, f32 out, f32 dt); // most: no further than this; soon: what it will be
+    };
+    Glide m_side, m_back; // to the shoulder, and from there to the camera
+    f32 m_yaw = 0.0f, m_turning = 0.0f; // as it was, and radians per second
     f32 m_sinceTurned = 1e9f;
     bool m_started = false;
 };

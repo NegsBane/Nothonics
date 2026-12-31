@@ -26,6 +26,39 @@ void Leader::create(runtime::Engine& engine, Fray& fray) {
     mounts.clear();
     camera.distance = room, camera.pivot = {0, 1.5f, 0}, camera.shoulder = {0.5f, 0.15f, 0}, camera.lag = 0.08f;
     camera.angles.pitch = -0.2f;
+    camera.holdTime = 0.5f, camera.returnTime = 1.3f;
+}
+
+// Only what does not walk comes between the camera and them: it would jump forward each time a companion passed behind
+Array<ecs::Entity> Leader::passing() const {
+    Array<ecs::Entity> others;
+    for (const auto& one : m_fray->members()) {
+        if (one->id != m_led) others.push(one->entity());
+    }
+    for (const Mount* const mount : mounts) {
+        if (mount != m_mount) others.push(mount->animal()->entity);
+    }
+    return others;
+}
+
+void Leader::stand(f32 soft) {
+    const FrayMember& who = *member();
+    const f32 size = who.fighter ? who.fighter->person.size() : 1.0f, low = who.fighter && who.fighter->person.crouches() ? 0.62f : 1.0f;
+    camera.distance += ((m_mount ? room + 1.9f : room * nt::lerp(0.8f, 1.0f, saturate(size))) - camera.distance) * soft;
+    camera.pivot.y += ((m_mount ? 1.7f : 1.5f * size * low) + lift - camera.pivot.y) * soft;
+    camera.shoulder.x += ((m_mount ? 0.0f : 0.5f) - camera.shoulder.x) * soft;
+}
+
+void Leader::look(f32 yaw) {
+    const FrayMember* const who = member();
+    if (!who) return;
+    m_engine->seeThrough(who->feet() + Vec3{0, 0.6f * who->tall(), 0}, seesThrough);
+    m_glide = 0.0f;
+    stand(1.0f);
+    const Array<ecs::Entity> others = passing();
+    const ecs::Entity ignore = m_mount ? m_mount->animal()->entity : who->entity();
+    camera.angles.yaw = camera.clearYaw(who->feet(), yaw, [&](Vec3 from, Vec3 to, f32 radius) { return m_engine->cameraBlocked(from, to, radius, ignore, others.span()); });
+    camera.jump(who->feet());
 }
 
 void Leader::lead(u32 id) {
@@ -85,6 +118,16 @@ void Leader::getOff() {
     m_mount->getOff();
     if (FrayMember* const who = member()) who->mount = nullptr;
     m_mount = nullptr;
+}
+
+FrayMember* Leader::sought(f32 far) const {
+    if (FrayMember* const to = meant()) return to;
+    const FrayMember* const who = member();
+    if (!who) return nullptr;
+    // As the eye sees it, which is above them and behind: from their own head a foe on the floor ahead lies elsewhere
+    const Vec3 at = camera.pose().transform().translation, way = camera.pose().transform().rotation.rotate({0, 0, -1});
+    FrayMember* const to = m_fray->aimed(*who, at + way * camera.distance, way, far, 0.94f);
+    return to ? to : m_fray->aimed(*who, who->feet() + Vec3{0, 0.8f * who->tall(), 0}, camera.ahead(), far, 0.9f);
 }
 
 Vec3 Leader::aim() const {
@@ -200,23 +243,13 @@ void Leader::clearView(Vec3 eye) {
 Transform Leader::follow(f32 dt) {
     FrayMember* const who = member();
     if (!who) return camera.pose().transform();
-    const f32 size = who->fighter ? who->fighter->person.size() : 1.0f;
     m_glide = max(m_glide - dt * 2.2f, 0.0f);
     Vec3 feet = who->fighter ? who->fighter->person.shownFeet() : who->creature->shownFeet();
     if (m_glide > 0.0f) feet = nt::lerp(feet, m_from, smoothstep(0.0f, 1.0f, m_glide));
-    const f32 soft = 1.0f - exp(-5.0f * dt), low = who->fighter && who->fighter->person.crouches() ? 0.62f : 1.0f;
-    camera.distance += ((m_mount ? room + 1.9f : room * nt::lerp(0.8f, 1.0f, saturate(size))) - camera.distance) * soft;
-    camera.pivot.y += ((m_mount ? 1.7f : 1.5f * size * low) - camera.pivot.y) * soft;
-    camera.shoulder.x += ((m_mount ? 0.0f : 0.5f) - camera.shoulder.x) * soft;
+    stand(1.0f - exp(-5.0f * dt));
     const ecs::Entity ignore = m_mount ? m_mount->animal()->entity : who->entity();
-    // Only what does not walk comes between the camera and them: it would jump forward each time a companion passed behind
-    Array<ecs::Entity> others;
-    for (const auto& one : m_fray->members()) {
-        if (one->id != who->id) others.push(one->entity());
-    }
-    for (const Mount* const mount : mounts) {
-        if (mount != m_mount) others.push(mount->animal()->entity);
-    }
+    const Array<ecs::Entity> others = passing();
+    m_engine->seeThrough(feet + Vec3{0, 0.6f * who->tall() + (m_mount ? 0.4f : 0.0f), 0}, seesThrough);
     camera.update(dt, feet, [&](Vec3 from, Vec3 to, f32 radius) { return m_engine->cameraBlocked(from, to, radius, ignore, others.span()); });
     shake.update(dt);
     // A blow that the one who is led lands or takes is felt: the camera goes along with it and comes back

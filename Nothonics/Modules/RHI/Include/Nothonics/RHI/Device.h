@@ -57,6 +57,7 @@ struct Limits {
     u32 maxBindlessBuffers = 0;
     u32 minUniformBufferAlignment = 256;
     u32 minStorageBufferAlignment = 256;
+    u64 maxStorageBufferSize = 0; // bytes that a shader can see of one buffer; 0: not known
     u32 maxSamples = 1;
     u32 subgroupSize = 0;
     f32 maxAnisotropy = 1.0f;

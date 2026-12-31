@@ -2,6 +2,7 @@
 
 #include <Nothonics/Characters/Folk.h>
 #include <Nothonics/Characters/Leader.h>
+#include <Nothonics/Characters/Towed.h>
 #include <Nothonics/Core/Json.h>
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Geometry/Primitives.h>
@@ -195,8 +196,28 @@ NT_TEST(Mount, CarriesAPersonAndLetsThemOff) {
     NT_EXPECT(animal.feet().z < -5.0f);
     NT_EXPECT(rider.sits());
     mount.getOff();
+    NT_EXPECT(ecs::parentOf(field.engine.world(), rider.entity).isNull()); // and goes no way that the horse goes
     NT_EXPECT(!rider.sits() && distance(rider.feet(), animal.feet()) < 3.0f);
     rider.destroy(), animal.destroy();
+}
+
+// A wagon behind a horse that turns: it follows its own way, cuts the corner, and leans on a slope
+NT_TEST(Towed, FollowsAroundABend) {
+    const auto level = [](Vec3 at) { return Vec3{at.x, 0, at.z}; };
+    Towed wagon;
+    Transform at = wagon.follow({0, 0, 0}, {0, 0, 1}, level);
+    NT_EXPECT(distance(at.translation, Vec3{0, 0, -wagon.reach}) < 0.01f && at.rotation.rotate({0, 0, 1}).z > 0.99f);
+    Vec3 horse{};
+    for (u32 i = 0; i < 100; ++i) horse.z += 0.1f, at = wagon.follow(horse, {0, 0, 1}, level);
+    NT_EXPECT_NEAR(wagon.rolled(), 10.0f, 0.1f);
+    f32 widest = 0.0f;
+    for (u32 i = 0; i < 100; ++i) horse.x += 0.1f, at = wagon.follow(horse, {1, 0, 0}, level), widest = max(widest, at.translation.z);
+    NT_EXPECT(widest < horse.z + 0.01f && at.rotation.rotate({0, 0, 1}).x > 0.99f); // never farther out than the horse went
+    NT_EXPECT_NEAR(distance(at.translation, horse), wagon.reach, 0.01f);
+    at = wagon.follow(horse + Vec3{100, 0, 0}, {0, 0, -1}, level); // whistled for: behind it at once
+    NT_EXPECT(distance(at.translation, horse + Vec3{100, 0, wagon.reach}) < 0.01f);
+    at = wagon.follow(horse + Vec3{100, 0, 0}, {0, 0, -1}, [](Vec3 p) { return Vec3{p.x, -0.3f * p.z, p.z}; });
+    NT_EXPECT(at.rotation.rotate({0, 0, 1}).y > 0.2f);
 }
 
 NT_TEST(Folk, WordsMakeALook) {
@@ -736,6 +757,40 @@ NT_TEST(Fray, WhoeverSeesFoesBehindBarsGoesWhereTheyAreSent) {
 }
 
 // Somebody who keeps the leader company stays beside them, where one sees them, also when they run
+// Something is built where they stand, beside a wall: they step aside on their own side of it
+NT_TEST(Fray, WhoeverStandsWhereSomethingIsBuiltStepsAside) {
+    Field field;
+    NT_REQUIRE(field.ready);
+    field.engine.world().create(LocalTransform{Transform::fromTranslation({0, 1.5f, -1.0f})}, Collider{Shape::makeBox({9, 1.5f, 0.15f}), {}, {}, false});
+    Fighter people[2];
+    for (u32 i = 0; i < 2; ++i) people[i].create(field.engine, field.person, field.sword(), {static_cast<f32>(i) * 5.0f, 0.02f, 0}, 0.0f);
+    const FrayMember& builder = *field.fray.find(field.fray.add(people[0], 0));
+    const FrayMember& other = *field.fray.find(field.fray.add(people[1], 0));
+    field.run(0.2f);
+    const Vec3 stays = other.feet();
+    field.fray.makeWay({0, 0, 0.6f}, {1.5f, 1.5f});
+    NT_EXPECT(builder.feet().z > -0.8f && (abs(builder.feet().x) > 1.5f || builder.feet().z > 2.1f));
+    NT_EXPECT(distance(other.feet(), stays) < 0.01f);
+}
+
+// With a sword in the hand a spell is for the foe at the middle of the picture all the same
+NT_TEST(Leader, SeeksSomebodyForASpell) {
+    Field field;
+    NT_REQUIRE(field.ready);
+    Fighter caster, foe;
+    caster.create(field.engine, field.person, field.sword(), {0, 0.02f, 0}, 0.0f), foe.create(field.engine, field.person, field.sword(), {0.6f, 0.02f, -12.0f}, 0.0f);
+    field.leader.lead(field.fray.add(caster, 0));
+    const u32 enemy = field.fray.add(foe, 1);
+    field.fray.frozen = true;
+    field.leader.camera.angles.yaw = 0.0f;
+    field.run(0.5f);
+    NT_EXPECT(field.leader.meant() == nullptr && field.leader.sought() == field.fray.find(enemy));
+    field.leader.camera.angles.yaw = kPi;
+    field.run(0.5f);
+    for (u32 i = 0; i < 90; ++i) field.leader.follow(1.0f / 60.0f); // the camera goes around them
+    NT_EXPECT(field.leader.sought() == nullptr);
+}
+
 NT_TEST(Fray, CompanyWalksBesideTheLeader) {
     Field field;
     NT_REQUIRE(field.ready);

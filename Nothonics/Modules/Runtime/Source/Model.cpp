@@ -269,7 +269,7 @@ bool Model::create(const ModelData& data, render::Scene* scene, const ModelPrepa
             }
         } else if (scene) {
             if (rigid[m] == render::kInvalidMesh) {
-                rigid[m] = scene->addMesh(mesh, nullptr, prepared.lods[m].span());
+                rigid[m] = scene->addMesh(mesh, prepared.name.empty() ? nullptr : prepared.name.cStr(), prepared.lods[m].span());
                 if (rigid[m] != render::kInvalidMesh) m_meshes.push(rigid[m]);
             }
             part.mesh = rigid[m];

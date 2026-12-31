@@ -202,6 +202,8 @@ void fillConstants(FrameContext& f, const Camera& camera) {
     const f32 pixelsPerUnit = abs(f.view.projection(1, 1)) * 0.5f * static_cast<f32>(f.height); // at distance 1
     c.lod = Vec4{f.settings.lodPixelError > 0.0f ? pixelsPerUnit / f.settings.lodPixelError : 0.0f, f.view.projection(3, 2) != 0.0f ? 1.0f : 0.0f,
                  f.settings.lodCrossFade ? kLodFadeBand : 0.0f, 0.0f};
+    c.clearing = f.settings.plantClearing, c.aisle = f.settings.plantAisle;
+    c.focus = Vec4{f.settings.yieldTo, f.settings.yieldAround};
     // Exposure from EV100 (Lagarde & de Rousiers): 1 / (1.2 * 2^EV100).
     const f32 ev100 = f.settings.manualEv100 - f.settings.exposureCompensation;
     c.exposure = Vec4{1.0f / (1.2f * pow(2.0f, ev100)), ev100, 0, static_cast<f32>(f.deltaSeconds)};

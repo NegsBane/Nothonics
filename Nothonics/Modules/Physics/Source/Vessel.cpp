@@ -166,7 +166,14 @@ void Vessel::step(const ForceFields& fields, f32 dt) {
     }
     for (u32 h = 0; h < m_holds.size(); ++h) m_holds[h].level = levelFor(h, m_holds[h].water);
     const f32 cellMass = heavy / max(m_volume, 1e-3f); // of the ship, for each m^3 of the hull
-    f32 wet = 0.0f;
+    f32 wet = 0.0f, mean = 0.0f, below = 0.0f;
+    if (m_desc.steady > 0.0f) {
+        for (u32 i = 0; i < m_columns.size(); ++i) {
+            const Vec3 middle = (m_columns[i].low + m_columns[i].high) * 0.5f;
+            if (f32 height = 0.0f; fields.fluidAt({middle.x, m_columns[i].low.y, middle.z}, height)) mean += height * m_desc.cells[i].area, below += m_desc.cells[i].area;
+        }
+        mean = below > 0.0f ? mean / below : 0.0f;
+    }
     for (u32 i = 0; i < m_columns.size(); ++i) {
         const FloatCell& cell = m_desc.cells[i];
         const Column& column = m_columns[i];
@@ -175,6 +182,7 @@ void Vessel::step(const ForceFields& fields, f32 dt) {
         f32 surface = -1e9f;
         Vec3 flow{};
         const bool any = fields.fluidAt({middle.x, column.low.y, middle.z}, surface, &flow);
+        if (any && m_desc.steady > 0.0f) surface = lerp(surface, mean, min(m_desc.steady, 1.0f));
         const f32 before = m_surface[i];
         m_surface[i] = any ? surface : -1e9f;
         // The water that is in it

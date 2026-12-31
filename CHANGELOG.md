@@ -5,6 +5,26 @@ All notable changes to Nothonics are recorded here, newest first.
 ## Not released yet
 
 ### Added
+- **Render:** water in the country and in buildings (`WaterSheet.slang`): any mesh whose material is `render::waterSheet()` shows its bed, mirrors what is in the picture, and runs with the current that lies in its vertices. In all art styles, with ice along its shore. `Engine::ripple()` makes a ring.
+- **Render, Runtime:** thin things between the camera and whom it follows are cut open there: tents, awnings, posts, trees, furniture. Their shadows stay.
+- **Characters:** `Leader::look()` finds a direction to look with room behind and a view ahead. The camera feels for what is about to come between, and glides in and out.
+- **Models:** plants have a second picture for snow: dry stalks, seed heads and caps of snow (`Foliage.py`).
+- **Seafaring:** `ShipKind`: a fishing boat, a cog, a unireme and a bireme beside the great ship, each made from its files alone (`Vessels.py`), with a plan, a manner of sailing and rowing of its own, and lower decks that can be walked. `Ship::way()` leads people over stairs and decks.
+- **Physics:** a wall that leans is no step (`Character`). `VesselDesc::steady`.
+- **Geometry:** a closed mesh is still closed after `encodeModel` has rounded it: its grid gets finer where corners would fall together. A ship was not there in the browser because of it.
+- **Places:** rivers of `Land`, ponds, canals, basins and flooded halls are such water. A river runs down its real course.
+- **Characters:** `Towed`: a cart or a wagon behind an animal. It follows on its axle, cuts corners and lies on the ground as it is. `Leader::lift` raises the camera over it.
+- **Characters:** `Leader::sought()`: whom a spell is for that somebody sends without a bow in their hands. `Fray::makeWay()`: whoever stands where something solid is about to be steps aside, and not through a wall.
+- **Render:** `RenderSettings::plantClearing`: leaves and grass this near to the camera dissolve. Their shadows stay. Off by default.
+- **Render:** `MeshPool::census()` says what fills the pool, by name. Models have the name of their file there. `MeshPool` and the index buffer are never made larger than the GPU lets a shader see (`rhi::Limits::maxStorageBufferSize`).
+- **Render:** bodies of the same shape share their rest pose and weights (`SkinningSystem`): a crowd has them once.
+- **Places:** `node_mushrooms`, `node_berries`, `node_game`, `node_fish` and `node_pool`: what is gathered in open country, besides herbs, wood and ore.
+- **Render:** `RenderSettings::plantAisle`: the same along the view, up to this far from the camera, for a camera high behind a rider or a wagon.
+- **Places:** `daylightAt(hour, 2)` is the light of a storm: darker than under other clouds, also after the automatic exposure, with lamps in the windows.
+- **Characters:** `FolkLook::suit` says what a suit of armor is made of: leather, mail, brigandine or plate.
+- **Seafaring:** the crew of a `Voyage` takes in the sails while whoever is led is in the water, and `hail()` has them fished out.
+- **Seafaring:** `Voyage` rows astern when the sails are down and the stick is pulled, says when the ship is `aground()`, and takes others aboard: `rail()`, `receive()`.
+- **Places:** a place under the sky with `around` = water stands in the sea, with waves and a bed below. `PlacePlan::east` and `south` say where a place that grows lies, so that its houses keep their looks. `Land::harbor` and `landing` know towns that stand in the sea.
 - **Render:** art styles (`Render/ArtStyle.h`): how a picture is drawn, apart from shapes and materials, for the whole world at once and at any time: `RenderSettings::style`. `Realistic` is the standard and looks as before. `Anime` is new: ink lines around things and along their inner edges (`Ink.slang`), light in a few flat tones with hard borders (`Anime.slang`), and textures as shapes of a few flat colors (`AnimeTexture.slang`). Models, textures and sizes stay as they are. `AnimeLook` has the widths, tones and strengths. It works in every render path.
 - **Render:** the art style `PixelArt`: the picture is built of visible squares of one size, about 250 of them high, with dark lines one square wide, light in clear steps, shadows that lean to purple, and few colors (a palette laid out in Oklab). It takes how things are laid down from Anime, and leaves out anti-aliasing. `PixelLook` says how large the squares are and how many shades and hues there are.
   - Trees have full crowns of round clumps, light above and dark below, with one line around the crown. Tall grass is calm patches with single tufts. Plants too small to be read are left out.
@@ -69,6 +89,10 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Input:** `Action::waitForRelease`: an action stays idle until what is held now was let go, so that the click that captures the mouse is not also a blow.
 
 ### Changed
+- **Places:** under clouds the sun hardly throws shadows, and light comes from the whole sky: streets in the rain no longer burn out. The haze of a night is dark and blue.
+- **Models:** fires and lamps under the open sky shine much stronger, so that they light the people around them beside the bright moon of a game. Indoors nothing changes.
+- **Render:** in the style Anime the shade on snow and other pale things is blue.
+- **Render:** in the style Anime a lamp or a torch right beside a figure lights it no more than from a good meter away, so that pale hair keeps its shape.
 - **Characters:** `CreatureLook::Proportions` also says how high the saddle lies (`seat`) and where the tail begins (`dock`).
 - **Asset pack Models:** crocodile, lizard, dragon (four versions), drake, hydra, ape, tortoise, toad and seal are new, sculpted after their sheets, three versions each that differ in build (`Blender/AnimalsScaled.py`, `AnimalsWings.py`). They have the sheets' own scales and skin, bones of their own size, mouths that open (the tortoise's beak stays shut), and wings that fold without tears. The tortoise's shell has real scutes, moss grows only on those with `growth`, and an ape has a snake for a tail only if its look says so.
 - **Asset pack Models:** boar, cow, bull, pig, sheep, goat, elephant, rhino and mammoth are new, sculpted after their sheets, three versions each that differ in build (`Blender/AnimalsHerd.py`). They have cloven hooves or toes with nails, mouths that open, and bones of their own size. Horns, tusks and the boar's bristles stay parts that the game colors or hides. Their sculptures are kept in `Blender/Shapes/<kind>.cjs`, so that they can be made again. A bull shows its mane only when its look has a light color (`CreatureLook::light`), as the bonnacon and the khalkotauros have.
@@ -93,6 +117,8 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Asset pack Places:** things that people moved or smashed stay as they are when a cell nearby changes. All things of a section were made anew.
 
 ### Fixed
+- **Places:** `Place::clear()` takes back the meshes of panes and bars that go with their door. About 70 were left behind each time.
+- **ECS:** `setParent(world, child, {})` did nothing. It frees the child now. Whoever got off a horse stayed its child, and was drawn somewhere else as soon as they were put on a ship.
 - **Asset pack Models:** the eyes of 79 heads of people and of the centaurs were inside out, so that one looked into empty sockets; now people have eyes. The long ears (elves, goblins) had holes and a ragged rim.
 - **Characters:** the legs of riders hang beside their animal. In a fight they stood straight down, inside the horse.
 - **Asset pack Places:** nothing that stands on a tile of `Land` floats. A town on a slope hung in the air on one side, because only a small round of ground in the middle of its tile was level. The ground is now level under the whole model and 2.5 m around it, and runs out into the country over a distance that grows with its size, also across tiles and chunks. Where the ground still falls away under it (the bank of a river, the sea), a wall goes down to it.

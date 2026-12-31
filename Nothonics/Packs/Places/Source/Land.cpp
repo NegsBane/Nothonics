@@ -167,6 +167,9 @@ f32 Land::height(f32 x, f32 z) const {
     return ground(x, z);
 }
 
+// Banks are not as straight as a map has them
+static f32 winding(f32 far, f32 x, f32 z) { return max(far + terrain::evaluateLayer(kSpots, {x + 300.0f, z}) - 0.5f, 0.0f); }
+
 // The country as its tiles have it: hills with bumps, level ground under what stands somewhere, and the beds of rivers
 f32 Land::ground(f32 x, f32 z, Flow* told) const {
     const Flow river = flow(x, z);
@@ -176,8 +179,8 @@ f32 Land::ground(f32 x, f32 z, Flow* told) const {
     const f32 flat = pad(x, z, level);
     const f32 open = lerp(plain(x, z) + rough(x, z) * (terrain::evaluateLayer(kHills, {x, z}) - 0.4f) * calm, level, flat);
     // A river is cut to its water, whatever the ground is like: a bed below it, a bank that begins above it, and where the
-    // ground beside it is lower, a dike. (The sea has no banks.) Banks are not as straight as a map has them.
-    const f32 far = max(river.far + terrain::evaluateLayer(kSpots, {x + 300.0f, z}) - 0.5f, 0.0f);
+    // ground beside it is lower, a dike. (The sea has no banks.)
+    const f32 far = winding(river.far, x, z);
     if (far >= 9.5f) return open;
     const f32 water = max(river.level, kSeaLevel - 0.15f); // (where a river has gone down under the sea, that is the water)
     const f32 bank = water + kRiverLip, bed = bank - (kRiverBed + kRiverLip) * (1.0f - smoothstep(1.0f, 4.4f, far));
@@ -282,7 +285,7 @@ void Land::create(Engine& engine, PlaceKit& kit) {
     m_cover.create(engine, kit.library);
     if (engine.headless()) return;
     kit.rest();
-    m_river = kit.plain(0x3A6E86, 0.06f);
+    m_river = kit.water(PlaceKit::Water::River);
     WaterSurface sea;
     sea.look.size = 1400.0f, sea.look.resolution = 256, sea.look.scattering = {0.008f, 0.068f, 0.085f, 1};
     sea.depth = 40.0f, sea.sea.length = 20.0f, sea.sea.height = 0.35f;
@@ -380,7 +383,7 @@ bool Land::harbor(Vec3 near, Vec3& at, f32& yaw, i32 far) const {
             bool wide = true;
             for (i32 k = 0; k < 9 && wide; ++k) {
                 const LandTile* const t = tile(x + dx + k % 3 - 1, y + dy + k / 3 - 1);
-                wide = t && t->biome == Biome::Ocean;
+                wide = t && t->biome == Biome::Ocean && !t->cell; // a town that stands in the sea has a bank under it
             }
             const Vec3 m{(static_cast<f32>(x + dx) + 0.5f) * kTile, 0, (static_cast<f32>(y + dy) + 0.5f) * kTile};
             const f32 off = length(Vec3{m.x - near.x, 0, m.z - near.z});
@@ -395,7 +398,7 @@ bool Land::harbor(Vec3 near, Vec3& at, f32& yaw, i32 far) const {
         i32 free = 0;
         for (i32 i = 2; i < 9; ++i) {
             const LandTile* const t = tile(below(at.x / kTile) + kWays[k][0] * i, below(at.z / kTile) + kWays[k][1] * i);
-            if (t && t->biome != Biome::Ocean) break;
+            if (t && (t->biome != Biome::Ocean || t->cell)) break;
             ++free;
         }
         if (free > most) most = free, yaw = atan2(-static_cast<f32>(kWays[k][0]), -static_cast<f32>(kWays[k][1]));
@@ -411,10 +414,12 @@ bool Land::landing(Vec3 near, Vec3& at, i32 far) const {
     for (i32 dy = -far; dy <= far; ++dy) {
         for (i32 dx = -far; dx <= far; ++dx) {
             const LandTile* const t = tile(x + dx, y + dy);
-            if (!t || t->biome == Biome::Ocean || t->cell) continue;
+            if (!t || (t->biome == Biome::Ocean) != (t->cell != 0)) continue; // open country, or a town that stands in the sea
             const Vec3 m = middle(x + dx, y + dy);
             const f32 off = length(Vec3{m.x - near.x, 0, m.z - near.z});
-            if (off < best) best = off, at = m, found = true;
+            Vec3 gate = m;
+            if (f32 yaw = 0.0f; off >= best || (t->cell && !before(m, gate, yaw))) continue;
+            best = off, at = gate, found = true;
         }
     }
     return found;
@@ -528,7 +533,7 @@ void Land::buildPier(Chunk& c, i32 townX, i32 townY) {
     const auto stand = [&](const char* kind, f32 x, f32 z, f32 about, u32 more, bool solid = true) {
         const Vec3 at = ground(pier.foot + right * x + out * z);
         if (at.y < 0.2f) return;
-        c.stays.push(library.place(kind, models::mixLuck(luck, more), Transform{at - Vec3{0, 0.04f, 0}, Quat::fromAxisAngle({0, 1, 0}, yaw + about), Vec3{1.0f}}, {.collides = solid}));
+        c.stays.push(library.place(kind, models::mixLuck(luck, more), Transform{at - Vec3{0, 0.04f, 0}, Quat::fromAxisAngle({0, 1, 0}, yaw + about), Vec3{1.0f}}, {.collides = solid, .yields = true}));
     };
     stand("Harbor/HarborCrane", -4.2f, -1.6f, 0.2f, 50);
     stand("Harbor/CargoPile", -4.4f, -5.6f, 0.5f, 51), stand("Harbor/CargoPile", 3.4f, -3.4f, -0.3f, 52);
@@ -612,7 +617,8 @@ void Land::show(Chunk& c) {
     const Vec3 corner{static_cast<f32>(c.x) * kChunkSize, 0, static_cast<f32>(c.y) * kChunkSize};
     c.heights.resize(kSamples * kSamples), c.shore.resize(kSamples * kSamples);
     Array<f32> waters; // how high the river stands at each height that is near one
-    waters.resize(kSamples * kSamples);
+    Array<Vec2> runs, edges; // where it runs to there; how far its edge is, and how much of the frost it gets
+    waters.resize(kSamples * kSamples), runs.resize(kSamples * kSamples), edges.resize(kSamples * kSamples);
     const auto at = [&](u32 x, u32 z) { return Vec2{corner.x + static_cast<f32>(x) * kStep, corner.z + static_cast<f32>(z) * kStep}; };
     for (u32 z = 0; z < kSamples; ++z) {
         for (u32 x = 0; x < kSamples; ++x) {
@@ -621,6 +627,10 @@ void Land::show(Chunk& c) {
             c.heights[z * kSamples + x] = ground(p.x, p.y, &river);
             c.shore[z * kSamples + x] = static_cast<u8>(min(river.far * 8.0f, 255.0f));
             waters[z * kSamples + x] = river.far < kRiverKnows ? river.level : kUnknown;
+            if (river.far >= kRiverKnows) continue;
+            const LandTile* const t = tile(below(p.x / kTile), below(p.y / kTile));
+            const f32 mild = !t || t->biome == Biome::Desert || t->biome == Biome::Ocean ? 0.0f : t->biome == Biome::Coast ? 0.55f : 1.0f;
+            runs[z * kSamples + x] = river.run, edges[z * kSamples + x] = {kRiverBank - winding(river.far, p.x, p.y), mild};
         }
     }
     c.waterMesh = render::kInvalidMesh;
@@ -647,8 +657,8 @@ void Land::show(Chunk& c) {
             const auto high = [&](u32 a, u32 b) { return waters[b * kSamples + a] == kUnknown ? here : waters[b * kSamples + a]; };
             const u32 l = x ? x - 1 : 0, r = min(x + 1, kSamples - 1), u = z ? z - 1 : 0, d = min(z + 1, kSamples - 1);
             const Vec3 up = normalize(Vec3{(high(l, z) - high(r, z)) / (static_cast<f32>(r - l) * kStep), 1.0f, (high(x, u) - high(x, d)) / (static_cast<f32>(d - u) * kStep)});
-            const Vec2 q = at(x, z);
-            water.positions.push(Vec3{static_cast<f32>(x) * kStep, here, static_cast<f32>(z) * kStep}), water.normals.push(up), water.uvs.push(q * 0.1f), water.tangents.push(Vec4{1, 0, 0, -1});
+            water.positions.push(Vec3{static_cast<f32>(x) * kStep, here, static_cast<f32>(z) * kStep}), water.normals.push(up), water.tangents.push(Vec4{1, 0, 0, -1});
+            water.uvs.push(runs[z * kSamples + x]), water.uvs2.push(edges[z * kSamples + x]);
             return p = water.positions.size() - 1;
         };
         constexpr u8 kSheet = 37; // of shore: 4.6 m from the middle, beyond the water's edge
@@ -663,7 +673,7 @@ void Land::show(Chunk& c) {
             }
         }
         if (!water.indices.empty()) {
-            c.waterMesh = scene.addMesh(water);
+            c.waterMesh = scene.addMesh(water, "Water");
             c.water = world.create(LocalTransform{Transform::fromTranslation(corner)}, MeshRenderer(c.waterMesh, m_river));
         }
     }
@@ -680,7 +690,7 @@ void Land::show(Chunk& c) {
                 const f32 h = plain(m.x, m.y) + 0.12f;
                 const Entity deck = world.create(LocalTransform{Transform{{m.x, h, m.y}, turn, Vec3{1.0f}}}, Collider{physics::Shape::makeBox({2.0f, 0.12f, 6.5f}), {}, {}, false});
                 const u32 luck = luckAt(x0 + tx, y0 + ty, 3);
-                c.stays.push(m_kit->library.place("Landmarks/Bridge", luck, Transform{{m.x, h, m.y}, turn, Vec3{1.0f}}, {.collides = false}));
+                c.stays.push(m_kit->library.place("Landmarks/Bridge", luck, Transform{{m.x, h, m.y}, turn, Vec3{1.0f}}, {.collides = false, .yields = true}));
                 c.stays.push(deck);
             }
             Stand s;
@@ -694,7 +704,9 @@ void Land::show(Chunk& c) {
                         continue;
                     }
                 }
-                c.stays.push(m_kit->library.place(s.kind, s.luck, to));
+                // A camp has tents that one goes into, stones and shrines stand open: they give way before the camera. Gates and towns do not
+                const bool open = model == "Landmarks/Camp" || model == "Landmarks/StoneCircle" || model == "Landmarks/Shrine" || model == "Landmarks/Ruin";
+                c.stays.push(m_kit->library.place(s.kind, s.luck, to, {.yields = open}));
             }
         }
     }
@@ -727,9 +739,14 @@ void Land::plant(Block& block) {
                 if (pier || m_homes.at(at) != models::Houses::kNone) continue;
                 const Quat turn = Quat::fromAxisAngle({0, 1, 0}, yaw);
                 const auto place = [&](const char* kind, f32 scale, f32 trunk = 0.0f, f32 low = 0.1f) {
-                    const Entity e = m_kit->library.place(kind, luck, Transform{at - Vec3{0, low * scale, 0}, turn, Vec3{scale}}, {.collides = false});
+                    const bool rock = StringView(kind).startsWith("Rocks/"); // trees give way before the camera that passes them
+                    const Entity e = m_kit->library.place(kind, luck, Transform{at - Vec3{0, low * scale, 0}, turn, Vec3{scale}}, {.collides = false, .yields = !rock});
                     if (e.isNull()) return;
-                    if (trunk > 0.0f && block.near) world.add(e, Collider{physics::Shape::makeCapsule(2.0f, trunk), {}, {}, false});
+                    if (trunk > 0.0f && block.near) {
+                        Collider body{physics::Shape::makeCapsule(2.0f, trunk), {}, {}, false};
+                        if (!rock) body.filter.layers = models::ModelLibrary::kYieldingLayer;
+                        world.add(e, body);
+                    }
                     block.entities.push(e);
                 };
                 const u32 which = standAt(x, z, luck); // of what grows here, some more often than others, and those of a kind together
@@ -773,8 +790,27 @@ Vec3 Land::way(Vec3 from, Vec3 to) {
     return length(Vec3{gate.x - from.x, 0, gate.z - from.z}) < 0.8f && m_homes.way(there, from, to, next) ? next : gate;
 }
 
+// Whoever wades leaves rings behind: one for each step, and now and then one for who stands in the current
+void Land::ripples(Span<const Vec3> walkers, f32 dt) {
+    if (m_engine->headless()) return;
+    m_waders.resize(walkers.size());
+    for (u32 i = 0; i < walkers.size(); ++i) { // (whose turn in the list changes makes a ring too few, which nobody sees)
+        Wader& w = m_waders[i];
+        const Vec3 p = walkers[i];
+        w.since += dt;
+        const f32 gone = length(Vec2{p.x - w.at.x, p.z - w.at.z});
+        if (w.since < 0.42f || (gone < 0.35f && w.since < 1.1f)) continue;
+        const f32 waited = w.since;
+        w.at = p, w.since = 0.0f;
+        const Flow river = flow(p.x, p.z);
+        if (river.far > kRiverBank + 0.5f || p.y > river.level - 0.03f || p.y < river.level - 1.6f || gone > 6.0f) continue;
+        m_engine->ripple({.at = {p.x, river.level, p.z}, .strength = waited < 1.0f ? 1.0f : 0.6f, .drift = Vec3{river.run.x, 0, river.run.y} * 0.6f});
+    }
+}
+
 void Land::update(Vec3 seen, f32 dt, Span<const Vec3> walkers) {
     m_homes.update(dt, walkers);
+    ripples(walkers, dt);
     m_time += dt;
     for (u32 i = m_afloat.size(); i-- > 0;) {
         const Afloat& a = m_afloat[i];

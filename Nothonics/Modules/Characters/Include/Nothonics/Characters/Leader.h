@@ -31,6 +31,9 @@ public:
     void update(f32 dt);
     void step(f32 dt);
     Transform follow(f32 dt);
+    // For whoever has just come somewhere: the camera is behind them at once and looks as near to this way as it can, with
+    // nothing between them and into the room instead of at its wall (FollowCamera::clearYaw)
+    void look(f32 yaw);
 
     // Those it can ride on. getOn takes the nearest one within reach.
     Array<Mount*> mounts;
@@ -43,10 +46,16 @@ public:
     gameplay::CameraShake shake;
     f32 kick = 1.0f;                // how far the camera goes along with a blow that the one who is led lands or takes. 0: not at all
     f32 room = 3.4f;                // of the camera behind somebody on foot
+    f32 seesThrough = 1.25f;        // m around the way from the camera to them: tents, arches and trees that stand there give way
+                                    // (Engine::seeThrough). 0: they stop the camera, as walls do
+    f32 lift = 0.0f; // m: the camera looks from so much higher, over something that is behind them
     // Radians that wish.look may turn the view in one frame. A hand does not turn it further, but a device that reports
     // a jump does, and a frame that took a second: the rest of such a turn is left out
     f32 mostTurn = 1.5f;
     FrayMember* meant() const { return m_fray ? m_fray->find(m_meant) : nullptr; } // the enemy who would be struck
+    // The enemy whom a shot or a spell is for that somebody sends without a bow in their hands: the one they mean, or the
+    // one nearest to the middle of the picture. Null: nobody is there
+    FrayMember* sought(f32 far = 24.0f) const;
     Vec3 aim() const;               // where a shot would go, from the middle of the picture
     // Whether the one who is led pushes against something that nobody sees, bodies on these layers: at the end of the
     // world, say, which a game wants to give a reason for. Ask each frame, after update(). True once for each push, after a
@@ -55,6 +64,8 @@ public:
 
 private:
     void clearView(Vec3 eye);
+    Array<ecs::Entity> passing() const; // who does not stop the camera
+    void stand(f32 soft);               // the camera's distance and height for whoever is led: goes there by this part of the way
 
     runtime::Engine* m_engine = nullptr;
     Fray* m_fray = nullptr;

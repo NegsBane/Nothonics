@@ -59,13 +59,16 @@ LinearColor against(StringView surface, u32 hex, f32 much) {
 }
 
 constexpr Vec2 kSailSize{8.4f, 4.5f}; // meters that the picture of a sail covers
+f32 flagWide(const ShipPlan& plan) { return plan.kind == ShipKind::GreatShip ? 1.7f : plan.kind == ShipKind::FishingBoat ? 0.75f : 1.4f; } // at the top of the mast
 
 } // namespace
 
 // --- The kit ------------------------------------------------------------------------------------------------------------------------
 
-bool ShipKit::make(Engine& engine, models::ModelLibrary* library, u32 version) {
-    m_engine = &engine, m_library = library, m_version = clamp(version, 1u, kShipVersions), m_ready = false;
+u32 ShipKit::versions(ShipKind kind) { return kind == ShipKind::GreatShip ? kShipVersions : kVesselVersions; }
+
+bool ShipKit::make(Engine& engine, models::ModelLibrary* library, u32 version, ShipKind kind) {
+    m_engine = &engine, m_library = library, m_version = clamp(version, 1u, versions(kind)), m_ready = false;
     m_shape.reset(), m_surfaces.clear(), extras.clear();
     render::Scene* const scene = engine.headless() ? nullptr : &engine.scene();
     if (scene) {
@@ -114,7 +117,7 @@ bool ShipKit::make(Engine& engine, models::ModelLibrary* library, u32 version) {
                 // Models/Ship/SideLeft_2.glb, and with it all others of version 2
                 const StringView path = context.path();
                 const usize end = path.find(".glb");
-                if (end == StringView::kNotFound || end == 0) return context.fail("a ship is made from its SideLeft");
+                if (end == StringView::kNotFound || end == 0) return context.fail("a ship is made from its SideLeft, a vessel from its Hull");
                 const char number = path[static_cast<u32>(end) - 1];
                 const auto file = [&](StringView name, Array<u8>& out) {
                     Span<const u8> bytes;
@@ -126,9 +129,20 @@ bool ShipKit::make(Engine& engine, models::ModelLibrary* library, u32 version) {
                 String error;
                 bool read = true;
                 Array<geometry::ModelData> files;
-                for (const char* const name : kShipFiles) read = geometry::loadModel(String::format("%s_%c.glb", name, number).view(), file, files.emplace(), &error) && read;
+                const auto add = [&](const String& name) { read = geometry::loadModel(name.view(), file, files.emplace(), &error) && read; };
+                ShipKind kind = ShipKind::GreatShip;
+                for (u32 k = 1; k < static_cast<u32>(ShipKind::Count); ++k) {
+                    if (path.find(String::format("/%s%s_", shipName(static_cast<ShipKind>(k)), kVesselLines).view()) != StringView::kNotFound) kind = static_cast<ShipKind>(k);
+                }
+                if (kind == ShipKind::GreatShip) {
+                    for (const char* const name : kShipFiles) add(String::format("%s_%c.glb", name, number));
+                } else {
+                    for (u32 i = 0; i < kVesselFileCount[static_cast<u32>(kind)]; ++i) add(String::format("%s%s_%c.glb", shipName(kind), kVesselFiles[i], number));
+                    add(String::format("%s%s_%c_solid.glb", shipName(kind), kVesselLines, number)), add(String::format("RepairPatch_%c.glb", number));
+                }
                 if (context.waiting()) return false;
                 if (!read) return context.fail("%s", error.cStr());
+                if (kind != ShipKind::GreatShip) return readVessel(kind, files.span(), shape) ? true : context.fail("the parts do not make a vessel");
                 return readShip(files.span(), shape) ? true : context.fail("the parts do not make a ship");
             },
         .finish =
@@ -139,7 +153,8 @@ bool ShipKit::make(Engine& engine, models::ModelLibrary* library, u32 version) {
             },
         .user = &engine,
     });
-    m_shape = engine.assets().load<ShipShape>(String::format("Models/Ship/%s_%u.glb", kShipFiles[0], m_version).view());
+    const String first = kind == ShipKind::GreatShip ? String(kShipFiles[0]) : String::format("%s%s", shipName(kind), kVesselLines);
+    m_shape = engine.assets().load<ShipShape>(String::format("Models/Ship/%s_%u.glb", first.cStr(), m_version).view());
     return true;
 }
 
@@ -208,6 +223,8 @@ void ShipKit::take(const ShipShape& shape) {
     render::Scene& scene = m_engine->scene();
     for (u32 i = 0; i < plan.repairs.size(); ++i) m_patches.push(render::kInvalidMesh);
     for (u32 i = 0; i < kSails; ++i) yards[i] = bundles[i] = render::kInvalidMesh;
+    wheel = rudder = oars[0] = oars[1] = line = rudders[0] = rudders[1] = doors[0] = doors[1] = render::kInvalidMesh;
+    if (!plan.lines.empty()) line = scene.addMesh(geometry::makeCylinder(1.0f, 1.0f, 6).toMesh(), "Rope");
     for (const ShipShape::Piece& piece : shape.pieces) {
         const StringView name = piece.name.view();
         if (name == "patch") continue; // cut for each place
@@ -215,6 +232,9 @@ void ShipKit::take(const ShipShape& shape) {
         const u32 last = static_cast<u32>(name[name.size() - 1] - '0');
         if (name == "wheel") wheel = mesh;
         else if (name == "rudder") rudder = mesh;
+        else if (name.startsWith("rudder") && last < 2) rudders[last] = mesh;
+        else if (name == "oar0") oars[0] = mesh;
+        else if (name == "oar1") oars[1] = mesh;
         else if (name.startsWith("yard") && last < kSails) yards[last] = mesh;
         else if (name.startsWith("spars") && last < kSails) yards[last] = mesh;
         else if (name.startsWith("bundle") && last < kSails) bundles[last] = mesh;
@@ -416,7 +436,7 @@ void Ship::create(Engine& engine, const ShipKit& kit, Vec3 at, f32 facing, const
     m_hung.clear();
     dress(look);
     orders = {};
-    m_wheel = m_set = m_brace = m_swing = m_door = 0.0f, m_lost = 0, m_velocity = {}, m_spin = 0.0f;
+    m_wheel = m_set = m_brace = m_swing = m_door = m_row = m_stroke = m_out = 0.0f, m_lost = 0, m_velocity = {}, m_spin = 0.0f;
     for (f32& a : m_angles) a = 0.0f;
     for (Gun& gun : guns) gun = {};
     m_place = m_next = Transform{at, about(kUp, facing), Vec3{1.0f}};
@@ -442,10 +462,11 @@ void Ship::create(Engine& engine, const ShipKit& kit, Vec3 at, f32 facing, const
     entity = world.create(LocalTransform{m_place}, move(breakable), SailingVessel{.desc = &kit.vessel, .skin = &kit.plan.skin, .dry = &kit.plan.dry});
 
     const ShipPlan& plan = kit.plan;
-    for (u32 i = 0; i < kSails; ++i) {
+    const bool great = plan.kind == ShipKind::GreatShip;
+    for (u32 i = 0; i < plan.sailCount; ++i) {
         const ShipPlan::SailSpot& spot = plan.sails[i];
         m_yards[i] = hang(kit.yards[i], spot.part, Transform::fromTranslation(spot.pivot));
-        m_bundles[i] = hang(kit.bundles[i], spot.part, Transform{}, m_hung[m_yards[i]].entity);
+        m_bundles[i] = hang(kit.bundles[i], spot.part, Transform{{}, spot.lean, Vec3{1.0f}}, m_hung[m_yards[i]].entity);
         if (!kit.shape()) {
             world.getMut<MeshRenderer>(m_hung[m_bundles[i]].entity)->materials.clear();
             world.getMut<MeshRenderer>(m_hung[m_bundles[i]].entity)->materials.push(m_bundle);
@@ -454,14 +475,27 @@ void Ship::create(Engine& engine, const ShipKit& kit, Vec3 at, f32 facing, const
         // The picture on two of them, in the middle; the others show only its cloth
         const f32 wide = 2.0f * max(spot.corners[3].x, spot.corners[1].x) / kSailSize.x;
         const auto uv = [&](Vec3 p, f32 u, f32 v) { return spot.square ? Vec2{0.5f + (u - 0.5f) * min(wide, 1.0f), v} : Vec2{(p.x + p.z) / kSailSize.x, -p.y / kSailSize.y}; };
-        makeCloth(*m_sails[i], spot.columns, spot.rows, i == 1 || i == 2 ? m_emblem : m_plain, uv, [&](f32 u, f32 v) { return corner(i, u, v, 1.0f); }, 0.5f);
+        makeCloth(*m_sails[i], spot.columns, spot.rows, i == 1 || i == 2 || !great ? m_emblem : m_plain, uv, [&](f32 u, f32 v) { return corner(i, u, v, 1.0f); }, 0.5f);
         world.getMut<SoftBody>(m_sails[i]->entity)->tears = true;
     }
-    for (u32 m = 0; m < kMasts; ++m) m_rigging[m] = hang(kit.rigging[m], plan.masts[m].lower, Transform{});
-    for (u32 g = 0; g < kGuns; ++g) m_barrels[g] = hang(kit.barrel, plan.guns[g].part, Transform::fromTranslation(plan.guns[g].at));
-    m_wheelShown = hang(kit.wheel, plan.helmPart, Transform::fromTranslation(plan.helm));
-    m_rudderShown = hang(kit.rudder, plan.rudderPart, Transform::fromTranslation(plan.rudder));
-    for (u32 d = 0; d < 2; ++d) m_doorsShown[d] = hang(kit.doors[d], plan.doors[d].part, Transform::fromTranslation(plan.doors[d].hinge));
+    if (great) {
+        for (u32 m = 0; m < plan.mastCount; ++m) m_rigging[m] = hang(kit.rigging[m], plan.masts[m].lower, Transform{});
+    } else {
+        m_wheelShown = m_rudderShown = m_figureShown = kMaxU32;
+        for (u32 i = 0; i < plan.rudders.size() && i < 2; ++i) m_ruddersShown[i] = hang(kit.rudders[i], plan.rudders[i].part, plan.rudders[i].place);
+        m_oarsShown = m_hung.size();
+        for (const ShipPlan::Oar& oar : plan.oars) hang(kit.oars[oar.bank], plan.oarPart, Transform::fromTranslation(oar.lock));
+        m_linesShown = m_hung.size();
+        for (u32 i = 0; i < plan.lines.size(); ++i) {
+            const u32 rope = hang(kit.line, plan.masts[0].upper, Transform{});
+            if (m_materials.empty()) continue;
+            Array<render::MaterialId>& materials = world.getMut<MeshRenderer>(m_hung[rope].entity)->materials;
+            materials.clear(), materials.push(m_materials[kRope]);
+        }
+    }
+    for (u32 g = 0; g < plan.gunCount; ++g) m_barrels[g] = hang(kit.barrel, plan.guns[g].part, Transform::fromTranslation(plan.guns[g].at));
+    if (great) m_wheelShown = hang(kit.wheel, plan.helmPart, Transform::fromTranslation(plan.helm)), m_rudderShown = hang(kit.rudder, plan.rudderPart, Transform::fromTranslation(plan.rudder));
+    for (u32 d = 0; d < plan.doorCount; ++d) m_doorsShown[d] = hang(kit.doors[d], plan.doors[d].part, Transform::fromTranslation(plan.doors[d].hinge));
     for (const ShipKit::Extra& extra : kit.extras) hang(extra.mesh, extra.part, Transform{});
     if (const ShipShape* const shape = kit.shape()) {
         // Lanterns in the cabin and below the deck
@@ -472,22 +506,29 @@ void Ship::create(Engine& engine, const ShipKit& kit, Vec3 at, f32 facing, const
             ecs::setParent(world, lamp, entity);
         }
     }
-    m_figureShown = hang(kit.shape() ? render::kInvalidMesh : kit.figure(static_cast<Figure>(look.figure % figureNames().size())), plan.figurePart, Transform{plan.figure, {}, Vec3{1.25f}});
-    if (!m_materials.empty()) {
+    if (great) m_figureShown = hang(kit.shape() ? render::kInvalidMesh : kit.figure(static_cast<Figure>(look.figure % figureNames().size())), plan.figurePart, Transform{plan.figure, {}, Vec3{1.25f}});
+    if (great && !m_materials.empty()) {
         Array<render::MaterialId>& materials = world.getMut<MeshRenderer>(m_hung[m_figureShown].entity)->materials;
         materials.clear(), materials.push(m_materials[kFigure]);
         if (kit.shape()) showFigure();
     }
-    for (u32 f = 0; f < 2; ++f) {
+    for (u32 f = 0; f < plan.flagCount; ++f) {
         m_flags[f] = makeUnique<Cloth>();
         const Vec3 foot = plan.flags[f] + (f == 0 ? Vec3{0, 0.15f, 0} : Vec3{0, 1.0f, 0.36f});
-        const f32 wide = f == 0 ? 1.7f : 1.9f;
+        const f32 wide = f == 0 ? flagWide(plan) : 1.9f;
         makeCloth(*m_flags[f], 11, 8, m_flag, [](Vec3, f32 u, f32 v) { return Vec2{u, v}; }, [&](f32 u, f32 v) { return foot + Vec3{0, (1.0f - v) * wide * 0.62f, u * wide + (f == 1 ? (1.0f - v) * 0.36f : 0.0f)}; }, 0.12f);
     }
     // What it leaves on the water
     const auto wake = [&](Vec3 where, const Wake& how) { ecs::setParent(world, world.create(LocalTransform{Transform::fromTranslation(where)}, how), entity); };
-    wake({0, 0, 9.3f}, {.width = 1.7f, .spreads = 0.16f, .strength = 0.75f, .speed = 5.0f, .seconds = 22.0f});
-    wake({0, 0, -8.4f}, {.width = 1.6f, .spreads = 0.95f, .strength = 0.8f, .speed = 4.5f, .seconds = 9.0f, .hollow = true});
+    if (great) {
+        wake({0, 0, 9.3f}, {.width = 1.7f, .spreads = 0.16f, .strength = 0.75f, .speed = 5.0f, .seconds = 22.0f});
+        wake({0, 0, -8.4f}, {.width = 1.6f, .spreads = 0.95f, .strength = 0.8f, .speed = 4.5f, .seconds = 9.0f, .hollow = true});
+    } else {
+        // As wide as she is where the water leaves her, and where her bow opens it
+        const f32 bow = plan.table.box.min.z, stern = plan.table.box.max.z, full = plan.width(0.0f, 0.0f);
+        wake({0, 0, stern - 0.9f}, {.width = 0.5f * full, .spreads = 0.1f, .strength = 0.7f, .speed = 4.5f, .seconds = plan.kind == ShipKind::FishingBoat ? 13.0f : 18.0f});
+        wake({0, 0, lerp(bow, stern, 0.14f)}, {.width = plan.width(0.0f, lerp(bow, stern, 0.14f)) + 0.15f, .spreads = 0.5f + 0.15f * full, .strength = 0.7f, .speed = 4.5f, .seconds = 7.0f, .hollow = true});
+    }
     update(0.0f);
 }
 
@@ -659,7 +700,7 @@ void Ship::step(f32 dt) {
     m_wheel = towards(m_wheel, clamp(orders.wheel, -1.0f, 1.0f), 0.8f * dt);
     m_set = towards(m_set, lost ? m_set : saturate(orders.set), 0.22f * dt);
     f32 wanted = orders.brace;
-    if (ship && orders.trims) wanted = ship->bestAngle(2);
+    if (ship && orders.trims) wanted = ship->bestAngle(min(2u, m_kit->plan.sailCount - 1));
     if (ship) m_brace = towards(m_brace, clamp(wanted, -m_kit->vessel.sails[0].mostAngle, m_kit->vessel.sails[0].mostAngle), 0.32f * dt);
     if (ship) {
         const Vec3 felt = conjugate(m_place.rotation).rotate(ship->wind());
@@ -668,12 +709,14 @@ void Ship::step(f32 dt) {
     }
     turnDoors(dt);
     carryPeople();
-    for (u32 i = 0; i < kSails; ++i) sail(i, dt);
-    for (u32 f = 0; f < 2; ++f) {
+    const ShipPlan& plan = m_kit->plan;
+    for (u32 i = 0; i < plan.sailCount; ++i) sail(i, dt);
+    row(dt);
+    for (u32 f = 0; f < plan.flagCount; ++f) {
         Cloth& flag = *m_flags[f];
         const Vec3 foot = m_kit->plan.flags[f] + (f == 0 ? Vec3{0, 0.15f, 0} : Vec3{0, 1.0f, 0.36f});
-        const f32 high = (f == 0 ? 1.7f : 1.9f) * 0.62f;
-        const Transform at = f == 0 ? carrier(m_kit->plan.masts[1].upper) : m_next;
+        const f32 high = (f == 0 ? flagWide(plan) : 1.9f) * 0.62f;
+        const Transform at = f == 0 ? carrier(plan.masts[plan.flagMast].upper) : m_next;
         for (u32 r = 0; r < flag.rows; ++r) {
             const f32 up = 1.0f - static_cast<f32>(r) / static_cast<f32>(flag.rows - 1);
             flag.body.pinTo(r * flag.columns, at.transformPoint(foot + Vec3{0, up * high, f == 1 ? up * 0.36f : 0.0f}));
@@ -702,7 +745,7 @@ void Ship::step(f32 dt) {
             ecs::setParent(world, hung.entity, piece);
             world.getMut<LocalTransform>(hung.entity)->value.translation -= thing->data().pieces()[hung.part].center;
         }
-        for (u32 m = 0; m < kMasts; ++m) {
+        for (u32 m = 0; m < plan.mastCount && plan.kind == ShipKind::GreatShip; ++m) {
             // Ropes that are tied to something that has gone
             if (!mastStands(m) && world.alive(m_hung[m_rigging[m]].entity)) world.getMut<MeshRenderer>(m_hung[m_rigging[m]].entity)->visible = false;
         }
@@ -726,7 +769,7 @@ Transform Ship::leaf(u32 door) const {
 void Ship::turnDoors(f32 dt) {
     m_door = towards(m_door, orders.door ? 1.0f : 0.0f, 1.2f * dt);
     physics::World& physics = m_engine->physics();
-    for (u32 d = 0; d < 2; ++d) {
+    for (u32 d = 0; d < m_kit->plan.doorCount; ++d) {
         const bool there = physics.alive(m_leaves[d]);
         if (!holds(m_kit->plan.doors[d].part)) { // it has gone with the wall
             if (there) physics.destroyBody(m_leaves[d]);
@@ -769,10 +812,89 @@ void Ship::carryPeople(bool exists) {
 
 bool Ship::nearDoor(Vec3 feet, f32 reach) const {
     const Vec3 p = toShip(feet), hinge = m_kit->plan.doors[0].hinge;
-    return length(p - Vec3{0, hinge.y, hinge.z}) < reach && (holds(m_kit->plan.doors[0].part) || holds(m_kit->plan.doors[1].part));
+    return m_kit->plan.doorCount > 0 && length(p - Vec3{0, hinge.y, hinge.z}) < reach && (holds(m_kit->plan.doors[0].part) || holds(m_kit->plan.doors[1].part));
 }
 
-void Ship::update(f32) {
+// A rope from the sail or its yard to the hull, in one piece: it goes along with both
+void Ship::showLines() {
+    const ShipPlan& plan = m_kit->plan;
+    const ShipPlan::SailSpot& spot = plan.sails[0];
+    ecs::World& world = m_engine->world();
+    const bool stands = mastStands(0);
+    for (u32 i = 0; i < plan.lines.size(); ++i) {
+        const Entity rope = m_hung[m_linesShown + i].entity;
+        if (!world.alive(rope)) continue;
+        const ShipPlan::Line& line = plan.lines[i];
+        MeshRenderer* const shown = world.getMut<MeshRenderer>(rope);
+        shown->visible = shown->mesh != render::kInvalidMesh && stands && (line.from >= 4 || m_set > 0.06f);
+        if (!shown->visible) continue;
+        const Vec3 from = line.from < 4 ? corner(0, line.from % 2 ? 1.0f : 0.0f, line.from / 2 ? 1.0f : 0.0f, m_set)
+                                        : spot.pivot + about(kUp, m_angles[0]).rotate(line.from == 4 ? spot.corners[0] : spot.corners[1]) + Vec3{0, 0.05f, 0};
+        const Vec3 way = line.to - from;
+        const f32 size = length(way);
+        world.getMut<LocalTransform>(rope)->value = Transform{(from + line.to) * 0.5f, Quat::fromTo(kUp, way / max(size, 1e-3f)), {0.013f, size, 0.013f}};
+    }
+}
+
+void Ship::stroke(f32 phase, f32 height, f32 length, f32& ahead, f32& down) {
+    constexpr f32 kPull = 0.42f, kReach = 0.46f;
+    const f32 p = phase - floor(phase);
+    const bool pulls = p < kPull;
+    const f32 t = pulls ? p / kPull : (p - kPull) / (1.0f - kPull);
+    ahead = kReach * (pulls ? cos(kPi * t) : -cos(kPi * t));
+    // Below the water while it pulls, in and out at the ends, and well above it on the way back
+    const f32 under = pulls ? 0.3f * smoothstep(0.0f, 0.18f, t) * (1.0f - smoothstep(0.86f, 1.0f, t)) : -0.42f * sin(kPi * t);
+    down = asin(clamp((height + under) / max(length, 0.5f), -0.9f, 0.9f));
+}
+
+// How hard they pull, and what that does. (Astern the voyage does it, for all ships alike.)
+void Ship::row(f32 dt) {
+    const ShipPlan& plan = m_kit->plan;
+    physics::Vessel* const ship = vessel();
+    if (plan.oars.empty()) return;
+    const f32 wanted = sunk() ? 0.0f : clamp(orders.row, -1.0f, 1.0f);
+    m_out = towards(m_out, plan.rowsAlways || abs(wanted) > 0.02f ? 1.0f : 0.0f, 0.8f * dt);
+    m_row = towards(m_row, m_out < 0.9f ? 0.0f : wanted, 0.7f * dt);
+    const Rowing how = rowingOf(plan.kind);
+    const f32 before = m_stroke;
+    m_stroke += (m_row < 0.0f ? -1.0f : 1.0f) * saturate(abs(m_row) * 3.0f) * lerp(0.55f, 1.0f, abs(m_row)) / how.seconds * dt;
+    if (ship) ship->push = m_row > 0.0f ? m_row * how.power * saturate((how.speed - ship->speed()) / (0.4f * how.speed)) : 0.0f;
+    if (abs(m_row) < 0.05f || floor(before) == floor(m_stroke) || m_engine->headless()) return;
+    // The blades go in: rings of foam, not one for each, since the water has room for a hundred only
+    for (u32 i = 0; i < plan.oars.size(); ++i) {
+        const ShipPlan::Oar& oar = plan.oars[i];
+        if (plan.oars.size() > 6 && (oar.bank > 0 || i % 5 != 0)) continue;
+        m_engine->foam({.at = toWorld(oar.lock + Vec3{oar.side * plan.oarLength[oar.bank] * 0.9f, 0, -0.9f}), .radius = 0.28f, .spreads = 0.35f, .strength = 0.6f, .seconds = 1.6f});
+    }
+    m_engine->playAt(toWorld({0, 0, 0}), m_kit->splashes[0], 0.13f, 1.35f + 0.2f * m_random.nextFloat(), 7.0f);
+}
+
+void Ship::showOars(f32) {
+    const ShipPlan& plan = m_kit->plan;
+    ecs::World& world = m_engine->world();
+    const f32 works = saturate(abs(m_row) * 3.0f), out = smoothstep(0.0f, 1.0f, m_out);
+    for (u32 i = 0; i < plan.oars.size(); ++i) {
+        const Entity shown = m_hung[m_oarsShown + i].entity;
+        if (!world.alive(shown) || m_hung[m_oarsShown + i].loose) continue;
+        const ShipPlan::Oar& oar = plan.oars[i];
+        // Nobody pulls exactly as the one beside them
+        const f32 own = 0.012f * sin(static_cast<f32>(i) * 2.399f);
+        f32 ahead = 0.0f, down = 0.0f;
+        const f32 long_ = plan.oarLength[oar.bank];
+        stroke(m_stroke + own + 0.05f * static_cast<f32>(oar.bank), oar.lock.y, long_, ahead, down);
+        // The side to which she turns pulls less
+        ahead *= 1.0f - 0.55f * max(0.0f, -m_wheel * oar.side);
+        const f32 rests = asin(clamp((oar.lock.y - 0.3f) / long_, -0.5f, 0.5f));
+        ahead = lerp(0.0f, ahead, works), down = lerp(rests, down, works);
+        // Taken in: they lie along the edge, their blades toward the stern
+        const f32 aft = atan2(1.8f, plan.width(oar.lock.y - 0.15f, min(oar.lock.z + 1.8f, plan.table.box.max.z - 0.1f)) - plan.width(oar.lock.y - 0.15f, oar.lock.z));
+        ahead = lerp(-aft, ahead, out), down = lerp(-0.03f, down, out);
+        const Quat turned = about(kUp, oar.side > 0.0f ? ahead : kPi - ahead) * about({0, 0, 1}, -down);
+        world.getMut<LocalTransform>(shown)->value.rotation = turned;
+    }
+}
+
+void Ship::update(f32 dt) {
     if (!m_engine) return;
     ecs::World& world = m_engine->world();
     const auto place = [&](u32 index, Quat rotation, Vec3 shift = {}) {
@@ -782,10 +904,18 @@ void Ship::update(f32) {
         local->value.translation = hung.place.translation + shift;
         local->value.rotation = rotation;
     };
-    for (u32 i = 0; i < kSails; ++i) {
+    const ShipPlan& plan = m_kit->plan;
+    for (u32 i = 0; i < plan.sailCount; ++i) {
         place(m_yards[i], about(kUp, m_angles[i]));
         const f32 rolled = 1.0f - m_set;
         if (LocalTransform* const local = world.getMut<LocalTransform>(m_hung[m_bundles[i]].entity)) local->value.scale = Vec3{1.0f, 0.3f + 0.7f * rolled, 0.3f + 0.7f * rolled};
+    }
+    if (plan.kind != ShipKind::GreatShip) {
+        // A blade that swings to the left takes the bow to the left; the tiller goes the other way
+        for (u32 i = 0; i < plan.rudders.size() && i < 2; ++i) place(m_ruddersShown[i], plan.rudders[i].place.rotation * about(kUp, -m_wheel * 0.55f));
+        showOars(dt), showLines();
+        for (u32 d = 0; d < plan.doorCount; ++d) place(m_doorsShown[d], leaf(d).rotation);
+        return;
     }
     place(m_wheelShown, about({0, 0, 1}, m_wheel * 4.2f));
     place(m_rudderShown, about(kUp, m_wheel * 0.6f));
@@ -831,12 +961,13 @@ Ship::Damage Ship::damage(Vec3 feet) const {
     if (!thing) return best;
     f32 nearest = 1.3f;
     // Below their feet they reach whatever is at their side of the ship
-    const bool lower = p.y < kDeckHeight - 1.0f, edge = hullWidth(lower ? p.y + 0.5f : max(p.y, kDeckHeight), p.z) - abs(p.x) < 1.5f;
+    const ShipPlan& plan = m_kit->plan;
+    const bool lower = plan.rooms && p.y < plan.deck - 1.0f, edge = plan.width(lower ? p.y + 0.5f : max(p.y, plan.deck), p.z) - abs(p.x) < 1.5f;
     for (const u32 part : m_damaged) {
         const ShipPlan::Repair& repair = m_kit->plan.repairs[part];
         const Aabb& box = repair.box;
         const Vec3 middle = (box.min + box.max) * 0.5f;
-        const bool below = box.max.y < p.y + 0.1f && middle.y < (lower ? kLowerDeck : kDeckHeight) - 0.05f, leaks = m_kit->plan.skin[part] > 0.0f;
+        const bool below = box.max.y < p.y + 0.1f && middle.y < (!lower ? plan.deck : plan.floors.empty() ? kLowerDeck : plan.floors[max(plan.deckOf(p.y + 0.1f), 1u) - 1]) - 0.05f, leaks = m_kit->plan.skin[part] > 0.0f;
         Vec3 off = p + Vec3{0, 0.5f, 0};
         off -= clamp(off, box.min, box.max);
         if (below) {
@@ -908,13 +1039,122 @@ bool Ship::sunk() const {
     return ship && (ship->sunk() || ship->flooded() > 0.8f);
 }
 
-bool Ship::mastStands(u32 mast) const { return holds(m_kit->plan.masts[mast].lower) && holds(m_kit->plan.masts[mast].upper); }
+bool Ship::mastStands(u32 mast) const { return mast < m_kit->plan.mastCount && holds(m_kit->plan.masts[mast].lower) && holds(m_kit->plan.masts[mast].upper); }
 
 bool Ship::aboard(Vec3 at) const {
     const Vec3 p = toShip(at);
+    if (const ShipPlan& plan = m_kit->plan; plan.kind != ShipKind::GreatShip) {
+        // On a galley's walks beyond the hull, too
+        const f32 beyond = plan.rowsAlways ? 0.75f : 0.35f;
+        if (p.y < plan.deck - (plan.deck > 0.5f ? 0.6f : 0.1f)) return abs(p.x) < plan.width(p.y, p.z);
+        return p.z > plan.front && p.z < plan.back && p.y < 16.0f && abs(p.x) < plan.width(max(p.y, plan.deck), clamp(p.z, plan.front + 1.6f, plan.back - 1.6f)) + beyond;
+    }
     // Below the deck only who is within the planks: others swim beside them.
     if (p.y < kDeckHeight - 0.6f) return p.z > -9.5f && p.z < 9.0f && abs(p.x) < hullWidth(p.y, p.z);
     return p.z > -11.5f && p.z < 10.8f && p.y < 16.0f && abs(p.x) < hullWidth(clamp(p.y, kDeckHeight, kQuarterdeck + 0.9f), p.z) + 0.3f;
+}
+
+bool Ship::sheltered(Vec3 feet) const {
+    const ShipPlan& plan = m_kit->plan;
+    const Vec3 p = toShip(feet);
+    if (plan.kind == ShipKind::GreatShip) return p.y < kDeckHeight - 0.9f || (p.z > kQuarterFront + 0.1f && p.y < kQuarterdeck - 1.0f);
+    if (plan.floors.empty()) return false;
+    return p.y < plan.deck - 0.9f || (plan.hasCabin && p.z > plan.cabin.z + 0.1f && p.y < plan.deck + 1.2f && p.z < plan.back);
+}
+
+bool Ship::astern(Vec3 feet) const {
+    const ShipPlan& plan = m_kit->plan;
+    const Vec3 p = toShip(feet);
+    return plan.rowsAlways && p.y > plan.deck - 0.3f && p.z > plan.helmFeet.z - 3.5f;
+}
+
+Vec3 Ship::way(Vec3 from, Vec3 to) const {
+    const ShipPlan& plan = m_kit->plan;
+    if (plan.ways.empty()) return to;
+    const Vec3 a = toShip(from), b = toShip(to);
+    const u32 here = plan.deckOf(a.y);
+    Vec3 goal = b;
+    if (plan.hasCabin) {
+        // Up to the castle and down from it: whoever is high enough is on it, or on its stair
+        const Vec3 foot = plan.castle.foot, top = plan.castle.top;
+        const bool on = abs(a.x - foot.x) < 0.62f && a.z > foot.z + 0.1f && a.z < top.z - 0.1f && a.y > plan.deck - 0.2f;
+        const auto up = [&](Vec3 p) { return p.y > (plan.deck + top.y) * 0.5f; };
+        if (on && (a.y > plan.deck + 0.07f || up(b))) return toWorld(up(b) ? top : foot);
+        if (up(a) != up(b)) {
+            if (up(a)) return toWorld(abs(a.x - top.x) < 0.35f && abs(a.z - top.z) < 0.4f ? foot : top);
+            if (here == 0 && abs(a.x - foot.x) < 0.35f && abs(a.z - foot.z) < 0.4f) return toWorld(top);
+            goal = foot;
+        } else if (up(a)) return to;
+        // Beside its foot: toward the middle first, for the stair stands in the way aft
+        const f32 inward = foot.x < 0.0f ? 1.0f : -1.0f;
+        if (here == 0 && !up(b) && b.z > a.z && a.z > foot.z - 0.3f && a.z < top.z && (a.x - foot.x) * inward < 0.7f) return toWorld({foot.x + inward * 0.83f, a.y, foot.z});
+        // In and out by the door
+        const auto in = [&](Vec3 p) { return p.z > plan.cabin.z && p.y > plan.deck - 0.5f && !up(p); };
+        if (here == 0 && in(a) != in(goal)) {
+            const f32 side = in(a) ? 1.0f : -1.0f;
+            const Vec3 before{0, plan.deck, plan.cabin.z + side * 0.65f}, behind{0, plan.deck, plan.cabin.z - side * 0.8f};
+            if (abs(a.x) < 0.35f && abs(a.z - plan.cabin.z) < 0.95f) return toWorld(behind);
+            goal = before;
+        } else if (in(a)) return toWorld(goal);
+    }
+    const Vec3 wanted = goal;
+    const u32 below = plan.deckOf(goal.y);
+    const auto flat = [](Vec3 p, Vec3 q) { return length(Vec2{p.x - q.x, p.z - q.z}); };
+    // On a stair: up it, or down it to the end
+    for (u32 i = 0; i < plan.ways.size(); ++i) {
+        const ShipPlan::Way& stair = plan.ways[i];
+        const f32 dir = stair.foot.z > stair.top.z ? 1.0f : -1.0f, gone = (a.z - stair.top.z) * dir;
+        if (abs(a.x - stair.top.x) < 0.62f && gone > 0.1f && gone < abs(stair.foot.z - stair.top.z) - 0.3f && a.y < stair.top.y + 0.2f && a.y > stair.foot.y + 0.12f) return toWorld(below <= i ? stair.top : stair.foot);
+        // Just come down: out from under the opening before anything else
+        if (here == i + 1 && below > i && abs(a.x - stair.top.x) < 0.62f && gone > abs(stair.foot.z - stair.top.z) - 1.5f && gone < abs(stair.foot.z - stair.top.z) - 0.85f) return toWorld(stair.foot);
+    }
+    // The first leads from the main deck to the one below, and so on
+    if (here != below) {
+        const ShipPlan::Way& stair = plan.ways[min(below > here ? here : here - 1, plan.ways.size() - 1)];
+        const Vec3 begin = below > here ? stair.top : stair.foot, end = below > here ? stair.foot : stair.top;
+        const f32 run = flat(begin, end), done = dot(Vec2{a.x - begin.x, a.z - begin.z}, Vec2{end.x - begin.x, end.z - begin.z}) / max(run * run, 1e-3f);
+        if (abs(a.x - begin.x) < 0.4f && done > -0.1f && done < 0.5f) return toWorld(end); // right before it
+        goal = begin;
+    }
+    // Below, between benches and cargo, everybody keeps to the middle until they are beside what they want
+    const bool along = here > 0 && abs(goal.z - a.z) > 0.5f;
+    bool level = false; // with something that stands in the middle
+    if (along) goal.x = clamp(goal.x, -0.4f, 0.4f);
+    // Around the openings in this deck, and the mast
+    const auto around = [&](Vec3 middle, f32 wide, f32 deep) {
+        const Vec2 d{goal.x - a.x, goal.z - a.z};
+        level = level || abs(a.z - middle.z) < deep + 0.05f;
+        // Does the way cross it?
+        f32 t0 = 0.0f, t1 = 1.0f;
+        const f32 lowX = middle.x - wide - a.x, highX = middle.x + wide - a.x, lowZ = middle.z - deep - a.z, highZ = middle.z + deep - a.z;
+        const auto clip = [&](f32 low, f32 high, f32 move) {
+            if (abs(move) < 1e-4f) return low < 0.0f && high > 0.0f;
+            const f32 u = low / move, v = high / move;
+            t0 = max(t0, min(u, v)), t1 = min(t1, max(u, v));
+            return t0 < t1;
+        };
+        if (!clip(lowX, highX, d.x) || !clip(lowZ, highZ, d.y)) return false;
+        // By the side that is nearer to both ends, or where they already are beside it
+        const f32 from_ = a.x - middle.x, side = (abs(from_) > 0.8f * wide && abs(a.z - middle.z) < deep + 0.05f ? from_ : from_ + 2.0f * (goal.x - middle.x)) >= 0.0f ? 1.0f : -1.0f, x = middle.x + side * (wide + 0.12f);
+        const bool beside = (a.x - middle.x) * side > wide - 0.05f;
+        // Past the end that lies ahead; to somebody on the other side, past the one that is nearer to both
+        const bool across = abs(goal.z - middle.z) < deep && (goal.x - middle.x) * side < 0.0f;
+        const f32 ahead = (across ? a.z + goal.z > 2.0f * middle.z : goal.z > a.z) ? 1.0f : -1.0f;
+        // Straight up to it first, since benches may stand beside the way; then aside; then past it
+        const f32 edge = clamp(a.z, middle.z - deep - 0.1f, middle.z + deep + 0.1f);
+        goal = beside ? Vec3{x, a.y, middle.z + ahead * (deep + 0.15f)} : abs(a.z - edge) > 0.15f ? Vec3{clamp(a.x, middle.x - 0.45f, middle.x + 0.45f), a.y, edge} : Vec3{x, a.y, edge};
+        return true;
+    };
+    for (const ShipPlan::Way& stair : plan.ways) {
+        const u32 above = plan.deckOf(stair.top.y);
+        if (above != here && above + 1 != here) continue;
+        // On its deck the coaming, with the way in before the top; on the one below the stair itself, with the way out at its foot
+        const f32 dir = stair.foot.z > stair.top.z ? 1.0f : -1.0f, first = stair.top.z + dir * 0.5f, last = stair.foot.z - dir * (above == here ? 0.3f : 1.1f);
+        if (around({stair.top.x, 0, (first + last) * 0.5f}, 1.05f, abs(last - first) * 0.5f + (above == here ? 0.32f : 0.15f))) return toWorld(goal);
+    }
+    if (around({0, 0, plan.masts[0].foot.z}, plan.masts[0].radius + 0.29f, 0.5f)) return toWorld(goal);
+    if (along && !level && abs(a.x) > 0.55f) goal = {clamp(a.x, -0.4f, 0.4f), a.y, a.z};
+    return toWorld(Vec3{goal.x, goal == wanted ? wanted.y : a.y, goal.z});
 }
 
 Ship::Station Ship::station(Vec3 feet, f32 reach) const {
@@ -927,16 +1167,16 @@ Ship::Station Ship::station(Vec3 feet, f32 reach) const {
         if (away < reach) reach = away, best = {kind, gun, at, yaw};
     };
     if (sunk()) return best;
-    if (holds(plan.helmPart)) offer(Kind::Helm, 0, {0, kQuarterdeck, plan.helm.z + 0.5f}, 0.0f);
-    offer(Kind::Ropes, 0, {0, kDeckHeight, plan.masts[1].foot.z + 0.72f}, 0.0f);
-    for (u32 g = 0; g < kGuns; ++g) {
+    if (holds(plan.helmPart)) offer(Kind::Helm, 0, plan.helmFeet, 0.0f);
+    offer(Kind::Ropes, 0, plan.ropes, 0.0f);
+    for (u32 g = 0; g < plan.gunCount; ++g) {
         if (usable(g)) offer(Kind::Gun, g, {plan.guns[g].at.x - plan.guns[g].side * 0.95f, kDeckHeight, plan.guns[g].at.z + 0.78f}, -plan.guns[g].side * kHalfPi); // beside it: it runs back
     }
     return best;
 }
 
 bool Ship::usable(u32 gun) const {
-    if (!m_engine || !holds(m_kit->plan.guns[gun].part)) return false;
+    if (!m_engine || gun >= m_kit->plan.gunCount || !holds(m_kit->plan.guns[gun].part)) return false;
     const Vec3 at = toWorld(m_kit->plan.guns[gun].at);
     f32 surface = 0.0f;
     return !m_engine->forceFields().fluidAt(at, surface) || at.y > surface;

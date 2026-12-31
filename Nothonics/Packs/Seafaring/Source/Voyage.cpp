@@ -8,8 +8,16 @@ using namespace runtime;
 using characters::Fray;
 using characters::FrayMember;
 
-namespace {
-constexpr Vec3 kPosts[] = {{-1.3f, kQuarterdeck, 5.4f}, {1.4f, kDeckHeight, 1.2f}, {-1.5f, kDeckHeight, -1.6f}, {1.3f, kDeckHeight, -4.0f}, {0.0f, kForecastle, -8.4f}, {-1.2f, kDeckHeight, 2.2f}, {1.2f, kDeckHeight, -2.0f}};
+const FrayMember* Voyage::leading() const {
+    for (const Hand& hand : m_hands) {
+        if (const FrayMember* const who = m_fray ? m_fray->find(hand.id) : nullptr; who && who->led) return who;
+    }
+    return nullptr;
+}
+
+Vec3 Voyage::post(u32 index) const {
+    const Array<Vec3>& posts = ship.plan().posts;
+    return ship.toWorld(posts.empty() ? ship.plan().helmFeet : posts[index % posts.size()]);
 }
 
 void Voyage::create(Engine& engine, const ShipKit& kit, Vec3 at, f32 yaw, const ShipLook& look) {
@@ -24,8 +32,8 @@ void Voyage::destroy() {
     if (!m_engine) return;
     ship.destroy();
     m_engine->forceFields().remove(m_wind);
-    m_hands.clear();
-    m_helmsman = m_overboard = 0, m_engine = nullptr, m_fray = nullptr;
+    m_hands.clear(), m_guests.clear();
+    m_helmsman = m_overboard = 0, m_stuck = 0.0f, m_engine = nullptr, m_fray = nullptr;
 }
 
 void Voyage::board(Fray& fray, Span<const u32> party) {
@@ -34,9 +42,9 @@ void Voyage::board(Fray& fray, Span<const u32> party) {
     for (const u32 id : party) {
         FrayMember* const who = fray.find(id);
         if (!who || !who->fighter) continue;
-        const u32 place = m_hands.size() % 7;
+        const u32 place = m_hands.size();
         m_hands.push(Hand{id, 0.0f});
-        who->leader = 0, who->post = ship.toWorld(kPosts[place]);
+        who->leader = 0, who->post = post(place);
         who->fighter->person.teleport(who->post + Vec3{0, 0.08f, 0}, ship.yaw());
     }
     for (const Hand& hand : m_hands) {
@@ -57,21 +65,46 @@ bool Voyage::nearDoor(const FrayMember& who) const { return m_engine && ship.nea
 
 bool Voyage::below(const FrayMember& who) const {
     if (!m_engine || !ship.aboard(who.feet() + Vec3{0, 0.2f, 0})) return false;
-    const Vec3 p = ship.toShip(who.feet());
-    return p.y < kDeckHeight - 0.9f || (p.z > kQuarterFront + 0.1f && p.y < kQuarterdeck - 1.0f);
+    return ship.sheltered(who.feet());
+}
+
+Vec3 Voyage::rail(u32 index) const {
+    const Array<Vec3>& places = ship.plan().boarding;
+    if (places.empty()) return ship.toWorld(ship.plan().ropes);
+    // When there are more of them than places, the next ones stand a little aside
+    const Vec3 at = places[index % places.size()];
+    const u32 round = index / places.size();
+    return ship.toWorld(at + Vec3{(at.x < 0.0f ? -1.0f : 1.0f) * (ship.plan().kind == ShipKind::GreatShip ? 0.5f : -0.4f) * static_cast<f32>(round), 0.15f, 0});
+}
+
+void Voyage::receive(u32 id) {
+    for (const Hand& one : m_guests) {
+        if (one.id == id) return;
+    }
+    m_guests.push(Hand{id});
 }
 
 void Voyage::takeHelm(FrayMember& who) {
-    const Ship::Station helm = ship.station(ship.toWorld({0, kQuarterdeck, 6.0f}), 4.0f);
+    const Ship::Station helm = ship.station(ship.toWorld(ship.plan().helmFeet), 4.0f);
     if (helm.kind != Ship::Station::Kind::Helm || !who.fighter) return;
     who.fighter->person.teleport(ship.toWorld(helm.at + Vec3{0, 0.05f, 0}), ship.yaw() + helm.yaw);
     m_helmsman = who.id;
+}
+
+Vec3 Voyage::freePost() const {
+    u32 place = 0;
+    while (place < m_hands.size() && m_fray && m_fray->find(m_hands[place].id)) ++place;
+    return post(place);
 }
 
 void Voyage::relieve(u32 hand, u32 by) {
     bool found = false;
     for (Hand& one : m_hands) {
         if (one.id == hand) one.id = by, one.wet = one.away = 0.0f, found = true;
+    }
+    // The place of somebody who has gone from the stage is free again
+    for (Hand& one : m_hands) {
+        if (!found && m_engine && m_fray && !m_fray->find(one.id)) one = Hand{by}, found = true;
     }
     if (!found && m_engine) m_hands.push(Hand{by});
     if (m_helmsman == hand) m_helmsman = by;
@@ -80,14 +113,19 @@ void Voyage::relieve(u32 hand, u32 by) {
 bool Voyage::reachable(const FrayMember& who) const {
     if (!inWater(who) || ship.sunk()) return false;
     const Vec3 p = ship.toShip(who.feet());
-    return abs(p.z) < 14.5f && abs(p.x) < hullWidth(kDeckHeight, clamp(p.z, -9.5f, 9.5f)) + 4.0f; // at the stern and the bow too
+    const ShipPlan& plan = ship.plan();
+    const f32 fore = plan.front + 2.0f, aft = plan.back - 1.3f; // at the stern and the bow too
+    return p.z > fore - 5.0f && p.z < aft + 5.0f && abs(p.x) < plan.width(plan.deck, clamp(p.z, fore, aft)) + 4.0f;
 }
 
-bool Voyage::climb(FrayMember& who) {
-    if (!reachable(who) || !who.fighter) return false;
+bool Voyage::climb(FrayMember& who) { return reachable(who) && hail(who); }
+
+bool Voyage::hail(FrayMember& who) {
+    if (!inWater(who) || ship.sunk() || !who.fighter) return false;
     const Vec3 p = ship.toShip(who.feet());
-    const f32 z = clamp(p.z, -5.5f, 1.8f);
-    who.fighter->person.teleport(ship.toWorld({(p.x < 0.0f ? -1.0f : 1.0f) * (hullWidth(kDeckHeight, z) - 1.6f), kDeckHeight + 0.1f, z}), ship.yaw());
+    const ShipPlan& plan = ship.plan();
+    const f32 z = clamp(p.z, plan.climbFront, plan.climbBack);
+    who.fighter->person.teleport(ship.toWorld({(p.x < 0.0f ? -1.0f : 1.0f) * (plan.width(plan.deck, z) - plan.climbIn), plan.deck + 0.1f, z}), ship.yaw());
     return true;
 }
 
@@ -97,7 +135,22 @@ void Voyage::step(f32 dt, Vec2 stick) {
     if (!m_helmsman) stick = {};
     ship.orders.set = saturate(ship.orders.set + stick.y * 0.5f * dt);
     ship.orders.wheel = clamp(stick.x == 0.0f ? ship.orders.wheel * (1.0f - 0.9f * dt) : ship.orders.wheel - stick.x * 1.3f * dt, -1.0f, 1.0f);
+    // Galleys row whenever they are under way. Others take to the oars where the sails do not help
+    const bool astern_ = stick.y < -0.1f && ship.orders.set <= 0.0f;
+    ship.orders.row = astern_ ? -0.8f : ship.plan().rowsAlways || wind < 2.0f ? ship.orders.set : 0.0f;
     ship.step(dt);
+
+    // Sails only push ahead: with them down the crew takes to the oars, and turns her where the rudder has nothing to bite on
+    physics::Vessel* const hull = ship.vessel();
+    if (!hull || ship.sunk() || !m_engine->physics().alive(hull->body())) return;
+    physics::Body& body = m_engine->physics().body(hull->body());
+    const Vec3 ahead = Quat::fromAxisAngle({0, 1, 0}, ship.yaw()).rotate({0, 0, -1});
+    const f32 speed = dot(ship.velocity(), ahead);
+    if (astern_) {
+        body.velocity -= ahead * (clamp((speed + astern) * 4.0f, 0.0f, 3.0f) * dt);
+        if (stick.x != 0.0f) body.angularVelocity.y += clamp(-0.12f * stick.x - body.angularVelocity.y, -0.1f, 0.1f) * 2.0f * dt;
+    }
+    m_stuck = ship.set() > 0.3f && length(Vec3{ship.velocity().x, 0, ship.velocity().z}) < 0.25f ? m_stuck + dt : 0.0f;
 }
 
 void Voyage::update(f32 dt) {
@@ -108,28 +161,52 @@ void Voyage::update(f32 dt) {
         Hand& hand = m_hands[i];
         FrayMember* const who = m_fray->find(hand.id);
         if (!who || !who->fighter) continue;
-        const Vec3 post = ship.toWorld(kPosts[i % 7]);
+        const Vec3 post = this->post(i);
         const bool wet = inWater(*who);
         hand.wet = wet ? hand.wet + dt : 0.0f;
         m_overboard += wet;
         if (wet && m_helmsman == hand.id) m_helmsman = 0;
+        if (wet && who->led) ship.orders.set = 0.0f;
         if (m_helmsman == hand.id) {
             // The deck moves below them, and they keep to the wheel
             const Ship::Station helm = ship.station(who->feet(), 0.9f);
             if (helm.kind != Ship::Station::Kind::Helm) takeHelm(*who);
         }
         who->leader = 0, who->post = post;
+        // On a vessel with decks they go below with whoever is led, and come up again with them
+        const FrayMember* const led = ship.plan().ways.empty() ? nullptr : leading();
+        const bool follows = led && led != who && !wet && ship.plan().deckOf(ship.toShip(led->feet()).y) > 0;
+        if (follows) who->leader = led->id;
         // Whoever was left below the deck finds no way straight up: they are at work again when they have tried for a while
-        hand.away = who->led || wet || distance(who->feet(), post) < 2.0f ? 0.0f : hand.away + dt;
+        hand.away = who->led || wet || distance(who->feet(), follows ? led->feet() : post) < (follows ? 7.0f : 2.0f) ? 0.0f : hand.away + dt;
         if (who->led) continue;
-        if (hand.away > 9.0f) hand.away = 0.0f, who->fighter->person.teleport(post + Vec3{0, 0.1f, 0}, ship.yaw());
+        if (hand.away > (follows ? 25.0f : ship.plan().ways.empty() ? 9.0f : 18.0f)) {
+            // (Behind the one who is led when they are below, in the middle of the deck)
+            const Vec3 at = follows ? ship.toShip(led->feet()) : Vec3{};
+            hand.away = 0.0f, who->fighter->person.teleport(follows ? ship.toWorld({clamp(at.x, -0.3f, 0.3f), at.y + 0.1f, at.z}) : post + Vec3{0, 0.1f, 0}, ship.yaw());
+        }
         // To the side of the ship, up, and to work again. Nobody is left behind
         if (wet) {
             const Vec3 p = ship.toShip(who->feet());
-            who->post = ship.toWorld({(p.x < 0.0f ? -1.0f : 1.0f) * 3.5f, 0.0f, clamp(p.z, -5.0f, 2.0f)});
-            if (hand.wet > 1.5f) climb(*who);
+            who->post = ship.toWorld({(p.x < 0.0f ? -1.0f : 1.0f) * (ship.plan().width(ship.plan().deck, 0.0f) + 0.35f), 0.0f, clamp(p.z, ship.plan().climbFront + 0.5f, ship.plan().climbBack + 0.2f)});
+            // She may be far ahead before they have swum a stroke: then they are thrown a line
+            if (hand.wet > 1.5f && !climb(*who) && hand.wet > 4.0f && ship.plan().kind != ShipKind::GreatShip) hail(*who);
             if (hand.wet > 25.0f || length(p) > 60.0f) who->fighter->person.teleport(post + Vec3{0, 0.1f, 0}, ship.yaw());
         }
+    }
+    for (u32 i = m_guests.size(); i-- > 0;) {
+        Hand& guest = m_guests[i];
+        FrayMember* const who = m_fray ? m_fray->find(guest.id) : nullptr;
+        if (!who) {
+            m_guests[i] = m_guests.back(), m_guests.pop();
+            continue;
+        }
+        guest.wet = !who->down && !ship.aboard(who->feet() + Vec3{0, 0.2f, 0}) ? guest.wet + dt : 0.0f;
+        if (guest.wet < 2.5f) continue;
+        guest.wet = 0.0f;
+        const Vec3 at = rail(i);
+        if (who->fighter) who->fighter->person.teleport(at, ship.yaw());
+        else m_engine->world().getMut<LocalTransform>(who->entity())->value.translation += at - who->feet();
     }
 }
 

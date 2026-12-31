@@ -358,6 +358,35 @@ NT_TEST(Land, WhoeverLeavesACampStandsBeforeIt) {
     engine.shutdown();
 }
 
+// It stands on a bank in the open sea: a ship lies off that bank, and whoever sails is put ashore at its gate
+NT_TEST(Land, ATownInTheSeaIsLeftAndReachedByShip) {
+    Engine engine;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)));
+    PlaceKit kit;
+    kit.create(engine);
+    Land land;
+    land.create(engine, kit);
+    LandTile tiles[kLandChunk * kLandChunk];
+    for (u32 i = 0; i < 12; ++i) {
+        land.update({100, 0, 100}, 0.1f);
+        for (i32 x, y; land.asks(x, y);) {
+            for (LandTile& t : tiles) t = {}, t.biome = Biome::Ocean, t.height = u8(100);
+            if (x == 0 && y == 0) tiles[6 * kLandChunk + 6].cell = static_cast<u8>(placeCell("site_city"));
+            land.give(x, y, tiles);
+        }
+    }
+    const Vec3 town = land.middle(6, 6);
+    Vec3 at, gate;
+    f32 yaw;
+    NT_REQUIRE(land.harbor(town, at, yaw));
+    NT_EXPECT(max(abs(at.x - town.x), abs(at.z - town.z)) > 1.5f * kTile && !land.tile(static_cast<i32>(at.x / kTile), static_cast<i32>(at.z / kTile))->cell);
+    // The bow points away from the bank
+    NT_EXPECT(dot(Quat::fromAxisAngle({0, 1, 0}, yaw).rotate({0, 0, -1}), at - town) > -1.0f);
+    NT_REQUIRE(land.landing(at, gate));
+    NT_EXPECT(land.before(town, at, yaw) && distance(gate, at) < 0.01f);
+    engine.shutdown();
+}
+
 NT_TEST(Places, WholeHousesStandInTowns) {
     Engine engine;
     packs::medieval::MedievalKit things;
@@ -908,6 +937,17 @@ NT_TEST(Places, WaterInOpenGroundIsAPondWithSoftBanks) {
         NT_EXPECT(p.y <= 0.0f && (off > 0.5f || p.y < kPondLevel) && (off < 1.7f || p.y > kPondLevel));
     }
     for (const Vec3& n : bank.normals) NT_EXPECT(n.y > 0.3f);
+    // Its surface knows how far the shore is, the same on both sides of where two cells meet, and has nothing beyond the bank
+    geometry::Mesh surface;
+    pondSurface(plan, 2, 2, kPondLevel, 0.28f, surface), pondSurface(plan, 2, 1, kPondLevel, 0.28f, surface);
+    NT_EXPECT(surface.validate() && surface.uvs2.size() == surface.positions.size());
+    for (u32 i = 0; i < 49; ++i) {
+        for (u32 k = 49; k < 98; ++k) {
+            if (distance(surface.positions[i], surface.positions[k]) < 0.01f) NT_EXPECT(abs(surface.uvs2[i].x - surface.uvs2[k].x) < 0.001f);
+        }
+    }
+    NT_EXPECT(shoreFar(plan, 5, 1, {5.5f * kCell, 1.5f * kCell}, 0.28f) > 0.5f && shoreFar(plan, 5, 1, {5.0f * kCell, 1.5f * kCell}, 0.28f) < 0.0f);
+    NT_EXPECT(abs(shoreFar(plan, 3, 3, {3.9f * kCell, 3.5f * kCell}, 0.28f) - (0.3f - 0.28f)) < 0.01f); // at the stones of the street
     // Up to the street it is deep, and the street has a wall there
     NT_EXPECT(pondDepth(plan, 3, 3, {4.0f * kCell, 3.6f * kCell}) > 0.4f);
 }

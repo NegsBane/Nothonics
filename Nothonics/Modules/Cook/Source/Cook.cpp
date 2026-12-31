@@ -24,7 +24,7 @@ using platform::FileError;
 namespace {
 
 // Part of every cache key: raise it when the same input gives another result.
-constexpr u64 kCookVersion = 4;
+constexpr u64 kCookVersion = 5;
 
 struct CacheHeader {
     u64 key;

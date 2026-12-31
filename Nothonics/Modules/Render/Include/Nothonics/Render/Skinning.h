@@ -66,8 +66,17 @@ public:
     void prepare(FeatureContext& context) override;
 
 private:
+    // What bodies of the same shape have in common: the vertices at rest and their weights. A crowd of guards has them once
+    struct Source {
+        u64 key = 0;
+        u32 users = 0;
+        MeshId rest = kInvalidMesh;
+        rhi::TlsfAllocator::Allocation skin;
+    };
+    void letGo(u32 source);
     struct Item {
         bool used = false;
+        u32 source = 0xFFFFFFFFu; // of m_sources; none: the rest pose and the weights are its own
         MeshId rest = kInvalidMesh;
         MeshId drawn = kInvalidMesh;
         InstanceId instance = kInvalidId;
@@ -82,6 +91,7 @@ private:
         Array<Vec4> shape;                      // what to add to them, not yet on the GPU
     };
 
+    Array<Source> m_sources;
     rhi::Device* m_device = nullptr;
     Scene* m_scene = nullptr;
     Desc m_desc;

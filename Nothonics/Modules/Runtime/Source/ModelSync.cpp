@@ -98,11 +98,11 @@ void ModelSync::update() {
             record.model = model;
             record.root = model->spawn(*m_world);
             ecs::setParent(*m_world, record.root, entity);
-            if (!asset.castShadows) {
+            if (!asset.castShadows || asset.yields) {
                 const Array<Entity> nodes = m_world->get<ModelInstance>(record.root)->nodes;
                 for (const Entity node : nodes) {
-                    if (m_world->has<MeshRenderer>(node)) m_world->getMut<MeshRenderer>(node)->castShadows = false;
-                    if (m_world->has<SkinnedMeshRenderer>(node)) m_world->getMut<SkinnedMeshRenderer>(node)->castShadows = false;
+                    if (m_world->has<MeshRenderer>(node)) m_world->getMut<MeshRenderer>(node)->castShadows = asset.castShadows, m_world->getMut<MeshRenderer>(node)->yields = asset.yields;
+                    if (m_world->has<SkinnedMeshRenderer>(node)) m_world->getMut<SkinnedMeshRenderer>(node)->castShadows = asset.castShadows;
                 }
             }
         }
@@ -145,6 +145,7 @@ struct ModelLoader {
         }
         if (context.waiting()) return false;
         prepareModel(data, file, {}, model.m_import->prepared);
+        model.m_import->prepared.name = String(context.path());
         for (u32 i = 0; i < data.textures.size(); ++i) {
             if (!data.textures[i].uri.empty()) model.m_import->prepared.textures[i].levelPath = context.besides(data.textures[i].uri.view());
         }

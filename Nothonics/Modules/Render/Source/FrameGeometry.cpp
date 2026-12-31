@@ -496,8 +496,11 @@ void addOpaque(FrameContext& f) {
 void addTransparency(FrameContext& f) {
     // Transparent instances, back to front.
     const Scene& scene = *f.scene;
+    bool water = false; // has somebody who draws it
+    for (const RenderFeature* feature : f.features) water |= feature->drawsWater();
     for (u32 i = 0; i < scene.instanceHighWater(); ++i) {
         if (!scene.instanceAlive(i) || !scene.material(scene.instanceMaterial(i)).transparent) continue;
+        if (water && scene.material(scene.instanceMaterial(i)).water) continue;
         if ((scene.instanceLayers(i) & f.constants.layerMask) == 0) continue;
         f.transparents.push(TransparentDraw{i, lengthSquared(scene.instanceSphere(i).xyz() - f.view.position)});
     }

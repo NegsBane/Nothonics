@@ -1,6 +1,7 @@
 #include <Nothonics/Core/NumberStream.h>
 #include <Nothonics/Core/VersionedFile.h>
 #include <Nothonics/Geometry/Formats.h>
+#include <Nothonics/Geometry/EditableMesh.h>
 #include <Nothonics/Geometry/EditableModel.h>
 #include <Nothonics/Geometry/ModelFile.h>
 #include <Nothonics/Geometry/Optimize.h>
@@ -210,13 +211,30 @@ bool readIndices(BinaryReader& in, Array<u32>& indices, u32 limit) {
     return readNumbers(in, indices.size(), [&](u32 i, u32 v) { indices[i] = v; });
 }
 
+// The grid for the places of a mesh. Rounded, two corners that lie close together may fall into one, and a body that was closed
+// is open then: it can no longer be broken, or swim. Such a mesh gets a finer grid, until it is as closed as it was
+i32 gridFor(const Mesh& mesh, i32 coarsest) {
+    i32 exponent = 0;
+    if (!gridOf(floatsOf(mesh.positions), coarsest, exponent) || mesh.indices.empty() || !EditableMesh::fromMesh(mesh).isClosed()) return coarsest;
+    Mesh rounded;
+    rounded.indices = mesh.indices;
+    for (const i32 finest = exponent - 6; exponent > finest; --exponent) {
+        const f32 scale = powerOfTwo(-exponent);
+        rounded.positions = mesh.positions;
+        for (Vec3& p : rounded.positions) p = {floor(p.x * scale + 0.5f), floor(p.y * scale + 0.5f), floor(p.z * scale + 0.5f)};
+        if (EditableMesh::fromMesh(rounded).isClosed()) break;
+    }
+    return exponent;
+}
+
 void writeMesh(BinaryWriter& out, const Mesh& mesh, const ModelFileSettings& settings) {
     const bool rounded = settings.rounded, small = settings.small;
     const u32 vertices = mesh.vertexCount();
     out.writeVarU64(vertices);
     const Packing grid = rounded ? Packing::Grid : Packing::Plain, unit = small ? Packing::Unit8 : rounded ? Packing::Unit16 : Packing::Plain;
     const Packing direction = small ? Packing::Octahedral10 : rounded ? Packing::Octahedral : Packing::Plain;
-    put(out, mesh.positions, grid, small ? -11 : -13);
+    const i32 coarsest = small ? -11 : -13;
+    put(out, mesh.positions, grid, rounded ? gridFor(mesh, coarsest) : coarsest);
     put(out, mesh.normals, direction);
     put(out, mesh.tangents, direction);
     put(out, mesh.uvs, grid, small ? -12 : -14);

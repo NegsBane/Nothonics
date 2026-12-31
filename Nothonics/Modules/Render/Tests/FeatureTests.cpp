@@ -329,6 +329,45 @@ NT_TEST(RenderFeatures, SkinningDeformsVertices) {
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
 }
 
+// A crowd of the same shape has its rest pose and weights once, until the last of them is gone.
+NT_TEST(RenderFeatures, BodiesOfOneShapeShareTheirRestPose) {
+    Gpu gpu;
+    if (!gpu) return;
+    TestScene t;
+    NT_REQUIRE(t.build(gpu.device, 0));
+    Renderer renderer;
+    NT_REQUIRE(static_cast<bool>(renderer.initialize(gpu.device, {rhi::Format::RGBA8Srgb})));
+    SkinningSystem skinning;
+    NT_REQUIRE(skinning.initialize(renderer, t.scene));
+    renderer.addFeature(&skinning);
+    geometry::Mesh bar, other;
+    geometry::MorphShape bulge;
+    makeSkinnedBar(bar, bulge), other = bar;
+    for (Vec3& p : other.positions) p = p * 1.1f;
+    const auto poses = [&] {
+        u32 count = 0;
+        for (const MeshPool::Share& share : t.scene.meshes().census()) count += share.name == Name("Deformable rest pose") ? share.meshes : 0;
+        return count;
+    };
+    const MaterialId white = t.scene.addMaterial(MaterialDesc{});
+    const auto add = [&](const geometry::Mesh& mesh) { return skinning.add(mesh, {}, white, trs({0.0f, 1.0f, 0.0f})); };
+    const DeformableId first = add(bar), second = add(bar);
+    NT_REQUIRE(first != kInvalidDeformable && second != kInvalidDeformable);
+    NT_EXPECT_EQ(poses(), 1u);
+    const DeformableId third = add(other);
+    NT_EXPECT_EQ(poses(), 2u);
+    skinning.remove(first);
+    NT_EXPECT_EQ(poses(), 2u);
+    skinning.remove(second);
+    NT_EXPECT_EQ(poses(), 1u);
+    const DeformableId again = add(bar);
+    NT_EXPECT_EQ(poses(), 2u);
+    skinning.remove(third), skinning.remove(again);
+    NT_EXPECT_EQ(poses(), 0u);
+    skinning.shutdown();
+    renderer.shutdown();
+}
+
 // Cloth: what the program says each frame looks like a mesh that was made so.
 NT_TEST(RenderFeatures, ShapedMeshesFollowTheirShape) {
     Gpu gpu;

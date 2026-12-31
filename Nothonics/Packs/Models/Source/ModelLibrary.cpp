@@ -131,7 +131,18 @@ render::MaterialId ModelLibrary::material(StringView name, u32 color, u32 leaves
     plain.baseColor = times(colorFromHex(color), {0.4f, 0.38f, 0.35f, 1}), plain.roughness = 0.9f;
     paint.id = m_engine->scene().addMaterial(plain);
     paint.file = m_engine->assets().load<RenderMaterial>(String::format("Materials/%s.material", paint.name.cStr()).view());
+    chill(paint);
     return paint.id;
+}
+
+// What blooms has a picture of its own for the winter, with the same leaves in the same places, dry and with snow on them
+// (Blender/Foliage.py): one color for all of it made its leaves white, and the lavender among them a bright purple. Loaded when
+// it is needed for the first time
+void ModelLibrary::chill(Paint& paint) {
+    if (m_frost <= 0.0f || paint.winter) return;
+    for (const char* const name : kWintered) {
+        if (paint.name.view() == name) paint.winter = m_engine->assets().load<RenderMaterial>(String::format("Materials/%sWinter.material", name).view());
+    }
 }
 
 render::MaterialId ModelLibrary::materialFor(StringView named, u32 luck, Span<const Tint> tints) {
@@ -149,11 +160,10 @@ static bool whitened(StringView name, u32 leaves, LinearColor& by) {
     static constexpr struct {
         const char* name;
         f32 r, g, b; // the mean of what is not a hole in it, linear
-    } kLeaves[] = {{"Plants_Bare", 0.196f, 0.204f, 0.14f}, {"Plants_BeechLeaf", 0.137f, 0.249f, 0.068f}, {"Plants_BirchLeaf", 0.17f, 0.295f, 0.087f}, {"Plants_Bloom", 0.524f, 0.26f, 0.307f},
+    } kLeaves[] = {{"Plants_Bare", 0.196f, 0.204f, 0.14f}, {"Plants_BeechLeaf", 0.137f, 0.249f, 0.068f}, {"Plants_BirchLeaf", 0.17f, 0.295f, 0.087f},
                    {"Plants_Blossom", 0.623f, 0.473f, 0.539f}, {"Plants_BushLeaf", 0.144f, 0.239f, 0.062f}, {"Plants_Cactus", 0.207f, 0.278f, 0.122f}, {"Plants_CedarNeedle", 0.076f, 0.114f, 0.066f},
-                   {"Plants_Climber", 0.164f, 0.233f, 0.058f}, {"Plants_Crop", 0.192f, 0.302f, 0.119f}, {"Plants_Frond", 0.178f, 0.23f, 0.062f}, {"Plants_FruitLeaf", 0.14f, 0.251f, 0.07f},
-                   {"Plants_Grain", 0.375f, 0.296f, 0.125f}, {"Plants_Grass", 0.211f, 0.267f, 0.077f}, {"Plants_Heath", 0.275f, 0.215f, 0.188f}, {"Plants_Herb", 0.201f, 0.248f, 0.145f},
-                   {"Plants_OakLeaf", 0.13f, 0.236f, 0.063f}, {"Plants_PalmLeaf", 0.193f, 0.191f, 0.07f}, {"Plants_PineNeedle", 0.099f, 0.142f, 0.066f}, {"Plants_Reed", 0.213f, 0.229f, 0.089f},
+                   {"Plants_Climber", 0.164f, 0.233f, 0.058f}, {"Plants_Crop", 0.192f, 0.302f, 0.119f}, {"Plants_FruitLeaf", 0.14f, 0.251f, 0.07f},
+                   {"Plants_OakLeaf", 0.13f, 0.236f, 0.063f}, {"Plants_PalmLeaf", 0.193f, 0.191f, 0.07f}, {"Plants_PineNeedle", 0.099f, 0.142f, 0.066f},
                    {"Plants_SnowNeedle", 0.452f, 0.488f, 0.501f}, {"Plants_SpruceNeedle", 0.058f, 0.094f, 0.045f}, {"Plants_WillowLeaf", 0.233f, 0.285f, 0.084f}};
     constexpr f32 kWhite[] = {0.56f, 0.59f, 0.62f}; // as snow in the shade of itself
     // Of the picture of all trees far away, what belongs to one sort of them: broad leaves, willows and palms, needles, bare
@@ -167,9 +177,17 @@ static bool whitened(StringView name, u32 leaves, LinearColor& by) {
 }
 
 void ModelLibrary::paint(const Paint& paint) {
-    render::MaterialDesc desc = paint.file.get()->desc;
+    render::MaterialDesc desc = (paint.wintry ? paint.winter : paint.file).get()->desc;
+    if (paint.name == "Water" || paint.name == "Works_Water") { // of a fountain, a trough, a barrel: real water, though not deep
+        desc = render::waterSheet({.scattering = {0.020f, 0.075f, 0.080f, 1}, .absorption = {2.6f, 1.5f, 1.4f}, .ripples = 0.8f});
+        return m_engine->scene().setMaterial(paint.id, desc);
+    }
     LinearColor tint = colorFromHex(paint.color);
-    if (LinearColor white; m_frost > 0.0f && whitened(paint.name.view(), paint.leaves, white)) tint = {lerp(tint.r, white.r, m_frost), lerp(tint.g, white.g, m_frost), lerp(tint.b, white.b, m_frost), 1};
+    if (paint.wintry && max(tint.g, tint.b) > 0.3f * tint.r) { // dry flowers have lost the color of their kind; berries are as red as ever
+        const f32 gray = 0.45f + 0.55f * (0.3f * tint.r + 0.6f * tint.g + 0.1f * tint.b);
+        tint = {lerp(tint.r, gray, 0.85f), lerp(tint.g, gray, 0.85f), lerp(tint.b, gray, 0.85f), 1};
+    }
+    if (LinearColor white; m_frost > 0.0f && !paint.wintry && whitened(paint.name.view(), paint.leaves, white)) tint = {lerp(tint.r, white.r, m_frost), lerp(tint.g, white.g, m_frost), lerp(tint.b, white.b, m_frost), 1};
     desc.baseColor = times(desc.baseColor, tint);
     if (desc.emissiveTexture == render::kNoTexture) desc.emissive = times(desc.emissive, tint); // a picture of what glows has its own colors
     for (const Shine& shine : m_shines) {
@@ -182,7 +200,8 @@ void ModelLibrary::frost(f32 much) {
     much *= 0.8f;
     if (abs(much - m_frost) < 0.004f) return;
     m_frost = much;
-    for (const Paint& paint : m_paints) {
+    for (Paint& paint : m_paints) {
+        chill(paint);
         if (LinearColor white; paint.ready && paint.file.get() && whitened(paint.name.view(), paint.leaves, white)) this->paint(paint);
     }
 }
@@ -234,6 +253,7 @@ Array<render::MaterialId> ModelLibrary::looksOf(const Model& model, u32 luck, Sp
 bool ModelLibrary::create(Engine& engine) {
     clear();
     m_engine = &engine;
+    engine.yieldingLayers |= kYieldingLayer;
     if (!engine.assets().hasLoader<BreakableShape>()) engine.assets().registerLoader<BreakableShape>({
         .load =
             [](BreakableShape& shape, asset::LoadContext& context) {
@@ -320,6 +340,11 @@ void ModelLibrary::update(Vec3 seen) {
     }
     m_painting = 0;
     for (Paint& paint : m_paints) {
+        if (const bool cold = m_frost >= 0.4f && paint.winter; cold && !paint.winter.get() && paint.winter.state() != asset::AssetState::Failed) ++m_painting;
+        else if ((cold && paint.winter.get() != nullptr) != paint.wintry) {
+            paint.wintry = !paint.wintry;
+            if (paint.ready) this->paint(paint);
+        }
         if (paint.ready) continue;
         if (!paint.file.get()) {
             if (paint.file.state() != asset::AssetState::Failed) ++m_painting;
@@ -452,7 +477,7 @@ Entity ModelLibrary::place(u32 kind, u32 luck, const Transform& at, const Wish& 
     if (!m_engine || kind >= kKindCount) return {};
     ecs::World& world = m_engine->world();
     Placed placed;
-    placed.kind = kind, placed.luck = luck, placed.lit = wish.lit, placed.castShadows = wish.castShadows, placed.ceiling = wish.ceiling;
+    placed.kind = kind, placed.luck = luck, placed.lit = wish.lit, placed.castShadows = wish.castShadows, placed.yields = wish.yields, placed.ceiling = wish.ceiling;
     placed.version = wish.version ? min(wish.version, versionsOf(kind)) : versionBy(kind, luck);
     placed.rooms = wish.rooms && hasExtra(kind, placed.version, Inside);
     placed.distant = wish.distant && wish.parent.isNull() && hasExtra(kind, placed.version, Far);
@@ -465,10 +490,13 @@ Entity ModelLibrary::place(u32 kind, u32 luck, const Transform& at, const Wish& 
         if (hasExtra(kind, placed.version, Solid)) {
             ColliderAsset solid;
             solid.collider = m_engine->assets().load<physics::ShapeData>(String::format("Models/%s_%u.collider", kKinds[kind].name, placed.version).view());
+            if (wish.yields) solid.filter.layers = kYieldingLayer;
             world.add(placed.entity, move(solid));
         } else {
             const Vec3 half = max(box.halfExtents() * at.scale, Vec3{0.02f}); // (shapes do not scale)
-            const Entity block = world.create(LocalTransform{Transform{box.center(), Quat{}, Vec3{1.0f} / at.scale}}, Collider{physics::Shape::makeBox(half), {}, {}, false});
+            Collider body{physics::Shape::makeBox(half), {}, {}, false};
+            if (wish.yields) body.filter.layers = kYieldingLayer;
+            const Entity block = world.create(LocalTransform{Transform{box.center(), Quat{}, Vec3{1.0f} / at.scale}}, body);
             ecs::setParent(world, block, placed.entity);
         }
     }
@@ -569,7 +597,7 @@ void ModelLibrary::arrive(Placed& placed) {
     const bool first = !world.has<ModelAsset>(placed.entity);
     ModelAsset shown(placed.model);
     shown.looks = looksOf(model, placed.luck, placed.tints, placed.kind);
-    shown.castShadows = placed.castShadows;
+    shown.castShadows = placed.castShadows, shown.yields = placed.yields;
     world.add(placed.entity, move(shown));
     if (placed.lit && first) light(model, placed);
     if (placed.furnishes && first) furnish(model, placed.entity, placed.luck);
@@ -602,10 +630,13 @@ void ModelLibrary::light(const Model& model, const Placed& placed) {
         if (fire && !m_engine->headless()) world.add(here, EffectPlayer{small ? &m_candle : large ? (ceiling > 0.0f ? &m_hearth : &m_fire) : ceiling > 0.0f ? &m_calm : &m_flame});
         // One light is enough for all candles of a stand
         if (small && burning++ > 0) return;
-        const f32 nits = small ? 60.0f : fire && (open || rooms) ? 380.0f : fire ? 240.0f : 130.0f;
+        // Under the sky a night has a moon that one can see by, far brighter than a real one: beside it a fire of its real strength
+        // would light nobody. By day it makes no difference
+        const bool outside = ceiling <= 0.0f && !rooms;
+        const f32 nits = (small ? 60.0f : fire && (open || rooms) ? 380.0f : fire ? 240.0f : 130.0f) * (outside ? 28.0f : 1.0f);
         LightSource glow;
         glow.light.color = fire ? LinearColor{1, 0.58f, 0.28f, 1} : LinearColor{1, 0.76f, 0.46f, 1};
-        glow.light.range = small ? 5.0f : fire ? 9.0f : 7.0f, glow.light.intensity = nits, glow.light.castShadows = false;
+        glow.light.range = (small ? 5.0f : fire ? 9.0f : 7.0f) * (outside ? 1.4f : 1.0f), glow.light.intensity = nits, glow.light.castShadows = false;
         world.add(here, glow);
         if (fire) world.add(here, LightFlicker{.intensity = nits, .amount = small ? 0.4f : 1.0f, .phase = static_cast<f32>(mixLuck(placed.luck, burning) % 100u)});
     });
@@ -626,7 +657,7 @@ void ModelLibrary::furnish(const Model& model, Entity parent, u32 luck) {
         if (found == kNoKind) return NT_LOG_WARNING("Models", "There is no '%s' to put into a room", String(kind).cStr());
         puts.push(Put{found, at});
     });
-    for (u32 i = 0; i < puts.size(); ++i) place(puts[i].kind, mixLuck(luck, i + 1), puts[i].at, {.ceiling = kRoomHigh, .parent = parent});
+    for (u32 i = 0; i < puts.size(); ++i) place(puts[i].kind, mixLuck(luck, i + 1), puts[i].at, {.yields = true, .ceiling = kRoomHigh, .parent = parent});
 }
 
 } // namespace nt::packs::models

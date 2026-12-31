@@ -12,11 +12,12 @@ namespace nt::runtime {
 class WaterSync {
 public:
     // Without a renderer things only swim.
-    WaterSync(ecs::World& world, physics::ForceFields& fields, render::Renderer* renderer);
+    WaterSync(ecs::World& world, physics::ForceFields& fields, render::Renderer* renderer, const render::Scene* scene);
     ~WaterSync();
 
     void step(f32 dt);                        // before the bodies'
     void foam(const FoamRing& ring);
+    void ring(const WaterRipple& ripple);
     // Between the last two steps, but for the insides of ships, where they are shown.
     void show(f32 alpha, f32 stepSeconds, Span<const DryPlace> dry);
     void shiftOrigin(Vec3 offset);
@@ -49,12 +50,18 @@ private:
     ecs::World& m_world;
     physics::ForceFields& m_fields;
     render::Renderer* m_renderer;
+    const render::Scene* m_scene; // whose materials may be water
     render::WaterRenderer m_water; // from the first water on
     bool m_ready = false, m_failed = false;
     Vec3 m_origin{};
     EntityTable<Record> m_records;
     ecs::Query m_all, m_wakes;
     Array<Mark> m_marks;
+    struct Ripple {
+        WaterRipple what;
+        f32 age = 0.0f;
+    };
+    Array<Ripple> m_ripples;
     EntityTable<Trail> m_trails;
 };
 

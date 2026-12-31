@@ -5,7 +5,7 @@
 
 namespace nt::runtime {
 
-WaterSync::WaterSync(ecs::World& world, physics::ForceFields& fields, render::Renderer* renderer) : m_world(world), m_fields(fields), m_renderer(renderer) {
+WaterSync::WaterSync(ecs::World& world, physics::ForceFields& fields, render::Renderer* renderer, const render::Scene* scene) : m_world(world), m_fields(fields), m_renderer(renderer), m_scene(scene) {
     m_all = world.query(ecs::QueryDesc().read<WaterSurface>().read<LocalTransform>());
     m_wakes = world.query(ecs::QueryDesc().read<Wake>().read<LocalTransform>());
 }
@@ -49,7 +49,17 @@ void WaterSync::foam(const FoamRing& ring) {
     m_marks.push({.from = at, .to = at, .width = ring.radius, .spreads = ring.spreads, .strength = ring.strength, .seconds = max(ring.seconds, 0.05f), .hollow = ring.hollow});
 }
 
+void WaterSync::ring(const WaterRipple& ripple) {
+    if (m_ripples.size() >= render::kMaxRings) m_ripples.removeAt(0);
+    m_ripples.push({.what = ripple});
+}
+
 void WaterSync::leaveWakes(f32 dt) {
+    for (u32 i = 0; i < m_ripples.size();) {
+        m_ripples[i].age += dt, m_ripples[i].what.at += m_ripples[i].what.drift * dt;
+        if (m_ripples[i].age >= m_ripples[i].what.seconds) m_ripples.removeAt(i);
+        else ++i;
+    }
     for (u32 i = 0; i < m_marks.size();) {
         Mark& mark = m_marks[i];
         mark.ageFrom += dt, mark.ageTo += dt;
@@ -118,7 +128,7 @@ void WaterSync::show(f32 alpha, f32 stepSeconds, Span<const DryPlace> dry) {
     sweep();
     if (!m_renderer || m_failed) return;
     if (!m_ready) {
-        if (m_all.count() == 0) return;
+        if (m_all.count() == 0 && !(m_scene && m_scene->hasWater())) return;
         if (!m_water.initialize(*m_renderer)) {
             m_failed = true;
             return;
@@ -134,6 +144,12 @@ void WaterSync::show(f32 alpha, f32 stepSeconds, Span<const DryPlace> dry) {
         foam.push({mark.from, mark.to, sign * (mark.width + mark.spreads * mark.ageFrom), sign * (mark.width + mark.spreads * mark.ageTo), left(mark.ageFrom), left(mark.ageTo)});
     }
     m_water.setFoam(foam.span());
+    Array<render::WaterRing> rings;
+    for (const Ripple& r : m_ripples) {
+        const f32 left = 1.0f - r.age / max(r.what.seconds, 0.05f);
+        rings.push({{r.what.at.x, r.what.at.z}, r.what.radius + r.what.spreads * r.age, r.what.strength * left * smoothstep(0.0f, 0.15f, r.age + 0.03f)});
+    }
+    m_water.setRings(rings.span());
     m_water.setDry(dry);
     // Bodies are shown a little behind the last step, and so are the waves that carry them.
     m_water.setTime(m_fields.time - static_cast<f64>((1.0f - alpha) * stepSeconds));
@@ -152,6 +168,7 @@ void WaterSync::shiftOrigin(Vec3 offset) {
     const Vec2 aside{offset.x, offset.z};
     for (Mark& mark : m_marks) mark.from -= aside, mark.to -= aside;
     for (Trail& trail : m_trails.records()) trail.at -= aside;
+    for (Ripple& r : m_ripples) r.what.at -= offset;
     // (The renderer shifts its features itself, m_water too.)
 }
 

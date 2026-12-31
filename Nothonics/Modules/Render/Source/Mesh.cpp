@@ -1,3 +1,4 @@
+#include <Nothonics/Core/Algorithm.h>
 #include <Nothonics/Core/Atomic.h>
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Core/HashMap.h>
@@ -279,9 +280,15 @@ void packVertices(const geometry::Mesh& source, Array<Vertex>& out) {
 
 // --- MeshPool ------------------------------------------------------------------------------------
 
-bool MeshPool::initialize(rhi::Device* device, const Desc& desc) {
+bool MeshPool::initialize(rhi::Device* device, const Desc& wanted) {
     m_device = device;
-    m_desc = desc;
+    m_desc = wanted;
+    // A phone may not have what a game asks for: then it gets what there is
+    if (const u64 most = rhi::deviceInfo(device).limits.maxStorageBufferSize; most > 0) {
+        m_desc.maxVertices = static_cast<u32>(min<u64>(m_desc.maxVertices, most / sizeof(Vertex)));
+        m_desc.maxIndices = static_cast<u32>(min<u64>(m_desc.maxIndices, most / 4));
+    }
+    const Desc& desc = m_desc;
     auto buffer = [&](u64 size, rhi::BufferUsage usage, const char* name) {
         rhi::BufferDesc d;
         d.size = size;
@@ -506,7 +513,7 @@ MeshId MeshPool::add(const geometry::Mesh& mesh, const char* name, Span<const ge
         }
         return kInvalidMesh;
     }
-    m_slots[first].vertices = vertexRange;
+    m_slots[first].vertices = vertexRange, m_slots[first].name = name ? Name(StringView(name)) : Name();
     rhi::uploadBuffer(m_device, m_vertexBuffer, vertexRange.offset * sizeof(Vertex), vertices.data(), vertices.size() * sizeof(Vertex));
     for (MeshId part = first; part != kInvalidMesh; part = m_slots[part].nextPart) {
         for (MeshId level = part; level != kInvalidMesh; level = m_meshes[level].nextLod) {
@@ -519,6 +526,21 @@ MeshId MeshPool::add(const geometry::Mesh& mesh, const char* name, Span<const ge
 
 MeshPool::Usage MeshPool::used() const {
     return {m_desc.maxVertices - static_cast<u32>(m_vertexRanges.freeBytes()), m_desc.maxIndices - static_cast<u32>(m_indexRanges.freeBytes()), m_desc.maxMeshes - m_freeIds.size()};
+}
+
+Array<MeshPool::Share> MeshPool::census() const {
+    Array<Share> all;
+    for (const Slot& slot : m_slots) {
+        if (!slot.used || !slot.vertices.valid()) continue;
+        Share* share = nullptr;
+        for (Share& known : all) {
+            if (known.name == slot.name) share = &known;
+        }
+        if (!share) share = &all.emplace(), share->name = slot.name;
+        ++share->meshes, share->vertices += static_cast<u32>(slot.vertices.size);
+    }
+    sort(all.span(), [](const Share& a, const Share& b) { return a.vertices > b.vertices; });
+    return all;
 }
 
 void MeshPool::remove(MeshId id) {

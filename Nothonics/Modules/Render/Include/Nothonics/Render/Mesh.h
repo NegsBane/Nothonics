@@ -4,6 +4,7 @@
 // from the Geometry module.
 
 #include <Nothonics/Core/Array.h>
+#include <Nothonics/Core/Name.h>
 #include <Nothonics/Core/Span.h>
 #include <Nothonics/Geometry/Mesh.h>
 #include <Nothonics/Geometry/Simplify.h>
@@ -104,6 +105,13 @@ public:
         u32 vertices, indices, meshes;
     };
     Usage used() const;
+    // What fills the pool, by the names that add() was given: how many meshes of that name (parts and levels are not counted),
+    // and their vertices. For finding what is never taken back.
+    struct Share {
+        Name name;
+        u32 meshes = 0, vertices = 0;
+    };
+    Array<Share> census() const; // the most vertices first
 
     rhi::Buffer* vertexBuffer() const { return m_vertexBuffer; }
     rhi::Buffer* indexBuffer() const { return m_indexBuffer; }
@@ -130,6 +138,7 @@ private:
         u32 materialSlot = 0;
         f32 uvDensity = 0.0f;
         MeshId nextPart = kInvalidMesh;
+        Name name; // of the first part
         bool used = false;
     };
     struct Removed {

@@ -144,7 +144,7 @@ NT_TEST(Land, ARiverIsOneSurfaceBetweenItsBanks) {
     Land land;
     land.create(engine, kit);
     travel(engine, land, {11.0f * kTile, 0, 22.0f * kTile}, riverCountry);
-    u32 tiles = 0, steps = 0, tilted = 0, dry = 0, flooded = 0, wide = 0;
+    u32 tiles = 0, steps = 0, tilted = 0, dry = 0, flooded = 0, wide = 0, uphill = 0, slack = 0, falls = 0;
     f32 highest = -1e9f, lowest = 1e9f;
     for (i32 y = 0; y < 40; ++y) {
         for (i32 x = 0; x < 24; ++x) {
@@ -158,6 +158,19 @@ NT_TEST(Land, ARiverIsOneSurfaceBetweenItsBanks) {
             for (u32 i = 0; i < 12; ++i) {
                 const f32 a = static_cast<f32>(i) * kTwoPi / 12.0f;
                 tilted += abs(land.flow(m.x + sin(a) * 1.5f, m.z + cos(a) * 1.5f).level - middle.level) > 0.03f;
+            }
+            // It runs downhill, wherever it falls, and slower beside its banks (its waves are drawn that way)
+            for (f32 dz = -8.0f; dz < 8.0f; dz += 2.0f) {
+                for (f32 dx = -8.0f; dx < 8.0f; dx += 2.0f) {
+                    const Land::Flow f = land.flow(m.x + dx, m.z + dz);
+                    const f32 fast = length(f.run);
+                    if (f.far > 1.0f || f.level < kSea + 0.15f) continue;
+                    slack += fast < 0.05f;
+                    if (fast < 0.7f) continue; // where two meet it stands nearly still
+                    const Vec2 way = f.run * (1.0f / fast);
+                    const f32 drop = f.level - land.flow(m.x + dx + way.x, m.z + dz + way.y).level;
+                    falls += drop > 0.05f, uphill += drop < -0.05f;
+                }
             }
             // Nowhere a step in it, as between two sheets: around every such place, in rings up to its banks
             for (f32 ring = 2.0f; ring < 7.0f; ring += 1.5f) {
@@ -184,6 +197,9 @@ NT_TEST(Land, ARiverIsOneSurfaceBetweenItsBanks) {
     }
     NT_EXPECT(tiles > 45 && highest - lowest > 20.0f); // it comes down a long way
     NT_EXPECT_EQ(tilted, 0u);
+    NT_EXPECT_EQ(uphill, 0u);
+    NT_EXPECT(falls > 40 && slack < 8);
+    NT_EXPECT(length(land.flow(10.5f * kTile, 26.5f * kTile).run) > 2.0f * length(land.flow(10.5f * kTile + 4.0f, 26.5f * kTile).run)); // slow beside its bank
     NT_EXPECT_EQ(steps, 0u);
     NT_EXPECT_EQ(dry, 0u);
     NT_EXPECT_EQ(flooded, 0u);

@@ -55,6 +55,7 @@ struct ModelAsset {
     // Instead of both: materials that the program made (Scene::addMaterial) and keeps. kInvalidId leaves what there is.
     Array<render::MaterialId> looks;
     bool castShadows = true;
+    bool yields = false; // MeshRenderer::yields, of all of it
 
     ModelAsset() = default;
     explicit ModelAsset(asset::AssetHandle<Model> handle, Name plays = {}) : model(move(handle)), animation(plays) {}

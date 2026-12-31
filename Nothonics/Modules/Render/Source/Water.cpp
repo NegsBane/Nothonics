@@ -1,3 +1,4 @@
+#include <Nothonics/Core/Algorithm.h>
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Math/Scalar.h>
 #include <Nothonics/Render/Renderer.h>
@@ -8,6 +9,8 @@
 #include "Water.veilVertex.h"
 #include "Water.waterFragment.h"
 #include "Water.waterVertex.h"
+#include "WaterSheet.sheetFragment.h"
+#include "WaterSheet.sheetVertex.h"
 
 namespace nt::render {
 
@@ -36,7 +39,23 @@ struct alignas(16) WaterParams { // must match Water.slang
         Vec4 half[DrySpace::kUp * DrySpace::kAlong / 4];
     } dry[kMaxDry];
 };
+
+struct alignas(16) SheetParams { // must match WaterSheet.slang
+    Vec4 place;
+    Vec4 count;
+    Vec4 ringBox;
+    Vec4 rings[kMaxRings];
+};
 } // namespace
+
+MaterialDesc waterSheet(const WaterSheetLook& look) {
+    MaterialDesc desc;
+    desc.baseColor = {look.scattering.r, look.scattering.g, look.scattering.b, 0.85f}, desc.roughness = 0.08f; // where nobody draws water
+    desc.transparent = desc.water = true;
+    desc.custom[0] = Vec4{look.absorption, look.sky};
+    desc.custom[1] = Vec4{look.walled ? 2.0f : look.told ? 1.0f : 0.0f, look.ripples, look.foam, look.ice};
+    return desc;
+}
 
 bool WaterRenderer::initialize(Renderer& renderer) {
     m_device = renderer.device();
@@ -64,7 +83,17 @@ bool WaterRenderer::initialize(Renderer& renderer) {
     desc.depth.test = false;
     desc.debugName = "Under water";
     m_veil = createGraphicsPipeline(m_device, desc);
-    if (!m_pipeline || !m_veil) {
+    // Sheets are meshes of the scene. Their edge fades where the sea lies over them
+    const ColorTargetState sheetTargets[] = {{kHdrFormat, BlendState::alpha()}, {kMotionFormat, BlendState::opaque()}};
+    m_sheetVertex = createShaderModule(m_device, kWaterSheet_sheetVertex, "sheetVertex");
+    m_sheetFragment = createShaderModule(m_device, kWaterSheet_sheetFragment, "sheetFragment");
+    desc.vertex = m_sheetVertex;
+    desc.fragment = m_sheetFragment;
+    desc.colorTargets = sheetTargets;
+    desc.depth.test = true;
+    desc.debugName = "Water sheets";
+    m_sheets = createGraphicsPipeline(m_device, desc);
+    if (!m_pipeline || !m_veil || !m_sheets) {
         NT_LOG_ERROR("Render", "Water: the pipelines could not be created");
         shutdown();
         return false;
@@ -74,20 +103,20 @@ bool WaterRenderer::initialize(Renderer& renderer) {
 
 void WaterRenderer::shutdown() {
     if (!m_device) return;
-    Pipeline* const pipelines[] = {m_pipeline, m_veil};
+    Pipeline* const pipelines[] = {m_pipeline, m_veil, m_sheets};
     for (Pipeline* pipeline : pipelines) {
         if (pipeline) destroyPipeline(m_device, pipeline);
     }
     if (m_pipelineLayout) destroyPipelineLayout(m_device, m_pipelineLayout);
     if (m_layout) destroyBindGroupLayout(m_device, m_layout);
-    ShaderModule* const shaders[] = {m_vertex, m_fragment, m_veilVertex, m_veilFragment};
+    ShaderModule* const shaders[] = {m_vertex, m_fragment, m_veilVertex, m_veilFragment, m_sheetVertex, m_sheetFragment};
     for (ShaderModule* shader : shaders) {
         if (shader) destroyShaderModule(m_device, shader);
     }
-    m_pipeline = m_veil = nullptr;
+    m_pipeline = m_veil = m_sheets = nullptr;
     m_pipelineLayout = nullptr;
     m_layout = nullptr;
-    m_vertex = m_fragment = m_veilVertex = m_veilFragment = nullptr;
+    m_vertex = m_fragment = m_veilVertex = m_veilFragment = m_sheetVertex = m_sheetFragment = nullptr;
     m_bodies.clear();
     m_free.clear();
     m_device = nullptr;
@@ -130,6 +159,13 @@ void WaterRenderer::setDry(Span<const DryPlace> places) {
     for (const DryPlace& place : places) m_dry.push(place);
 }
 
+void WaterRenderer::setRings(Span<const WaterRing> rings) {
+    m_rings.clear();
+    for (const WaterRing& ring : rings) {
+        if (m_rings.size() < kMaxRings) m_rings.push(ring);
+    }
+}
+
 void WaterRenderer::shiftOrigin(Vec3 offset) {
     for (DryPlace& place : m_dry) place.position -= offset, place.level -= offset.y;
     m_origin[0] += static_cast<f64>(offset.x);
@@ -137,6 +173,7 @@ void WaterRenderer::shiftOrigin(Vec3 offset) {
     for (WaterDesc& w : m_bodies) w.center -= offset;
     const Vec2 aside{offset.x, offset.z};
     for (WaterFoam& f : m_foam) f.a -= aside, f.b -= aside;
+    for (WaterRing& r : m_rings) r.at -= aside;
     m_foamBox = m_foamBox - Vec4{aside.x, aside.y, aside.x, aside.y};
 }
 
@@ -214,6 +251,60 @@ void WaterRenderer::draw(FeatureContext& context, Pipeline* pipeline, u32 index,
     destroyBindGroup(m_device, group);
 }
 
+// What of the scene has a material of water, the farthest first
+void WaterRenderer::drawSheets(FeatureContext& context) {
+    Scene& scene = *context.scene;
+    if (!scene.hasWater()) return;
+    struct Sheet {
+        u32 instance;
+        f32 far;
+    };
+    Array<Sheet> sheets;
+    const Vec3 eye = context.constants->cameraPosition.xyz();
+    for (u32 i = 0; i < scene.instanceHighWater(); ++i) {
+        if (!scene.instanceAlive(i) || !scene.material(scene.instanceMaterial(i)).water) continue;
+        if ((scene.instanceLayers(i) & context.constants->layerMask) == 0) continue;
+        const Vec4 sphere = scene.instanceSphere(i);
+        bool seen = true;
+        for (const Plane& plane : context.view->frustum.planes) seen &= plane.signedDistance(sphere.xyz()) > -sphere.w;
+        if (!seen) continue;
+        sheets.push(Sheet{i, lengthSquared(sphere.xyz() - eye)});
+    }
+    if (sheets.empty()) return;
+    sort(sheets.span(), [](const Sheet& a, const Sheet& b) { return a.far != b.far ? a.far > b.far : a.instance < b.instance; });
+
+    SheetParams p{};
+    for (u32 i = 0; i < 2; ++i) p.place[i] = static_cast<f32>(m_origin[i] - floor(m_origin[i] / kRipplePeriod) * kRipplePeriod);
+    p.place.z = static_cast<f32>(m_time - floor(m_time / 3600.0) * 3600.0), p.place.w = -1e9f;
+    for (const WaterDesc& w : m_bodies) { // the sea that goes along with whoever looks
+        if (w.enabled && max(abs(eye.x - w.center.x), abs(eye.z - w.center.z)) < w.size * 0.5f) p.place.w = max(p.place.w, w.center.y);
+    }
+    p.count.x = static_cast<f32>(m_rings.size());
+    p.ringBox = {1e9f, 1e9f, -1e9f, -1e9f};
+    for (u32 i = 0; i < m_rings.size(); ++i) {
+        const WaterRing& r = m_rings[i];
+        const f32 wide = r.radius + 0.4f;
+        p.rings[i] = Vec4{r.at.x, r.at.y, r.radius, r.strength};
+        p.ringBox = {min(p.ringBox.x, r.at.x - wide), min(p.ringBox.y, r.at.y - wide), max(p.ringBox.z, r.at.x + wide), max(p.ringBox.w, r.at.y + wide)};
+    }
+    const TransientAllocation params = allocateTransient(m_device, sizeof(p), 256);
+    if (!params.cpu) return;
+    __builtin_memcpy(params.cpu, &p, sizeof(p));
+    const BindGroupEntry entries[] = {bufferEntry(0, params.buffer, params.offset, sizeof(p)), textureEntry(1, context.sceneColor), textureEntry(2, context.sceneDepth)};
+    BindGroup* group = createBindGroup(m_device, {m_layout, entries, "Water sheets"});
+    CommandList* cmd = context.commands;
+    cmdBindPipeline(cmd, m_sheets);
+    cmdBindGroup(cmd, 0, context.frameGroup);
+    cmdBindGroup(cmd, 1, context.sceneGroup);
+    cmdBindGroup(cmd, 2, group);
+    cmdBindIndexBuffer(cmd, scene.meshes().indexBuffer(), 0, IndexType::UInt32);
+    for (const Sheet& sheet : sheets) {
+        const GpuMesh& mesh = scene.meshes().mesh(scene.instanceMesh(sheet.instance));
+        cmdDrawIndexed(cmd, mesh.indexCount, 1, mesh.firstIndex, 0, sheet.instance);
+    }
+    destroyBindGroup(m_device, group);
+}
+
 void WaterRenderer::transparent(FeatureContext& context) {
     if (!context.sceneColor || !context.sceneDepth) return;
     const Vec3 eye = context.constants->cameraPosition.xyz();
@@ -228,6 +319,7 @@ void WaterRenderer::transparent(FeatureContext& context) {
         const u32 n = max(m_bodies[i].resolution, 1u);
         if (m_bodies[i].enabled) draw(context, m_pipeline, i, n * n * 6);
     }
+    drawSheets(context); // over the sea, below whose level they are gone
 }
 
 } // namespace nt::render

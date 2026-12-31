@@ -34,6 +34,10 @@ struct PlacePlan {
     u32 width = 0, height = 0; // cells; x goes east (+x), y goes south (+z)
     bool inside = true;        // under the earth, with a ceiling. False: a town under the sky
     u32 seed = 1;
+    // Of a place that grows: where its first cell lies in the country, so that a house keeps its looks when the plan gets wider
+    // or reaches farther west. 0, 0: a place as large as it will ever be
+    i32 east = 0, south = 0;
+    bool grows() const { return east != 0 || south != 0; }
     Array<u8> cells;
     // The floor that lies under a thing on a cell: a table on planks. Cells of floor, as many as `cells`; empty, or 0 on a cell:
     // the thing stands on what its neighbors have
@@ -94,13 +98,17 @@ public:
     };
     Roofing roofing(u32 luck);
     render::MaterialId plain(u32 color, f32 roughness, f32 nits = 0.0f);
+    // Water of a place under the sky and of one under the earth, and of the rivers of the country (render::waterSheet)
+    enum class Water : u8 { Pond, Cave, River, Count };
+    render::MaterialId water(Water kind);
+    render::MaterialId wetStone(); // along the edge of water in a cave
     render::MaterialId glow(u32 color) { return plain(color, 0.5f, 9000.0f); } // of marks on the ground
     u32 kindFor(u32 cell, u32 luck) const; // of the library; models::kNoKind: has none
     // What is not in the library: a mesh, and its materials
     render::MeshId drawn(u32 cell);
     const Array<render::MaterialId>& paints() const { return m_paints; }
     // Snow on leaves and needles, from 0 to 1. The ground is white where the plan or the land says so.
-    void frost(f32 much) { library.frost(much); }
+    void frost(f32 much); // and ice along the shore of water
     models::ModelLibrary library;
     render::EffectDesc fire, embers;
     render::EffectDesc mist, parting; // the fog over one hidden cell, and what is left of it when the cell opens
@@ -116,6 +124,8 @@ private:
     Array<render::MaterialId> m_paints;
     Array<render::MeshId> m_drawn;
     Array<Plain> m_plain;
+    render::MaterialId m_waters[static_cast<u32>(Water::Count)] = {render::kInvalidId, render::kInvalidId, render::kInvalidId};
+    f32 m_ice = 0.0f;
 };
 
 class Place {
@@ -290,7 +300,9 @@ private:
     void dropPlan(Plan& plan);
     void leave(u32 x, u32 y);
     bool wallish(i32 x, i32 y) const;
-    u32 luckOf(i32 x, i32 y) const;
+    bool openSea() const { return !m_plan.inside && m_plan.around == Ground::Water && !m_engine->headless(); } // it stands in the sea
+    u32 luckOf(i32 x, i32 y, u32 more = 0) const; // the same for a cell each time
+    u32 luckOf(u32 cell, u32 more) const;
     bool backed(i32 x, i32 y, f32& yaw) const; // by a wall: how a thing turns that stands with its back to it
     f32 faceOf(i32 x, i32 y, f32 yaw) const;   // how far from the middle of the cell the face of that wall is
     bool room(i32 x, i32 y, Array<u8>& seen, Array<u32>& cells) const; // the cells of a room that gets a roof

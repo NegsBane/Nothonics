@@ -1,5 +1,7 @@
 #include <Nothonics/Packs/Seafaring/ShipModel.h>
 
+#include "ShipShape.h"
+
 #include <Nothonics/Core/Random.h>
 #include <Nothonics/Geometry/Primitives.h>
 #include <Nothonics/Geometry/Uv.h>
@@ -896,6 +898,11 @@ f32 hullWidth(f32 y, f32 z) {
 
 void buildShip(ShipParts& out, ShipPlan& plan) {
     plan = {};
+    plan.ropes = {0, kDeckHeight, 0.37f};
+    const Vec3 posts[] = {{-1.3f, kQuarterdeck, 5.4f}, {1.4f, kDeckHeight, 1.2f}, {-1.5f, kDeckHeight, -1.6f}, {1.3f, kDeckHeight, -4.0f}, {0.0f, kForecastle, -8.4f}, {-1.2f, kDeckHeight, 2.2f}, {1.2f, kDeckHeight, -2.0f}};
+    for (const Vec3 post : posts) plan.posts.push(post);
+    // Two at a time along the open deck, from the bow to the mast
+    for (u32 i = 0; i < 10; ++i) plan.boarding.push({i % 2 ? 1.1f : -1.1f, kDeckHeight, -6.0f + 1.5f * static_cast<f32>(i / 2)});
     constexpr f32 kPorts[kGuns / 2] = {-5.2f, -3.2f, -1.2f, 1.15f};
     for (u32 g = 0; g < kGuns; ++g) {
         const f32 z = kPorts[g % 4], side = g < kGuns / 2 ? -1.0f : 1.0f;
@@ -1193,6 +1200,7 @@ Mesh buildRudder() {
 }
 
 void describeVessel(const ShipPlan& plan, physics::VesselDesc& desc) {
+    if (plan.kind != ShipKind::GreatShip) return describeSmall(plan, desc);
     desc = {};
     Mesh hull;
     buildFloat(hull);

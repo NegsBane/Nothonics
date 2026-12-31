@@ -10,6 +10,7 @@
 #include <Nothonics/Math/DrySpace.h>
 #include <Nothonics/Math/Waves.h>
 #include <Nothonics/Render/RenderFeature.h>
+#include <Nothonics/Render/Scene.h>
 
 namespace nt::render {
 
@@ -40,6 +41,29 @@ struct WaterFoam {
     f32 strengthA = 1.0f, strengthB = 1.0f; // 0 to 1
 };
 
+// Water in the country and in buildings: rivers, ponds, canals, pools, what stands in a basin. Not a grid of its own but any
+// mesh of the scene with this material, drawn like the sea without its waves: the bed shows through it, darker with the depth,
+// and it mirrors what is in the picture. If `told`, the vertices say more: uvs is the current (x and z, m/s), uvs2 how far the
+// shore is (m, below 0 beyond it) and how much of the ice gets there (0 to 1). Where a sea is higher, the sheet is gone.
+struct WaterSheetLook {
+    LinearColor scattering{0.012f, 0.070f, 0.075f, 1}; // its color where it is deep
+    Vec3 absorption{1.1f, 0.55f, 0.50f};               // per meter
+    f32 sky = 1.0f;     // how much of the sky it sees: little in a cave
+    f32 ripples = 1.0f;
+    f32 foam = 1.0f;    // along the shore, and where it falls
+    f32 ice = 0.0f;     // along the shore, 0 to 1
+    bool told = false;
+    bool walled = false; // told, and its shore is walls too, at which it is deep
+};
+MaterialDesc waterSheet(const WaterSheetLook& look);
+
+// A ring on such water, around who wades or what fell in: how wide it is now, and how strong (0 to 1).
+inline constexpr u32 kMaxRings = 24;
+struct WaterRing {
+    Vec2 at;
+    f32 radius = 0.5f, strength = 1.0f;
+};
+
 inline constexpr u32 kMaxDry = 4; // insides of hulls in one picture: those nearest to the camera
 
 class WaterRenderer : public RenderFeature {
@@ -56,6 +80,8 @@ public:
     f32 heightAt(u32 index, f32 x, f32 z) const;
     // Wakes and splashes, from now on; no more than kMaxFoam.
     void setFoam(Span<const WaterFoam> foam);
+    // Rings on the sheets, from now on; no more than kMaxRings.
+    void setRings(Span<const WaterRing> rings);
     // Where no water is seen: the insides of hulls, from now on.
     void setDry(Span<const DryPlace> places);
     f64 time() const { return m_time; }
@@ -66,6 +92,7 @@ public:
     void prepare(FeatureContext& context) override;
     void transparent(FeatureContext& context) override;
     i32 order() const override { return -1; }
+    bool drawsWater() const override { return m_sheets != nullptr; }
 
 private:
     rhi::Device* m_device = nullptr;
@@ -73,16 +100,21 @@ private:
     rhi::PipelineLayout* m_pipelineLayout = nullptr;
     rhi::ShaderModule* m_vertex = nullptr;
     void draw(FeatureContext& context, rhi::Pipeline* pipeline, u32 index, u32 vertices);
+    void drawSheets(FeatureContext& context);
 
     rhi::ShaderModule* m_fragment = nullptr;
     rhi::ShaderModule* m_veilVertex = nullptr;
     rhi::ShaderModule* m_veilFragment = nullptr;
     rhi::Pipeline* m_pipeline = nullptr;
     rhi::Pipeline* m_veil = nullptr; // what is seen from inside
+    rhi::ShaderModule* m_sheetVertex = nullptr;
+    rhi::ShaderModule* m_sheetFragment = nullptr;
+    rhi::Pipeline* m_sheets = nullptr;
     Array<WaterDesc> m_bodies;
     Array<u32> m_free;
     Array<WaterFoam> m_foam;
     Array<DryPlace> m_dry;
+    Array<WaterRing> m_rings;
     Vec4 m_foamBox{1, 1, -1, -1}; // around all of it: low and high x, z
     f64 m_time = 0.0;
     bool m_ownTime = true;

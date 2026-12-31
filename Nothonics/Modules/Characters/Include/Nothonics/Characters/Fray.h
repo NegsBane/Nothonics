@@ -169,6 +169,10 @@ public:
     // False: there is none.
     bool roomNear(const FrayMember& near, u32 index, Vec3 eye, Vec3 ahead, FunctionRef<bool(Vec3)> allowed, Vec3& at, bool& unseen) const;
 
+    // Before something solid comes to stand there: whoever stands in that part of the ground steps aside, to the nearest
+    // place that no wall parts from theirs. A body that something is put into is pushed out where it likes, through a wall too.
+    void makeWay(Vec3 middle, Vec2 half);
+
     u32 turns = 2;     // how many attack the same one at a time
     f32 between = 0.4f; // seconds from one of them setting out to the next
     bool frozen = false; // nobody thinks

@@ -95,6 +95,8 @@ public:
     virtual i32 order() const { return 0; }
     // See Renderer::shiftOrigin.
     virtual void shiftOrigin(Vec3) {}
+    // Whether transparent() draws what has a material of water (MaterialDesc::water), so that the renderer does not.
+    virtual bool drawsWater() const { return false; }
     // Whether shadow() has anything to draw (skips the hook otherwise).
     virtual bool castsShadows() const { return false; }
 };

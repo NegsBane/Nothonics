@@ -19,11 +19,15 @@ Vec3 from(Quat rotation) { return rotation.rotate({0, 0, 1}); }
 
 Daylight daylightAt(f32 hour, f32 dull) {
     Daylight d;
+    const f32 storm = saturate(dull - 1.0f);
     hour = hour - 24.0f * floor(hour / 24.0f), dull = saturate(dull);
     d.high = sin((hour - 6.0f) / 12.0f * kPi);
     d.night = smoothstep(0.12f, -0.22f, d.high);
     d.warm = 1.0f - saturate(d.high * 1.6f);
-    const f32 up = saturate(d.high), clouds = lerp(1.0f, 0.35f, dull);
+    const f32 up = saturate(d.high), clouds = lerp(1.0f, 0.35f, dull) * lerp(1.0f, 0.3f, storm);
+    // What comes through them comes from everywhere: a street in the rain is no brighter than the wall beside it, and next to
+    // no shadow lies on it. (With a third of the sun left, an eye used to the wall saw the street burn out to white)
+    const f32 through = lerp(1.0f, 0.3f, dull);
     const f32 yaw = (hour - 12.0f) / 12.0f * kPi + kTurned, angle = asin(clamp(d.high, -1.0f, 0.96f));
     // The moon wanders much slower: nights that pass in a few seconds would swing every shadow around
     const f32 late = hour < 12.0f ? hour : hour - 24.0f, moonYaw = kTurned + kPi + late / 12.0f * kPi * 0.2f;
@@ -31,7 +35,7 @@ Daylight daylightAt(f32 hour, f32 dull) {
     const LinearColor pale = colorFromHex(0x9DB4E8), gold = mix(colorFromHex(0xFFF0DC), colorFromHex(0xFFB27A), d.warm);
     // The sun is gone from the ground when it reaches the horizon, and the moon comes after that
     const f32 day = lerp(30000.0f, 90000.0f, up) * clouds, sunShines = smoothstep(0.0f, 0.13f, d.high), moonShines = smoothstep(-0.03f, -0.2f, d.high);
-    if (d.high > -0.015f) d.rotation = toward(yaw, max(angle, kLowest)), d.sun.color = gold, d.sun.illuminance = day * sunShines;
+    if (d.high > -0.015f) d.rotation = toward(yaw, max(angle, kLowest)), d.sun.color = gold, d.sun.illuminance = day * through * sunShines;
     else d.rotation = moon, d.sun.color = pale, d.sun.illuminance = kMoon * clouds * moonShines;
     d.sun.direction = from(d.rotation);
     d.sky.own = true;
@@ -39,13 +43,13 @@ Daylight daylightAt(f32 hour, f32 dull) {
     d.sky.lights[0].illuminance = day * smoothstep(-0.36f, -0.2f, d.high); // far below the horizon it has nothing left to light
     d.sky.lights[1].direction = from(moon), d.sky.lights[1].color = pale, d.sky.lights[1].illuminance = kMoon * clouds * smoothstep(0.1f, -0.12f, d.high);
     // The air is dark sooner than the picture as a whole: haze that outshines the ground would look like thick fog
-    d.glow = between(lerp(0.45f, 1.0f, up) * lerp(1.0f, 0.6f, dull), 0.02f, smoothstep(0.17f, -0.13f, d.high));
-    const LinearColor haze = mix({13000, 16000, 19500, 1}, {15500, 14500, 13500, 1}, d.warm);
+    d.glow = between(lerp(0.45f, 1.0f, up) * lerp(1.0f, 0.6f, dull) * lerp(1.0f, 0.55f, storm), 0.004f, smoothstep(0.2f, -0.18f, d.high)); // (more, and mountains shine at night over dark meadows)
+    const LinearColor haze = mix(mix({13000, 16000, 19500, 1}, {15500, 14500, 13500, 1}, d.warm), {9000, 13500, 23000, 1}, d.night);
     d.haze = {haze.r * d.glow, haze.g * d.glow, haze.b * d.glow, 1};
-    d.panes = between(lerp(0.25f, 1.0f, up) * lerp(1.0f, 0.5f, dull), 0.004f, d.night);
-    d.lamps = lerp(0.2f, 1.0f, d.night);
+    d.panes = between(lerp(0.25f, 1.0f, up) * lerp(1.0f, 0.5f, dull) * lerp(1.0f, 0.6f, storm), 0.004f, d.night);
+    d.lamps = lerp(lerp(0.2f, 0.6f, storm), 1.0f, d.night); // in a storm people light them by day
     // While it gets dark within seconds an eye is behind: the picture is made dark only when the moon is there
-    d.compensation = lerp(lerp(0.5f, 0.9f, dull), -1.1f, smoothstep(-0.05f, -0.32f, d.high));
+    d.compensation = lerp(lerp(0.5f, 0.35f, dull) - 0.55f * storm, -1.1f, smoothstep(-0.05f, -0.32f, d.high));
     d.ev = log2(between(day, kMoon * clouds, d.night) * 0.36f);
     return d;
 }

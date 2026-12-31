@@ -33,6 +33,7 @@ struct ModelPreparation {
     Array<asset::Image> images;
     Array<asset::Texture> textures;
     Array<Array<geometry::MeshLod>> lods; // by ModelData::meshes
+    String name; // of its file: what MeshPool::census() calls its meshes
 };
 // `load` reads textures in files of their own.
 void prepareModel(const geometry::ModelData& data, geometry::ResourceLoader load, const ModelSettings& settings, ModelPreparation& out);

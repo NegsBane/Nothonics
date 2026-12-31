@@ -46,6 +46,11 @@ struct RenderSettings {
     bool meshShaders = false; // meshlet path where supported
     f32 lodPixelError = 1.0f; // levels of detail: how many pixels a surface may be off (0: full detail)
     bool lodCrossFade = true; // dissolve one level into the next instead of switching
+    f32 plantClearing = 0.0f; // m: leaves and grass this near to the camera dissolve, for a camera that follows somebody
+                              // through a wood (MaterialDesc::plant). 0: they stay
+    f32 plantAisle = 0.0f;    // m: and those between the camera and whom it looks at, so far along the middle of the picture
+    Vec3 yieldTo{};           // whom the camera follows, and how many meters around the way to them it sees through things that
+    f32 yieldAround = 0.0f;   // give way (Scene::setYields): the cloth of a tent, an arch, a post. 0: through none
 
     ShadowMode shadows = ShadowMode::Maps;
     u32 shadowMapSize = 2048; // of a cascade, and the most for a lamp: it gets what its place in the picture needs

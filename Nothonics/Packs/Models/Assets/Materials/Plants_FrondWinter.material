@@ -1,0 +1,12 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_FrondWinter/Color.png",
+  "metalRoughTexture": "Plants_FrondWinter/ORM.jpg",
+  "normalTexture": "Plants_FrondWinter/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "plant": true,
+  "_tintable": true
+}

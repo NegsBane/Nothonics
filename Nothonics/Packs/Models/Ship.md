@@ -87,3 +87,23 @@ Normals and shadow colors are stored as bytes (`KHR_mesh_quantization`).
 - Side hatch lids are modeled standing open.
 - Rigging and yards were cut to 3–5 sided ropes. That looks good from the deck, but shows if the camera touches them.
 - Library glass is opaque, so the ship's windows look like pale panes unless they are lit.
+
+# The smaller vessels
+
+`Ship/FishingBoat…`, `Ship/Cog…`, `Ship/Unireme…` and `Ship/Bireme…` (`Blender/Vessels.py`, with its tools in `Blender/VesselKit.py`) are made of
+files alone: `ShipKit::make(engine, &library, version, ShipKind::Cog)`. The program has no numbers of their parts. It reads them from the names,
+which the head of `VesselKit.py` lists, and `VesselShape.cpp` of Seafaring makes a `ShipPlan` of them.
+
+- **Files:** `<Kind>Hull_n`, `<Kind>Deck_n`, `<Kind>Rig_n`, for the decks below `<Kind>Lower_n` and `BiremeHold_n`, `BiremeRail_n`, and `<Kind>Hull_n_solid`: the lines of the hull as one closed body, for floating, for
+  what is dry inside, and for how wide she is. Two versions each: 1 well kept, 2 old and mended.
+- **Parts** `p<n>_<what>` are hit as their convex hull: whatever is curved is made of short pieces, and what only looks good (ribs, brackets,
+  nails, ropes) hangs on a part as `on<n>_<what>`.
+- **No ledges inside of a hull.** People climb steps of 35 cm, and strakes that overlap inside, too, are a ladder.
+- **Places** are empties: where whoever steers stands, the hands, and those who come over the rail. The way between them has to be free:
+  the test `SmallerVesselsCarryAParty` walks it, with people of 1.8 and 2.1 m.
+- **Decks below** are walked on by everybody: `deck1`, `deck2` and `stair<n>_a`, `_b` say where they are and how one gets there (`Ship::way`), and the
+  test `EveryDeckOfAVesselIsWalkedOn` measures them and walks them. Along the middle nothing hangs lower than 2.1 m: beams end at the carlings.
+  Planks and keel are short where the bottom rises, since their hulls without dents would reach up through the floor. Day comes in
+  through gratings, hatches and the oar ports, which are real holes; `light<n>` are lanterns. The benches of the rowers stay empty.
+- **Measures:** the fishing boat 9 m, open, floor 12 cm below the water at rest; the cog 18 m, hold -1.1, deck 1.25, cabin under the castle, which
+  is at 3.57; the unireme 27 m with its ram, rowing deck -0.62, deck 1.65; the bireme 35 m, rowing decks -1.02 and 1.24, deck 3.5.

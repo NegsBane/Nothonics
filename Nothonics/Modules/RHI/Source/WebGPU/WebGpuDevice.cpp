@@ -76,6 +76,7 @@ Result<Device*> createDevice(const DeviceDesc& desc) {
     l.maxComputeWorkgroupInvocations = limit("maxComputeInvocationsPerWorkgroup");
     l.minUniformBufferAlignment = limit("minUniformBufferOffsetAlignment");
     l.minStorageBufferAlignment = limit("minStorageBufferOffsetAlignment");
+    l.maxStorageBufferSize = min(limit("maxStorageBufferBindingSize"), limit("maxBufferSize"));
     l.maxSamples = 4;
     l.maxAnisotropy = 16.0f;
     l.timestampPeriodNs = 1.0f; // WebGPU timestamps are nanoseconds

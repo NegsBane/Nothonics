@@ -25,7 +25,8 @@ StringView before(StringView text, const char* mark) {
     return at == StringView::kNotFound ? text : text.substr(0, static_cast<u32>(at));
 }
 
-// The number of a material of a file in the list of the whole ship
+} // namespace
+
 u32 lookOf(StringView named, ShipShape& out) {
     ShipShape::Look look;
     const StringView surface = before(named, "@"), slot = surface.size() < named.size() ? named.substr(surface.size() + 1) : StringView();
@@ -48,6 +49,8 @@ u32 lookOf(StringView named, ShipShape& out) {
     out.looks.push(move(look));
     return out.looks.size() - 1;
 }
+
+namespace {
 
 bool numberAfter(StringView name, StringView start, u32& number) {
     if (!name.startsWith(start) || name.size() == start.size()) return false;

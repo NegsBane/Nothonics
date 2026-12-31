@@ -1,0 +1,13 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_TreesFarWinter/Color.png",
+  "metalRoughTexture": "Plants_TreesFarWinter/ORM.jpg",
+  "normalTexture": "Plants_TreesFarWinter/Normal.jpg",
+  "alphaTest": true,
+  "_atlas": true,
+  "doubleSided": true,
+  "leaf": true,
+  "plant": true,
+  "_tintable": true
+}

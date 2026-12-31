@@ -59,6 +59,7 @@ struct MaterialDesc {
     bool leaf = false;        // and lights the back like the front: for leaves and hair, whose normals say where the whole bush looks
     bool plant = false;       // leaves, needles, grass, flowers: drawn styles (ArtStyle.h) make a few big shapes of them, without lines inside
     bool ground = false;      // grass seen from above, earth, sand, snow: drawn styles make them broad and calm
+    bool water = false;       // a river, a pond, what stands in a basin: made by waterSheet() (Water.h), and transparent. The WaterRenderer draws it
     Drawn drawn = Drawn::Shapes;
     // A shader of its own (Renderer::addMaterialShader) and what it reads (GpuMaterial in Common.slang).
     MaterialShaderId shader = kStandardShader;
@@ -198,6 +199,7 @@ public:
     void removeMaterial(MaterialId id); // no instance may use it anymore
     const MaterialDesc& material(MaterialId id) const { return m_materials[id]; }
     bool usesShader(MaterialShaderId shader) const; // a material of this scene does
+    bool hasWater() const;                          // a material of this scene is water
 
     // An instance of a mesh with several parts takes one slot per part, linked by nextPart(). Its id is that
     // of the first; every function here takes that id and affects all parts.
@@ -211,6 +213,9 @@ public:
     // Somebody's body or clothes, people and creatures: pixel art keeps them readable however small they are (Mesh.slang).
     // SkinningSystem says it of everything that bones move.
     void setFigure(InstanceId id);
+    // A thing that would hide the one whom the camera follows is seen through where it does: RenderSettings::yieldTo. For what
+    // stands about and is thin, as tents, arches and posts. A camera that sees through it may also pass it: Engine::yieldingLayers
+    void setYields(InstanceId id);
     void setInstanceMaterial(InstanceId id, MaterialId material);
     void setInstanceMaterials(InstanceId id, Span<const MaterialId> materials);
     // Which layers (bits) the instance is in; views draw those of RenderView::layers. New instances are in

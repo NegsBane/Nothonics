@@ -107,6 +107,11 @@ float3 shadeAnime(Surface s, float2 pixel, float viewDepth, uint cluster) {
     if (s.figure > 0.0) color *= 1.0 + s.figure * (0.34 * toneEdge(dot(N, normalize(float3(-L.x, 0.9, -L.z))), 0.45, soft) - 0.08);
     color = lerp(color, lerp(shadowColor, albedo, 0.5) * full * max(animeMiddleTone(), shade), middle * (1.0 - 0.6 * deep));
     color = lerp(color, albedo * full, lit * (1.0 - 0.6 * deep));
+    // Snow in the shade is blue: in the warm light of a low sun it would be taken for sand
+    const float high = max(albedo.r, max(albedo.g, albedo.b)), low = min(albedo.r, min(albedo.g, albedo.b));
+    const float pale = smoothstep(0.55, 0.75, low) * smoothstep(0.22, 0.10, high - low) * (1.0 - saturate(s.figure * 4.0)) * (s.skin ? 0.0 : 1.0);
+    const float away = pale * (1.0 - lit) * saturate(luminance(sun) / max(luminance(full), 1e-6));
+    color *= lerp(float3(1.0), float3(0.80, 0.95, 1.22), away);
     // Pixel art has one tone more: where the light falls straight on
     if ((gFrame.flags & kFramePixelArt) != 0 && gFrame.sunDirection.w > 0.0) color *= 1.0 + 0.42 * lit * toneEdge(dot(N, L), 0.60, soft);
 
@@ -132,7 +137,8 @@ float3 shadeAnime(Surface s, float2 pixel, float viewDepth, uint cluster) {
         if (!directional && d2 > light.range * light.range) continue;
         const float3 l = directional ? -light.direction : to * rsqrt(max(d2, 1e-8));
         float3 e = light.color;
-        if (!directional) e *= distanceAttenuation(max(d2, squares ? 0.35 : 0.04), light.range) * smoothstep(0.3, 0.7, localShadow(light, s, pixel));
+        // (Whoever carries a torch has it half a meter from their own hair, which would burn out to white)
+        if (!directional) e *= distanceAttenuation(max(d2, max(squares ? 0.35 : 0.04, 2.6 * s.figure)), light.range) * smoothstep(0.3, 0.7, localShadow(light, s, pixel));
         if (light.type == kLightSpot) {
             const float cone = saturate(dot(-l, light.direction) * light.spotScale + light.spotOffset);
             e *= toneEdge(cone * cone, 0.25, 0.1);

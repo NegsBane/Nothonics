@@ -82,6 +82,7 @@ struct MeshRenderer {
     bool castShadows = true;
     bool visible = true;
     bool figure = false; // somebody wears or holds it: Scene::setFigure
+    bool yields = false; // seen through where it hides whom the camera follows: Scene::setYields
 
     MeshRenderer() = default;
     MeshRenderer(render::MeshId meshId, render::MaterialId material) : mesh(meshId) { materials.push(material); }

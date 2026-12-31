@@ -75,6 +75,14 @@ After a change in `Blender/`: `node index.cjs` writes the list of all kinds (`So
 materials for the engine, `bash bl.sh Shards.py` what breakable things fall into, `node rooms.cjs <Kind>` walks through a building, and
 `node holes.cjs <Kind>` walks around it and looks for holes.
 
+**Plants in winter.** Leaves become white by a color (`ModelLibrary::frost`). What blooms, stands dry in winter or is a mixture of colors
+cannot: whatever makes green leaves white makes lavender glow. Those sheets (`ModelLibrary::kWintered`) have a second picture,
+`Plants_<Name>Winter`, laid out exactly as the first and shown from half of the snow on: `bash bl.sh Foliage.py HerbWinter …`, then
+`node materials.cjs`. After a change to a sheet, or to the trees in the distance, make its winter again too.
+
+**What gives way.** `Wish::yields` is for what stands about in a place, as tents, arches, posts and trees: a camera that follows somebody
+(`Engine::seeThrough`; `characters::Leader` does it) passes it, and it is seen through where it hides them. Walls and rock stop the camera.
+
 ## Rules for models
 
 1. **Meters.** In Blender z is up and **-y is the front**, which becomes +z in the engine. The origin is on the ground, in the middle.
@@ -140,4 +148,4 @@ Weathered, solid and believable, a little larger than life: thick wood, uneven e
 hammered. Rich but natural colors. Things show how they were made and what they are used for: pegs, nails, ropes, chips, soot,
 patches. Nothing is perfectly straight or new. Everything is original; there are no signs, letters or designs from anywhere else.
 
-How the parts of the ship replace those that the engine draws: [Ship.md](Ship.md).
+How the parts of the ship replace those that the engine draws, and how the smaller vessels are made (fishing boat, cog, unireme, bireme): [Ship.md](Ship.md).

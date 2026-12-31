@@ -14,6 +14,7 @@ constexpr f32 kWallAbove = 1.2f, kEaves = 0.45f; // walls outdoors are higher th
 constexpr u32 kSteps = 5; // of a stair: from the front, m
 constexpr f32 kStepFront = 1.35f, kStepDeep = 0.5f, kStepHigh = 0.24f;
 constexpr i32 kGapMost = 2; // cells: a wall that is open further is no wall any more
+constexpr f32 kSeaBed = -7.0f;   // m: under a town that stands in the sea
 constexpr i32 kAround[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
 u32 chanceAt(i32 x, i32 y, u32 seed) {
     u32 h = static_cast<u32>(x) * 73856093u ^ static_cast<u32>(y) * 19349663u ^ seed * 83492791u;
@@ -78,11 +79,15 @@ struct Parts {
         else into.pushAll(first, first + 2, first + 1), into.pushAll(first, first + 3, first + 2);
     }
     void flat(render::MaterialId material, f32 x0, f32 z0, f32 x1, f32 z1, f32 y, bool up = true) { quad(material, {x0, y, z0}, {x0, y, z1}, {x1, y, z1}, {x1, y, z0}, {0, up ? 1.0f : -1.0f, 0}); }
-    void bank(render::MaterialId material, const PondBank& bank, f32 y) {
+    // under: of what of it lies under water
+    void bank(render::MaterialId material, render::MaterialId under, const PondBank& bank, f32 y) {
         const u32 first = mesh.positions.size();
         for (u32 i = 0; i < bank.at.size(); ++i) mesh.positions.push(bank.at[i] + Vec3{0, y, 0}), mesh.normals.push(bank.normals[i]), mesh.uvs.push(Vec2{bank.at[i].x, bank.at[i].z}), mesh.tangents.push(Vec4{1, 0, 0, -1.0f});
-        Array<u32>& into = of(material);
-        for (const u32 i : bank.indices) into.push(first + i);
+        for (u32 i = 0; i + 2 < bank.indices.size(); i += 3) {
+            const u32 *const t = &bank.indices[i];
+            const bool sunk = under != render::kInvalidId && max(bank.at[t[0]].y, max(bank.at[t[1]].y, bank.at[t[2]].y)) < kPondLevel;
+            of(sunk ? under : material).pushAll(first + t[0], first + t[1], first + t[2]);
+        }
     }
     void box(render::MaterialId material, Vec3 low, Vec3 high, u32 sides = 0x3F) {
         if (sides & 1) quad(material, {low.x, low.y, low.z}, {high.x, low.y, low.z}, {high.x, high.y, low.z}, {low.x, high.y, low.z}, {0, 0, -1});
@@ -100,7 +105,7 @@ struct Parts {
             materials.push(groups[i].material);
         }
         MeshRenderer shown;
-        shown.mesh = engine.scene().addMesh(mesh), shown.materials = move(materials);
+        shown.mesh = engine.scene().addMesh(mesh, "Place"), shown.materials = move(materials);
         own.push(shown.mesh);
         return engine.world().create(LocalTransform{}, move(shown));
     }
@@ -200,6 +205,9 @@ void Place::clear() {
     m_plans.clear(), m_leaving.clear();
     m_sections.clear(), m_doors.clear(), m_roofs.clear(), m_others.clear(), m_routes.clear(), m_locked.clear(), m_chests.clear();
     m_levers.clear(), m_openings.clear(), m_house.clear(), m_looks.clear(), m_gaps.clear();
+    // The panes and bars of a door go with the door, before anybody asks for their meshes: nobody draws any of them now
+    for (const render::MeshId mesh : m_meshes) m_engine->scene().meshes().remove(mesh);
+    m_meshes.clear();
     m_torches = 0;
 }
 
@@ -219,8 +227,14 @@ void Place::build(Engine& engine, PlaceKit& kit, medieval::MedievalKit& things, 
     const f32 deepest = m_relief.low(), highest = m_relief.high();
     if (!plan.inside) { // the land goes on
         Parts land;
-        const render::MaterialId grass = kit.ground(plan.around, 0, plan.seed);
-        const f32 low = plan.around >= Ground::Water ? -0.22f : 0.0f; // as deep as cells of it
+        const render::MaterialId grass = kit.ground(openSea() ? Ground::Sand : plan.around, 0, plan.seed);
+        if (openSea()) { // the sea itself, with its bed far below, and not a plate of water with straight edges
+            WaterSurface water;
+            water.look.size = 1400.0f, water.look.resolution = 256, water.look.scattering = {0.008f, 0.068f, 0.085f, 1};
+            water.depth = 40.0f, water.sea.length = 14.0f, water.sea.height = 0.12f, water.floats = false; // nobody gets in
+            m_others.push(world.create(LocalTransform{Transform::fromTranslation({size.x * 0.5f, kPondLevel - 0.08f, size.z * 0.5f})}, water));
+        }
+        const f32 low = openSea() ? kSeaBed : plan.around >= Ground::Water ? -0.22f : 0.0f; // as deep as cells of it
         const f32 kFar = plan.beyond, rim = m_relief.beyond() ? static_cast<f32>(Relief::kMargin) * kCell : 0.0f;
         land.flat(grass, -kFar, -kFar, size.x + kFar, -rim, low), land.flat(grass, -kFar, size.z + rim, size.x + kFar, size.z + kFar, low), land.flat(grass, -kFar, -rim, -rim, size.z + rim, low), land.flat(grass, size.x + rim, -rim, size.x + kFar, size.z + rim, low);
         if (m_relief.beyond()) { // ground that is higher or lower at the edge comes back to that beyond it
@@ -494,7 +508,7 @@ void Place::leave(u32 x, u32 y) {
     if (section.stale) return; // (changed twice in a moment: nothing of it is there yet)
     ecs::World& world = m_engine->world();
     const bool tree = treeLike(name);
-    const f32 turn = static_cast<f32>(chanceAt(static_cast<i32>(x), static_cast<i32>(y), m_plan.seed + 3) % 628) * 0.01f;
+    const f32 turn = static_cast<f32>(luckOf(static_cast<i32>(x), static_cast<i32>(y), 3) % 628) * 0.01f;
     const f32 left = static_cast<f32>(x) * kCell, top = static_cast<f32>(y) * kCell;
     for (u32 i = section.entities.size(); i-- > 0;) {
         const Entity e = section.entities[i];
@@ -708,6 +722,7 @@ void Place::buildSection(u32 sx, u32 sy) {
     const f32 high = tall();
     const u32 plain = placeCell("wall");
     Parts parts;
+    geometry::Mesh waters; // the surfaces, which are drawn in their own way
     const auto groundAt = [&](i32 x, i32 y) { return groundOn(x, y); };
     const auto gapOn = [&](i32 x, i32 y) { return m_gaps.empty() || !m_plan.has(x, y) ? 0u : static_cast<u32>(m_gaps[static_cast<u32>(y) * m_plan.width + static_cast<u32>(x)]); };
     const auto wallOf = [&](u32 cell) { const StringView name = placeCellName(cell); return m_kit->wall(name == "wall_torch" ? plain : cell, name == "wall" || name == "wall_torch" || name == "rock" ? m_plan.walls : 0, m_plan.seed); };
@@ -779,7 +794,7 @@ void Place::buildSection(u32 sx, u32 sy) {
         const Vec3 foot = (q.at[0] + q.at[1]) * 0.5f, before = foot + q.normal[0] * 0.5f;
         const i32 bx = static_cast<i32>(floor(before.x / kCell)), by = static_cast<i32>(floor(before.z / kCell));
         if (m_engine->headless() || !open(bx, by) || whatIs(m_plan.at(bx, by)) != What::Floor || m_relief.way(bx, by) >= 0) return;
-        const u32 luck = chanceAt(bx * 5 + static_cast<i32>(q.normal[0].x), by * 5 + static_cast<i32>(q.normal[0].z), m_plan.seed + 41);
+        const u32 luck = chanceAt((bx + m_plan.east) * 5 + static_cast<i32>(q.normal[0].x), (by + m_plan.south) * 5 + static_cast<i32>(q.normal[0].z), m_plan.seed + 41);
         for (u32 i = 0; i < luck % 3; ++i) {
             const u32 own = models::mixLuck(luck, 5 + i);
             const Vec3 spot = lerp(q.at[0], q.at[1], 0.1f + 0.008f * static_cast<f32>(own % 100)) + q.normal[0] * (0.12f + 0.004f * static_cast<f32>(own / 100 % 100));
@@ -848,7 +863,7 @@ void Place::buildSection(u32 sx, u32 sy) {
                     if (hilly) bed(x, y, m_kit->ground(groundAt(x, y), 0, m_plan.seed), true, true);
                     else parts.flat(m_kit->ground(groundAt(x, y), 0, m_plan.seed), l, t, r, b, 0);
                     if (!sides || m_engine->headless()) continue;
-                    const u32 luck = chanceAt(x, y, m_plan.seed + 7);
+                    const u32 luck = luckOf(x, y, 7);
                     const f32 big = 1.0f + 0.004f * static_cast<f32>(luck % 90), turn = static_cast<f32>(luck % 628) * 0.01f;
                     const auto lay = [&](u32 chance, Vec3 off, f32 size, f32 yaw) {
                         const char* const kind = m_plan.around == Ground::Snow ? "Rocks/SnowRock" : m_plan.around == Ground::Sand ? "Rocks/DesertRock" : "Rocks/Boulder";
@@ -908,7 +923,7 @@ void Place::buildSection(u32 sx, u32 sy) {
                 // A window, where a wall has a room of a house on one side and the open on the other: not between two rooms, and
                 // not in a wall that stands alone. All windows of a house are of one make and one color: see findHouses()
                 const u32 one = (w && e && !n && !s) ? houseAt(x, y - 1) : (n && s && !w && !e) ? houseAt(x - 1, y) : 0u, other = (w && e && !n && !s) ? houseAt(x, y + 1) : (n && s && !w && !e) ? houseAt(x + 1, y) : 0u;
-                if (const StringView name = placeCellName(cell); (one != 0) != (other != 0) && !slants && name != "glass_wall" && name != "crystal_wall" && name != "wall_torch" && chanceAt(x, y, m_plan.seed) % 5 < 2) {
+                if (const StringView name = placeCellName(cell); (one != 0) != (other != 0) && !slants && name != "glass_wall" && name != "crystal_wall" && name != "wall_torch" && luckOf(x, y) % 5 < 2) {
                     const Look& look = m_looks[one ? one : other];
                     const u32 kind = models::findKind("Buildings/Window");
                     const f32 out = kThin + 0.005f;
@@ -923,25 +938,33 @@ void Place::buildSection(u32 sx, u32 sy) {
             }
             const Ground ground = groundAt(x, y);
             if (ground >= Ground::Water) {
-                const f32 deep = ground == Ground::Ice ? -0.03f : ground == Ground::Pit ? -2.5f : -0.22f;
+                const bool sea = openSea() && ground == Ground::Water && StringView(placeCellName(cell)) != "tar_pool";
+                const bool wet = ground == Ground::Water && !sea && StringView(placeCellName(cell)) != "tar_pool"; // water with a bed under it
+                const f32 deep = ground == Ground::Ice ? -0.03f : ground == Ground::Pit ? -2.5f : sea ? kSeaBed : wet ? kPondBed : -0.22f; // (a quay goes down to the ground)
                 if (hilly) bed(x, y, render::kInvalidId, true, true);
-                parts.flat(StringView(placeCellName(cell)) == "tar_pool" ? m_kit->plain(0x0B0A08, 0.16f) : m_kit->ground(ground, 0, m_plan.seed), l, t, r, b, middle.y + deep);
+                if (sea) parts.flat(m_kit->ground(Ground::Sand, 0, m_plan.seed), l, t, r, b, kSeaBed); // the water over it is one: see build()
+                else if (wet) pondSurface(m_plan, x, y, middle.y + kPondLevel, m_plan.inside ? 0.0f : 0.28f, waters);
+                else parts.flat(StringView(placeCellName(cell)) == "tar_pool" ? m_kit->plain(0x0B0A08, 0.16f) : m_kit->ground(ground, 0, m_plan.seed), l, t, r, b, middle.y + deep);
+                const render::MaterialId mud = wet ? m_kit->ground(m_plan.inside ? Ground::Cave : solidRim(cell) ? Ground::Paving : Ground::Soil, 0, m_plan.seed) : render::kInvalidId;
+                bool flat = wet; // its bed
                 // Water in open ground is a pond with soft banks; beside what somebody has laid it has a wall of stone
                 const bool pond = !m_plan.inside && ground == Ground::Water && !solidRim(m_plan.at(x, y));
                 if (pond) {
                     PondBank bank;
                     pondBank(m_plan, x, y, bank);
+                    flat = bank.indices.empty();
                     Ground shore = Ground::Count;
                     for (i32 i = 0; i < 9 && shore == Ground::Count; ++i) { // of the land that is nearest: straight on first
                         constexpr i32 kNear[9][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}, {0, 0}};
                         const i32 nx = x + kNear[i][0], ny = y + kNear[i][1];
                         if (shoreAt(m_plan, nx, ny) == Shore::Soft) shore = groundAt(nx, ny);
                     }
-                    if (shore < Ground::Water && !bank.indices.empty()) {
-                        parts.bank(m_kit->ground(shore, 0, m_plan.seed), bank, middle.y);
+                    if (shore >= Ground::Water && !flat) flat = true, bank.indices.clear();
+                    if (!flat) {
+                        parts.bank(m_kit->ground(shore, 0, m_plan.seed), mud, bank, middle.y);
                         // A few stones lie along it
                         for (u32 i = 0; i < 5 && !m_engine->headless(); ++i) {
-                            const u32 own = models::mixLuck(chanceAt(x, y, m_plan.seed + 31), i);
+                            const u32 own = models::mixLuck(luckOf(x, y, 31), i);
                             const Vec3 spot = bank.at[own % bank.at.size()];
                             if (spot.y > -0.08f || spot.y < kPondLevel - 0.12f) continue;
                             const f32 size = 0.3f + 0.004f * static_cast<f32>(own / 131 % 100);
@@ -949,19 +972,26 @@ void Place::buildSection(u32 sx, u32 sy) {
                         }
                     }
                 }
+                if (flat) parts.flat(mud, l, t, r, b, middle.y + deep);
                 for (u32 k = 0; k < 4; ++k) {
                     const u32 beside = m_plan.at(x + kAround[k][0], y + kAround[k][1]);
                     if (!m_plan.inside && m_plan.around == ground && whatIs(beside) == What::Nothing) continue; // it goes on
                     if (groundOf(beside) == ground && whatIs(beside) == What::Hazard) continue;
                     const Vec3 way{static_cast<f32>(kAround[k][0]), 0, static_cast<f32>(kAround[k][1])}, side{-way.z, 0, way.x}, rim = middle + way * (kCell * 0.5f);
-                    const bool wet = !m_plan.inside && ground == Ground::Water;
                     if (pond && shoreAt(m_plan, x + kAround[k][0], y + kAround[k][1]) != Shore::Hard) continue;
-                    if (wet) { // the stones along its edge
+                    if (!m_plan.inside && ground == Ground::Water) { // the stones along its edge
                         const Vec3 one = rim - side * 1.5f - way * 0.28f, other = rim + side * 1.5f + way * 0.04f;
                         parts.box(m_kit->library.material("StoneCut"), min(one, other) + Vec3{0, deep, 0}, max(one, other) + Vec3{0, solidRim(m_plan.at(x, y)) ? 0.22f : 0.05f, 0}, 0x1F);
                         continue;
                     }
-                    parts.quad(m_kit->ground(Ground::Soil, 0, m_plan.seed), rim - side * 1.5f, rim + side * 1.5f, rim + side * 1.5f + Vec3{0, deep, 0}, rim - side * 1.5f + Vec3{0, deep, 0}, -way);
+                    const Vec3 one = rim - side * 1.5f, other = rim + side * 1.5f, down{0, deep, 0};
+                    if (wet) { // dry stone above, and below it where the water has reached: dark, and it shines
+                        const Vec3 line{0, kPondLevel + 0.09f, 0};
+                        parts.quad(m_kit->ground(Ground::Cave, 0, m_plan.seed), one, other, other + line, one + line, -way);
+                        parts.quad(m_kit->wetStone(), one + line, other + line, other + down, one + down, -way);
+                        continue;
+                    }
+                    parts.quad(m_kit->ground(Ground::Soil, 0, m_plan.seed), one, other, other + down, one + down, -way);
                 }
                 collide({l + 0.1f, middle.y, t + 0.1f}, {r - 0.1f, middle.y + 3.0f, b - 0.1f}, kBarrierLayer);
                 if (ground == Ground::Lava && chanceAt(x, y, 3) % 4 == 0) {
@@ -1009,6 +1039,13 @@ void Place::buildSection(u32 sx, u32 sy) {
         if (section.ground->build(stood, standing)) section.entities.push(world.create(LocalTransform{}, Collider{physics::Shape::makeTriangleMesh(*section.ground), {}, {}, false}));
     }
     section.entities.push(parts.show(*m_engine, m_meshes));
+    if (!waters.indices.empty() && !m_engine->headless()) {
+        MeshRenderer shown;
+        shown.mesh = m_engine->scene().addMesh(waters, "Water"), shown.castShadows = false;
+        shown.materials.push(m_kit->water(m_plan.inside ? PlaceKit::Water::Cave : PlaceKit::Water::Pond));
+        m_meshes.push(shown.mesh);
+        section.entities.push(world.create(LocalTransform{}, move(shown)));
+    }
 }
 
 void Place::addDoor(Section& section, i32 x, i32 y) {
@@ -1074,7 +1111,10 @@ void Place::addDoor(Section& section, i32 x, i32 y) {
     if (locked) lock(static_cast<u32>(x), static_cast<u32>(y), true);
 }
 
-u32 Place::luckOf(i32 x, i32 y) const { return chanceAt(x, y, m_plan.seed); }
+u32 Place::luckOf(i32 x, i32 y, u32 more) const { return chanceAt(x + m_plan.east, y + m_plan.south, m_plan.seed + more); }
+u32 Place::luckOf(u32 cell, u32 more) const {
+    return m_plan.grows() ? luckOf(static_cast<i32>(cell % m_plan.width), static_cast<i32>(cell / m_plan.width), more) : models::mixLuck(m_plan.seed, cell + more);
+}
 
 bool Place::backed(i32 x, i32 y, f32& yaw) const {
     for (const auto& side : kAround) {
@@ -1125,7 +1165,7 @@ void Place::addThing(Section& section, i32 x, i32 y) {
     const StringView name = placeCellName(cell);
     const Vec3 middle = at(x, y);
     ecs::World& world = m_engine->world();
-    const u32 luck = chanceAt(x, y, m_plan.seed);
+    const u32 luck = luckOf(x, y);
     // With its back to a wall, if there is one
     f32 yaw = 0.0f;
     const bool backed = this->backed(x, y, yaw);
@@ -1144,7 +1184,9 @@ void Place::addThing(Section& section, i32 x, i32 y) {
     if (name == "rail" || name == "minecart" || name == "bridge") yaw = walkable(m_plan.at(x - 1, y)) && walkable(m_plan.at(x + 1, y)) && !(walkable(m_plan.at(x, y - 1)) && walkable(m_plan.at(x, y + 1))) ? kHalfPi : 0.0f;
     const auto collide = [&](Vec3 half) {
         if (m_planning) return; // (a plan of it: it has no body)
-        section.entities.push(world.create(LocalTransform{Transform{middle + Vec3{0, half.y, 0}, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}}}, Collider{physics::Shape::makeBox(half), {}, {}, false}));
+        Collider body{physics::Shape::makeBox(half), {}, {}, false};
+        body.filter.layers = models::ModelLibrary::kYieldingLayer; // (a trunk or a post: the camera passes it, and sees through it)
+        section.entities.push(world.create(LocalTransform{Transform{middle + Vec3{0, half.y, 0}, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}}}, body));
     };
     const auto light = [&](Vec3 at, Vec3 color, f32 nits, f32 range) {
         if (m_planning) return;
@@ -1184,7 +1226,7 @@ void Place::addThing(Section& section, i32 x, i32 y) {
             PondBank heap;
             driftBank(m_plan, x, y, heap);
             Parts made;
-            made.bank(m_kit->ground(sand ? Ground::Sand : Ground::Snow, 0, m_plan.seed), heap, 0.0f);
+            made.bank(m_kit->ground(sand ? Ground::Sand : Ground::Snow, 0, m_plan.seed), render::kInvalidId, heap, 0.0f);
             for (Vec3& p : made.mesh.positions) p = Vec3{p.x - middle.x, p.y + m_relief.at(p.x, p.z) - middle.y + 0.01f, p.z - middle.z}; // (around its middle: it sinks by itself when it is cleared)
             section.entities.push(made.show(*m_engine, m_meshes));
             if (LocalTransform* const stands = section.entities.back().isNull() ? nullptr : world.getMut<LocalTransform>(section.entities.back())) stands->value.translation = middle;
@@ -1242,7 +1284,7 @@ void Place::addThing(Section& section, i32 x, i32 y) {
         Vec3 at = middle + Vec3{0.4f * sin(static_cast<f32>(luck % 63)), 0, 0.4f * cos(static_cast<f32>(luck % 63))};
         at.y = m_relief.at(at.x, at.z) - 0.05f - 0.3f * length(m_relief.slope(at.x, at.z)); // (its foot is in the ground on the lower side as well)
         const f32 size = small ? 1.0f : (white || narrow ? 0.62f : 0.86f) + 0.002f * static_cast<f32>(luck / 63 % 100); // one can walk below them
-        section.entities.push(m_kit->library.place(kind, luck, Transform{at, Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(luck % 628) * 0.01f), Vec3{size}}, {.version = narrow && name == "tree" && !white ? 1u + luck % 3u : 0u, .collides = false}));
+        section.entities.push(m_kit->library.place(kind, luck, Transform{at, Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(luck % 628) * 0.01f), Vec3{size}}, {.version = narrow && name == "tree" && !white ? 1u + luck % 3u : 0u, .collides = false, .yields = true}));
         return collide({0.35f, 2.0f, 0.35f});
     }
     if (fenceLike(name)) {
@@ -1254,7 +1296,7 @@ void Place::addThing(Section& section, i32 x, i32 y) {
             else if (m_plan.at(fx, fy - 1) == cell) --fy;
             else break;
         }
-        const u32 first = chanceAt(fx, fy, m_plan.seed);
+        const u32 first = luckOf(fx, fy);
         const u32 kind = m_kit->kindFor(cell, first);
         if (kind == models::kNoKind) return collide({kCell * 0.5f, 1.0f, 0.3f});
         const u32 version = models::versionBy(kind, first);
@@ -1268,7 +1310,7 @@ void Place::addThing(Section& section, i32 x, i32 y) {
             const f32 low = on(from * 0.999f), high = on(to * 0.999f), lean = atan2(high - low, to - from);
             const Vec3 off = alongZ ? Vec3{0, 0, 0.5f * (from + to)} : Vec3{0.5f * (from + to), 0, 0};
             const Quat turned = alongZ ? Quat::fromAxisAngle({1, 0, 0}, -lean) * Quat::fromAxisAngle({0, 1, 0}, kHalfPi) : Quat::fromAxisAngle({0, 0, 1}, lean);
-            section.entities.push(m_kit->library.place(kind, luck, Transform{Vec3{middle.x + off.x, 0.5f * (low + high) - (lean != 0.0f ? 0.04f : 0.0f), middle.z + off.z}, turned, Vec3{(to - from) / length / cos(lean), 1, 1}}, {.version = version, .collides = !m_planning}));
+            section.entities.push(m_kit->library.place(kind, luck, Transform{Vec3{middle.x + off.x, 0.5f * (low + high) - (lean != 0.0f ? 0.04f : 0.0f), middle.z + off.z}, turned, Vec3{(to - from) / length / cos(lean), 1, 1}}, {.version = version, .collides = !m_planning, .yields = true}));
         };
         const f32 half = kCell * 0.5f;
         const bool alongX = west || east, alongZ = north || south;
@@ -1351,7 +1393,7 @@ void Place::addThing(Section& section, i32 x, i32 y) {
     }
     if (const render::MeshId mesh = m_kit->drawn(cell); mesh != render::kInvalidMesh) {
         MeshRenderer shown;
-        shown.mesh = mesh, shown.materials = m_kit->paints();
+        shown.mesh = mesh, shown.materials = m_kit->paints(), shown.yields = true;
         section.entities.push(world.create(LocalTransform{Transform{middle, turn, Vec3{1.0f}}}, move(shown)));
     }
     if (const u32 kind = m_kit->kindFor(cell, luck); kind != models::kNoKind) {
@@ -1361,6 +1403,7 @@ void Place::addThing(Section& section, i32 x, i32 y) {
         const bool slim = name == "lantern_post" || name == "banner" || name == "rally_point"; // arms and cloth are above everybody
         wish.collides = !m_planning && !slim && (!passes || models::hasExtra(kind, wish.version, models::Solid)) && name != "bedroll" && name != "clay_pit";
         wish.lit = !m_planning;
+        wish.yields = true; // tents and arches, stalls and statues: none of them hides whom one leads, or takes the camera into its cloth
         wish.ceiling = m_plan.inside || houseAt(x, y) ? tall() - 0.02f : 0.0f; // under the earth or a roof no smoke rises: models::Wish
         section.entities.push(m_kit->library.place(kind, luck, Transform{middle + (backed && leansOn(cell) ? back * (behind + box.min.z - 0.03f) : Vec3{}), turn, Vec3{arch(name) ? 1.07f : 1.0f, 1.0f, 1.0f}}, wish)); // (an arch reaches into the walls beside it: no slits)
         if (slim && !passes) collide({0.2f, 1.2f, 0.2f});
@@ -1558,7 +1601,7 @@ void Place::findHouses() {
         u32 most = Stone;
         for (u32 k = 0; k < Mades; ++k) most = made.of[k] > made.of[most] ? k : most;
         Look& look = m_looks[r];
-        look.luck = models::mixLuck(m_plan.seed, first[r - 1] + 0x51EDu);
+        look.luck = luckOf(first[r - 1], 0x51EDu);
         const u32 pick = models::mixLuck(look.luck, 3);
         // The windows of the library: 1 of timber, 2 leaded in stone, 3 with a round head in pale stone, 4 small and barred,
         // 5 painted, with shutters and flowers. Its door frames: 1 of dressed stone, 2 of timber, 3 of pale stone with a ledge
@@ -1573,7 +1616,7 @@ void Place::findHouses() {
 // of a place are of one make
 Place::Look Place::lookAt(i32 x, i32 y) const {
     Look look;
-    look.luck = m_plan.inside ? models::mixLuck(m_plan.seed, 0xD00Eu) : chanceAt(x, y, m_plan.seed);
+    look.luck = m_plan.inside ? models::mixLuck(m_plan.seed, 0xD00Eu) : luckOf(x, y);
     for (const auto& d : kAround) {
         if (const u32 house = houseAt(x + d[0], y + d[1])) return m_looks[house];
     }
@@ -1679,7 +1722,7 @@ void Place::buildRoofs() {
                 }
             }
             Parts roof;
-            const PlaceKit::Roofing look = m_kit->roofing(models::mixLuck(m_plan.seed, cells[0]));
+            const PlaceKit::Roofing look = m_kit->roofing(luckOf(cells[0], 0u));
             const render::MaterialId wood = m_kit->ground(Ground::Planks, 0, m_plan.seed), board = m_kit->library.material("WoodDark");
             // The eaves reach out over the walls. From there the roof rises evenly, and its boards lie on the outer edge of the walls
             constexpr f32 kBoard = 0.04f, kLip = 0.06f, kHang = 0.1f; // the board along the eaves; how far the covering reaches over it; how far it hangs below the roof
@@ -1740,7 +1783,7 @@ void Place::buildRoofs() {
                 const f32 fx = clamp(stack.x / kStep - static_cast<f32>(lx * kFine), 0.0f, static_cast<f32>(fw) - 0.001f), fz = clamp(stack.z / kStep - static_cast<f32>(ly * kFine), 0.0f, static_cast<f32>(fh) - 0.001f);
                 const i32 a = static_cast<i32>(fx), b = static_cast<i32>(fz);
                 const f32 high = lerp(lerp(above(a, b).y, above(a + 1, b).y, fx - static_cast<f32>(a)), lerp(above(a, b + 1).y, above(a + 1, b + 1).y, fx - static_cast<f32>(a)), fz - static_cast<f32>(b));
-                one.others.push(m_kit->library.place("Buildings/Chimney", chanceAt(cx, cy, m_plan.seed + 11), Transform{{stack.x, high - 0.55f, stack.z}, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}}, {.collides = false}));
+                one.others.push(m_kit->library.place("Buildings/Chimney", luckOf(cx, cy, 11), Transform{{stack.x, high - 0.55f, stack.z}, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}}, {.collides = false}));
             }
             const f32 edge = look.thick - look.pitch * (kBoard + kLip) + kHang; // from the lower edge of the board to the top of the covering
             // A ceiling of boards on beams, so that nobody inside looks at the sky. It reaches to the walls: thin ones stand in the
@@ -1831,7 +1874,7 @@ void Place::updateMist(f32 dt, Vec3 seen) {
         if (mist.on && off > kLeft) lift(mist), mist.on = false;
         if (mist.on || off > kNear || ((mist.x + mist.y) % 2 && off > kAll)) continue;
         mist.on = true;
-        mist.effect = m_engine->headless() ? render::kInvalidEffect : m_engine->effects().play(m_kit->mist, Mat4::translation(m), chanceAt(mist.x, mist.y, m_plan.seed + 23));
+        mist.effect = m_engine->headless() ? render::kInvalidEffect : m_engine->effects().play(m_kit->mist, Mat4::translation(m), luckOf(mist.x, mist.y, 23));
     }
 }
 

@@ -22,6 +22,7 @@ struct FolkLook {
     enum class Snout : u8 { None, Dog, Lizard, Bull, Fish, Ape, Beak, Horse, Cat, Bat };
     enum class Face : u8 { Human, Skull, Wraps, Helm, Sack, Stitches, Stone, Cyclops, Blank, ManyEyes };
     enum class Garment : u8 { None, Tunic, Robe, Armor, Furs, Shroud, Dress, Apron, Vest, Coat };
+    enum class Suit : u8 { Any, Plate, Mail, Leather, Brigandine }; // of what armor is made. Any: by luck, where there are models of it
     enum class Kin : u8 { Any, Human, Elf, Dwarf, Halfling, Orc, Goblin, Giantkin, Dragonfolk }; // the shape of the face, for modeled heads
     enum class Headgear : u8 { None, Circlet, WizardHat, Hood, Cap, Headband, LeafCrown, Helmet, TallHat, Straw, Scarf, FlatCap, GreatHelm, KettleHat };
     enum class Footwear : u8 { Boots, Sabatons, Slippers, Bare };
@@ -48,6 +49,7 @@ struct FolkLook {
     bool bigEyes = false, tusks = false, fangs = false, brow = false;
 
     Garment garment = Garment::Tunic;
+    Suit suit = Suit::Any; // for Garment::Armor
     u32 main = 0xECE6DA, trim = 0xBDB4A0, belt = 0x5B3A24, boots = 0x3E2A1C, legs = 0x6B4A2E, plates = 0xA9B1BA, hands = 0x5C3C22;
     Headgear headgear = Headgear::None;
     u32 hat = 0x6B4A2E, hatTrim = 0xE3B341;

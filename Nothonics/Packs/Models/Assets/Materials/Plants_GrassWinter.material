@@ -1,0 +1,12 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_GrassWinter/Color.png",
+  "metalRoughTexture": "Plants_GrassWinter/ORM.jpg",
+  "normalTexture": "Plants_GrassWinter/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "plant": true,
+  "_tintable": true
+}

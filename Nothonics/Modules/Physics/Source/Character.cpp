@@ -246,7 +246,7 @@ void CharacterController::findGround(f32 distance) {
         // On an edge the capsule's normal tilts although the surface is level: ask the surface itself.
         RayHit below;
         const Vec3 start = hit.position + Vec3{0, 0.05f, 0} - Vec3{normal.x, 0, normal.z} * 0.02f;
-        if (!m_world.raycast(start, Vec3{0, -1, 0}, 0.2f, below, m_filter) || !walkable(below.normal)) return;
+        if (!m_world.raycast(start, Vec3{0, -1, 0}, 0.2f, below, m_filter) || below.distance < 1e-4f || !walkable(below.normal)) return; // (0: it begins inside of a wall that leans)
         normal = below.normal;
     }
     m_grounded = true;
@@ -286,7 +286,7 @@ void CharacterController::move(Vec3 displacement, f32 dt) {
             if (progressOver > progressDirect + 1e-6f && cast(over, Vec3{0, -down, 0}, hit)) {
                 RayHit surface;
                 const Vec3 above = hit.position + Vec3{0, 0.05f, 0} - Vec3{hit.normal.x, 0, hit.normal.z} * 0.02f;
-                const bool level = walkable(hit.normal) || (m_world.raycast(above, Vec3{0, -1, 0}, 0.2f, surface, m_filter) && walkable(surface.normal));
+                const bool level = walkable(hit.normal) || (m_world.raycast(above, Vec3{0, -1, 0}, 0.2f, surface, m_filter) && surface.distance > 1e-4f && walkable(surface.normal)); // not inside of a wall that leans, as a rail does when the ship rolls: that is no step
                 if (level) {
                     m_position = over - Vec3{0, max(hit.fraction * down - m_desc.skin, 0.0f), 0};
                     horizontal = Vec3{};

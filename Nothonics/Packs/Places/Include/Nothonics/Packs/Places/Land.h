@@ -44,7 +44,8 @@ public:
     bool ready(Vec3 place) const;             // there is ground to stand on
     bool deep(Vec3 place) const;              // nobody walks there
     void shores(bool closed);                 // those who walk stay out of the sea; ships need them open
-    // Water near this place where a ship can lie, and land near a ship to go ashore. False: none within so many tiles
+    // Water near this place where a ship can lie, and land near a ship to go ashore: open country, or the gate of a town
+    // that stands in the sea. False: none within so many tiles
     bool harbor(Vec3 near, Vec3& at, f32& yaw, i32 far = 6) const;
     bool landing(Vec3 near, Vec3& at, i32 far = 3) const;
     // Where somebody stands who comes out of what is on the tile there: on free ground before its front, with room for a party
@@ -72,6 +73,7 @@ public:
     // far below the sea then, and the sea lies in its bed.
     struct Flow {
         f32 far = 99.0f, level = 0.0f;
+        Vec2 run{}; // which way it runs there and how fast, m/s: downhill, faster where it falls and in the middle
     };
     Flow flow(f32 x, f32 z) const;
     // Towers, mills and lighthouses, which can be entered. The way through their rooms, or straight ahead
@@ -169,6 +171,12 @@ private:
     f32 m_time = 0.0f;
     runtime::Entity m_sea;
     render::MaterialId m_river{};
+    struct Wader { // of those that update() is told: where the last ring was
+        Vec3 at{};
+        f32 since = 0.0f;
+    };
+    Array<Wader> m_waders;
+    void ripples(Span<const Vec3> walkers, f32 dt);
     runtime::Entity m_ground;
     terrain::Heightfield m_field;
     terrain::SplatMap m_layers;

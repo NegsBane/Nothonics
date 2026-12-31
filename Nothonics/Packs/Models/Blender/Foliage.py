@@ -370,6 +370,58 @@ def Mushroom():
     four = lambda q: np.concatenate([np.concatenate(q[:2], 1), np.concatenate(q[2:], 1)], 0); H = [h * n / 2 for h in hs]; nor = four([unit(np.stack([-np.gradient(h, axis=1), -np.gradient(h, axis=0), np.ones_like(h)], -1)) * .5 + .5 for h in H]); occ = four([np.clip(.75 + (h - h.mean()) / (h.std() + 1e-6) * .12, .3, 1)[..., None] for h in hs]); library('Plants_Mushroom', four(cols), None, nor, occ, np.full((2 * n, 2 * n, 1), .55), double=False)
     f = os.path.join(ASSETS, 'Materials', 'Plants_Mushroom', 'material.json')
 
+# ---------------------------------------------------------------- winter
+def winter(paint, keep=(), heaps=0., few=False, rime=0.):
+    """The same sheet for a country under snow, as Plants_<Name>Winter: every leaf and flower in its place, but dry and brown, and with snow on
+    whatever looks up. So the models stay as they are and only change their picture (ModelLibrary::frost). A color for all of it could not do
+    that: whatever makes green leaves white makes lavender glow. keep: cells that stay as they are, such as red berries; heaps: snow inside of
+    the outline too, for flowers that are seen from above; few: little of it, and on the heads, for what is thin and close; rime: how white the stalks
+    themselves are, instead of snow that lies on them."""
+    global Sheet; plain = Sheet; own = np.random.RandomState(7); SNOW = A3((.80, .84, .90))
+    class Frozen(plain):
+        def __init__(s, name, size=1024): super().__init__(name + 'Winter', size); s.at = -1; s.white = False
+        def add(s, v, f, c, rough=.7):
+            c = A3(c)
+            if not s.white and s.at not in keep: # what was light is straw, what was green or purple is brown
+                l = np.minimum((c * [.3, .55, .15]).sum(-1, keepdims=True) * 1.05 + .03, .50); c = lerp(lerp(l * A3((1.22, 1.0, .74)), c, .06), SNOW * .75, rime)
+            super().add(v, f, c, rough)
+        def cell(s, *box): super().cell(*box); s.at += 1
+        def fit(s, *a, **k):
+            if s.start < len(s.V) and s.at not in keep and not rime: s.snow()
+            super().fit(*a, **k)
+        def snow(s):
+            v = np.concatenate(s.V[s.start:]); v = v if heaps else v[v[:, 1] >= 0]; lo, hi = v.min(0), v.max(0); n = 24 if heaps else 40; d = (hi - lo)[:2].max() / n; q = ((v[:, :2] - lo[:2]) / d).astype(int); g = np.zeros((n + 3, n + 3), bool); g[q[:, 0], q[:, 1]] = True
+            deep = np.full((n + 3, n + 3), -9.); np.maximum.at(deep, (q[:, 0], q[:, 1]), v[:, 2]); s.white = True
+            for i, j in np.argwhere(g):
+                edge = not g[i, j + 1]; lies = noise(np.array([[i * .23, j * .23, s.at * 3.]]), 3)[0]
+                if j < n * .08 or few and (j < n * .5 or lies < .1) or not (edge and lies > -.3 or heaps and lies > .5 - heaps * j / n): continue
+                here = v[(q[:, 0] == i) & (q[:, 1] == j)]; top = here[np.argmax(here[:, 1])]; r = d * own.uniform(.75, 1.25) * (.7 if few else 1); x, y = np.clip(top[:2] + [0, -r * .15], lo[:2] + r, hi[:2] - r * .6) # it sits on the highest point of what is there
+                ball(s, (x, y, deep[i, j] + r * .5), r, SNOW * own.uniform(.94, 1.04), .6, 6, .6)
+            s.white = False
+    Sheet = Frozen
+    try: paint()
+    finally: Sheet = plain
+def HerbWinter(): winter(Herb)
+def HeathWinter(): winter(Heath)
+def ReedWinter(): winter(Reed, few=True)
+def GrainWinter(): winter(Grain, few=True)
+def GrassWinter(): winter(Grass, rime=.6)
+def FrondWinter(): winter(Frond)
+def BloomWinter(): winter(Bloom, keep=(15,), heaps=.9)
+
+def TreesFarWinter():
+    """All trees in the distance (Trees.py paints them) with snow on their leaves: one color for greens, pink blossoms and bark made lilac of the last two."""
+    import shutil; to = os.path.join(ASSETS, 'Materials', 'Plants_TreesFarWinter'); of = os.path.join(ASSETS, 'Materials', 'Plants_TreesFar'); os.makedirs(to, exist_ok=True)
+    i = bpy.data.images.load(os.path.join(of, 'Color.png')); i.colorspace_settings.name = 'Non-Color'; i.alpha_mode = 'CHANNEL_PACKED'; w, h = i.size; p = np.empty(w * h * 4, np.float32); i.pixels.foreach_get(p); p = p.reshape(h, w, 4); a = p[..., 3:]; q = p[..., :3]; c = np.where(q <= .04045, q / 12.92, ((q + .055) / 1.055) ** 2.4)
+    def wide(x, n=40): # the mean of what is around
+        for k in (0, 1): s = np.cumsum(np.concatenate([np.zeros_like(np.take(x, [0], k)), x], k), k); m = x.shape[k]; j = np.arange(m); hi, lo = np.minimum(j + n, m), np.maximum(j - n, 0); x = np.take(s, hi, k) - np.take(s, lo, k)
+        return x
+    l = (c * [.3, .6, .1]).sum(-1, keepdims=True); shade = np.clip(l / np.maximum(wide(l * a) / np.maximum(wide(a), 1e-3), 1e-3), .45, 1.35); r, g = c[..., :1], c[..., 1:2]
+    wood = np.clip((r / np.maximum(g, 1e-4) - 1.02) / .12, 0, 1) * np.clip((.22 - l) / .08, 0, 1); white = A3((.60, .64, .70)) * shade; c = c * (1 - .85 * (1 - .65 * wood)) + white * .85 * (1 - .65 * wood)
+    png(os.path.join(to, 'Color.png'), np.concatenate([np.round(srgb(c) * 255 / 6) * 6, a * 255], 2)[::-1].clip(0, 255).astype(np.uint8))
+    for f in ('Normal.jpg', 'ORM.jpg', 'material.json'): shutil.copyfile(os.path.join(of, f), os.path.join(to, f))
+    print('## Plants_TreesFarWinter')
+
 if __name__ == '__main__':
-    skip = ('line', 'twig', 'needles', 'spray', 'tufts', 'blades', 'wander', 'along', 'cedar_spray', 'boughs', 'young', 'ball', 'petals', 'saw', 'palmr', 'oakhalf'); todo = ARGS or [k for k in list(CELL) + ['Mushroom']]
-    for i, k in enumerate(todo): reset(seed=11 + sum(map(ord, k))); globals()[k]()
+    skip = ('line', 'twig', 'needles', 'spray', 'tufts', 'blades', 'wander', 'along', 'cedar_spray', 'boughs', 'young', 'ball', 'petals', 'saw', 'palmr', 'oakhalf'); todo = ARGS or [k for k in list(CELL) + ['Mushroom', 'HerbWinter', 'HeathWinter', 'ReedWinter', 'GrainWinter', 'GrassWinter', 'FrondWinter', 'BloomWinter', 'TreesFarWinter']]
+    for i, k in enumerate(todo): reset(seed=11 + sum(map(ord, k.replace('Winter', '')))); globals()[k]() # (in winter the same leaves)

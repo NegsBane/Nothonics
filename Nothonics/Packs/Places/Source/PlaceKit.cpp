@@ -193,7 +193,12 @@ Span<const Cell> cells() {
         {"site_base", Thing, kAsAround, "Landmarks/Camp"},
         {"site_bridge", Thing, kAsAround, "Landmarks/Bridge"},
         {"node_ore", Thing, kAsAround, "Rocks/OreIron Rocks/OreCopper Rocks/OreGold Rocks/OreSilver Rocks/OreGem"},
-        {"node_herbs", Thing, kAsAround, "Plants/Herbs Plants/Heather"},
+        {"node_herbs", Thing, kAsAround, "Plants/Heather Plants/Nettle Plants/WildFlowers"},
+        {"node_mushrooms", Thing, kAsAround, "Plants/Mushrooms"},
+        {"node_berries", Thing, kAsAround, "Plants/BerryBush"},
+        {"node_game", Thing, kAsAround, "Works/Bones"}, // what a hunter reads: something ate here, and comes back
+        {"node_fish", Thing, kAsAround, "Plants/Cattail Plants/Reeds"},
+        {"node_pool", Thing, kAsAround, "Works/Pond"},
         {"node_wood", Thing, kAsAround, "Plants/LogPile Plants/Log"},
         {"open_chest", Thing, kAsAround, nullptr, true, {}, k(MK::Chest)}, // somebody has opened it: its lid is up. A `chest` that becomes one lifts it
         // On the wall beside it, or standing on the floor: Place::addThing. People walk past it. Pulled: its handle is on the other side
@@ -258,6 +263,7 @@ bool hidden(u32 cell) {
 void PlaceKit::create(Engine& engine) {
     m_engine = &engine;
     m_paints.clear(), m_drawn.clear(), m_plain.clear();
+    for (render::MaterialId& m : m_waters) m = render::kInvalidId;
     m_drawn.resize(placeCells());
     for (render::MeshId& mesh : m_drawn) mesh = render::kInvalidMesh;
     if (!library.create(engine)) NT_LOG_ERROR("Places", "The models are not there: places stay empty");
@@ -296,6 +302,35 @@ render::MaterialId PlaceKit::plain(u32 color, f32 roughness, f32 nits) {
     if (nits > 0.0f) desc.emissive = desc.baseColor, desc.emissiveIntensity = nits;
     m_plain.push(Plain{color, roughness, nits, m_engine->scene().addMaterial(desc)});
     return m_plain.back().material;
+}
+
+namespace {
+render::MaterialDesc lookOf(PlaceKit::Water kind, f32 ice) {
+    render::WaterSheetLook look;
+    look.told = true, look.walled = kind != PlaceKit::Water::River, look.ice = ice;
+    if (kind == PlaceKit::Water::River) look.scattering = {0.016f, 0.082f, 0.092f, 1}, look.absorption = {1.7f, 0.85f, 0.75f};
+    else if (kind == PlaceKit::Water::Pond) look.scattering = {0.014f, 0.060f, 0.058f, 1}, look.absorption = {1.9f, 1.05f, 1.1f};
+    else look.scattering = {0.012f, 0.030f, 0.025f, 1}, look.absorption = {1.3f, 0.85f, 0.95f}, look.sky = 0.0f, look.ice = 0.0f; // dark, and no sky in it
+    return render::waterSheet(look);
+}
+} // namespace
+
+render::MaterialId PlaceKit::water(Water kind) {
+    if (!m_engine || m_engine->headless()) return {};
+    render::MaterialId& material = m_waters[static_cast<u32>(kind)];
+    if (material == render::kInvalidId) material = m_engine->scene().addMaterial(lookOf(kind, m_ice));
+    return material;
+}
+
+render::MaterialId PlaceKit::wetStone() { return library.material("Ground_Cave_1", 0x6E7478); }
+
+void PlaceKit::frost(f32 much) {
+    library.frost(much);
+    if (much == m_ice) return;
+    m_ice = much;
+    for (u32 i = 0; i < static_cast<u32>(Water::Count); ++i) {
+        if (m_waters[i] != render::kInvalidId) m_engine->scene().setMaterial(m_waters[i], lookOf(static_cast<Water>(i), m_ice));
+    }
 }
 
 render::MaterialId PlaceKit::version(const char* name, u32 luck, u32 color) {
@@ -353,7 +388,7 @@ render::MeshId PlaceKit::drawn(u32 cell) {
         shape.submeshes.push(geometry::Submesh{0, shape.indices.size(), piece.paint});
         all.append(shape, Mat4::translation(piece.at) * Mat4::scale(piece.form == Box ? Vec3{1.0f} : Vec3{piece.size.x, piece.size.y, piece.size.x}));
     }
-    return m_drawn[cell] = m_engine->scene().addMesh(all);
+    return m_drawn[cell] = m_engine->scene().addMesh(all, "Drawn cell");
 }
 
 } // namespace nt::packs::places

@@ -247,6 +247,77 @@ NT_TEST(RenderStyle, WaterIsPainted) {
     NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
 }
 
+// Water that is no sea: a mesh with a material of water shows its bed, moves with the time and with the current, has rings, and
+// where it sees no sky it takes no color from one. A sea that stands higher covers it.
+NT_TEST(RenderStyle, WaterSheets) {
+    Gpu gpu;
+    if (!gpu) return;
+    StyleStage s;
+    NT_REQUIRE(s.start(gpu.device, false));
+    s.renderer.settings.taa = false;
+    geometry::Mesh sheet;
+    constexpr u32 kAcross = 9;
+    for (u32 y = 0; y < kAcross; ++y) {
+        for (u32 x = 0; x < kAcross; ++x) {
+            const f32 u = static_cast<f32>(x) - 4.0f, v = static_cast<f32>(y) - 4.0f;
+            sheet.positions.push(Vec3{u, 0, v}), sheet.normals.push(Vec3{0, 1, 0}), sheet.tangents.push(Vec4{1, 0, 0, -1});
+            sheet.uvs.push(Vec2{1.0f, 0.0f}), sheet.uvs2.push(Vec2{4.0f - max(abs(u), abs(v)), 1.0f});
+        }
+    }
+    for (u32 y = 0; y + 1 < kAcross; ++y) {
+        for (u32 x = 0; x + 1 < kAcross; ++x) {
+            const u32 a = y * kAcross + x;
+            sheet.indices.pushAll(a, a + kAcross, a + 1), sheet.indices.pushAll(a + 1, a + kAcross, a + kAcross + 1);
+        }
+    }
+    const MeshId mesh = s.t.scene.addMesh(sheet, "Sheet");
+    WaterSheetLook look;
+    look.told = true;
+    const MaterialId id = s.t.scene.addMaterial(waterSheet(look));
+    NT_EXPECT(s.t.scene.hasWater());
+    WaterRenderer water;
+    NT_REQUIRE(water.initialize(s.renderer));
+    NT_EXPECT(water.drawsWater());
+    s.renderer.addFeature(&water);
+    Image bare, wet, later, ringed, dark, frozen, covered;
+    water.setTime(3.0);
+    NT_REQUIRE(s.draw(ArtStyle::Anime, bare, "style_sheet_none"));
+    s.t.scene.addInstance(mesh, id, trs({0, 0.6f, 0}, 1.0f));
+    constexpr ArtStyle kStyles[] = {ArtStyle::Realistic, ArtStyle::PixelArt, ArtStyle::Anime}; // (the last one stays in `wet`)
+    for (const ArtStyle style : kStyles) NT_REQUIRE(s.draw(style, wet, style == ArtStyle::Anime ? "style_sheet" : style == ArtStyle::PixelArt ? "style_sheet_pixels" : "style_sheet_realistic"));
+    const u32 seen = pixelsApart(bare, wet, 0.03f);
+    NT_EXPECT(seen > wet.width * wet.height / 12);
+    water.setTime(3.6);
+    NT_REQUIRE(s.draw(ArtStyle::Anime, later, "style_sheet_later"));
+    NT_EXPECT(pixelsApart(wet, later, 0.03f) > seen / 40);
+    water.setTime(3.0);
+    const WaterRing ring{{0.0f, 2.0f}, 0.8f, 1.0f};
+    water.setRings(Span<const WaterRing>(&ring, 1));
+    NT_REQUIRE(s.draw(ArtStyle::Anime, ringed, "style_sheet_ring"));
+    NT_EXPECT(pixelsApart(wet, ringed, 0.02f) > 40u);
+    water.setRings({});
+    look.ice = 1.0f;
+    s.t.scene.setMaterial(id, waterSheet(look));
+    NT_REQUIRE(s.draw(ArtStyle::Anime, frozen, "style_sheet_ice"));
+    NT_EXPECT(pixelsApart(wet, frozen, 0.05f) > seen / 20);
+    look.ice = 0.0f, look.sky = 0.0f;
+    s.t.scene.setMaterial(id, waterSheet(look));
+    NT_REQUIRE(s.draw(ArtStyle::Anime, dark, "style_sheet_cave"));
+    f64 blue[2] = {};
+    for (u32 y = 0; y < wet.height; ++y) {
+        for (u32 x = 0; x < wet.width; ++x) blue[0] += static_cast<f64>(wet.at(x, y)[2]), blue[1] += static_cast<f64>(dark.at(x, y)[2]);
+    }
+    NT_EXPECT(blue[1] < blue[0]);
+    WaterDesc sea;
+    sea.center = {0.0f, 1.0f, 0.0f}, sea.size = 80.0f;
+    water.add(sea);
+    NT_REQUIRE(s.draw(ArtStyle::Anime, covered, "style_sheet_under_a_sea"));
+    s.renderer.removeFeature(&water);
+    water.shutdown();
+    s.stop();
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(gpu.device), 0u);
+}
+
 // What a material is drawn as (Drawn): plain cloth has no weave, and skin is the same in every path.
 NT_TEST(RenderStyle, PlainAndSkin) {
     Gpu gpu;

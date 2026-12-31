@@ -23,6 +23,8 @@ struct ShipShape;
 // With a library of models the ship is one of three that look better, furnished below the deck. Its files take a moment:
 //
 //   kit.make(engine, &library, 2);   each frame: if (kit.update()) ...   // now ships can be created
+//
+// Smaller vessels are made of files alone, each with its own way to sail:  kit.make(engine, &library, 1, ShipKind::Cog);
 class ShipKit {
 public:
     // The layer of splinters and planks that do not stop anybody.
@@ -31,8 +33,9 @@ public:
     static constexpr u32 kDoorLayer = 1u << 20;
     static constexpr u32 kCannonball = 0x5EA; // ShotDesc::kind
 
-    static constexpr u32 kVersions = 3;
-    bool make(runtime::Engine& engine, models::ModelLibrary* library = nullptr, u32 version = 1);
+    static constexpr u32 kVersions = 3; // of the great ship
+    static u32 versions(ShipKind kind);
+    bool make(runtime::Engine& engine, models::ModelLibrary* library = nullptr, u32 version = 1, ShipKind kind = ShipKind::GreatShip);
     bool update();                         // once per frame until it is true: everything has arrived
     bool ready() const { return m_ready; } // at once, without a library
     void show(const runtime::ShotEvent& event) const; // splashes and splinters, with their sounds
@@ -57,6 +60,7 @@ public:
     render::MeshId figure(Figure which) const; // made when they are first asked for
     render::MeshId patch(u32 part) const;
     render::MeshId yards[kSails]{}, bundles[kSails]{}, rigging[kMasts]{}, barrel = 0, wheel = 0, rudder = 0, doors[2]{}, ball = 0, hammer = 0;
+    render::MeshId rudders[2]{}, oars[2]{}, line = 0; // of the smaller ones; line: a rope of a meter, along y
     render::EffectDesc blast, splash, spray, splinters, sand;
     audio::Sound shots[3], splashes[2], cracks[3], creaks[3], tear, knock;
 
@@ -95,6 +99,7 @@ public:
 
     void dress(const ShipLook& look); // sails, paint, wood, cannons and figurehead change at once
     const ShipLook& look() const { return m_look; }
+    const ShipPlan& plan() const { return m_kit->plan; } // only while it exists
 
     // What the crew is told. It takes them a while.
     struct Orders {
@@ -103,7 +108,12 @@ public:
         f32 brace = 0.0f;  // angle of the yards, radians: see physics::Sail
         bool trims = false; // the crew turns the yards by itself, as the wind wants it
         bool door = false;  // of the cabin: open
+        f32 row = 0.0f;     // -1 to 1: those at the oars pull her ahead, or astern
     } orders;
+
+    // A stroke of an oar: 0 to 0.42 the blade goes aft through the water, and then forward above it. ahead: radians toward the bow,
+    // down: how far it dips below the level, when its lock lies so high above the water
+    static void stroke(f32 phase, f32 height, f32 length, f32& ahead, f32& down);
 
     void step(f32 dt);   // each fixed step, before the physics
     void update(f32 dt); // each frame: wheel, yards and guns turn
@@ -150,6 +160,12 @@ public:
     };
     Station station(Vec3 feet, f32 reach = 1.3f) const;
 
+    // Where somebody at `from` has to go next who wants to get to `to`, both in the world: over a stair to another deck, around an
+    // opening in this one. Only for the smaller vessels, whose files say where their stairs are; else `to`.
+    Vec3 way(Vec3 from, Vec3 to) const;
+    bool sheltered(Vec3 feet) const; // below a deck, or in the cabin
+    bool astern(Vec3 feet) const;    // on the after deck of a galley, whose ornament is behind them: a camera looks over it
+
     // --- As it is after the last step
     Transform place() const { return m_place; }
     Vec3 velocity() const { return m_velocity; }
@@ -160,6 +176,7 @@ public:
     f32 wheel() const { return m_wheel; }
     f32 set() const { return m_set; }
     f32 brace() const { return m_brace; }
+    f32 rowing() const { return m_row; } // as orders.row
     physics::Vessel* vessel() const { return m_engine ? m_engine->vesselOf(entity) : nullptr; }
     bool sunk() const; // or so much of it that nobody can save it
     bool mastStands(u32 mast) const;
@@ -197,18 +214,22 @@ private:
     void nailOver(u32 part);
     Transform leaf(u32 door) const; // in the ship
     void turnDoors(f32 dt);
+    void row(f32 dt);
+    void showOars(f32 dt);
+    void showLines();
     void carryPeople(bool exists = true);
 
     runtime::Engine* m_engine = nullptr;
     const ShipKit* m_kit = nullptr;
     UniquePtr<Cloth> m_sails[kSails], m_flags[2];
     Array<Hung> m_hung;
-    u32 m_yards[kSails]{}, m_bundles[kSails]{}, m_barrels[kGuns]{}, m_rigging[kMasts]{}, m_wheelShown = 0, m_rudderShown = 0, m_doorsShown[2]{}, m_figureShown = 0;
+    u32 m_yards[kSails]{}, m_bundles[kSails]{}, m_barrels[kGuns]{}, m_rigging[kMasts]{}, m_wheelShown = 0, m_rudderShown = 0, m_ruddersShown[2]{}, m_oarsShown = 0, m_linesShown = 0, m_doorsShown[2]{}, m_figureShown = 0;
     Transform m_place, m_next; // now, and after the coming step
     Vec3 m_velocity{};
     f32 m_spin = 0.0f;
     f32 m_wheel = 0.0f, m_set = 0.0f, m_brace = 0.0f, m_swing = 0.0f, m_door = 0.0f, m_creak = 3.0f;
     f32 m_angles[kSails]{};
+    f32 m_row = 0.0f, m_stroke = 0.0f, m_out = 0.0f; // of the oars: how hard, where in the stroke, and whether they are out
     physics::BodyId m_leaves[2];
     u32 m_group = 0; // of the ship and the people on it: physics::CollisionFilter
     u32 m_lost = 0, m_version = 0, m_patched = 0;

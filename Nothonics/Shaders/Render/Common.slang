@@ -60,9 +60,10 @@ struct FrameConstants {
     uint giProbeCounts;
     uint layerMask;
     uint giWrap;
-    uint padding1;
-    uint padding2;
+    float clearing; // m: plants this near to the camera dissolve. 0: none
+    float aisle;    // m: and along the middle of the picture so far
     float4 anime[5]; // the art style Anime: Anime.slang and Ink.slang; the last one: AnimeSky.slang, Water.slang and heightFog
+    float4 focus;    // whom the camera follows, and how far around the way to them things give way (Mesh.slang). 0: none do
 };
 
 static const uint kLightDirectional = 0;
@@ -93,13 +94,16 @@ static const uint kInstanceGroupShift = 8;
 static const uint kDrawGroups = 256;
 static const uint kInstanceLayerShift = 16;
 
+static const uint kFigure = 1; // GpuInstance::figure: of people and creatures
+static const uint kYields = 2; // and what is seen through where it is before the one whom the camera follows
+
 struct GpuInstance {
     float4 world[3];
     float4 previousWorld[3];
     uint mesh;
     uint material;
     uint flags;
-    uint figure; // 1: of people and creatures
+    uint figure; // bits: kFigure, kYields
     float4 sphere;
     // Baked light (kInstanceBaked): from a lightmap if baked[2].w is negative (scale and offset of the coordinates; texture,
     // range), or as spherical harmonics: red, green and blue, each to multiply with (normal, 1).
@@ -113,6 +117,7 @@ static const uint kMaterialDoubleSided = 8;
 static const uint kMaterialLeaf = 16;
 static const uint kMaterialPlant = 256;
 static const uint kMaterialGround = 512;
+static const uint kMaterialWater = 1024; // drawn by WaterSheet.slang
 // What a drawn style takes the material for (Drawn in Scene.h): flags >> 5 & 7. 0: shapes
 static const uint kDrawnPlain = 1;
 static const uint kDrawnSkin = 2;

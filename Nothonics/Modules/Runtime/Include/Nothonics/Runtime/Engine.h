@@ -209,10 +209,18 @@ public:
     Shots& shots() { return m_shots; }
     // Foam on the WaterSurfaces for a while.
     void foam(const FoamRing& ring);
+    // A ring that grows on water that is no sea: a river, a pond (render::waterSheet).
+    void ripple(const WaterRipple& ripple);
     // A sound at a place, with everything else as usual.
     audio::VoiceId playAt(Vec3 at, const audio::Sound& sound, f32 volume = 1.0f, f32 pitch = 1.0f, f32 minDistance = 2.5f);
     // Layers of bodies that nobody sees: they keep others out, but cameras, looks and arrows pass (the rim of a pond).
     u32 unseenLayers = 0;
+    // Layers of bodies that a camera which follows somebody passes, because they are seen through where they hide them
+    // (MeshRenderer::yields): tents, arches, posts. For everything else they are as solid as others.
+    u32 yieldingLayers = 0;
+    // For a camera that follows somebody, each frame: where they are, and how many meters around the way to them such things
+    // are seen through. 0, and at first: they are not, and stop the camera.
+    void seeThrough(Vec3 to, f32 around);
     // What is in the way of a camera, for those in Cameras.h: bodies, Characters and terrain. `ignore`: whom it follows.
     // Cameras that fly are kept out of everything, those that follow somebody only by what stays: loose things
     // may pass, but the walls of a ship around whoever is inside of it (SailingVessel::dry) do not let it out.
@@ -326,6 +334,7 @@ private:
     gameplay::Localization m_texts;
     Array<TextFile> m_textFiles;
     bool m_languageChosen = false;
+    bool m_seesThrough = false; // seeThrough()
     UniquePtr<class PhysicsSync> m_physicsSync;
     UniquePtr<class NavigationSync> m_navigationSync;
     UniquePtr<class BreakableSync> m_breakableSync;

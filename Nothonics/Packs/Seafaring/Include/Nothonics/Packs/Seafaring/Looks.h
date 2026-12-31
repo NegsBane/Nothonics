@@ -62,6 +62,8 @@ struct ShipLook { // numbers in those lists
 ShipLook pirateLook();
 ShipLook navyLook();
 ShipLook randomLook(u32 seed);
+enum class ShipKind : u8;
+ShipLook vesselLook(ShipKind kind, u32 seed); // what suits one of that kind; of the great ship any of all
 
 // The paint along the guns, over boards: `kStripeLength` meters by `kStripeHeight`, repeats along the ship. Row 0 is at the bottom.
 inline constexpr f32 kStripeLength = 4.0f, kStripeHeight = 1.05f;

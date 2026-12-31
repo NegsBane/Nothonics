@@ -1,0 +1,12 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_BloomWinter/Color.png",
+  "metalRoughTexture": "Plants_BloomWinter/ORM.jpg",
+  "normalTexture": "Plants_BloomWinter/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "plant": true,
+  "_tintable": true
+}

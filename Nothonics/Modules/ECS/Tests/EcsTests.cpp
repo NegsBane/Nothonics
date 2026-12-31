@@ -381,6 +381,8 @@ NT_TEST(Ecs, Hierarchy) {
     NT_EXPECT(!setParent(world, root, c)); // would be a cycle
     NT_EXPECT(!setParent(world, a, a));
 
+    NT_EXPECT(setParent(world, c, {}) && parentOf(world, c).isNull() && childrenOf(world, a).empty()); // free
+    NT_EXPECT(setParent(world, c, a));
     NT_EXPECT(setParent(world, c, b)); // reparent
     NT_EXPECT(childrenOf(world, a).empty());
     NT_EXPECT(!world.has<Children>(a));

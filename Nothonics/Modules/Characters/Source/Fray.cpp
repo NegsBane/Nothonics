@@ -156,6 +156,25 @@ bool Fray::roomAt(const FrayMember& near, Vec3& at, f32 clear) const {
     return true;
 }
 
+void Fray::makeWay(Vec3 middle, Vec2 half) {
+    for (UniquePtr<FrayMember>& one : m_members) {
+        FrayMember& who = *one;
+        if (!who.fighter || who.fighter->person.sits() || abs(who.feet().y - middle.y) > 1.5f) continue;
+        const Vec3 from = who.feet();
+        const auto inside = [&](Vec3 at, f32 room) { return abs(at.x - middle.x) < half.x + room && abs(at.z - middle.z) < half.y + room; };
+        if (!inside(from, who.radius())) continue;
+        f32 nearest = 1e9f;
+        Vec3 to = from;
+        for (u32 i = 0; i < 80; ++i) {
+            const f32 far = 1.0f + 0.6f * static_cast<f32>(i / 16);
+            Vec3 place = from + Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(i % 16) * kPi / 8.0f).rotate({0, 0, far});
+            if (far >= nearest || inside(place, who.radius() + 0.1f) || !roomAt(who, place, 0.0f)) continue;
+            nearest = far, to = place;
+        }
+        if (nearest < 1e8f) who.fighter->person.teleport(to + Vec3{0, 0.03f, 0}, who.fighter->person.yaw);
+    }
+}
+
 bool Fray::roomNear(const FrayMember& near, u32 index, Vec3 eye, Vec3 ahead, FunctionRef<bool(Vec3)> allowed, Vec3& at, bool& unseen) const {
     ahead = unit(flat(ahead), near.facing());
     const Vec3 right{-ahead.z, 0, ahead.x}, from = near.feet();

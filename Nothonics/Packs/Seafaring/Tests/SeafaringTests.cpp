@@ -6,6 +6,7 @@
 #include <Nothonics/Packs/Seafaring/Captain.h>
 #include <Nothonics/Packs/Seafaring/Sailors.h>
 #include <Nothonics/Packs/Seafaring/ShipModel.h>
+#include <Nothonics/Packs/Seafaring/Voyage.h>
 #include <Nothonics/Physics/Destructible.h>
 #include <Nothonics/Test/Test.h>
 
@@ -59,10 +60,10 @@ struct Sea {
     Ship ships[2];
     bool ready = false;
 
-    explicit Sea(f32 waves, Vec3 wind, u32 version = 0) { // 0: the ship without files
+    explicit Sea(f32 waves, Vec3 wind, u32 version = 0, ShipKind kind = ShipKind::GreatShip) { // 0: the ship without files
         if (!engine.initialize(nullptr)) return;
         if (version && !library.create(engine)) return;
-        if (!kit.make(engine, version ? &library : nullptr, version)) return;
+        if (!kit.make(engine, version ? &library : nullptr, max(version, 1u), kind)) return;
         for (u32 i = 0; i < 200 && !kit.update(); ++i) engine.assets().finishLoading(), engine.update(1.0 / 60.0);
         if (!kit.ready()) return;
         runtime::WaterSurface water;
@@ -266,6 +267,24 @@ struct Walker {
         }
         return there;
     }
+    // As those do who are after somebody: Ship::way says where to go next
+    bool find(Vec3 to, f32 seconds = 30.0f, f32 speed = 2.2f) {
+        for (f32 t = 0.0f; t < seconds; t += 0.05f) {
+            sea.run(0.049f, [&](f32) {
+                const Vec3 next = ship.toShip(ship.way(ship.toWorld(feet()), ship.toWorld(to))), way = next - feet();
+                const f32 far = length(Vec2{way.x, way.z});
+                const Vec3 wanted = far > 1e-3f ? ship.place().rotation.rotate(Vec3{way.x, 0, way.z} * (min(speed, far * 8.0f) / far)) : Vec3{};
+                character().velocity = {wanted.x, 0, wanted.z};
+                alwaysAboard = alwaysAboard && ship.aboard(middle() - Vec3{0, tall * 0.5f - 0.2f, 0});
+                everSwam = everSwam || character().swimming;
+            });
+            const Vec3 off = feet() - to;
+            if (length(Vec2{off.x, off.z}) < 0.2f && abs(off.y) < 0.5f) return character().velocity = {}, true;
+        }
+        const Vec3 at = feet();
+        NT_LOG_WARNING("Ship", "%s, %.1f m tall: stopped at %.2f %.2f %.2f on the way to %.2f %.2f %.2f", shipName(ship.plan().kind), tall, at.x, at.y, at.z, to.x, to.y, to.z);
+        return false;
+    }
     bool walk(Span<const Vec3> way) {
         for (const Vec3 to : way) {
             if (!walk(to)) return false;
@@ -378,6 +397,44 @@ NT_TEST(Seafaring, PeopleWalkInAShipThatSails) {
     }
 }
 
+// Somebody who comes aboard in the same moment as their body is made, as from the saddle: on her deck, and not in her way
+NT_TEST(Seafaring, SomebodyMadeOnTheDeckDoesNotPushTheShip) {
+    Sea sea(0.2f, {});
+    NT_REQUIRE(sea.ready);
+    Ship& ship = sea.ships[0];
+    ship.create(sea.engine, sea.kit, {}, 0.0f, pirateLook());
+    sea.run(1.0f, [](f32) {});
+    runtime::Character body;
+    const u32 land = body.desc.filter.group;
+    const runtime::Entity who = sea.engine.world().create(runtime::LocalTransform{Transform::fromTranslation(ship.toWorld({0, kQuarterdeck + 0.3f, 6.0f}))}, body);
+    f32 fastest = 0.0f;
+    sea.run(3.0f, [&](f32) { fastest = max(fastest, speedOf(ship)); });
+    NT_EXPECT(fastest < 1.0f && length(ship.place().translation) < 3.0f);
+    // And they are of the land again when they leave it
+    NT_EXPECT_EQ(sea.engine.world().get<runtime::Character>(who)->desc.filter.group, land);
+}
+
+// She runs onto a bank, the sails cannot push her over it, and the crew rows her off again
+NT_TEST(Seafaring, AShipThatRunsAgroundIsRowedOff) {
+    Sea sea(0.2f, {});
+    NT_REQUIRE(sea.ready);
+    runtime::Collider bank{physics::Shape::makeBox({30.0f, 6.0f, 12.0f}), {}, {}, false};
+    sea.engine.world().create(runtime::LocalTransform{Transform::fromTranslation({0, -6.4f, -60.0f})}, bank);
+    Voyage voyage;
+    voyage.create(sea.engine, sea.kit, {0, 0.1f, 0}, 0.0f, pirateLook());
+    voyage.wind = 14.0f;
+    voyage.relieve(0, 7); // somebody is at the helm
+    bool stuck = false;
+    sea.run(60.0f, [&](f32 dt) { voyage.step(dt, {0, 1.0f}), stuck |= voyage.aground(); });
+    const f32 ran = voyage.ship.place().translation.z;
+    NT_EXPECT(stuck && ran < -20.0f);
+    sea.run(50.0f, [&](f32 dt) { voyage.step(dt, {0, -1.0f}); });
+    const f32 back = voyage.ship.place().translation.z;
+    NT_LOG_INFO("Ship", "Aground at %.1f m, rowed back to %.1f m, %.1f m/s", ran, back, speedOf(voyage.ship));
+    NT_EXPECT(back > ran + 20.0f && !voyage.aground() && speedOf(voyage.ship) < voyage.astern + 0.5f);
+    voyage.destroy();
+}
+
 #if !NT_PLATFORM_WEB // there are no files on the Web
 NT_TEST(Seafaring, ShipsOfTheLibraryAreAsGood) {
     for (u32 version = 1; version <= ShipKit::kVersions; ++version) {
@@ -418,6 +475,282 @@ NT_TEST(Seafaring, ShipsOfTheLibraryAreAsGood) {
         }
         logLost(sea, ship);
         NT_EXPECT(ship.lost() == 0 && !ship.sunk() && speedOf(ship) > 1.0f);
+    }
+}
+#endif
+
+#if !NT_PLATFORM_WEB
+namespace {
+constexpr ShipKind kSmall[] = {ShipKind::FishingBoat, ShipKind::Cog, ShipKind::Unireme, ShipKind::Bireme};
+constexpr Vec3 kCogStair[] = {{-2.0f, 1.25f, 2.1f}, {-2.0f, 3.57f, 5.2f}}; // to the castle: its foot and its top
+}
+
+// Each of the smaller vessels holds together, lies level, and has room for a party that steers, stands at its places and fights
+NT_TEST(Seafaring, SmallerVesselsCarryAParty) {
+    for (const ShipKind kind : kSmall) {
+        for (u32 version = 1; version <= ShipKit::versions(kind); ++version) {
+            const Stopwatch watch;
+            Sea sea(0.3f, {0, 0, -6}, version, kind);
+            NT_REQUIRE(sea.ready && sea.kit.shape() != nullptr && sea.kit.plan.kind == kind);
+            const f64 seconds = watch.elapsed().seconds();
+            const ShipPlan& plan = sea.kit.plan;
+            const auto& data = sea.kit.hull().data();
+            Array<u32> group;
+            for (u32 i = 0; i < data.pieces().size(); ++i) group.push(i);
+            const auto root = [&](u32 i) {
+                while (group[i] != i) i = group[i];
+                return i;
+            };
+            for (const auto& bond : data.bonds()) group[root(bond.a)] = root(bond.b);
+            u32 loose = 0;
+            for (u32 i = 0; i < data.pieces().size(); ++i) {
+                if (root(i) == root(0)) continue;
+                ++loose;
+                const Vec3 at = data.pieces()[i].center;
+                NT_LOG_WARNING("Ship", "%s %u: part %u is loose, at %.2f %.2f %.2f", shipName(kind), version, i, at.x, at.y, at.z);
+            }
+            NT_EXPECT_EQ(loose, 0u);
+            NT_EXPECT(plan.posts.size() >= 6 && plan.boarding.size() >= 8 && !plan.rudders.empty() && plan.gunCount == 0 && plan.doorCount == (kind == ShipKind::Cog ? 2u : 0u));
+            Ship& ship = sea.ships[0];
+            ship.create(sea.engine, sea.kit, {}, 0.0f, vesselLook(kind, version));
+            sea.run(5.0f, [](f32) {});
+            const Vec3 nose = ship.place().rotation.rotate({0, 0, -1});
+            NT_LOG_INFO("Ship", "%s %u: ready after %.1f s, %u parts, %u bonds, %.1f t, lies at %.3f, upright %.3f, bow %.3f", shipName(kind), version, seconds, static_cast<u32>(data.pieces().size()), static_cast<u32>(data.bonds().size()),
+                sea.engine.physics().body(ship.vessel()->body()).mass() * 0.001f, ship.place().translation.y, upright(ship), nose.y);
+            NT_EXPECT(abs(ship.place().translation.y) < 0.35f && upright(ship) > 0.98f && abs(nose.y) < 0.08f);
+            const f32 heights[] = {1.8f, 2.1f};
+            for (const f32 tall : heights) {
+                // From where boarders come over the rail to every place of the crew, and to the helm
+                Walker walker(sea, ship, plan.boarding[0], tall);
+                if (tall > 2.0f) ship.orders.set = 1.0f, ship.orders.trims = true, ship.orders.row = plan.rowsAlways ? 1.0f : 0.0f;
+                for (const Vec3 post : plan.posts) {
+                    if (post.y < plan.deck + 1.0f) NT_EXPECT(walker.find(post));
+                }
+                if (kind == ShipKind::Cog) { // up its stair, and over to the place beside the helm
+                    NT_EXPECT(walker.find(kCogStair[0]) && walker.walk(kCogStair[1]));
+                    for (const Vec3 post : plan.posts) {
+                        if (post.y > plan.deck + 1.0f) NT_EXPECT(walker.walk(post));
+                    }
+                }
+                NT_EXPECT((kind == ShipKind::Cog ? walker.walk(plan.helmFeet) : walker.find(plan.helmFeet)) && ship.station(ship.toWorld(walker.feet())).kind == Ship::Station::Kind::Helm);
+                NT_EXPECT(walker.alwaysAboard && !walker.everSwam);
+                // Rails hold whoever is pushed against them, also while she rolls
+                if (kind == ShipKind::Unireme || kind == ShipKind::Bireme) NT_EXPECT(walker.find(plan.posts[1]) && !walker.walk({9.0f, plan.deck, 2.0f}, 6.0f) && walker.alwaysAboard && !walker.everSwam);
+                if (kind == ShipKind::Cog) {
+                    NT_EXPECT(walker.walk(kCogStair[1]) && walker.walk(kCogStair[0]) && walker.find({1.6f, plan.deck, 0.0f}));
+                    NT_EXPECT(!walker.walk({9.0f, plan.deck, 0.0f}, 3.0f) && walker.alwaysAboard && !walker.everSwam);
+                }
+            }
+            for (const Vec3 at : plan.boarding) NT_EXPECT(ship.aboard(ship.toWorld(at + Vec3{0, 0.2f, 0})));
+            // Somebody who swims beside her is not aboard, and she can be climbed where the deck is
+            NT_EXPECT(!ship.aboard(ship.toWorld({plan.width(0.0f, 0.0f) + 0.5f, -1.0f, 0.0f})));
+            NT_EXPECT(ship.aboard(ship.toWorld({plan.width(plan.deck, plan.climbBack) - plan.climbIn, plan.deck + 0.2f, plan.climbBack})));
+            logLost(sea, ship);
+            NT_EXPECT(ship.lost() == 0 && !ship.sunk() && ship.vessel()->flooded() < 0.05f);
+        }
+    }
+}
+
+// All decks are walked on: from the helm down to the lowest and up again, also while she sails, turns and leans; people of
+// 2.1 m go upright along the middle, and two of them pass each other
+NT_TEST(Seafaring, EveryDeckOfAVesselIsWalkedOn) {
+    for (const ShipKind kind : kSmall) {
+        if (kind == ShipKind::FishingBoat) continue;
+        for (u32 version = 1; version <= ShipKit::versions(kind); ++version) {
+            Sea sea(0.35f, {0, 0, -12}, version, kind);
+            NT_REQUIRE(sea.ready);
+            const ShipPlan& plan = sea.kit.plan;
+            NT_EXPECT_EQ(plan.floors.size(), kind == ShipKind::Bireme ? 2u : 1u);
+            NT_EXPECT_EQ(plan.ways.size(), plan.floors.size());
+            Ship& ship = sea.ships[0];
+            ship.create(sea.engine, sea.kit, {0, 0.1f, 0}, 0.0f, vesselLook(kind, version));
+            sea.run(3.0f, [](f32) {});
+            // How high and how wide it is along the middle
+            const physics::World& physics = sea.engine.physics();
+            for (u32 i = 0; i < plan.floors.size(); ++i) {
+                f32 low = 9.0f, narrow = 9.0f, from = 1e9f, to = -1e9f;
+                for (f32 z = plan.front; z < plan.back; z += 0.25f) {
+                    bool free = abs(z - plan.masts[0].foot.z) > 0.7f;
+                    for (const ShipPlan::Way& stair : plan.ways) free = free && (z < min(stair.top.z, stair.foot.z) - 0.6f || z > max(stair.top.z, stair.foot.z) + 0.6f || plan.deckOf(stair.top.y) > i + 1 || plan.deckOf(stair.foot.y) < i + 1);
+                    const Vec3 feet{0.13f, plan.floors[i] + 0.12f, z}; // not between two boards
+                    physics::RayHit hit;
+                    const auto reach = [&](Vec3 at, Vec3 way) { return physics.raycast(ship.toWorld(at), ship.place().rotation.rotate(way), 8.0f, hit) ? hit.distance : 8.0f; };
+                    // Where there is a floor at all, with room beside the middle
+                    if (!free || reach(feet, {0, -1, 0}) > 0.4f || plan.width(plan.floors[i], z) < 1.5f) continue;
+                    const f32 high = reach(feet, {0, 1, 0}) + 0.12f;
+                    if (high > 3.0f || high < 0.2f) continue; // below an opening, outside, or in a wall
+                    from = min(from, z), to = max(to, z);
+                    low = min(low, high);
+                    for (f32 y = 0.0f; y < 1.8f; y += 0.4f) narrow = min(narrow, reach(feet + Vec3{0, y, 0}, {1, 0, 0}) + reach(feet + Vec3{0, y, 0}, {-1, 0, 0}));
+                }
+                NT_LOG_INFO("Ship", "%s %u, deck %u below: from %.1f to %.1f m, %.2f m high, %.2f m wide in the middle", shipName(kind), version, i + 1, from, to, low, narrow);
+                NT_EXPECT(low > 1.95f && narrow > 1.4f && to - from > 6.0f);
+            }
+            const f32 heights[] = {1.8f, 2.1f};
+            for (const f32 tall : heights) {
+                Walker walker(sea, ship, plan.boarding[0], tall);
+                f32 way = 1.0f;
+                const auto goes = [&](Vec3 to) {
+                    ship.orders.wheel = 0.5f * way, way = -way;
+                    return walker.find(to, 80.0f);
+                };
+                if (tall > 2.0f) ship.orders.set = 1.0f, ship.orders.trims = true, ship.orders.row = plan.rowsAlways ? 1.0f : 0.0f, sea.run(6.0f, [](f32) {});
+                bool all = true;
+                for (u32 i = 0; i < plan.floors.size(); ++i) { // both ends of the deck
+                    const f32 y = plan.floors[i], near = kind == ShipKind::Cog ? -2.6f : -5.6f, far = kind == ShipKind::Cog ? 4.2f : 5.4f;
+                    all = goes({0, y, near}) && goes({0, y, far}) && all;
+                }
+                all = goes(plan.posts[2]) && all;
+                NT_EXPECT(all);
+                // Whoever steers the cog stands on the castle: from the hold to them, and into the cabin
+                if (plan.hasCabin) {
+                    ship.orders.door = true;
+                    NT_EXPECT(goes({0, plan.floors[0], -2.6f}) && goes(plan.helmFeet) && goes({0, plan.deck, plan.cabin.z + 1.2f}) && goes(plan.helmFeet) && goes(plan.posts[1]));
+                    ship.orders.door = false;
+                }
+                // Straight from the lowest to the highest, and to somebody who is halfway
+                NT_EXPECT(goes({0.2f, plan.floors.back(), kind == ShipKind::Cog ? 4.5f : 2.0f}) && goes(plan.posts[1]));
+                NT_EXPECT(walker.alwaysAboard && !walker.everSwam && !ship.sheltered(ship.toWorld(plan.posts[1])));
+            }
+            // It is dry there, and one is below
+            for (const f32 y : plan.floors) {
+                const f32 at = kind == ShipKind::Cog ? 3.6f : 4.6f;
+                NT_EXPECT(sea.engine.forceFields().dryAt(ship.toWorld({0, y + 0.3f, at})) && ship.sheltered(ship.toWorld({0, y, at})) && ship.aboard(ship.toWorld({0, y + 0.2f, at})));
+                NT_EXPECT(sea.engine.forceFields().dryAt(ship.toWorld({plan.width(y, at) - 0.1f, y + 0.1f, at})));
+            }
+            logLost(sea, ship);
+            NT_EXPECT(ship.lost() == 0);
+        }
+    }
+    // The cabin of the cog has a door
+    Sea sea(0.3f, {0, 0, -6}, 1, ShipKind::Cog);
+    NT_REQUIRE(sea.ready && sea.kit.plan.doorCount == 2 && sea.kit.plan.hasCabin);
+    Ship& ship = sea.ships[0];
+    ship.create(sea.engine, sea.kit, {}, 0.0f, vesselLook(ShipKind::Cog, 1));
+    const f32 deck = sea.kit.plan.deck, front = sea.kit.plan.cabin.z;
+    const f32 heights[] = {1.8f, 2.1f};
+    for (const f32 tall : heights) {
+        ship.orders.door = false;
+        Walker walker(sea, ship, {0.3f, deck, front - 0.6f}, tall);
+        sea.run(1.5f, [](f32) {});
+        NT_EXPECT(ship.nearDoor(ship.toWorld(walker.feet())) && !walker.walk({0, deck, front + 1.2f}, 2.0f));
+        ship.orders.door = true;
+        sea.run(1.5f, [](f32) {});
+        NT_EXPECT(walker.walk(Vec3{0, deck, front + 1.2f}) && ship.sheltered(ship.toWorld(walker.feet())) && walker.walk(Vec3{0.2f, deck, front - 0.6f}));
+        NT_EXPECT(!ship.sheltered(ship.toWorld(walker.feet())));
+    }
+}
+
+// The faster the boat is on the map, the faster it sails here: the fishing boat, the unireme, the cog, the bireme
+NT_TEST(Seafaring, EveryVesselSailsInItsOwnWay) {
+    f32 speeds[static_cast<u32>(ShipKind::Count)]{}, turns[static_cast<u32>(ShipKind::Count)]{};
+    for (u32 k = 0; k < static_cast<u32>(ShipKind::Count); ++k) {
+        const ShipKind kind = static_cast<ShipKind>(k);
+        Sea sea(0.35f, {}, 1, kind);
+        NT_REQUIRE(sea.ready);
+        Voyage voyage;
+        voyage.create(sea.engine, sea.kit, {0, 0.1f, 0}, 0.0f, vesselLook(kind, 1));
+        voyage.wind = 14.0f;
+        voyage.relieve(0, 7); // somebody is at the helm
+        f32 leans = 1.0f, soon = 0.0f;
+        sea.run(12.0f, [&](f32 dt) { voyage.step(dt, {0, 1.0f}); });
+        soon = speedOf(voyage.ship);
+        sea.run(38.0f, [&](f32 dt) { voyage.step(dt, {0, 1.0f}), leans = min(leans, upright(voyage.ship)); });
+        sea.run(16.0f, [&](f32 dt) { voyage.step(dt, {0, 1.0f}), speeds[k] += speedOf(voyage.ship) * dt / 16.0f; });
+        const bool rows = voyage.ship.plan().rowsAlways;
+        NT_EXPECT(rows == (voyage.ship.rowing() > 0.9f));
+        sea.run(3.0f, [&](f32 dt) { voyage.step(dt, {-1.0f, 0}); });
+        sea.run(5.0f, [&](f32 dt) { voyage.step(dt, {-1.0f, 0}), leans = min(leans, upright(voyage.ship)), turns[k] += voyage.ship.spin() * dt / 5.0f; });
+        NT_EXPECT(turns[k] > 0.1f); // to the left
+        // With the sails down she comes to rest, and the crew rows her astern
+        sea.run(40.0f, [&](f32 dt) { voyage.step(dt, {0, -1.0f}); });
+        const f32 astern = dot(voyage.ship.velocity(), voyage.ship.place().rotation.rotate({0, 0, 1}));
+        NT_LOG_INFO("Ship", "%s: %.1f m/s after 12 s, then %.1f m/s, turns %.0f degrees a second, leans to %.0f degrees, astern %.1f m/s", shipName(kind), soon, speeds[k], turns[k] * 180.0f / kPi, acos(leans) * 180.0f / kPi, astern);
+        NT_EXPECT(leans > 0.93f && astern > 0.7f && voyage.ship.lost() == 0 && voyage.ship.vessel()->flooded() < 0.05f);
+        voyage.destroy();
+    }
+    const f32 fishing = speeds[1], cog = speeds[2], unireme = speeds[3], bireme = speeds[4];
+    NT_EXPECT(fishing > 3.0f && unireme > fishing * 1.03f && cog > unireme * 1.03f && bireme > cog * 1.03f);
+    NT_EXPECT(turns[1] > turns[3] && turns[1] > turns[4]); // the galleys are long, and turn slowly
+}
+
+// They run onto a bank as the great ship does, stay whole, and are rowed off again
+NT_TEST(Seafaring, SmallerVesselsAreRowedOffABank) {
+    for (const ShipKind kind : kSmall) {
+        Sea sea(0.2f, {}, 1, kind);
+        NT_REQUIRE(sea.ready);
+        runtime::Collider bank{physics::Shape::makeBox({30.0f, 6.0f, 12.0f}), {}, {}, false};
+        sea.engine.world().create(runtime::LocalTransform{Transform::fromTranslation({0, -6.4f, -50.0f})}, bank); // 40 cm below the water
+        Voyage voyage;
+        voyage.create(sea.engine, sea.kit, {0, 0.1f, 0}, 0.0f, vesselLook(kind, 1));
+        voyage.wind = 14.0f;
+        voyage.relieve(0, 7);
+        bool stuck = false;
+        sea.run(40.0f, [&](f32 dt) { voyage.step(dt, {0, 1.0f}), stuck |= voyage.aground(); });
+        const f32 ran = voyage.ship.place().translation.z;
+        sea.run(45.0f, [&](f32 dt) { voyage.step(dt, {0, -1.0f}); });
+        const f32 back = voyage.ship.place().translation.z;
+        NT_LOG_INFO("Ship", "%s: aground at %.1f m, rowed back to %.1f m, %u parts lost, upright %.2f", shipName(kind), ran, back, voyage.ship.lost(), upright(voyage.ship));
+        logLost(sea, voyage.ship);
+        NT_EXPECT(stuck && ran < -15.0f && back > ran + 12.0f && !voyage.aground());
+        NT_EXPECT(voyage.ship.lost() <= 6 && !voyage.ship.sunk() && upright(voyage.ship) > 0.9f);
+        voyage.destroy();
+    }
+}
+
+// A galley moves by its oars alone; and a hole in her side can be mended from the deck
+NT_TEST(Seafaring, GalleysRowAndAreMended) {
+    Sea sea(0.2f, {}, 1, ShipKind::Unireme);
+    NT_REQUIRE(sea.ready);
+    Ship& ship = sea.ships[0];
+    ship.create(sea.engine, sea.kit, {}, 0.0f, vesselLook(ShipKind::Unireme, 1));
+    ship.orders.row = 1.0f;
+    sea.run(25.0f, [](f32) {});
+    NT_EXPECT(speedOf(ship) > 2.5f && speedOf(ship) < rowingOf(ShipKind::Unireme).speed + 0.3f && ship.place().translation.z < -30.0f);
+    ship.orders.row = 0.0f;
+    // A plank near the water, in the middle of a side
+    const ShipPlan& plan = sea.kit.plan;
+    u32 plank = kMaxU32;
+    for (u32 i = 0; i < plan.repairs.size() && plank == kMaxU32; ++i) {
+        const Vec3 middle = (plan.repairs[i].box.min + plan.repairs[i].box.max) * 0.5f;
+        if (plan.skin[i] > 0.0f && middle.x > 0.0f && abs(middle.z) < 2.0f && abs(middle.y - 0.1f) < 0.2f) plank = i;
+    }
+    NT_REQUIRE(plank != kMaxU32);
+    NT_EXPECT(plan.repairs[plank].patch.rotation.rotate({0, 0, 1}).x > 0.6f); // the boards go on from outside
+    const Vec3 hit = (plan.repairs[plank].box.min + plan.repairs[plank].box.max) * 0.5f;
+    for (u32 i = 0; i < 3; ++i) {
+        runtime::ShotDesc shot;
+        shot.from = ship.toWorld(hit + Vec3{7.0f, 1.0f, 0});
+        shot.velocity = normalize(ship.toWorld(hit) - shot.from) * 90.0f;
+        shot.radius = 0.1f, shot.mass = 6.0f, shot.pieces = 2, shot.reach = 0.7f, shot.impulse = 800.0f, shot.passes = 0.0f;
+        shot.kind = ShipKit::kCannonball;
+        sea.engine.shots().fire(shot);
+        sea.run(0.5f, [](f32) {});
+    }
+    NT_EXPECT(ship.lost() > 0 && !ship.damaged().empty());
+    const u32 lost = ship.lost();
+    for (u32 i = 0; i < 60 * 30 && !ship.damaged().empty(); ++i) {
+        const Vec3 part = (plan.repairs[ship.damaged()[0]].box.min + plan.repairs[ship.damaged()[0]].box.max) * 0.5f;
+        const Vec3 feet = ship.toWorld({(part.x < 0.0f ? -1.0f : 1.0f) * (plan.width(plan.deck, part.z) - 0.4f), plan.deck, part.z});
+        sea.run(0.016f, [&](f32 dt) { static_cast<void>(ship.mend(feet, dt)); });
+    }
+    NT_LOG_INFO("Ship", "%u parts were lost, %u put back", lost, ship.patched());
+    NT_EXPECT(ship.patched() > 0 && ship.lost() < lost && !ship.sunk());
+}
+
+// The blade goes aft in the water and forward above it
+NT_TEST(Seafaring, AnOarPullsInTheWater) {
+    constexpr f32 kHigh = 0.5f, kLong = 3.3f;
+    f32 before = 0.0f, down = 0.0f;
+    Ship::stroke(-0.01f, kHigh, kLong, before, down);
+    for (f32 p = 0.0f; p < 1.0f; p += 0.01f) {
+        f32 ahead = 0.0f;
+        Ship::stroke(p, kHigh, kLong, ahead, down);
+        const f32 blade = kHigh - sin(down) * kLong; // its height over the water
+        if (blade < -0.05f) NT_EXPECT(ahead <= before + 1e-3f);
+        if (p > 0.5f && p < 0.92f) NT_EXPECT(blade > 0.08f && ahead >= before);
+        NT_EXPECT(abs(ahead - before) < 0.06f && blade > -0.35f);
+        before = ahead;
     }
 }
 #endif

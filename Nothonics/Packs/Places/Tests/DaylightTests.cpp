@@ -15,7 +15,11 @@ NT_TEST(Daylight, DaysAreBrightAndNightsAreDark) {
     NT_EXPECT(noon.night == 0.0f && noon.sun.direction.y > 0.9f && noon.sun.color.r > noon.sun.color.b);
     NT_EXPECT_NEAR(night.sun.illuminance, 900.0f, 1.0f);
     NT_EXPECT(night.night == 1.0f && night.sun.direction.y > 0.4f && night.sun.color.b > night.sun.color.r);
-    NT_EXPECT(clouds.sun.illuminance < 0.4f * noon.sun.illuminance && clouds.compensation > noon.compensation);
+    NT_EXPECT(clouds.sun.illuminance < 0.4f * noon.sun.illuminance && clouds.compensation <= noon.compensation); // no brighter to the eye than a day in the sun
+    // The camera must not make up for a storm: it is darker than rain, and still no night
+    const Daylight storm = daylightAt(12.0f, 2.0f);
+    NT_EXPECT(storm.sun.illuminance < 0.4f * clouds.sun.illuminance && storm.glow < 0.7f * clouds.glow && storm.compensation < clouds.compensation - 0.5f);
+    NT_EXPECT(storm.compensation > night.compensation + 0.5f && storm.lamps > noon.lamps);
     NT_EXPECT(noon.panes > 100.0f * night.panes && night.lamps > noon.lamps && noon.ev > night.ev + 5.0f);
     NT_EXPECT(daylightAt(24.0f).sun.illuminance == night.sun.illuminance);
     // While the sky glows in the evening the sun is at the horizon, and warm
@@ -25,7 +29,7 @@ NT_TEST(Daylight, DaysAreBrightAndNightsAreDark) {
 // In no minute of the day anything jumps: neither the light on the ground, whose direction counts as much as there is of it,
 // nor the haze, the windows, or what the camera does. Shadows turn only while next to nothing throws them
 NT_TEST(Daylight, NothingJumpsAllDayAndAllNight) {
-    for (u32 dull = 0; dull < 2; ++dull) {
+    for (u32 dull = 0; dull < 3; ++dull) {
         constexpr f32 kStep = 1.0f / 60.0f; // a minute
         Daylight before = daylightAt(-kStep, static_cast<f32>(dull));
         for (u32 i = 0; i < 24 * 60; ++i) {

@@ -110,6 +110,25 @@ NT_TEST(Models, HousesWithAHearthHaveAChimneyOverTheirRoofs) {
     NT_EXPECT(hearths >= 15);
 }
 
+// What blooms has a second picture for the winter, laid out as the first: a color for all of it made its lavender bright purple.
+// A picture that is missing would leave flowers in the snow, and nothing else would say so
+NT_TEST(Models, FlowersHaveAPictureForTheWinter) {
+    Engine engine;
+    NT_REQUIRE(engine.initialize(nullptr));
+    {
+        models::ModelLibrary library;
+        NT_REQUIRE(library.create(engine));
+        for (const char* const name : models::ModelLibrary::kWintered) {
+            const auto file = engine.assets().load<RenderMaterial>(String::format("Materials/%s.material", name).view());
+            const auto winter = engine.assets().load<RenderMaterial>(String::format("Materials/%sWinter.material", name).view());
+            engine.assets().finishLoading();
+            NT_EXPECT(file.get() && winter.get());
+        }
+        library.clear();
+    }
+    engine.shutdown();
+}
+
 NT_TEST(Models, PlacesThingsAndRooms) {
     Engine engine;
     NT_REQUIRE(engine.initialize(nullptr));

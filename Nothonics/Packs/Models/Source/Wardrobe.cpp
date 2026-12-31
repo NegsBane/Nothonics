@@ -170,7 +170,7 @@ Outfit choose(const Look& look, u32 luck) {
     // Clothes. What belongs together has the same number: a cuirass and its greaves
     const bool female = look.female, armor = look.garment == Look::Garment::Armor;
     const auto fitted = [&](const char* name, u32 number) { return outfit.add(String::format("%s%s", name, female ? "F" : "M").cStr(), number); };
-    const u32 set = chance(10);
+    const u32 set = armor && look.suit != Look::Suit::Any ? static_cast<u32>(look.suit) - 1 : chance(10); // the four of ArmorM and ArmorF, in this order
     u32 worn = 0;
     switch (look.garment) {
         case Look::Garment::None: break;
@@ -185,7 +185,7 @@ Outfit choose(const Look& look, u32 luck) {
         case Look::Garment::Coat: worn = fitted("Coat", set); break;
     }
     hides |= worn;
-    if (armor || (look.garment == Look::Garment::Furs && chance(12) % 3 == 0)) outfit.add("ShoulderPlates", set);
+    if ((armor && look.suit != Look::Suit::Leather) || (look.garment == Look::Garment::Furs && chance(12) % 3 == 0)) outfit.add("ShoulderPlates", set);
     const bool bones = look.face == Look::Face::Skull;
     if (!look.noLegs) {
         // Under a long garment stockings are enough, and nothing can poke through it

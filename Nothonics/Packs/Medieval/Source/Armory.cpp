@@ -75,7 +75,7 @@ void Armory::create(runtime::Engine& engine) {
     const Vec2 head[] = {{0.62f, 0.0f}, {0.6f, 0.014f}, {0.7f, 0.0f}, {0.6f, -0.014f}};
     smith.blade(head, 0.004f, 0);
     for (u32 i = 0; i < 3; ++i) smith.add(geometry::makeCube({0.0015f, 0.034f, 0.09f}).toMesh(), 2, Mat4::fromMat3(Mat3::rotationZ(kTwoPi * static_cast<f32>(i) / 3.0f)) * Mat4::translation({0, 0.016f, -0.06f}));
-    arrow = engine.scene().addMesh(smith.mesh);
+    arrow = engine.scene().addMesh(smith.mesh, "Arrow");
 }
 
 render::MaterialId Armory::color(u32 srgb, f32 roughness, f32 metallic, f32 nits) {
@@ -156,7 +156,7 @@ render::MeshId Armory::meshOf(Weapon weapon) {
     case Weapon::Fists:
     case Weapon::Count: break;
     }
-    return made.mesh = m_engine->scene().addMesh(s.mesh);
+    return made.mesh = m_engine->scene().addMesh(s.mesh, "Arms");
 }
 
 render::MeshId Armory::meshOf(OffHand other) {
@@ -171,7 +171,7 @@ render::MeshId Armory::meshOf(OffHand other) {
         const f32 m = i ? 1.0f : -1.0f;
         s.add(geometry::makeCube({0.15f, 0.012f, 0.24f}).toMesh(0.6f), 2, Mat4::fromMat3(Mat3::rotationZ(m * 0.3f)) * Mat4::translation({m * 0.076f, 0, -0.06f})), s.add(geometry::makeCube({0.138f, 0.022f, 0.225f}).toMesh(0.6f), 4, Mat4::fromMat3(Mat3::rotationZ(m * 0.3f)) * Mat4::translation({m * 0.072f, 0.015f, -0.06f}));
     }
-    return made.mesh = m_engine->scene().addMesh(s.mesh);
+    return made.mesh = m_engine->scene().addMesh(s.mesh, "Arms");
 }
 
 Arms Armory::arms(Weapon weapon, OffHand other, u32 magic, u32 shield) {

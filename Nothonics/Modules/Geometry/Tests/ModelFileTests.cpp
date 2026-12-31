@@ -2,6 +2,7 @@
 
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Core/VersionedFile.h>
+#include <Nothonics/Geometry/EditableMesh.h>
 #include <Nothonics/Geometry/EditableModel.h>
 #include <Nothonics/Geometry/Formats.h>
 #include <Nothonics/Geometry/ModelFile.h>
@@ -139,6 +140,31 @@ NT_TEST(ModelFile, SmallForDownloads) {
     }
     const Vec4 w = back.meshes[1].weights[3];
     NT_EXPECT(abs(w.x + w.y - 1.0f) < 1e-6f);
+}
+
+NT_TEST(ModelFile, WhatIsClosedStaysClosed) {
+    // A small bar on top of a wide board: in half millimeters its two sides fall together, and each of its edges has four faces.
+    // A grating of a ship was open in the browser that way, and the ship did not come
+    ModelData model, back;
+    Mesh& mesh = model.meshes.emplace();
+    const auto box = [&](Vec3 low, Vec3 high) {
+        const u32 base = mesh.positions.size();
+        for (u32 i = 0; i < 8; ++i) mesh.positions.push({i & 1 ? high.x : low.x, i & 2 ? high.y : low.y, i & 4 ? high.z : low.z});
+        constexpr u32 kFaces[] = {0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5};
+        for (const u32 i : kFaces) mesh.indices.push(base + i);
+    };
+    box({-1.5f, 0, 0}, {1.5f, 0.1f, 2.0f});
+    box({0.50001f, 0.2f, 0}, {0.50012f, 0.3f, 2.0f});
+    NT_REQUIRE(EditableMesh::fromMesh(mesh).isClosed());
+    model.nodes.emplace().mesh = 0;
+    model.roots.push(0);
+    for (u32 small = 0; small < 2; ++small) {
+        Array<u8> file;
+        encodeModel(model, file, {.small = small == 1});
+        NT_REQUIRE(decodeModel(file.span(), back));
+        NT_EXPECT(EditableMesh::fromMesh(back.meshes[0]).isClosed());
+        NT_EXPECT(largestGap(mesh.positions, back.meshes[0].positions) < 0.0005f);
+    }
 }
 
 NT_TEST(ModelFile, PartsThatFitStillDo) {

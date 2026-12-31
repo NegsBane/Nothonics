@@ -190,6 +190,27 @@ NT_TEST(Vessel, WavesReachAHoleAboveTheWaterline) {
     NT_EXPECT(water[1] > 0.5f);
 }
 
+// People have to stand on a small boat: she goes up and down with the waves, but leans less with their slopes
+NT_TEST(Vessel, ASteadyOneLeansLessInTheSameWaves) {
+    f32 leans[2]{}, rises[2]{};
+    for (u32 i = 0; i < 2; ++i) {
+        Sea sea;
+        sea.fields.at(sea.water).waves[0] = {.direction = {1, 0}, .height = 0.5f, .length = 16.0f};
+        sea.desc.steady = i ? 0.8f : 0.0f;
+        sea.start();
+        sea.run(5.0f);
+        f32 low = 1e9f, high = -1e9f;
+        for (f32 t = 0.0f; t < 20.0f; t += 0.1f) {
+            sea.run(0.1f);
+            leans[i] = max(leans[i], acos(min(sea.upright(), 1.0f)));
+            low = min(low, sea.world.position(sea.body).y), high = max(high, sea.world.position(sea.body).y);
+        }
+        rises[i] = high - low;
+    }
+    NT_EXPECT(leans[0] > 0.02f && leans[1] < leans[0] * 0.6f);
+    NT_EXPECT(rises[1] > rises[0] * 0.5f);
+}
+
 NT_TEST(Vessel, OrdinaryThingsStillFloatBesideIt) {
     Sea sea;
     sea.start();

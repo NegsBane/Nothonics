@@ -557,6 +557,7 @@ Result<void> createLogicalDevice(Device& d, const DeviceDesc& desc) {
     l.maxTextureSize3D = limits.maxImageDimension3D;
     l.maxTextureLayers = limits.maxImageArrayLayers;
     l.maxPushConstantSize = min(limits.maxPushConstantsSize, 256u);
+    l.maxStorageBufferSize = limits.maxStorageBufferRange;
     for (u32 i = 0; i < 3; ++i) l.maxComputeWorkgroupSize[i] = limits.maxComputeWorkGroupSize[i];
     l.maxComputeWorkgroupInvocations = limits.maxComputeWorkGroupInvocations;
     if (desktop) {

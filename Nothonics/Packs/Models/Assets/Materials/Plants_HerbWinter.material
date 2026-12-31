@@ -1,0 +1,12 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "Plants_HerbWinter/Color.png",
+  "metalRoughTexture": "Plants_HerbWinter/ORM.jpg",
+  "normalTexture": "Plants_HerbWinter/Normal.jpg",
+  "alphaTest": true,
+  "doubleSided": true,
+  "leaf": true,
+  "plant": true,
+  "_tintable": true
+}

@@ -283,15 +283,20 @@ void Wildlife::live(Being& b, f32 dt, Vec3 seen, Span<const Vec3> walkers, SiteO
         return;
     }
     if (kind == Kind::Fish) {
-        if (arc()) b.grown = -1.0f;
+        if (arc()) {
+            b.grown = -1.0f;
+            if (m_engine) m_engine->ripple({.at = a.at, .strength = 0.9f, .seconds = 2.2f});
+        }
         return;
     }
     if (kind == Kind::Frog) {
         if (a.doing == Doing::Leaps) {
             if (!arc()) return;
             Site s;
-            if (!site(a.home.x, a.home.z, s) || s.water <= 0.05f) b.grown = -1.0f; // it is in the water
-            else a.at.y = s.height, a.doing = Doing::Rests, b.pitch = 0.0f;
+            if (!site(a.home.x, a.home.z, s) || s.water <= 0.05f) { // it is in the water
+                b.grown = -1.0f;
+                if (m_engine) m_engine->ripple({.at = a.home, .strength = 0.7f});
+            } else a.at.y = s.height, a.doing = Doing::Rests, b.pitch = 0.0f;
         }
         if (near > fear + 3.0f) b.tries = 0;
         if (b.grown < 0.0f || near >= fear || b.tries > 5) return;

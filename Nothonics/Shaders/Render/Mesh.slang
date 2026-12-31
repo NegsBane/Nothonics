@@ -77,7 +77,7 @@ MeshVertex placeVertex(Vertex v, GpuInstance instance, uint drawInstance) {
     out.lightmapUv = v.lightmapUv * instance.baked[0].xy + instance.baked[0].zw; // means nothing without a lightmap
     out.material = instance.material | (drawInstance & ~kInstanceMask);
     out.color = vertexColor(v);
-    if ((gFrame.flags & kFramePixelArt) != 0 && instance.figure != 0) {
+    if ((gFrame.flags & kFramePixelArt) != 0 && (instance.figure & kFigure) != 0) {
         // Bones, legs and fingers that are narrower than a square would break into dots: a small figure is a little fuller
         const float square = pixelSize(max(-mul(gFrame.view, float4(out.position, 1.0)).z, 0.0));
         // (An eye even more: from afar two dark squares are what makes a face)
@@ -132,6 +132,42 @@ bool hidden(VertexOut input) {
     return fadedOut(input.material, input.position.xy, (gFrame.flags & kFrameTemporal) != 0 ? gFrame.frameIndex : 0);
 }
 
+// How far a pixel is from the way between the camera and whom it follows, of a tent, an arch or a post that stands there: below
+// 1 it gives way. At their end the way is as wide and as high as somebody, and wider toward the camera, so that nothing it
+// stands in fills the picture. It stops before them: what is beside or behind them stays.
+float besideTheView(VertexOut input) {
+    if (gFrame.focus.w <= 0.0 || (gInstances[input.instance].figure & kYields) == 0) return 1.0;
+    const float3 to = input.world - gFrame.cameraPosition.xyz, way = gFrame.focus.xyz - gFrame.cameraPosition.xyz;
+    const float far = max(length(way), 1e-3), along = dot(to, way) / far, end = max(far - 0.8, 0.3 * far), t = saturate(along / far);
+    const float3 off = to - way * t;
+    const float aside = dot(off, gFrame.view[0].xyz) / lerp(1.0, 0.55, t);
+    const float around = sqrt(max(dot(off, off) - dot(off, gFrame.view[0].xyz) * dot(off, gFrame.view[0].xyz), 0.0) + aside * aside) / gFrame.focus.w;
+    return max(around, smoothstep(end, end + 0.45, along));
+}
+
+// Leaves and grass right in front of the camera, which would fill the picture, and things before the one whom it follows.
+// Whoever it follows, too, when it stands at a wall behind them and has no room but in their head. Their shadows stay.
+bool inTheWay(VertexOut input, GpuMaterial m) {
+    float beside = besideTheView(input);
+    if (gFrame.focus.w > 0.0 && (gInstances[input.instance].figure & kFigure) != 0) {
+        beside = length(input.world - gFrame.cameraPosition.xyz) / 0.5;
+        // All of them at once when the camera is that close: a hole around it alone leaves a torn shell of hat and shoulders
+        const float2 off = input.world.xz - gFrame.focus.xz;
+        if (dot(off, off) < 1.4) beside = min(beside, (length(gFrame.focus.xyz - gFrame.cameraPosition.xyz) - 0.1) / 0.68);
+    }
+    // (A drawn picture has a clean edge there, with a line of its own: dots would each get one)
+    const float dots = (gFrame.flags & kFrameAnime) != 0 ? 0.5 : interleavedGradientNoise(input.position.xy, (gFrame.flags & kFrameTemporal) != 0 ? gFrame.frameIndex : 0);
+    if (beside < 1.0 && dots > smoothstep(0.78, 1.0, beside)) return true;
+    if ((gFrame.clearing <= 0.0 && gFrame.aisle <= 0.0) || (m.flags & kMaterialPlant) == 0) return false;
+    const float3 to = input.world - gFrame.cameraPosition.xyz;
+    float away = length(to) / max(gFrame.clearing, 1e-3);
+    // The aisle is as wide as somebody on a horse, and open to the one at its end
+    const float3 ahead = -gFrame.view[2].xyz;
+    const float along = dot(to, ahead);
+    if (along > 0.0 && along < gFrame.aisle) away = min(away, max(length(to - ahead * along) / 2.6, smoothstep(0.8, 1.0, along / gFrame.aisle)));
+    return away < 1.0 && interleavedGradientNoise(input.position.xy, (gFrame.flags & kFrameTemporal) != 0 ? gFrame.frameIndex : 0) > smoothstep(0.35, 1.0, away);
+}
+
 #if NT_MATERIAL_SURFACE
 // Of the material shader: changes what the material's parameters and textures gave.
 struct MaterialInput {
@@ -181,7 +217,7 @@ float leafAlpha(GpuMaterial m, float2 uv, UvGradients g, float size, float alpha
 // Pixel art: whether it is of somebody, whose shape has to read at any size: what bones move, and skin, eyes, hair and fur.
 bool ofFigure(VertexOut input, GpuMaterial m) {
     if ((gFrame.flags & kFramePixelArt) == 0) return false;
-    if (gInstances[input.instance].figure != 0) return true;
+    if ((gInstances[input.instance].figure & kFigure) != 0) return true;
     const uint drawn = drawnAs(m);
     return !leafy(m) && (drawn == kDrawnSkin || drawn == kDrawnEye || drawn == kDrawnHair || tufted(m));
 }
@@ -256,7 +292,7 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
     if (drawn == kDrawnEye) {
         s.albedo = drawnEye(base.rgb, uv, g, input.color.r);
         const float square = pixelSize(-mul(gFrame.view, float4(input.world, 1.0)).z);
-        if ((gFrame.flags & kFramePixelArt) != 0) s.albedo = lerp(s.albedo, distantEye(base.rgb), gInstances[input.instance].figure != 0 ? eyesClose(square) : smallness(square));
+        if ((gFrame.flags & kFramePixelArt) != 0) s.albedo = lerp(s.albedo, distantEye(base.rgb), (gInstances[input.instance].figure & kFigure) != 0 ? eyesClose(square) : smallness(square));
     }
     s.alpha = base.a;
     if ((gFrame.flags & kFramePixelArt) != 0 && leafy(m)) {
@@ -485,7 +521,7 @@ float4 markFragment(VertexOut input) : SV_Target {
 float4 depthNormalFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) : SV_Target {
     const Surface s = materialSurface(input, frontFacing);
     const GpuMaterial m = materialOf(input);
-    if (hidden(input) || cutOut(m, s.alpha)) discard;
+    if (hidden(input) || inTheWay(input, m) || cutOut(m, s.alpha)) discard;
     // Without reflections nobody asks for the metal: lines need to know where another material begins
     // (255 stands for leaves, which have lines only around the whole crown: Ink.slang; one ground ends at another without any,
     // 0; all of somebody's skin is one, and all of the hair)
@@ -512,7 +548,7 @@ ForwardOut forwardFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
     crowned(s, input);
     figured(s, input);
     const GpuMaterial m = materialOf(input);
-    const bool gone = hidden(input) || cutOut(m, s.alpha);
+    const bool gone = hidden(input) || inTheWay(input, m) || cutOut(m, s.alpha);
     if (gone) discard;
     ForwardOut out;
     out.color = float4(0.0);
@@ -548,7 +584,7 @@ GBufferOut gbufferFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
     crowned(s, input);
     figured(s, input);
     const GpuMaterial m = materialOf(input);
-    if (hidden(input) || cutOut(m, s.alpha)) discard;
+    if (hidden(input) || inTheWay(input, m) || cutOut(m, s.alpha)) discard;
     GBufferOut out;
     out.albedo = float4(s.albedo, s.occlusion);
     out.normal = encodeOctahedral(s.normal);
@@ -595,7 +631,7 @@ TiledGBufferOut tiledGbufferFragment(VertexOut input, bool frontFacing : SV_IsFr
     crowned(s, input);
     figured(s, input);
     const GpuMaterial m = materialOf(input);
-    if (hidden(input) || cutOut(m, s.alpha)) discard;
+    if (hidden(input) || inTheWay(input, m) || cutOut(m, s.alpha)) discard;
     TiledGBufferOut out;
     out.albedo = float4(s.albedo, s.occlusion);
     out.normal = encodeOctahedral(s.normal);

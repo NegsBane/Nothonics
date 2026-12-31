@@ -134,7 +134,7 @@ gpu::GpuMaterial Scene::toGpu(const MaterialDesc& d) const {
     m.emissiveTexture = m_textures.gpuIndex(d.emissiveTexture);
     m.flags = (d.alphaTest ? gpu::kMaterialAlphaTest : 0) | (d.transparent ? gpu::kMaterialTransparent : 0) | (d.unlit ? gpu::kMaterialUnlit : 0) |
               (d.doubleSided ? gpu::kMaterialDoubleSided : 0) | (d.leaf ? gpu::kMaterialLeaf : 0) | static_cast<u32>(d.drawn) << gpu::kMaterialDrawnShift |
-              (d.plant ? gpu::kMaterialPlant : 0) | (d.ground ? gpu::kMaterialGround : 0);
+              (d.plant ? gpu::kMaterialPlant : 0) | (d.ground ? gpu::kMaterialGround : 0) | (d.water ? gpu::kMaterialWater : 0);
     m.uvScale = d.uvScale;
     for (u32 i = 0; i < 2; ++i) {
         m.customTextures[i] = m_textures.gpuIndex(d.customTextures[i]);
@@ -176,6 +176,13 @@ void Scene::setMaterial(MaterialId id, const MaterialDesc& desc) {
 bool Scene::usesShader(MaterialShaderId shader) const {
     for (const MaterialDesc& d : m_materials) {
         if (d.shader == shader) return true;
+    }
+    return false;
+}
+
+bool Scene::hasWater() const {
+    for (const MaterialDesc& d : m_materials) {
+        if (d.water) return true;
     }
     return false;
 }
@@ -232,7 +239,14 @@ void Scene::setTransform(InstanceId id, const Mat4& transform) {
 
 void Scene::setFigure(InstanceId id) {
     for (; id != kInvalidId; id = m_nextPart[id]) {
-        m_gpuInstances[id].figure = 1;
+        m_gpuInstances[id].figure |= 1;
+        markInstance(id);
+    }
+}
+
+void Scene::setYields(InstanceId id) {
+    for (; id != kInvalidId; id = m_nextPart[id]) {
+        m_gpuInstances[id].figure |= 2;
         markInstance(id);
     }
 }

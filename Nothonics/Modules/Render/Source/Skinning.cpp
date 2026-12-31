@@ -13,6 +13,24 @@ using namespace feature;
 
 namespace {
 u32 align16(u32 value) { return (value + 15) & ~15u; }
+constexpr u32 kNone = 0xFFFFFFFFu;
+
+u64 mixed(u64 key, const void* data, u64 bytes) {
+    const u8* const from = static_cast<const u8*>(data);
+    for (u64 i = 0; i + 8 <= bytes; i += 8) {
+        u64 word;
+        __builtin_memcpy(&word, from + i, 8);
+        key = (key ^ word) * 0x9E3779B97F4A7C15ull, key ^= key >> 29;
+    }
+    return key;
+}
+// All that the pass reads of a body: two with the same number are the same
+u64 shapeOf(const geometry::Mesh& mesh) {
+    u64 key = mixed(mesh.vertexCount(), mesh.positions.data(), mesh.positions.size() * sizeof(Vec3));
+    key = mixed(key, mesh.normals.data(), mesh.normals.size() * sizeof(Vec3));
+    key = mixed(key, mesh.joints.data(), mesh.joints.size() * sizeof(mesh.joints[0]));
+    return mixed(key, mesh.weights.data(), mesh.weights.size() * sizeof(mesh.weights[0]));
+}
 
 struct SkinPush {
     u32 sourceVertex;
@@ -75,6 +93,7 @@ void SkinningSystem::shutdown() {
     m_shader = nullptr;
     m_skinBuffer = m_morphBuffer = nullptr;
     m_items.clear();
+    m_sources.clear();
     m_free.clear();
     m_count = 0;
     m_device = nullptr;
@@ -89,7 +108,24 @@ DeformableId SkinningSystem::add(const geometry::Mesh& mesh, Span<const geometry
         return kInvalidDeformable;
     }
     Item item;
-    if (skin) {
+    if (skin && morphTargets.empty()) {
+        const u64 key = shapeOf(mesh);
+        u32 free = kNone;
+        for (u32 i = 0; i < m_sources.size(); ++i) {
+            if (m_sources[i].users == 0) free = i;
+            else if (m_sources[i].key == key) item.source = i;
+        }
+        if (item.source != kNone) {
+            Source& known = m_sources[item.source];
+            ++known.users, item.rest = known.rest, item.skin = known.skin;
+        } else {
+            if (free == kNone) free = m_sources.size(), m_sources.emplace();
+            m_sources[free].key = key; // in use once all of it is there
+            item.source = free;
+        }
+    }
+    const bool shared = item.rest != kInvalidMesh;
+    if (skin && !shared) {
         item.skin = m_skinRanges.allocate(vertices);
         if (!item.skin.valid()) {
             NT_LOG_ERROR("Render", "Skinning: no room for the weights of %u more vertices, see SkinningSystem::Desc", vertices);
@@ -138,15 +174,20 @@ DeformableId SkinningSystem::add(const geometry::Mesh& mesh, Span<const geometry
     }
     // The rest pose (never drawn) and the copy the compute pass rewrites.
     MeshPool& pool = m_scene->meshes();
-    item.rest = pool.add(mesh, "Deformable rest pose");
+    if (!shared) item.rest = pool.add(mesh, "Deformable rest pose");
     item.drawn = pool.add(mesh, "Deformable", lods);
     if (item.rest == kInvalidMesh || item.drawn == kInvalidMesh) {
-        if (item.rest != kInvalidMesh) pool.remove(item.rest);
         if (item.drawn != kInvalidMesh) pool.remove(item.drawn);
-        if (item.skin.valid()) m_skinRanges.free(item.skin);
+        if (shared) {
+            letGo(item.source);
+        } else {
+            if (item.rest != kInvalidMesh) pool.remove(item.rest);
+            if (item.skin.valid()) m_skinRanges.free(item.skin);
+        }
         if (item.morphs.valid()) m_morphRanges.free(item.morphs);
         return kInvalidDeformable;
     }
+    if (!shared && item.source != kNone) m_sources[item.source].users = 1, m_sources[item.source].rest = item.rest, m_sources[item.source].skin = item.skin;
     Sphere bounds = mesh.boundingSphere();
     bounds.radius *= boundsScale;
     pool.setBounds(item.drawn, bounds);
@@ -171,13 +212,25 @@ DeformableId SkinningSystem::add(const geometry::Mesh& mesh, Span<const geometry
     return id;
 }
 
+void SkinningSystem::letGo(u32 source) {
+    Source& s = m_sources[source];
+    if (s.users == 0 || --s.users > 0) return;
+    m_scene->meshes().remove(s.rest);
+    if (s.skin.valid()) m_skinRanges.free(s.skin);
+    s = Source{};
+}
+
 void SkinningSystem::remove(DeformableId id) {
     if (id >= m_items.size() || !m_items[id].used) return;
     Item& item = m_items[id];
     m_scene->removeInstance(item.instance);
-    m_scene->meshes().remove(item.rest);
     m_scene->meshes().remove(item.drawn);
-    if (item.skin.valid()) m_skinRanges.free(item.skin);
+    if (item.source != kNone) {
+        letGo(item.source);
+    } else {
+        m_scene->meshes().remove(item.rest);
+        if (item.skin.valid()) m_skinRanges.free(item.skin);
+    }
     if (item.morphs.valid()) m_morphRanges.free(item.morphs);
     item = Item{};
     m_free.push(id);

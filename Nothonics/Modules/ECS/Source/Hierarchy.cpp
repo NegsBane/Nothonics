@@ -37,6 +37,7 @@ bool isDescendant(const World& world, Entity entity, Entity ancestor) {
 }
 
 bool setParent(World& world, Entity child, Entity parent) {
+    if (parent.isNull() && world.alive(child)) return removeParent(world, child), true;
     if (!world.alive(child) || !world.alive(parent) || child == parent || isDescendant(world, parent, child)) {
         return false;
     }

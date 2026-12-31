@@ -4,6 +4,8 @@
 namespace nt::gameplay {
 namespace {
 
+constexpr f32 kSoon = 0.3f; // seconds that a FollowCamera feels ahead
+
 // The part of the way that is left after dt.
 f32 decay(f32 seconds, f32 dt) { return seconds > 0.0f ? exp(-dt * 3.0f / seconds) : 0.0f; }
 
@@ -158,6 +160,8 @@ void FollowCamera::update(f32 dt, Vec3 targetPosition, CameraBlocked blocked) {
     const Vec3 walked = targetPosition - m_before;
     m_before = targetPosition;
     m_sinceTurned += dt;
+    if (dt > 0.0f) m_turning = lerp(clamp(wrapAngle(angles.yaw - m_yaw) / dt, -6.0f, 6.0f), m_turning, decay(0.15f, dt));
+    m_yaw = angles.yaw;
     if (alignAfter > 0.0f && m_sinceTurned > alignAfter && length(Vec2{walked.x, walked.z}) > 0.5f * dt) {
         // Slowly when it is almost there, and not when the character walks towards the camera.
         const f32 turn = wrapAngle(atan2(-walked.x, -walked.z) - angles.yaw);
@@ -166,19 +170,75 @@ void FollowCamera::update(f32 dt, Vec3 targetPosition, CameraBlocked blocked) {
     m_target.update(targetPosition, lag, dt);
     const Quat turn = angles.rotation();
     // First to the side, from inside of the character, then back.
-    const Vec3 center = m_target.value + pivot, side = center + turn.rotate(shoulder);
-    const Vec3 start = lerp(center, side, saturate(blocked(center, side, radius)));
-    const Vec3 end = start + turn.rotate({0, 0, distance});
-    const f32 part = saturate(blocked(start, end, radius));
-    m_part = part < m_part ? part : min(part, m_part + (returnTime > 0.0f ? dt / returnTime : 1.0f)); // in at once, out slowly
-    m_pose = {lerp(start, end, m_part), turn};
+    const Vec3 center = m_target.value + pivot, aside = turn.rotate(shoulder);
+    // Where they will be in a moment, unless something is there: what comes between by their walking is felt from there
+    Vec3 later[2] = {center, center};
+    if (const Vec3 goes{m_target.velocity.x, 0, m_target.velocity.z}; feel > 0.0f && lengthSquared(goes) > 0.25f) {
+        const f32 far = saturate(blocked(center, center + goes * kSoon, radius));
+        later[0] = center + goes * (0.5f * kSoon * far), later[1] = center + goes * (kSoon * far);
+    }
+    const auto near = [](f32& soon, f32 part, f32 counts) { soon = min(soon, lerp(1.0f, part, counts)); }; // the further off, the less it counts
+    f32 most = saturate(blocked(center, center + aside, radius)), soon = most;
+    for (u32 i = 0; i < 2 && feel > 0.0f; ++i) near(soon, saturate(blocked(later[i], later[i] + aside, radius)), i ? 0.6f : 0.9f);
+    m_side.update(most, soon, holdTime, returnTime, dt);
+    const auto back = [&](Vec3 from, f32 yaw, f32 pitch) {
+        const Quat way = Quat::fromAxisAngle({0, 1, 0}, angles.yaw + yaw) * Quat::fromAxisAngle({1, 0, 0}, angles.pitch - pitch);
+        const Vec3 start = from + aside * m_side.part;
+        return saturate(blocked(start, start + way.rotate({0, 0, distance}), radius));
+    };
+    most = soon = back(center, 0.0f, 0.0f);
+    if (feel > 0.0f) {
+        near(soon, back(later[0], 0.0f, 0.0f), 0.95f), near(soon, back(later[1], 0.0f, 0.0f), 0.8f);
+        for (u32 i = 0; i < 4; ++i) near(soon, back(center, (i % 2 ? feel : -feel) * (i < 2 ? 0.45f : 1.0f), 0.0f), i < 2 ? 0.8f : 0.35f); // what the player may turn to
+        // Where the player turns to, if they go on as they do
+        for (u32 i = 1; i <= 2 && abs(m_turning) > 0.2f; ++i) near(soon, back(center, m_turning * kSoon * 0.5f * static_cast<f32>(i), 0.0f), i > 1 ? 0.8f : 0.95f);
+        // The lintel of a door they come through: something that is lower there than the ceiling over the camera
+        const f32 more = 0.4f * feel, rises = distance * sin(more - angles.pitch);
+        if (rises > 0.1f) {
+            const Vec3 up{0, rises, 0};
+            const f32 ceiling = m_pose.position.y - (center + aside * m_side.part).y + rises * saturate(blocked(m_pose.position, m_pose.position + up, radius));
+            const f32 over = back(later[0], 0.0f, more);
+            near(soon, over, 0.8f * smoothstep(0.05f, 0.2f, saturate(ceiling / rises) - over));
+        }
+    }
+    m_back.update(most, soon, holdTime, returnTime, dt);
+    m_pose = {center + aside * m_side.part + turn.rotate({0, 0, distance * m_back.part}), turn};
+}
+
+void FollowCamera::Glide::update(f32 most, f32 soon, f32 hold, f32 out, f32 dt) {
+    constexpr f32 kIn = 0.2f; // seconds
+    soon = min(soon, most);
+    free = soon < part ? 0.0f : free + dt;
+    if (soon < part || free >= hold) {
+        f32 off = part - soon;
+        settle(off, speed, off > 0.0f ? kIn : out, dt);
+        part = soon + off;
+    } else speed = 0.0f;
+    if (part > most) part = most, speed = min(speed, 0.0f);
+}
+
+f32 FollowCamera::clearYaw(Vec3 targetPosition, f32 wanted, CameraBlocked blocked) const {
+    constexpr f32 kStep = kPi / 12.0f, kAhead = 7.0f;
+    f32 best = wanted, most = -1e9f;
+    for (i32 i = 0; i < 24; ++i) { // to both sides in turn, a little further each time
+        const f32 off = kStep * static_cast<f32>((i + 1) / 2) * (i % 2 ? 1.0f : -1.0f);
+        const Quat turn = Quat::fromAxisAngle({0, 1, 0}, wanted + off) * Quat::fromAxisAngle({1, 0, 0}, angles.pitch);
+        const Vec3 center = targetPosition + pivot, start = lerp(center, center + turn.rotate(shoulder), saturate(blocked(center, center + turn.rotate(shoulder), radius)));
+        const f32 room = saturate(blocked(start, start + turn.rotate({0, 0, distance}), radius) / 0.8f);
+        const f32 view = saturate(blocked(center, center + Quat::fromAxisAngle({0, 1, 0}, wanted + off).rotate({0, 0, -kAhead}), radius) / 0.6f);
+        const f32 good = room + 2.0f * view - 0.25f * abs(off);
+        if (good > most + 1e-3f) most = good, best = wanted + off;
+        if (i == 0 && room >= 1.0f && view >= 1.0f) return wanted; // nothing is wrong with it
+    }
+    return wrapAngle(best);
 }
 
 void FollowCamera::jump(Vec3 targetPosition) {
     m_started = true;
     m_target.reset(targetPosition);
     m_before = targetPosition;
-    m_part = 1.0f;
+    m_side = m_back = {};
+    m_yaw = angles.yaw, m_turning = 0.0f;
     const Quat turn = angles.rotation();
     m_pose = {targetPosition + pivot + turn.rotate(shoulder + Vec3{0, 0, distance}), turn};
 }

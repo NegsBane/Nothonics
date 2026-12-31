@@ -53,6 +53,8 @@ void readFolk(const JsonValue& json, FolkLook& look) {
     word(json, "kin", kKin, look.kin);
     word(json, "ears", kEars, look.ears), word(json, "hair", kHair, look.hair), word(json, "beard", kBeards, look.beard);
     word(json, "horns", kHorns, look.horns), word(json, "snout", kSnouts, look.snout), word(json, "face", kFaces, look.face);
+    static constexpr const char* kSuits[] = {"any", "plate", "mail", "leather", "brigandine"};
+    word(json, "suit", kSuits, look.suit);
     word(json, "garment", kGarments, look.garment), word(json, "headgear", kHeadgear, look.headgear), word(json, "footwear", kFootwear, look.footwear);
     word(json, "legPlates", kLegPlates, look.legPlates), word(json, "handwear", kHandwear, look.handwear);
     flag(json, "female", look.female), flag(json, "fists", look.fists), flag(json, "glowing", look.glowing), flag(json, "bigEyes", look.bigEyes), flag(json, "tusks", look.tusks);

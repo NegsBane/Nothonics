@@ -69,10 +69,12 @@ struct alignas(16) FrameConstants {
     u32 giProbeCounts; // 10:10:10 bits x, y, z
     u32 layerMask;     // instances in any of these layers are drawn
     u32 giWrap;        // atlas place of the grid's first probe, as giProbeCounts
-    u32 padding[2];
+    f32 clearing;      // RenderSettings::plantClearing
+    f32 aisle;         // RenderSettings::plantAisle
     Vec4 anime[5];     // AnimeLook: shadow, middle and deep tone, softness; shadow saturation, highlight, simplify, brush;
                        // bumps, saturation, line width in pixels, part of it inside; darkness, cosine of the crease, line distance;
                        // clouds, glitter of water, layers of haze, 1 where the sky is painted
+    Vec4 focus;        // RenderSettings::yieldTo and yieldAround
 };
 static_assert(sizeof(FrameConstants) % 16 == 0, "Uniform buffers need 16-byte multiples");
 
@@ -115,7 +117,7 @@ struct alignas(16) GpuInstance {
     u32 mesh;
     u32 material;
     u32 flags;
-    u32 figure; // 1: of people and creatures (Scene::setFigure)
+    u32 figure; // bits: 1 of people and creatures (Scene::setFigure), 2 gives way before the camera (Scene::setYields)
     Vec4 sphere;        // world-space bounds
     Vec4 baked[3];      // light that was computed before: see Common.slang
 };
@@ -130,6 +132,7 @@ enum MaterialFlags : u32 {
     kMaterialLeaf = 1u << 4,
     kMaterialPlant = 1u << 8,
     kMaterialGround = 1u << 9,
+    kMaterialWater = 1u << 10,
 };
 inline constexpr u32 kMaterialDrawnShift = 5; // bits 5 to 7: Drawn (Scene.h)
 

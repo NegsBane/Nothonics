@@ -207,6 +207,9 @@ public:
     // How far the handle of the one on that cell has gone over, from 0 to 1; less than 0: there is none
     f32 pulled(i32 x, i32 y) const;
     runtime::Entity leverOn(i32 x, i32 y) const;
+    // Traps in the floor: "trap" is one that somebody has seen, "sprung_trap" has its spikes out of it, "disarmed_trap" has wedges in it.
+    // When a cell becomes a sprung one its spikes shoot up, and sink halfway again after a second. How far they are out, 0 to 1; less than 0: none
+    f32 spikes(i32 x, i32 y) const;
     Transform leafOf(i32 x, i32 y, u32 side) const; // where a leaf of the door there hangs: from its hinges along its own x. Nowhere: no door
     // How the web hangs that is on that cell: from wall to wall of a passage, in a corner, flat on a wall, or on the ground where there
     // is nothing to hang from. version: which of the webs, as the model has it
@@ -292,6 +295,11 @@ private:
         f32 at, to;  // how far the handle is over, and where it goes
         bool onWall;
         bool set = false; // the handle of the model stands as `at` says
+    };
+    struct Spikes {
+        i32 x, y;
+        runtime::Entity entity;
+        f32 floor, age; // seconds since they came out
     };
     struct Route {
         u32 who;
@@ -382,6 +390,8 @@ private:
     Array<Chest> m_chests;
     Array<Stood> m_stood;
     Array<Lever> m_levers;
+    Array<Spikes> m_spikes;
+    Array<u32> m_sprung; // cells that have just become a sprung trap: theirs are still to come out
     Array<u32> m_house; // for each cell: 1 + the number of the house whose room it is, or 0
     Array<Look> m_looks; // of the houses
     Array<u8> m_gaps; // for each cell: whether the outer wall of a house is open there, as gapAt() says it

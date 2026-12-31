@@ -88,6 +88,27 @@ NT_TEST(Places, LockedDoorsAndNewWallsAreInTheWay) {
     NT_EXPECT(place.open(x, y));
 }
 
+// Its part of the place was made anew while it was locked, as when a chest beside it is opened: what stood in the way must go with the lock
+NT_TEST(Places, ADoorThatIsForcedLetsPeopleThrough) {
+    Halls halls(kRooms, true);
+    NT_REQUIRE(halls.ready);
+    Place& place = halls.place;
+    const Vec3 walker = place.at(3, 2) + Vec3{1.2f, 0, 0}, chest = place.at(3, 2) + Vec3{0, 1.0f, 0};
+    const auto through = [&] {
+        for (u32 i = 0; i < 60; ++i) place.update(1.0f / 60.0f, Span<const Vec3>(&walker, 1), walker), halls.engine.update(1.0 / 60.0);
+        physics::RayHit hit;
+        return !halls.engine.physics().raycast(chest, {1, 0, 0}, 2.0f * kCell, hit);
+    };
+    place.lock(4, 2, true);
+    NT_EXPECT(!through());
+    place.change(3, 3, placeCell("table"));
+    place.update(0.1f, {}, {});
+    place.change(3, 3, placeCell("floor"));
+    NT_EXPECT(!through());
+    place.lock(4, 2, false);
+    NT_EXPECT(through());
+}
+
 NT_TEST(Places, ThreeWalkThroughACorridorAndTwoThroughADoor) {
     Halls halls(kRooms, true);
     NT_REQUIRE(halls.ready);
@@ -1230,6 +1251,36 @@ NT_TEST(Places, HiddenCountryIsShutUntilItOpens) {
     place.update(0.5f, {}, place.at(4, 3) + Vec3{500, 0, 0});
     NT_EXPECT_EQ(place.fogs(), 0u);
     place.clear();
+    engine.shutdown();
+}
+
+// A trap that goes off has its spikes out at once, and halfway in again after a while; one that went off long ago as well
+NT_TEST(Places, SpikesShootOutOfASprungTrap) {
+    Engine engine;
+    packs::medieval::MedievalKit things;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)) && things.make(engine));
+    PlaceKit kit;
+    kit.create(engine);
+    constexpr const char* kHall[] = {"########", "#......#", "#......#", "########"};
+    PlacePlan plan = planOf(kHall, true, 5);
+    plan.cells[1 * plan.width + 5] = placeCell("sprung_trap");
+    Place place;
+    place.build(engine, kit, things, plan);
+    const auto run = [&](f32 seconds) { for (u32 i = 0; i < static_cast<u32>(seconds * 60.0f); ++i) place.update(1.0f / 60.0f, {}, place.at(2, 1)), engine.update(1.0 / 60.0); };
+    run(0.1f);
+    NT_EXPECT_NEAR(place.spikes(5, 1), 0.42f, 0.01f);
+    NT_EXPECT(place.spikes(2, 1) < 0.0f && walkable(placeCell("trap")) && walkable(placeCell("sprung_trap")));
+    place.change(2, 1, placeCell("trap"));
+    run(0.3f);
+    NT_EXPECT(place.spikes(2, 1) < 0.0f); // seen, and still set
+    place.change(2, 1, placeCell("sprung_trap"));
+    f32 most = 0.0f;
+    for (u32 i = 0; i < 20; ++i) run(1.0f / 60.0f), most = max(most, place.spikes(2, 1));
+    NT_EXPECT(most > 0.98f);
+    run(2.2f);
+    NT_EXPECT_NEAR(place.spikes(2, 1), 0.42f, 0.01f);
+    place.clear();
+    kit.library.clear();
     engine.shutdown();
 }
 

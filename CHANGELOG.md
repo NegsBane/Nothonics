@@ -5,6 +5,9 @@ All notable changes to Nothonics are recorded here, newest first.
 ## Not released yet
 
 ### Added
+- **Characters, Models:** `FolkLook::wears` names what somebody wears by its model, piece by piece: `ScaleMail`, or `Sallet_2` for that version of a kind. `FolkLook::cape` is its color.
+- **Models:** 42 suits of armor for both bodies, eight helmets, and gauntlets, arm plates, shin plates, shoes and three cloaks (`Blender/ArmorKit.py`, `Armor_Suits.py`, `Armor_Pieces.py`).
+- **Places:** the cells `trap`, `sprung_trap` and `disarmed_trap`: a plate in the floor whose spikes shoot up when it goes off, and which wedges can jam (`Place::spikes`).
 - **Characters:** `Climber`: hands and feet on the rungs and rails of a ladder, hand over hand, up to the floor above; what they hold is put away meanwhile. `forearmInward` for whoever walks or runs.
 - **Places:** heights and steps also in places under a roof, with one ceiling for a room, and 34 new words for what stands and lies in halls, caves, mines and cells.
 - **Places:** where two grounds meet the line wanders, and stones break off along it (`GroundSeam.slang`); walls have worn corners, dirt and moss at their foot, and cap stones (`Seams`, `Walls`).
@@ -130,6 +133,7 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Asset pack Places:** things that people moved or smashed stay as they are when a cell nearby changes. All things of a section were made anew.
 
 ### Fixed
+- **Places:** a locked door whose part of the place was made anew left its bar behind: once unlocked it opened, and nobody could walk through.
 - **Places:** `Place::clear()` takes back the meshes of panes and bars that go with their door. About 70 were left behind each time.
 - **ECS:** `setParent(world, child, {})` did nothing. It frees the child now. Whoever got off a horse stayed its child, and was drawn somewhere else as soon as they were put on a ship.
 - **Asset pack Models:** the eyes of 79 heads of people and of the centaurs were inside out, so that one looked into empty sockets; now people have eyes. The long ears (elves, goblins) had holes and a ragged rim.

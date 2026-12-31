@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Nothonics/Characters/Person.h>
+#include <Nothonics/Core/Name.h>
 
 namespace nt { class JsonValue; }
 
@@ -56,6 +57,10 @@ struct FolkLook {
     Footwear footwear = Footwear::Boots;
     LegPlates legPlates = LegPlates::None;
     Handwear handwear = Handwear::None;
+    // What is worn, by the name of its model where bodies are put together from models: `ScaleMail`, or `Sallet_2` for that version
+    // of it. The words above say how it is fastened and what is worn where there is no such model.
+    struct Wears { Name chest, head, hands, arms, legs, feet, back; } wears;
+    u32 cape = 0x4A3A5A; // the color of what is worn on the back
     u32 tail = 0, wings = 0, shell = 0; // colors; 0: none
     bool feathered = false; // the wings
     bool headless = false, noLegs = false;

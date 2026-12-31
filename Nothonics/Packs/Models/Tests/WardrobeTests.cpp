@@ -52,6 +52,25 @@ NT_TEST(Wardrobe, ArmorIsMadeOfWhatItIsSaidToBe) {
     NT_EXPECT(!wears(models::outfitOf([&] { FolkLook leather = look; return leather.suit = FolkLook::Suit::Leather, leather; }(), 3), "People/ShoulderPlates_"));
 }
 
+// Whoever is said to wear a thing by its name wears that one, whatever luck says; what has no such model is worn as the words say
+NT_TEST(Wardrobe, WhatIsWornByNameIsWorn) {
+    FolkLook look;
+    look.garment = FolkLook::Garment::Armor, look.headgear = FolkLook::Headgear::Helmet, look.legPlates = FolkLook::LegPlates::Greaves, look.handwear = FolkLook::Handwear::Bracers, look.footwear = FolkLook::Footwear::Sabatons;
+    look.wears = {.chest = Name("ScaleMail"), .head = Name("Sallet_2"), .hands = {}, .arms = Name("Couters"), .legs = Name("Schynbalds"), .feet = Name("Sollerets"), .back = Name("ShadowCloak")};
+    for (u32 luck = 0; luck < 12; ++luck) {
+        look.female = luck % 2 != 0;
+        const Array<String> outfit = models::outfitOf(look, luck);
+        NT_EXPECT(wears(outfit, look.female ? "People/ScaleMailF_1" : "People/ScaleMailM_1") && wears(outfit, "People/Sallet_2") && wears(outfit, "People/Couters_1") && wears(outfit, "People/Schynbalds_1") && wears(outfit, "People/Sollerets_1") && wears(outfit, "People/ShadowCloak_1"));
+        NT_EXPECT(!wears(outfit, "People/Armor") && !wears(outfit, "People/ShoulderPlates") && !wears(outfit, "People/Bracers") && !wears(outfit, "People/Greaves") && !wears(outfit, "People/Cuisses") && !wears(outfit, "People/Sabatons"));
+        NT_EXPECT(!wears(outfit, "People/Hair")); // inside the helmet
+    }
+    // Under wide sleeves there is no room for what lies around an arm
+    look.wears.chest = Name("WardedRobes");
+    NT_EXPECT(!wears(models::outfitOf(look, 1), "People/Couters_") && !wears(models::outfitOf(look, 1), "People/Trousers"));
+    look.wears.chest = Name("NoSuchThing"), look.wears.head = Name("Sallet_77");
+    NT_EXPECT(wears(models::outfitOf(look, 3), "People/Armor") && wears(models::outfitOf(look, 3), "People/Sallet_1"));
+}
+
 NT_TEST(Wardrobe, HelmetsFitWhoWearsThem) {
     static constexpr const char* kHelmets[] = {"People/SkullCap_", "People/Helmet_", "People/Sallet_", "People/CrestedHelm_"};
     const auto helmetOf = [&](const Array<String>& outfit) {

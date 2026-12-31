@@ -135,6 +135,9 @@ Span<const Cell> cells() {
         {"guard_post", Ornament, G::Planks, "Works/Posts"},
         {"spike_pit", Ornament, G::Dirt, "Works/Spikes"},
         {"snare", Ornament, kAsAround, "Plants/Web"},
+        {"trap", Ornament, kAsAround, "Works/FloorTrap"},         // Blender/FloorTraps.py: see Place::spikes
+        {"sprung_trap", Ornament, kAsAround, "Works/FloorTrap"},
+        {"disarmed_trap", Ornament, kAsAround, "Works/FloorTrap"},
         {"alarm_bell", Thing, kAsAround, "Furniture/Bell"},
         {"rally_point", Ornament, kAsAround, "Furniture/Banner"},
         {"local_waystone", Thing, kAsAround, "Rocks/Waystone"},

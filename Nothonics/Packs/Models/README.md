@@ -39,6 +39,10 @@ models.update(whereThePlayerIs);                                           // ea
 says "only one version" of them, and that is right here. How they lie in a hand is at the top of `Blender/ArmsKit.py`; `bash bl.sh Arms_show.py out.png Katana KiteShield`
 takes their pictures. `medieval::Armory` puts them into hands.
 
+**What is worn by name.** Suits of armor, and what goes with them, are single models too, among `People`: `ScaleMailM` and `ScaleMailF`, `Morion`, `Sollerets`, `ShadowCloak`.
+`FolkLook::wears` asks for them, without M and F. `Blender/ArmorKit.py` has what they are made of (rows of scales and lames, hoops, splints, plates for arms),
+`Armor_Suits.py` and `Armor_Pieces.py` make them, and `bash bl.sh ArmorShots.py out.png ScaleMailM FullPlateF` takes their pictures.
+
 Other packs use these when a game has them: Medieval for what breaks, Places for dungeons, towns and open country, Seafaring for its ship.
 
 Animals are made after pictures of them where there are such: [Blender/BEASTS.md](Blender/BEASTS.md) says how, and `Blender/BeastRef.py` has the

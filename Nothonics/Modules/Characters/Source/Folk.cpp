@@ -32,6 +32,9 @@ void color(const JsonValue& json, const char* key, u32& out) {
     }
     out = max(value, 1u); // 0 means none
 }
+void name(const JsonValue& json, const char* key, Name& out) {
+    if (const StringView said = json[key].asString(); !said.empty()) out = Name(said);
+}
 void flag(const JsonValue& json, const char* key, bool& out) { out = json[key].asBool(out); }
 void number(const JsonValue& json, const char* key, f32& out) { out = static_cast<f32>(json[key].asNumber(static_cast<f64>(out))); }
 
@@ -63,7 +66,10 @@ void readFolk(const JsonValue& json, FolkLook& look) {
     color(json, "skin", look.skin), color(json, "eyes", look.eyes), color(json, "hairColor", look.hairColor), color(json, "beardColor", look.beardColor), color(json, "hornColor", look.hornColor);
     color(json, "faceColor", look.faceColor), color(json, "scales", look.scales), color(json, "main", look.main), color(json, "trim", look.trim), color(json, "belt", look.belt);
     color(json, "boots", look.boots), color(json, "legs", look.legs), color(json, "plates", look.plates), color(json, "hands", look.hands), color(json, "hat", look.hat), color(json, "hatTrim", look.hatTrim);
-    color(json, "tail", look.tail), color(json, "wings", look.wings), color(json, "shell", look.shell);
+    color(json, "tail", look.tail), color(json, "wings", look.wings), color(json, "shell", look.shell), color(json, "cape", look.cape);
+    const JsonValue& wears = json["wears"];
+    name(wears, "chest", look.wears.chest), name(wears, "head", look.wears.head), name(wears, "hands", look.wears.hands), name(wears, "arms", look.wears.arms);
+    name(wears, "legs", look.wears.legs), name(wears, "feet", look.wears.feet), name(wears, "back", look.wears.back);
 }
 
 // --- Bodies -------------------------------------------------------------------------------------------------------------------------

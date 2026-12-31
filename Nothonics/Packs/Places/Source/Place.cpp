@@ -298,7 +298,9 @@ void Place::clear() {
     for (Plan& plan : m_plans) dropPlan(plan);
     for (const Leaving& gone : m_leaving) drop(gone.entity);
     m_plans.clear(), m_leaving.clear();
+    for (const Door& door : m_doors) drop(door.bolt);
     m_sections.clear(), m_doors.clear(), m_roofs.clear(), m_others.clear(), m_routes.clear(), m_locked.clear(), m_chests.clear();
+    m_spikes.clear(), m_sprung.clear();
     m_levers.clear(), m_openings.clear(), m_house.clear(), m_looks.clear(), m_gaps.clear();
     // The panes and bars of a door go with the door, before anybody asks for their meshes: nobody draws any of them now
     for (const render::MeshId mesh : m_meshes) m_engine->scene().meshes().remove(mesh);
@@ -703,6 +705,11 @@ void Place::change(u32 x, u32 y, u32 cell, u32 under) {
         }
         return;
     }
+    // A trap goes off
+    if (const u32 sprung = placeCell("sprung_trap"); !same && cell == sprung) {
+        m_sprung.push(y * m_plan.width + x);
+        if (!m_engine->headless()) m_engine->playAt(at(static_cast<i32>(x), static_cast<i32>(y)), m_things->knock, 1.0f, 1.5f);
+    }
     // Where something is set up on free ground, dust rises: it is there all at once
     if (const What now = whatIs(cell); !same && !m_engine->headless() && !hidden(cell) && walkable(m_plan.at(static_cast<i32>(x), static_cast<i32>(y))) && (now == What::Thing || now == What::Wall || now == What::Door)) m_engine->effects().play(m_things->dust, at(static_cast<i32>(x), static_cast<i32>(y)) + Vec3{0, 0.5f, 0});
     if (!same) leave(x, y);
@@ -876,13 +883,18 @@ void Place::buildSection(u32 sx, u32 sy) {
     section.stale = false;
     const i32 x0 = static_cast<i32>(sx * kSection), y0 = static_cast<i32>(sy * kSection), x1 = min(x0 + static_cast<i32>(kSection), static_cast<i32>(m_plan.width)), y1 = min(y0 + static_cast<i32>(kSection), static_cast<i32>(m_plan.height));
     for (u32 i = m_doors.size(); i-- > 0;) {
-        if (m_doors[i].x >= x0 && m_doors[i].x < x1 && m_doors[i].y >= y0 && m_doors[i].y < y1) m_doors[i] = move(m_doors.back()), m_doors.pop();
+        if (m_doors[i].x < x0 || m_doors[i].x >= x1 || m_doors[i].y < y0 || m_doors[i].y >= y1) continue;
+        drop(m_doors[i].bolt); // the door that is made anew gets one of its own: this one would stay in the way when that is unlocked
+        m_doors.removeAtSwap(i);
     }
     for (u32 i = m_chests.size(); i-- > 0;) {
         if (m_chests[i].x >= x0 && m_chests[i].x < x1 && m_chests[i].y >= y0 && m_chests[i].y < y1) m_chests.removeAtSwap(i);
     }
     for (u32 i = m_levers.size(); i-- > 0;) {
         if (m_levers[i].x >= x0 && m_levers[i].x < x1 && m_levers[i].y >= y0 && m_levers[i].y < y1) m_levers.removeAtSwap(i);
+    }
+    for (u32 i = m_spikes.size(); i-- > 0;) {
+        if (m_spikes[i].x >= x0 && m_spikes[i].x < x1 && m_spikes[i].y >= y0 && m_spikes[i].y < y1) m_spikes.removeAtSwap(i);
     }
     for (u32 i = m_openings.size(); i-- > 0;) {
         if (m_openings[i].x >= x0 && m_openings[i].x < x1 && m_openings[i].y >= y0 && m_openings[i].y < y1) m_openings.removeAtSwap(i);
@@ -1496,6 +1508,19 @@ f32 Place::faceOf(i32 x, i32 y, f32 yaw) const {
     return m_plan.inside || solid(placeCellName(behind)) ? 0.5f * kCell : kCell - kThin;
 }
 
+// Out in an eyeblink, there for a second, and then halfway back: whoever comes later sees what was here, and walks over it
+static f32 spikesOut(f32 age) {
+    constexpr f32 kRest = 0.42f;
+    if (age < 0.09f) return 1.0f - (1.0f - age / 0.09f) * (1.0f - age / 0.09f);
+    return lerp(1.0f, kRest, smoothstep(1.1f, 1.8f, age));
+}
+f32 Place::spikes(i32 x, i32 y) const {
+    for (const Spikes& one : m_spikes) {
+        if (one.x == x && one.y == y) return spikesOut(one.age);
+    }
+    return -1.0f;
+}
+
 f32 Place::pulled(i32 x, i32 y) const {
     for (const Lever& lever : m_levers) {
         if (lever.x == x && lever.y == y) return lever.at;
@@ -1755,6 +1780,25 @@ void Place::addThing(Section& section, i32 x, i32 y) {
             const Vec3 spot = middle + Vec3{sin(a) * far, 0, cos(a) * far};
             section.entities.push(m_kit->library.place(kind, own, Transform{{spot.x, m_relief.at(spot.x, spot.z) - 0.02f, spot.z}, Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(own / 3 % 628) * 0.01f), Vec3{size}}, {.collides = false}));
         }
+        return;
+    }
+    if (name == "trap" || name == "sprung_trap" || name == "disarmed_trap") {
+        // The three kinds fit each other, version by version; it lies as the walls do
+        const u32 version = 1 + luck % 3;
+        const Quat turned = Quat::fromAxisAngle({0, 1, 0}, kHalfPi * static_cast<f32>(luck / 3 % 4));
+        const auto lay = [&](const char* kind, f32 lower) {
+            section.entities.push(m_kit->library.place(kind, luck, Transform{middle - Vec3{0, lower, 0}, turned, Vec3{1.0f}}, {.version = version, .collides = false, .lit = false}));
+            return section.entities.back();
+        };
+        lay("Works/FloorTrap", 0.0f);
+        if (name == "disarmed_trap") lay("Works/TrapWedges", 0.0f);
+        if (name != "sprung_trap" || m_planning) return;
+        const u32 here = static_cast<u32>(y) * m_plan.width + static_cast<u32>(x);
+        f32 age = 9.0f;
+        for (u32 i = m_sprung.size(); i-- > 0;) {
+            if (m_sprung[i] == here) m_sprung.removeAtSwap(i), age = 0.0f;
+        }
+        m_spikes.push(Spikes{x, y, lay("Works/TrapSpikes", 0.54f * (1.0f - spikesOut(age))), middle.y, age});
         return;
     }
     if (name == "lever" || name == "pulled_lever") {
@@ -2397,6 +2441,11 @@ void Place::update(f32 dt, Span<const Vec3> walkers, Vec3 seen) {
             if (door.leaf[side].isNull()) continue;
             world.getMut<LocalTransform>(door.leaf[side])->value = hung(door, side);
         }
+    }
+    for (Spikes& one : m_spikes) {
+        if (one.age > 2.0f || !world.alive(one.entity)) continue;
+        one.age += dt;
+        world.getMut<LocalTransform>(one.entity)->value.translation.y = one.floor - 0.54f * (1.0f - spikesOut(one.age));
     }
     // The handle of a lever goes over in a third of a second, and stays. Its model may arrive later: it is set then
     for (Lever& lever : m_levers) {

@@ -40,13 +40,35 @@ struct Outfit {
 
     u32 add(const char* name, u32 luck) {
         const u32 kind = findKind(String::format("People/%s", name).view());
-        if (kind == kNoKind) return 0;
-        const u32 version = 1 + luck % versionsOf(kind);
+        return kind == kNoKind ? 0u : put(name, kind, 1 + luck % versionsOf(kind));
+    }
+    u32 put(const char* name, u32 kind, u32 version) {
         const u32 has = bitsOf(String::format("%s_%u", name, version).view());
         parts.push(Choice{String(name), kind, version, has});
         bits |= has;
         return has;
     }
+};
+
+// A thing by its own name (FolkLook::Wears): it looks the same on everybody, luck has no say. kind: kNoKind if there is no such model
+struct Named {
+    String name;
+    u32 kind = kNoKind, version = 1;
+
+    explicit Named(Name said, const char* sex = "") {
+        if (said.isEmpty()) return;
+        StringView base = said.view();
+        if (const usize at = base.findLast('_'); at != StringView::kNotFound && at + 1 < base.size()) {
+            u32 number = 0;
+            for (usize i = at + 1; i < base.size(); ++i) number = base[i] >= '0' && base[i] <= '9' && number < 1000 ? number * 10 + static_cast<u32>(base[i] - '0') : 1000;
+            if (number >= 1 && number < 1000) version = number, base = base.substr(0, at);
+        }
+        name = String::format("%s%s", String(base).cStr(), sex);
+        kind = findKind(String::format("People/%s", name.cStr()).view());
+        if (kind != kNoKind && version > versionsOf(kind)) version = 1;
+    }
+    explicit operator bool() const { return kind != kNoKind; }
+    u32 on(Outfit& outfit) const { return outfit.put(name.cStr(), kind, version); }
 };
 
 Look::Kin kinOf(const Look& look) {
@@ -148,8 +170,9 @@ Outfit choose(const Look& look, u32 luck) {
     if (!helm && (look.headgear == Look::Headgear::Helmet || look.headgear == Look::Headgear::KettleHat)) {
         hat = !fitsHelmet(look) ? nullptr : look.headgear == Look::Headgear::Helmet ? helmetOf(look, kin, chance(25)) : hat;
     }
+    const Named itsHat(hat ? look.wears.head : Name());
     if (!look.headless) {
-        const u32 worn = hat ? outfit.add(hat, chance(1)) : 0u;
+        const u32 worn = itsHat ? itsHat.on(outfit) : hat ? outfit.add(hat, chance(1)) : 0u;
         if (!(worn & HidesFace)) {
             const u32 head = outfit.add(headOf(look, kin), chance(2));
             const bool beastly = look.snout != Look::Snout::None && look.face == Look::Face::Human;
@@ -172,7 +195,9 @@ Outfit choose(const Look& look, u32 luck) {
     const auto fitted = [&](const char* name, u32 number) { return outfit.add(String::format("%s%s", name, female ? "F" : "M").cStr(), number); };
     const u32 set = armor && look.suit != Look::Suit::Any ? static_cast<u32>(look.suit) - 1 : chance(10); // the four of ArmorM and ArmorF, in this order
     u32 worn = 0;
-    switch (look.garment) {
+    const Named suit(look.wears.chest, female ? "F" : "M");
+    if (suit) worn = suit.on(outfit);
+    else switch (look.garment) {
         case Look::Garment::None: break;
         case Look::Garment::Tunic: worn = fitted(chance(11) % 4 == 0 ? "Vest" : "Tunic", set); break;
         case Look::Garment::Robe: worn = fitted("Robe", set); break;
@@ -185,15 +210,22 @@ Outfit choose(const Look& look, u32 luck) {
         case Look::Garment::Coat: worn = fitted("Coat", set); break;
     }
     hides |= worn;
-    if ((armor && look.suit != Look::Suit::Leather) || (look.garment == Look::Garment::Furs && chance(12) % 3 == 0)) outfit.add("ShoulderPlates", set);
+    if (!suit && ((armor && look.suit != Look::Suit::Leather) || (look.garment == Look::Garment::Furs && chance(12) % 3 == 0))) outfit.add("ShoulderPlates", set);
     const bool bones = look.face == Look::Face::Skull;
     if (!look.noLegs) {
         // Under a long garment stockings are enough, and nothing can poke through it
         if (!(worn & Long) && !(bones && look.garment == Look::Garment::None)) hides |= fitted("Trousers", chance(13));
-        if (look.legPlates == Look::LegPlates::Cuisses || (armor && look.legPlates != Look::LegPlates::None)) outfit.add("Cuisses", set);
-        if (look.legPlates == Look::LegPlates::Poleyns || (armor && look.legPlates != Look::LegPlates::None)) outfit.add("Poleyns", set);
-        if (look.legPlates != Look::LegPlates::None) outfit.add("Greaves", set);
-        switch (look.footwear) {
+        const bool plated = look.legPlates != Look::LegPlates::None;
+        const Named plates(plated ? look.wears.legs : Name());
+        if (plates) plates.on(outfit);
+        else {
+            if (look.legPlates == Look::LegPlates::Cuisses || (armor && plated)) outfit.add("Cuisses", set);
+            if (look.legPlates == Look::LegPlates::Poleyns || (armor && plated)) outfit.add("Poleyns", set);
+            if (plated) outfit.add("Greaves", set);
+        }
+        const Named shoes((worn & Long) && look.footwear == Look::Footwear::Boots ? Name() : look.wears.feet);
+        if (shoes) hides |= shoes.on(outfit);
+        else switch (look.footwear) {
             case Look::Footwear::Boots: hides |= outfit.add((worn & Long) ? "Slippers" : "Boots", chance(14)); break; // shafts would poke through
             case Look::Footwear::Sabatons: hides |= outfit.add("Sabatons", set); break;
             case Look::Footwear::Slippers: hides |= outfit.add("Slippers", chance(14)); break;
@@ -203,12 +235,15 @@ Outfit choose(const Look& look, u32 luck) {
         }
     } else hides |= HidesLegs | HidesFeet;
     const bool wide = (worn & Wide) != 0;
-    switch (look.handwear) {
+    const Named bracers(wide ? Name() : look.wears.arms), gloves(wide ? Name() : look.wears.hands);
+    if (bracers) bracers.on(outfit);
+    if (gloves) hides |= gloves.on(outfit);
+    else switch (look.handwear) {
         case Look::Handwear::None: break;
         case Look::Handwear::Gauntlets: hides |= outfit.add(wide ? "Gloves" : "Gauntlets", set); break; // they do not go under wide sleeves
         case Look::Handwear::Gloves: hides |= outfit.add("Gloves", chance(16)); break;
         case Look::Handwear::Bracers:
-            if (!wide) outfit.add("Bracers", chance(16));
+            if (!wide && !bracers) outfit.add("Bracers", chance(16));
             break;
     }
     if (!(hides & HidesHands) && !bones) outfit.add(look.fists ? female ? "HandsFistF" : "HandsFistM" : female ? "HandsOpenF" : "HandsOpenM", 0);
@@ -220,6 +255,7 @@ Outfit choose(const Look& look, u32 luck) {
         else if (look.garment != Look::Garment::Dress && chance(17) % 5 < 2) outfit.add("Pouches", chance(18));
         if (look.garment == Look::Garment::Dress && chance(19) % 2 && !(outfit.bits & HidesHair)) outfit.add("Jewelry", chance(20));
     }
+    if (const Named cape(look.wears.back); cape && !look.wings) cape.on(outfit); // there is no room for both
     if (look.tail) outfit.add("Tail", kin == Look::Kin::Dragonfolk || look.scales ? 0 : chance(21));
     if (look.wings) outfit.add(look.feathered || (look.wings >> 16 & 255u) + (look.wings >> 8 & 255u) + (look.wings & 255u) > 480u ? "WingsFeathered" : "WingsBat", chance(22));
     if (look.shell) outfit.add("Shell", chance(23));
@@ -477,7 +513,7 @@ void Wardrobe::sew(const Order& order) {
     Array<Tint> tints;
     const auto tint = [&](const char* slot, u32 color) { tints.push(Tint{Name(slot), color}); };
     tint("skin", look.skin), tint("hair", look.hairColor), tint("eyes", look.eyes), tint("main", look.main), tint("trim", look.trim), tint("belt", look.belt), tint("legs", look.legs), tint("boots", look.boots), tint("hands", look.hands);
-    tint("hat", look.hat), tint("hatTrim", look.hatTrim), tint("horn", look.hornColor), tint("light", look.scales ? look.scales : 0xE0D4B8), tint("shell", look.shell ? look.shell : 0x6A5A3A), tint("tail", look.tail ? look.tail : look.skin), tint("wings", look.wings ? look.wings : 0xFFFFFF);
+    tint("hat", look.hat), tint("hatTrim", look.hatTrim), tint("horn", look.hornColor), tint("light", look.scales ? look.scales : 0xE0D4B8), tint("shell", look.shell ? look.shell : 0x6A5A3A), tint("tail", look.tail ? look.tail : look.skin), tint("wings", look.wings ? look.wings : 0xFFFFFF), tint("cape", look.cape);
 
     geometry::Mesh whole;
     Array<render::MaterialId> materials;

@@ -59,6 +59,28 @@
 "long": false,
 "sleeves": "elbow"
 },
+"ArabianMailF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"ArabianMailM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"Armet_1": {
+"hair": "hide",
+"ears": "hide",
+"hides": [],
+"hidesFace": true
+},
 "ArmorF_1": {
 "hides": [
 "BodyArms",
@@ -135,6 +157,54 @@
 "Backpack_4": {
 "hides": []
 },
+"BallisticVestF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"BallisticVestM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"BandedMailF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"BandedMailM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"BarkArmorF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"BarkArmorM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
 "BeltBottles_1": {
 "hides": []
 },
@@ -143,6 +213,22 @@
 },
 "BeltBottles_3": {
 "hides": []
+},
+"BesagewsF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"BesagewsM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
 },
 "Boots_1": {
 "hides": [
@@ -181,6 +267,43 @@
 "Bracers_4": {
 "hides": []
 },
+"BreastplateF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"BreastplateM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"Burgonet_1": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"ByzantineCataphractF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"ByzantineCataphractM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
 "Cap_1": {
 "hair": "hide",
 "hides": []
@@ -192,6 +315,68 @@
 "Cap_3": {
 "hair": "keep",
 "hides": []
+},
+"CelticArmorF_1": {
+"hides": [
+"BodyTorso"
+],
+"sleeves": "none",
+"long": false
+},
+"CelticArmorM_1": {
+"hides": [
+"BodyTorso"
+],
+"sleeves": "none",
+"long": false
+},
+"CeremonialRobesF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide",
+"long": true
+},
+"CeremonialRobesM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide",
+"long": true
+},
+"ChainShirtF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"ChainShirtM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"ChainmailF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"ChainmailM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
 },
 "Circlet_1": {
 "hair": "keep",
@@ -213,6 +398,15 @@
 },
 "Clasp_3": {
 "hides": []
+},
+"CloakOfTheQuick_1": {
+"hides": []
+},
+"CloseHelm_1": {
+"hair": "hide",
+"ears": "hide",
+"hides": [],
+"hidesFace": true
 },
 "CoatF_1": {
 "hides": [
@@ -278,6 +472,30 @@
 "long": true,
 "sleeves": "wide"
 },
+"CoatOfPlatesF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"CoatOfPlatesM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"Coif_1": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"Couters_1": {
+"hides": []
+},
 "CrestedHelm_1": {
 "hair": "hide",
 "ears": "hide",
@@ -297,6 +515,22 @@
 "hair": "hide",
 "ears": "hide",
 "hides": []
+},
+"CrystalArmorF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"CrystalArmorM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
 },
 "Cuisses_1": {
 "hides": []
@@ -338,6 +572,38 @@
 "long": true,
 "sleeves": "wide"
 },
+"DressUniformF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"DressUniformM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"DwarfForgedPlateF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"DwarfForgedPlateM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
 "EarsFin_1": {
 "hides": []
 },
@@ -374,6 +640,22 @@
 "EarsRound_3": {
 "hides": []
 },
+"ElfWovenChainShirtF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"ElfWovenChainShirtM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
 "Fangs_1": {
 "hides": []
 },
@@ -382,6 +664,31 @@
 },
 "Fangs_3": {
 "hides": []
+},
+"FieldPlateF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"FieldPlateM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"FingeredGauntlets_1": {
+"hides": [
+"BodyHands"
+],
+"poses": [
+"GauntletsFist",
+"GauntletsOpen"
+]
 },
 "FlatCap_1": {
 "hair": "keep",
@@ -394,6 +701,31 @@
 "FlatCap_3": {
 "hair": "keep",
 "hides": []
+},
+"FullPlateF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"FullPlateM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"FurLinedGloves_1": {
+"hides": [
+"BodyHands"
+],
+"poses": [
+"GauntletsFist",
+"GauntletsOpen"
+]
 },
 "FursF_1": {
 "hides": [
@@ -478,6 +810,20 @@
 "GauntletsOpen"
 ]
 },
+"GladiatorArmorF_1": {
+"hides": [
+"BodyTorso"
+],
+"sleeves": "none",
+"long": false
+},
+"GladiatorArmorM_1": {
+"hides": [
+"BodyTorso"
+],
+"sleeves": "none",
+"long": false
+},
 "Gloves_1": {
 "hides": [
 "BodyHands"
@@ -531,6 +877,36 @@
 },
 "Greaves_3": {
 "hides": []
+},
+"GreekHopliteArmorF_1": {
+"hides": [
+"BodyTorso"
+],
+"sleeves": "elbow",
+"long": false
+},
+"GreekHopliteArmorM_1": {
+"hides": [
+"BodyTorso"
+],
+"sleeves": "elbow",
+"long": false
+},
+"HalfPlateF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"HalfPlateM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
 },
 "HeadApe_1": {
 "hides": [],
@@ -782,6 +1158,22 @@
 "HornsSwept_3": {
 "hides": []
 },
+"JackOfPlatesF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"JackOfPlatesM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
 "Jewelry_1": {
 "hides": [],
 "nodes": [
@@ -803,6 +1195,22 @@
 "Earrings"
 ]
 },
+"JoustingArmorF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"JoustingArmorM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
 "KettleHat_1": {
 "hair": "flat",
 "ears": "keep",
@@ -818,6 +1226,22 @@
 "ears": "keep",
 "hides": []
 },
+"LamellarF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"LamellarM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
 "LeafCrown_1": {
 "hair": "keep",
 "hides": []
@@ -829,6 +1253,116 @@
 "LeafCrown_3": {
 "hair": "keep",
 "hides": []
+},
+"LeatherArmorF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"LeatherArmorM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"MittenGauntlets_1": {
+"hides": [
+"BodyHands"
+],
+"poses": [
+"GauntletsFist",
+"GauntletsOpen"
+]
+},
+"MongolArmorF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"MongolArmorM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"Morion_1": {
+"hair": "flat",
+"ears": "keep",
+"hides": []
+},
+"MuffledBoots_1": {
+"hides": [
+"BodyFeet"
+]
+},
+"OpenFaceHelm_1": {
+"hair": "hide",
+"ears": "hide",
+"hides": []
+},
+"PaddedArmorF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"PaddedArmorM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"ParadeArmorF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"ParadeArmorM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"PauldronsF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"PauldronsM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"PigFacedBascinet_1": {
+"hair": "hide",
+"ears": "hide",
+"hides": [],
+"hidesFace": true
 },
 "Poleyns_1": {
 "hides": []
@@ -847,6 +1381,41 @@
 },
 "Pouches_3": {
 "hides": []
+},
+"PowerArmorF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"PowerArmorM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"Rerebraces_1": {
+"hides": []
+},
+"RingMailF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"RingMailM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
 },
 "RobeF_1": {
 "hides": [
@@ -912,6 +1481,20 @@
 "long": true,
 "sleeves": "wide"
 },
+"RomanLoricaF_1": {
+"hides": [
+"BodyTorso"
+],
+"sleeves": "elbow",
+"long": false
+},
+"RomanLoricaM_1": {
+"hides": [
+"BodyTorso"
+],
+"sleeves": "elbow",
+"long": false
+},
 "Sabatons_1": {
 "hides": [
 "BodyFeet"
@@ -952,11 +1535,43 @@
 "ears": "hide",
 "hides": []
 },
+"SamuraiArmorF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"SamuraiArmorM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
 "Sandals_1": {
 "hides": []
 },
 "Sandals_2": {
 "hides": []
+},
+"ScaleMailF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"ScaleMailM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
 },
 "Scarf_1": {
 "hair": "hide",
@@ -968,6 +1583,12 @@
 },
 "Scarf_3": {
 "hair": "hide",
+"hides": []
+},
+"Schynbalds_1": {
+"hides": []
+},
+"ShadowCloak_1": {
 "hides": []
 },
 "Shell_1": {
@@ -1078,6 +1699,22 @@
 "ears": "hide",
 "hides": []
 },
+"SkysteelShirtF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"SkysteelShirtM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
 "Slippers_1": {
 "hides": []
 },
@@ -1086,6 +1723,43 @@
 },
 "Slippers_3": {
 "hides": []
+},
+"Sollerets_1": {
+"hides": [
+"BodyFeet"
+]
+},
+"SpauldersF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"SpauldersM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"SplintMailF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"SplintMailM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
 },
 "Straw_1": {
 "hair": "keep",
@@ -1098,6 +1772,38 @@
 "Straw_3": {
 "hair": "keep",
 "hides": []
+},
+"StuddedLeatherF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"StuddedLeatherM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"TacticalArmorF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"TacticalArmorM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
 },
 "Tail_1": {
 "hides": []
@@ -1121,6 +1827,9 @@
 },
 "TallHat_3": {
 "hair": "keep",
+"hides": []
+},
+"TravelersCloak_1": {
 "hides": []
 },
 "TrousersF_1": {
@@ -1272,6 +1981,44 @@
 ],
 "sleeves": "wide"
 },
+"VikingByrnieF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"VikingByrnieM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"VisoredHelm_1": {
+"hair": "hide",
+"ears": "hide",
+"hides": [],
+"hidesFace": true
+},
+"WardedRobesF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide",
+"long": true
+},
+"WardedRobesM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "wide",
+"long": true
+},
 "WingsBat_1": {
 "hides": []
 },
@@ -1295,5 +2042,21 @@
 "WizardHat_3": {
 "hair": "keep",
 "hides": []
+},
+"WyrmScaleMailF_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
+},
+"WyrmScaleMailM_1": {
+"hides": [
+"BodyArms",
+"BodyTorso"
+],
+"sleeves": "long",
+"long": false
 }
 }

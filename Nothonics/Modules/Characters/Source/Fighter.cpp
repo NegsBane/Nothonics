@@ -288,6 +288,7 @@ bool Fighter::striking() const {
     const Move& move = moveOf(m_attack);
     return m_act == Act::Attack && m_clock >= move.from && m_clock <= move.to;
 }
+bool Fighter::halfway() const { return striking() && m_clock >= 0.5f * (moveOf(m_attack).from + moveOf(m_attack).to); }
 f32 Fighter::untilStrike() const { return m_act == Act::Attack ? moveOf(m_attack).from - m_clock : 9.0f; }
 f32 Fighter::power() const { return moveOf(m_attack).damage * m_arms.power; }
 Vec3 Fighter::chest() const { return person.shownPlace().transformPoint(person.joints()[kChest].translation); }
@@ -537,6 +538,8 @@ void Fighter::update(f32 dt, const Command& asked, Vec3 opponent, bool opponentS
         if (m_clock > 1.05f) m_blend = 0.35f, begin(Act::Ready);
         break;
     case Act::Cast:
+        // First around, then let go: whoever looked back at the camera shot over their own shoulder
+        if (!m_released && m_clock > 0.38f && m_since < 1.0f && length(m_face) > 0.1f && dot(unit(Vec3{m_face.x, 0, m_face.z}), facing()) < 0.94f) m_clock = 0.38f;
         if (asksDodge && m_clock < 0.3f && dodge()) break;
         if (m_clock > 0.8f) m_blend = 0.3f, begin(Act::Ready);
         break;
@@ -648,6 +651,7 @@ void Fighter::step(f32 dt) {
     const bool turns = !m_run || dot(m_move, to) > 0.0f;
     if (m_works) person.turn(m_workYaw, 9.0f, dt); // to what they work on
     else if (m_act == Act::Dodge && person.walks() && length(m_dodge) > 0.1f) person.turn(atan2(-m_dodge.x, -m_dodge.z), 22.0f, dt); // rolls head first
+    else if (m_act == Act::Cast && length(m_face) > 0.1f) person.turn(atan2(-m_face.x, -m_face.z), 15.0f, dt); // to where it is meant to fly, also while they walk another way
     else if (m_opponentStands && distance < 9.0f && turns) person.turn(atan2(-to.x, -to.z), turn, dt);
     else if (m_act == Act::Attack && length(m_face) > 0.1f) person.turn(atan2(-m_face.x, -m_face.z), m_clock < moveOf(m_attack).from ? 11.0f : 1.2f, dt);
     else if (length(m_move) > 0.2f) person.turn(atan2(-m_move.x, -m_move.z), turn, dt);

@@ -24,7 +24,9 @@ struct Field final : FrayRules {
     Leader leader;
     u32 hits = 0, fallen = 0, parries = 0;
     f32 harm = 0.3f; // of a blow: the part of all health
-    u32 shafts = 0;
+    u32 shafts = 0, shots = 0;
+    Vec3 shotTo{}; // which way whoever let the last one go looked
+    void shoots(FrayMember& by, FrayMember*) override { ++shots, shotTo = by.facing(); }
     bool ready = false;
 
     Field() {
@@ -321,7 +323,7 @@ Arms armed(f32 from, f32 reach, f32 pace, bool pole) { // as the medieval pack a
     if (pole) arms.second = -0.42f, arms.point = 0.7f, arms.twoHanded = arms.thrusts = true;
     return arms;
 }
-u32 blowsThatLand(const char* name, const Arms& arms, f32 slips) {
+u32 blowsThatLand(const char* name, const Arms& arms, f32 slips, f32 size = 1.0f) {
     constexpr f32 kApart[] = {0.9f, 1.2f, 1.6f, 2.0f, 2.5f}, kAside[] = {-0.7f, 0.0f, 0.4f};
     Field field;
     if (!field.ready) return 0;
@@ -333,7 +335,7 @@ u32 blowsThatLand(const char* name, const Arms& arms, f32 slips) {
             Fighter hero;
             Creature wolf;
             hero.create(field.engine, field.person, arms, {0, 0.05f, 0}, 0.0f);
-            wolf.create(field.engine, field.wolf, {apart * sin(aside), 0.05f, -apart * cos(aside)}, kPi);
+            wolf.create(field.engine, field.wolf, {apart * sin(aside), 0.05f, -apart * cos(aside)}, kPi, size);
             const u32 led = field.fray.add(hero, 0);
             field.fray.add(wolf, 1);
             field.fray.frozen = true, field.hits = field.shafts = 0;
@@ -349,7 +351,7 @@ u32 blowsThatLand(const char* name, const Arms& arms, f32 slips) {
         }
         table += "  ";
     }
-    NT_LOG_INFO("CharactersTests", "%s, %.1f m/s aside:%s (%u of 15)", name, static_cast<f64>(slips), table.cStr(), landed);
+    NT_LOG_INFO("CharactersTests", "%s, %.1f m/s aside, size %.1f:%s (%u of 15)", name, static_cast<f64>(slips), static_cast<f64>(size), table.cStr(), landed);
     return landed;
 }
 } // namespace
@@ -359,6 +361,36 @@ NT_TEST(Leader, EveryWeaponHitsNearAndFar) {
         NT_EXPECT(blowsThatLand("sword", Field().sword(), aside) >= 14);
         NT_EXPECT(blowsThatLand("pole", armed(0.25f, 1.1f, 0.95f, true), aside) >= 14);
         NT_EXPECT(blowsThatLand("dagger", armed(0.06f, 0.32f, 1.4f, false), aside) >= 12); // up to two meters away
+    }
+}
+
+// What runs past, and what is small, is hit as well: the blade alone went by them. But not whoever stands behind a wall,
+// behind one's back or out of reach
+NT_TEST(Leader, ABlowForgivesALittle) {
+    const Arms arms[] = {Field().sword(), armed(0.25f, 1.1f, 0.95f, true), armed(0.06f, 0.32f, 1.4f, false)};
+    constexpr const char* kNames[] = {"sword", "pole", "dagger"};
+    for (u32 i = 0; i < 3; ++i) {
+        NT_EXPECT(blowsThatLand(kNames[i], arms[i], 3.5f) >= 12);
+        NT_EXPECT(blowsThatLand(kNames[i], arms[i], 2.0f, 0.45f) >= 12);
+    }
+    constexpr Vec3 kNot[] = {{0, 0.05f, -1.6f}, {0, 0.05f, 1.5f}, {0, 0.05f, -4.2f}};
+    for (u32 i = 0; i < 3; ++i) {
+        Field field;
+        NT_REQUIRE(field.ready);
+        if (!i) field.engine.world().create(LocalTransform{Transform::fromTranslation({0, 1, -0.95f})}, Collider{Shape::makeBox({2, 1, 0.05f}), {}, {}, false});
+        Fighter hero;
+        Creature wolf;
+        hero.create(field.engine, field.person, arms[0], {0, 0.05f, 0}, 0.0f);
+        wolf.create(field.engine, field.wolf, kNot[i], kPi);
+        const u32 led = field.fray.add(hero, 0);
+        field.fray.add(wolf, 1);
+        field.fray.frozen = true;
+        field.leader.lead(led);
+        field.run(0.2f);
+        field.leader.wish.attack = true;
+        field.run(0.9f);
+        NT_EXPECT_EQ(field.hits, 0u);
+        hero.destroy(), wolf.destroy();
     }
 }
 
@@ -380,6 +412,35 @@ NT_TEST(Leader, APoleStrikesNearWithItsShaft) {
         NT_EXPECT_EQ(field.hits, 1u);
         NT_EXPECT_NEAR(field.fray.find(beast)->health, far ? 0.7f : 0.85f, 0.001f);
         hero.destroy(), wolf.destroy();
+    }
+}
+
+// Whoever looks back at the camera, and walks toward it, turns around first and shoots then: ahead, and not over the shoulder
+NT_TEST(Leader, TurnsAroundBeforeTheShot) {
+    for (u32 walks = 0; walks < 2; ++walks) {
+        for (u32 spell = 0; spell < 2; ++spell) {
+            Field field;
+            NT_REQUIRE(field.ready);
+            Arms bow;
+            bow.bow = true;
+            Fighter hero;
+            hero.create(field.engine, field.person, bow, {0, 0.05f, 0}, 0.0f);
+            field.leader.lead(field.fray.add(hero, 0));
+            field.run(0.1f);
+            field.leader.wish.move = {0, -1}; // toward the camera
+            field.run(0.8f);
+            NT_EXPECT(dot(hero.facing(), field.leader.camera.ahead()) < -0.8f);
+            if (!walks) field.leader.wish.move = {}, field.run(0.3f);
+            (spell ? field.leader.wish.cast : field.leader.wish.attack) = true;
+            field.run(1.0f / 60.0f);
+            NT_EXPECT(hero.act() == Fighter::Act::Cast);
+            f32 seconds = 0.0f;
+            for (; field.shots == 0 && seconds < 1.5f; seconds += 1.0f / 60.0f) field.run(1.0f / 60.0f);
+            NT_EXPECT_EQ(field.shots, 1u);
+            NT_EXPECT(seconds < 0.8f);
+            NT_EXPECT(dot(field.shotTo, field.leader.camera.ahead()) > 0.9f);
+            hero.destroy();
+        }
     }
 }
 

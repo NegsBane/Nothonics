@@ -174,6 +174,56 @@ bool upright(StringView name) { return arch(name) || name == "stairs_up" || name
 bool onSlopes(StringView name) { return treeLike(name) || fenceLike(name) || name == "flowers" || name == "rubble" || name == "meadow" || name == "mist" || name == "lantern_post" || name == "signpost" || name == "berry_bushes" || name == "shrubs" || name == "cactus" || name == "reeds" || name == "drift"; }
 } // namespace
 
+// A web that was turned as chance would have it hung in the air
+Place::Web Place::webOn(i32 x, i32 y) const {
+    Web web;
+    const u32 luck = luckOf(x, y);
+    const Vec3 middle = at(x, y);
+    const bool high = StringView(placeCellName(m_plan.at(x, y))) == "cobwebs";
+    constexpr f32 kWide = 2.62f, kTall = 2.25f, kFirst = -1.316f; // of the round web: how wide and tall it is, and where its left side is
+
+    // From wall to wall, across the narrower way
+    i32 from = 0, cells = 3;
+    bool alongX = true;
+    for (u32 axis = 0; axis < 2 && !high; ++axis) {
+        const i32 dx = axis ? 0 : 1, dy = axis ? 1 : 0;
+        i32 before = 0, after = 0;
+        while (before < 2 && !wallish(x - dx * (before + 1), y - dy * (before + 1))) ++before;
+        while (after < 2 && !wallish(x + dx * (after + 1), y + dy * (after + 1))) ++after;
+        if (before + after + 1 < cells) cells = before + after + 1, from = -before, alongX = !axis;
+    }
+    if (cells < 3) {
+        const f32 width = static_cast<f32>(cells) * kCell + 0.16f, off = (static_cast<f32>(from) + 0.5f * static_cast<f32>(cells - 1)) * kCell; // a little into both walls
+        const f32 tall = (m_plan.inside ? min(ceiling(x, y) - middle.y - 0.2f, 3.1f) : 2.6f) / kTall;
+        const Vec3 spot = middle + (alongX ? Vec3{off, 0, 0} : Vec3{0, 0, off});
+        const Quat turned = alongX ? Quat{} : Quat::fromAxisAngle({0, 1, 0}, kHalfPi);
+        const f32 scale = width / kWide;
+        web.at = Transform{Vec3{spot.x, m_relief.at(spot.x, spot.z) - 0.05f, spot.z} - turned.rotate({(kFirst + 0.5f * kWide) * scale, 0, 0}), turned, Vec3{scale, max(tall, 0.8f), 1.0f}};
+        web.on = Web::On::Walls;
+        return web;
+    }
+    // Across the corner of two walls, right below the ceiling: the model has its corner at its right, behind and at the top
+    for (u32 k = 0; k < 4; ++k) {
+        if (!wallish(x + kAround[k][0], y + kAround[k][1]) || !wallish(x + kAround[(k + 1) % 4][0], y + kAround[(k + 1) % 4][1])) continue;
+        const Quat into = Quat::fromAxisAngle({0, 1, 0}, atan2(-static_cast<f32>(kAround[k][0]), -static_cast<f32>(kAround[k][1])));
+        const f32 over = m_plan.inside ? ceiling(x, y) : middle.y + tall();
+        web.at = Transform{Vec3{middle.x, over - 2.21f, middle.z} + into.rotate({0.03f, 0, -0.76f}), into, Vec3{1.0f}};
+        web.version = luck % 4 ? 2u : 4u, web.on = Web::On::Corner;
+        return web;
+    }
+    // On the wall beside it, or on the ground
+    for (u32 k = 0; k < 4; ++k) {
+        if (!wallish(x + kAround[k][0], y + kAround[k][1])) continue;
+        const Vec3 out{static_cast<f32>(kAround[k][0]), 0, static_cast<f32>(kAround[k][1])};
+        web.at = Transform{middle + out * (0.5f * kCell - 0.09f), Quat::fromAxisAngle({0, 1, 0}, atan2(-out.x, -out.z)), Vec3{1.0f}};
+        web.on = Web::On::Wall;
+        return web;
+    }
+    const Quat flat = Quat::fromAxisAngle({0, 1, 0}, static_cast<f32>(luck % 628) * 0.01f) * Quat::fromAxisAngle({1, 0, 0}, -kHalfPi);
+    web.at = Transform{middle + Vec3{0, 0.03f, 0} - flat.rotate({0, 0.5f * kTall, 0}), flat, Vec3{1.0f}};
+    return web;
+}
+
 bool Place::wallish(i32 x, i32 y) const { return whatIs(m_plan.at(x, y)) == What::Wall; }
 bool Place::joinsAtCorner(i32 x, i32 y, i32 dx, i32 dy) const {
     static const u32 rock = placeCell("rock"); // (boulders are no wall)
@@ -1688,15 +1738,10 @@ void Place::addThing(Section& section, i32 x, i32 y) {
         if (strewn.stops) collide({1.0f, 1.0f, 1.0f});
         return;
     }
-    if (name == "cobwebs") {
-        // Across the corner of two walls, right below the ceiling: the model has its corner at its right, behind and at the top
-        for (u32 k = 0; k < 4; ++k) {
-            if (!wallish(x + kAround[k][0], y + kAround[k][1]) || !wallish(x + kAround[(k + 1) % 4][0], y + kAround[(k + 1) % 4][1])) continue;
-            const Quat into = Quat::fromAxisAngle({0, 1, 0}, atan2(-static_cast<f32>(kAround[k][0]), -static_cast<f32>(kAround[k][1])));
-            const f32 over = m_plan.inside ? ceiling(x, y) : middle.y + tall();
-            section.entities.push(m_kit->library.place("Plants/Web", luck, Transform{Vec3{middle.x, over - 2.21f, middle.z} + into.rotate({0.03f, 0, -0.76f}), into, Vec3{1.0f}}, {.version = luck % 4 ? 2u : 4u, .collides = false}));
-            return;
-        }
+    if (name == "cobwebs" || name == "webbing" || name == "snare") {
+        const Web web = webOn(x, y);
+        if (name == "cobwebs" && web.on != Web::On::Corner) return; // high up in a corner, where there is one
+        section.entities.push(m_kit->library.place("Plants/Web", luck, web.at, {.version = web.version, .collides = false}));
         return;
     }
     if (name == "rubble") {

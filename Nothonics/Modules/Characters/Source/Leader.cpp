@@ -208,10 +208,7 @@ void Leader::update(f32 dt) {
         if (fighter.arms().bow) c.attack = c.heavy = c.thrust = false, shoots = !wish.cast;
     }
     // An arrow and a spell have the same gesture. Which of them it is has to be told: a spell that was ready flew at each shot of the bow
-    if (wish.cast || shoots) {
-        fighter.person.turn(camera.angles.yaw, 40.0f, dt);
-        fighter.cast(shoots);
-    }
+    if (wish.cast || shoots) fighter.cast(shoots); // and turns to c.face meanwhile
     wish.attack = wish.heavy = wish.thrust = wish.cast = wish.dodge = wish.jump = wish.mount = false;
 }
 

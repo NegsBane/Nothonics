@@ -27,6 +27,7 @@ const char* placeCellName(u32 cell);
 What whatIs(u32 cell);
 Ground groundOf(u32 cell);
 bool walkable(u32 cell);
+bool sameThing(u32 before, u32 after); // the one is the other, opened or pulled: a chest, a lever. It takes no more room than before
 bool leansOn(u32 cell); // it stands with its back against a wall
 bool hidden(u32 cell);  // "mist": country that nobody has explored. Trees and thick fog, and nobody goes in or looks through
 
@@ -207,6 +208,14 @@ public:
     f32 pulled(i32 x, i32 y) const;
     runtime::Entity leverOn(i32 x, i32 y) const;
     Transform leafOf(i32 x, i32 y, u32 side) const; // where a leaf of the door there hangs: from its hinges along its own x. Nowhere: no door
+    // How the web hangs that is on that cell: from wall to wall of a passage, in a corner, flat on a wall, or on the ground where there
+    // is nothing to hang from. version: which of the webs, as the model has it
+    struct Web {
+        Transform at;
+        u32 version = 1;
+        enum class On : u8 { Walls, Corner, Wall, Ground } on = On::Ground;
+    };
+    Web webOn(i32 x, i32 y) const;
     // Which way people go through an arch, a gate of the place without leaves: along x, or along y. It stands across that way,
     // also in a corner of the plan and where a wall ends beside it
     bool wayAlongX(i32 x, i32 y) const;

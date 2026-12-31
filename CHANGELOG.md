@@ -11,6 +11,9 @@ All notable changes to Nothonics are recorded here, newest first.
 - **Render:** a material can choose for each pixel which of two it is: `NT_MATERIAL_CHOICE` in `Mesh.slang`.
 - **Characters:** `Fighter::looses()` tells an arrow from a spell. Whoever is led with a bow shoots at `wish.attack` and casts only at `wish.cast`.
 - **Characters:** `Arms::point`: a pole strikes with its shaft whoever is too near for the point, for half (`Strike::shaft`). The step into a blow goes as near as the weapon needs, and follows a foe who gets away: a dagger lands.
+- **Characters:** `Fray::forgives`: a blow of whoever is led that has met nobody halfway is for whoever is in a cone before them, and not behind a wall.
+- **Characters:** whoever shoots or casts turns to where it is meant to fly, and lets go only then.
+- **Places:** webs hang from wall to wall, in corners and on walls (`Place::webOn`).
 - **Places:** the leaves of a door hang on their hinges from the moment they are made (`Place::leafOf`).
 - **Render:** water in the country and in buildings (`WaterSheet.slang`): any mesh whose material is `render::waterSheet()` shows its bed, mirrors what is in the picture, and runs with the current that lies in its vertices. In all art styles, with ice along its shore. `Engine::ripple()` makes a ring.
 - **Render, Runtime:** thin things between the camera and whom it follows are cut open there: tents, awnings, posts, trees, furniture. Their shadows stay.

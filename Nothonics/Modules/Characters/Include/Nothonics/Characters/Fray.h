@@ -107,6 +107,9 @@ private:
     f32 feints = 0.0f;  // seconds until a blow that was only made as if is taken back
     f32 watched = 0.0f; // seconds that its target has kept the guard up
     u32 attacks = 0, noticed = 0;
+    u32 swing = 0;      // of its own blows: the one that `struck` is about
+    bool helped = false;
+    Array<u32> struck;  // whom that one has met
     Vec3 goal{}, next{}, was{};
     bool walks = false, runs = false, shooting = false;
 };
@@ -177,6 +180,9 @@ public:
     u32 turns = 2;     // how many attack the same one at a time
     f32 between = 0.4f; // seconds from one of them setting out to the next
     bool frozen = false; // nobody thinks
+    // Whoever is led hits also what the blade has passed by: a rat below it, a bat above it, somebody who ran. A cone before them, as
+    // far as the weapon reaches and so much farther, m. Less than 0: the blade alone decides
+    f32 forgives = 0.45f;
     runtime::Engine* engine() const { return m_engine; }
 
 private:
@@ -186,6 +192,7 @@ private:
     void thinkFighter(FrayMember& who, FrayMember* target, f32 far, bool sees, f32 dt);
     void go(FrayMember& who, Vec3 to, f32 near, bool runs, f32 dt);
     void bites(FrayMember& who);
+    void helps(FrayMember& who); // whose blade has met nobody: the blow is for whoever is before them
     void moveShots(f32 dt);
     void endShot(Shot& shot, Vec3 at, bool wall);
     u32 attackersOf(const FrayMember& target, const FrayMember& but) const;

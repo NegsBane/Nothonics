@@ -219,12 +219,52 @@ void Fray::meets(void* user, const BladeHit& hit, BladePasses& passes) {
     if (to->fighter && to->fighter->dodges()) return;
     if (to->fighter && to->fighter->stopsFrom(by.feet())) passes = BladePasses::Stops;
     if (to->creature && to->radius() > 0.7f) passes = BladePasses::Stops;
+    // Once for each blow, whether the blade or `helps` has found them
+    if (by.swing != by.fighter->attacks()) by.swing = by.fighter->attacks(), by.helped = false, by.struck.clear();
+    for (const u32 id : by.struck) {
+        if (id == to->id) return;
+    }
+    by.struck.push(to->id);
     Strike strike;
     strike.by = by.id, strike.to = to->id, strike.at = hit.at;
     strike.push = unit(unit(flat(hit.velocity)) + unit(flat(to->feet() - by.feet())) * 1.2f);
     strike.heavy = by.fighter->attack() == Attack::Overhead;
     if (hit.shaft) strike.shaft = true, strike.worth = 0.5f;
     fray.m_strikes.push(strike);
+}
+
+void Fray::helps(FrayMember& who) {
+    Fighter& me = *who.fighter;
+    if (forgives < 0.0f || !me.halfway()) return;
+    if (who.swing != me.attacks()) who.swing = me.attacks(), who.helped = false, who.struck.clear();
+    if (who.helped || !who.struck.empty() || me.landed) return;
+    who.helped = true;
+    const Arms& arms = me.arms();
+    const f32 size = me.person.size(), far = (0.5f + arms.from + arms.reach) * size + forgives;
+    const f32 narrow = me.attack() == Attack::Slash || me.attack() == Attack::Backhand ? 0.55f : 0.65f; // a slash goes from side to side
+    const Vec3 feet = who.feet(), ahead = me.facing(), eyes = feet + Vec3{0, 0.8f * who.tall(), 0};
+    FrayMember* best = nullptr;
+    f32 most = 0.0f;
+    for (UniquePtr<FrayMember>& other : m_members) {
+        if (other->down || !hostile(who.side, other->side) || (other->fighter && other->fighter->dodges())) continue;
+        const Vec3 to = flat(other->feet() - feet);
+        const f32 off = length(to), gap = max(off - other->radius(), 0.0f), up = other->feet().y - feet.y;
+        if (gap > far || up > who.tall() + 0.3f || up + other->tall() < -0.6f) continue;
+        // Whom they mean is hit a little farther to the side as well
+        const f32 straight = off > 0.05f ? dot(to, ahead) / off : 1.0f, wide = 0.35f * other->radius() / max(off, 0.4f) + (who.target == other->id ? 0.15f : 0.0f);
+        if (straight < narrow - wide || !m_rules->sees(eyes, other->middle())) continue;
+        const f32 score = straight - 0.5f * gap / far + (who.target == other->id ? 0.4f : 0.0f);
+        if (!best || score > most) most = score, best = other.get();
+    }
+    if (!best) return;
+    who.struck.push(best->id);
+    Strike strike;
+    strike.by = who.id, strike.to = best->id;
+    const Vec3 way = unit(flat(best->feet() - feet));
+    strike.at = best->middle() - way * (0.8f * best->radius()), strike.push = way;
+    strike.heavy = me.attack() == Attack::Overhead;
+    if (length(flat(best->feet() - feet)) - best->radius() < (0.2f + arms.point) * size && arms.point > 0.0f) strike.shaft = true, strike.worth = 0.5f;
+    m_strikes.push(strike);
 }
 
 void Fray::strike(const Strike& how) {
@@ -752,6 +792,7 @@ void Fray::update(f32 dt) {
             const bool stands = target && !target->down && distance(target->feet(), f->person.feet()) < 9.0f;
             f->opponentRadius = stands ? target->radius() : Person::kRadius;
             f->update(dt, who.command, stands ? target->feet() : f->person.feet() + f->facing() * 3.0f, stands);
+            if (who.led) helps(who);
             // Once only
             if (who.led) who.command.attack = who.command.heavy = who.command.thrust = who.command.dodge = who.command.jump = false;
             if (f->released()) m_rules->shoots(who, target);

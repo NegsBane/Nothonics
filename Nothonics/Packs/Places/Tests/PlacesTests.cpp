@@ -51,6 +51,7 @@ constexpr const char* kRooms[] = {"#########", "#...#...#", "#...D...#", "#...#.
 
 NT_TEST(Places, WordsAreCells) {
     NT_EXPECT(whatIs(placeCell("void")) == What::Nothing && whatIs(placeCell("wall")) == What::Wall && whatIs(placeCell("iron_door")) == What::Door);
+    NT_EXPECT(sameThing(placeCell("chest"), placeCell("open_chest")) && sameThing(placeCell("lever"), placeCell("pulled_lever")) && !sameThing(placeCell("floor"), placeCell("chest")));
     NT_EXPECT(walkable(placeCell("rug")) && !walkable(placeCell("lava")) && !walkable(placeCell("table")));
     NT_EXPECT_EQ(placeCell("no such thing"), placeCell("floor"));
     for (u32 i = 0; i < placeCells(); ++i) NT_EXPECT_EQ(placeCell(placeCellName(i)), i);
@@ -1229,6 +1230,40 @@ NT_TEST(Places, HiddenCountryIsShutUntilItOpens) {
     place.update(0.5f, {}, place.at(4, 3) + Vec3{500, 0, 0});
     NT_EXPECT_EQ(place.fogs(), 0u);
     place.clear();
+    engine.shutdown();
+}
+
+// A web hangs from something: from wall to wall of a passage, in a corner, on a wall, and else it lies on the ground
+NT_TEST(Places, WebsHangFromWalls) {
+    Engine engine;
+    packs::medieval::MedievalKit things;
+    NT_REQUIRE(static_cast<bool>(engine.initialize(nullptr)) && things.make(engine));
+    PlaceKit kit;
+    kit.create(engine);
+    constexpr const char* kHalls[] = {"############", "#..........#", "####.#######", "####.#######", "###..#######", "#..........#", "#..........#", "#..........#", "#..........#", "############"};
+    PlacePlan plan = planOf(kHalls, true, 5);
+    const auto spin = [&](i32 x, i32 y) { plan.cells[static_cast<u32>(y) * plan.width + static_cast<u32>(x)] = placeCell("webbing"); };
+    spin(4, 2), spin(4, 4), spin(1, 8), spin(6, 8), spin(6, 6);
+    Place place;
+    place.build(engine, kit, things, plan);
+    using On = Place::Web::On;
+    struct Expected {
+        i32 x, y;
+        On on;
+        f32 left, right; // of the middle of the cell: where its sides are
+    };
+    constexpr Expected kWebs[] = {{4, 2, On::Walls, -1.5f, 1.5f}, {4, 4, On::Walls, -4.5f, 1.5f}, {1, 8, On::Corner, 0, 0}, {6, 8, On::Wall, 0, 0}, {6, 6, On::Ground, 0, 0}};
+    for (const Expected& e : kWebs) {
+        const Place::Web hung = place.webOn(e.x, e.y);
+        NT_EXPECT(hung.on == e.on);
+        const Aabb box = packs::models::boundsOf(packs::models::findKind("Plants/Web"), hung.version);
+        const Vec3 middle = place.at(e.x, e.y), a = hung.at.transformPoint({box.min.x, box.min.y, 0}) - middle, b = hung.at.transformPoint({box.max.x, box.max.y, 0}) - middle;
+        if (e.on == On::Walls) NT_EXPECT(abs(min(a.x, b.x) - e.left) < 0.12f && abs(max(a.x, b.x) - e.right) < 0.12f && abs(a.z) < 0.05f && min(a.y, b.y) < 0.2f);
+        if (e.on == On::Wall) NT_EXPECT(abs(a.z - 1.41f) < 0.02f && abs(b.z - 1.41f) < 0.02f);
+        if (e.on == On::Ground) NT_EXPECT(abs(a.y) < 0.1f && abs(b.y) < 0.1f);
+    }
+    place.clear();
+    kit.library.clear();
     engine.shutdown();
 }
 

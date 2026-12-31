@@ -286,6 +286,15 @@ u32 placeCell(StringView name) {
 const char* placeCellName(u32 cell) { return cells()[min(cell, placeCells() - 1)].name; }
 What whatIs(u32 cell) { return cells()[min(cell, placeCells() - 1)].what; }
 Ground groundOf(u32 cell) { return cells()[min(cell, placeCells() - 1)].ground; }
+bool sameThing(u32 before, u32 after) {
+    constexpr const char* kPairs[][2] = {{"chest", "open_chest"}, {"lever", "pulled_lever"}};
+    if (before == after) return true;
+    for (const auto& pair : kPairs) {
+        const u32 a = placeCell(pair[0]), b = placeCell(pair[1]);
+        if ((before == a && after == b) || (before == b && after == a)) return true;
+    }
+    return false;
+}
 bool walkable(u32 cell) {
     const What what = whatIs(cell);
     return what == What::Floor || what == What::Door || what == What::Ornament;

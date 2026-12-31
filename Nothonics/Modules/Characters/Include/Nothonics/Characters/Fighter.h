@@ -169,6 +169,7 @@ public:
     u32 attacks() const { return m_attacks; } // so far
     f32 clock() const { return m_clock; }
     bool striking() const;                  // the blade is on its way
+    bool halfway() const;                   // and half of the way is behind it
     f32 untilStrike() const;            // seconds
     bool open() const { return m_act == Act::Stagger; }
     bool blocks() const { return m_block && (m_act == Act::Ready); }

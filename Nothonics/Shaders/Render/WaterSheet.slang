@@ -191,7 +191,7 @@ SheetTargets sheetFragment(SheetOut input) {
 
     // --- Light
     Surface s;
-    s.skin = false;
+    s.skin = false, s.tender = 0.0;
     s.figure = 0.0;
     s.position = input.world;
     s.normal = float3(0.0, 1.0, 0.0);

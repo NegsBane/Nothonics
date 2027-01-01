@@ -863,10 +863,13 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
     animation::applyLookAt(skeleton, pose, model, kHead, {0, 0, -1}, eyes, m_attention, 1.1f, 1);
 
     const Vec3 chest = model[kChest].translation;
+    const Lengths& lengths = person.lengths(); // stances are those of a grown human: others hold their hands as far from their own shoulders
+    const f32 arms = lengths.arms();
+    const Vec3 grip = lengths.grip();
     // An arm whose fist is there, and holds something that points along `out`. The wrist comes from `from`, if it can.
     const auto arm = [&](u32 shoulder, u32 elbow, u32 wrist, Vec3 fist, Vec3 out, Vec3 from, Vec3 pole, f32 least) {
         const Vec3 root = model[shoulder].translation;
-        if (const Vec3 reach = fist - root; length(reach) > 0.61f) fist = root + reach * (0.61f / length(reach));
+        if (const Vec3 reach = fist - root; length(reach) > 0.61f * arms) fist = root + reach * (0.61f * arms / length(reach));
         Quat turned{};
         for (u32 round = 0; round < 3; ++round) {
             const Vec3 joint = round ? model[elbow].translation : root + (fist - root) * 0.5f + unit(pole - root) * 0.2f;
@@ -874,7 +877,7 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
             // A wrist cannot be bent so far that the grip goes along the arm
             if (const f32 with = dot(out, bone); with > least) out = bone * least + unit(out - bone * with, kY) * sqrt(1.0f - least * least);
             turned = Quat::lookRotation(out, unit(unit(from, {}) * 0.8f - bone * 1.2f - out * dot(unit(from, {}) * 0.8f - bone * 1.2f, out), kY));
-            animation::applyTwoBone(skeleton, pose, model, wrist, fist - turned.rotate(kGrip), pole, 1.0f, &turned);
+            animation::applyTwoBone(skeleton, pose, model, wrist, fist - turned.rotate(grip), pole, 1.0f, &turned);
         }
         // Half of the wrist's turn happens in the forearm, as in real ones
         const Quat bone = model[elbow].rotation, local = conjugate(bone) * turned;
@@ -886,11 +889,11 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
         model[elbow].rotation = rolled;
         model[wrist].rotation = turned;
     };
-    const Vec3 right = chest + s.hand + m_avoid + Vec3{0, breath, 0}, normal = unit(s.normal);
-    Vec3 middle = chest + s.shield + Vec3{0, breath * 0.7f, 0};
+    const Vec3 right = chest + lengths.reach(s.hand) + m_avoid + Vec3{0, breath, 0}, normal = unit(s.normal);
+    Vec3 middle = chest + lengths.reach(s.shield) + Vec3{0, breath * 0.7f, 0};
     arm(kShoulderR, kElbowR, kWristR, right, unit(s.blade), s.edge, model[kShoulderR].translation + Vec3{0.55f, -0.6f, 0.35f}, 0.88f);
     // The own sword and shield keep apart too: the shield makes room
-    const Transform held{model[kWristR].translation + model[kWristR].rotation.rotate(kGrip), model[kWristR].rotation, Vec3{1.0f}};
+    const Transform held{model[kWristR].translation + model[kWristR].rotation.rotate(grip), model[kWristR].rotation, Vec3{1.0f}};
     f32 room = 0.0f;
     for (u32 i = 0; m_arms.shield && i <= 16; ++i) {
         const Vec3 off = held.transformPoint({0, 0, 0.1f - (kBlade + 0.18f) * static_cast<f32>(i) / 16.0f}) - middle;
@@ -902,9 +905,9 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
     middle += normal * room;
     const Vec3 up = unit(kY - normal * normal.y, kX);
     const Transform weapon{held.translation, held.rotation, Vec3{1.0f}};
-    if (m_arms.twoHanded && m_act != Act::Cast) arm(kShoulderL, kElbowL, kWristL, weapon.transformPoint({0, 0, -m_arms.second}), weapon.rotation.rotate({0, 0, -1}), {}, model[kShoulderL].translation + Vec3{-0.6f, -0.7f, 0.3f}, 0.9f);
+    if (m_arms.twoHanded && m_act != Act::Cast) arm(kShoulderL, kElbowL, kWristL, weapon.transformPoint({0, 0, -m_arms.second}), weapon.rotation.rotate({0, 0, -1}), {}, model[kShoulderL].translation + Vec3{-0.6f, -0.7f, 0.3f - 4.0f * lengths.belly}, 0.9f); // the elbow before a round belly
     else if (!m_arms.shield) { // the fist guards, or holds something of its own
-        const Vec3 fist = m_act == Act::Cast ? middle : m_act == Act::Attack ? chest + nt::lerp(Vec3{-0.24f, -0.12f, -0.26f}, s.shield, 0.35f) : chest + (m_run ? s.shield : nt::lerp(Vec3{-0.2f, -0.2f, -0.24f}, Vec3{-0.08f, 0.1f, -0.36f}, m_guard));
+        const Vec3 fist = m_act == Act::Cast ? middle : m_act == Act::Attack ? chest + lengths.reach(nt::lerp(Vec3{-0.24f, -0.12f, -0.26f}, s.shield, 0.35f)) : chest + lengths.reach(m_run ? s.shield : nt::lerp(Vec3{-0.2f, -0.2f, -0.24f}, Vec3{-0.08f, 0.1f, -0.36f}, m_guard));
         const Vec3 points = m_arms.bow ? (m_act == Act::Cast ? kY : unit(Vec3{0.35f, 0.9f, -0.25f})) : m_arms.other != render::kInvalidMesh ? unit(Vec3{0.25f, 0.6f, -0.7f}) : unit(Vec3{0.5f, 0.75f, -0.3f});
         arm(kShoulderL, kElbowL, kWristL, fist + Vec3{0, breath * 0.7f, 0}, points, {}, model[kShoulderL].translation + Vec3{-0.6f, -0.7f, 0.3f}, 0.8f);
     } else arm(kShoulderL, kElbowL, kWristL, middle - normal * 0.062f, up, {}, model[kShoulderL].translation + Vec3{-0.6f, -0.7f, 0.3f}, 0.8f);
@@ -949,9 +952,9 @@ void Fighter::compose(animation::Pose& pose, Span<Transform> model) {
     const Vec3 shownSize{person.size() * max(1.0f - 1.6f * max(person.afloat(), person.climbs()), 0.001f)}; // whoever swims or climbs has put away what they held
     // A tool lies in the hand as the work wants it
     const Quat gripped = m_gripped > 0.001f ? hand.rotation * slerp(Quat{}, m_grip, m_gripped) : hand.rotation;
-    world.getMut<LocalTransform>(sword)->value = Transform{place.transformPoint(hand.translation + hand.rotation.rotate(kGrip)), place.rotation * gripped, shownSize};
+    world.getMut<LocalTransform>(sword)->value = Transform{place.transformPoint(hand.translation + hand.rotation.rotate(grip)), place.rotation * gripped, shownSize};
     const Transform left = m_model[kWristL];
-    const Vec3 fist = left.translation + left.rotation.rotate(kGrip);
+    const Vec3 fist = left.translation + left.rotation.rotate(grip);
     // A shield on an arm that hangs faces away from the body
     // One that stays upright leans outward: a tall one would go through the shoulder, and the forearm through the rim of a deep one
     const Vec3 hangs = unit(nt::lerp(normal, left.rotation.rotate({-1, 0, 0}), m_loose), normal), faces = m_arms.upright ? unit(hangs - kY * (hangs.y + m_arms.lean) * m_loose, hangs) : hangs, top = m_arms.upright ? up : unit(nt::lerp(up, left.rotation.rotate({0, 0, -1}), m_loose), up);
@@ -974,6 +977,31 @@ void Fighter::fill(FighterShape& shape) const {
         hit.box = true;
         hit.obb = {point(joint, middle), half, Mat3::fromColumns(turned.rotate(kX), turned.rotate(kY), turned.rotate(kZ))};
     };
+    // What they hold
+    const auto arms = [&] {
+        const Transform& grip = world.get<LocalTransform>(sword)->value;
+        shape.blade = {grip.transformPoint({0, 0, -m_arms.from}), grip.transformPoint({0, 0, -m_arms.from - m_arms.reach})};
+        const Transform& round = world.get<LocalTransform>(shield)->value;
+        shape.shield = {round.translation, round.rotation.rotate({0, 0, -1})};
+    };
+    const Proportions& built = person.kit().built;
+    if (!person.lengths().usual) { // as thick as they are
+        const Lengths& l = person.lengths();
+        limb(BodyPart::Head, kHead, Vec3{0, 0.055f, -0.005f} * built.head, Vec3{0, 0.125f, 0.0f} * built.head, 0.1f * built.head);
+        limb(BodyPart::Neck, kNeck, {0, 0.0f, 0}, {0, 0.08f * built.neck, 0}, 0.055f * built.chest);
+        trunk(BodyPart::Chest, kChest, {0, 0.055f * built.torso, 0.0f}, {0.155f * built.chest, 0.15f * built.torso, 0.115f * built.chest});
+        trunk(BodyPart::Belly, kHips, {0, 0.065f * built.torso, -0.5f * built.belly}, {0.142f * built.waist, 0.14f * built.torso, 0.108f * built.waist + 0.5f * built.belly});
+        for (u32 side = 0; side < 2; ++side) {
+            const auto of = [side](BodyPart left) { return static_cast<BodyPart>(static_cast<u32>(left) + side); };
+            const Vec3 knee = m_kit->skeleton.rest[side ? kKneeR : kKneeL].translation, ankle = m_kit->skeleton.rest[side ? kAnkleR : kAnkleL].translation;
+            limb(of(BodyPart::UpperArmL), side ? kShoulderR : kShoulderL, {0, -0.01f, 0}, {0, -0.88f * l.upperArm, 0}, 0.056f * built.arm);
+            limb(of(BodyPart::ForearmL), side ? kElbowR : kElbowL, {0, -0.02f, 0}, {0, -l.forearm - 0.045f * built.hand, 0}, 0.045f * built.arm);
+            limb(of(BodyPart::ThighL), side ? kThighR : kThighL, knee * 0.14f, knee * 0.86f, 0.078f * built.leg);
+            limb(of(BodyPart::ShinL), side ? kKneeR : kKneeL, {}, ankle * 0.87f, 0.058f * built.leg);
+            limb(of(BodyPart::FootL), side ? kAnkleR : kAnkleL, {0, -0.4f * l.ankle, 0}, {0, -l.ankle * 0.75f, -l.ball * 1.2f}, 0.036f * built.foot);
+        }
+        return arms();
+    }
     limb(BodyPart::Head, kHead, {0, 0.055f, -0.005f}, {0, 0.125f, 0.0f}, 0.1f);
     limb(BodyPart::Neck, kNeck, {0, 0.0f, 0}, {0, 0.08f, 0}, 0.055f);
     trunk(BodyPart::Chest, kChest, {0, 0.055f, 0.0f}, {0.155f, 0.15f, 0.115f});
@@ -986,10 +1014,7 @@ void Fighter::fill(FighterShape& shape) const {
         limb(of(BodyPart::ShinL), side ? kKneeR : kKneeL, {0, 0.0f, 0}, {0, -0.36f, 0}, 0.058f);
         limb(of(BodyPart::FootL), side ? kAnkleR : kAnkleL, {0, -0.045f, 0.01f}, {0, -0.05f, -0.12f}, 0.036f);
     }
-    const Transform& grip = world.get<LocalTransform>(sword)->value;
-    shape.blade = {grip.transformPoint({0, 0, -m_arms.from}), grip.transformPoint({0, 0, -m_arms.from - m_arms.reach})};
-    const Transform& round = world.get<LocalTransform>(shield)->value;
-    shape.shield = {round.translation, round.rotation.rotate({0, 0, -1})};
+    arms();
 }
 
 void Fighter::bonePoses(const animation::RagdollBinding& binding, Span<physics::Pose> bones) const {

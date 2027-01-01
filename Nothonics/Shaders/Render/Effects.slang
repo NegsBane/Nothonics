@@ -186,7 +186,7 @@ void injectFog(uint3 id : SV_DispatchThreadID) {
     const float density = gFrame.fog.x * exp(-gFrame.fog.y * max(world.y - gFrame.fog.z, 0.0));
     const float3 V = normalize(world - gFrame.cameraPosition.xyz);
     Surface s;
-    s.skin = false, s.figure = 0.0;
+    s.skin = false, s.figure = 0.0, s.tender = 0.0;
     s.position = world;
     s.normal = -V;
     s.view = -V;

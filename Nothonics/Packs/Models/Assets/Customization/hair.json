@@ -1,0 +1,406 @@
+{
+  "category": {"id":"hair","name":"Hair","order":4,"focus":"face"},
+  "groups": [
+    {"id":"style","name":"Hairstyle","focus":"head"},
+    {"id":"texture","name":"Texture and movement","focus":"head"},
+    {"id":"color","name":"Hair color","focus":"head"},
+    {"id":"beard","name":"Facial hair","focus":"mouth"},
+    {"id":"lashes","name":"Eyelashes","focus":"eyes"},
+    {"id":"body","name":"Body hair","focus":"upper"}
+  ],
+  "features": [
+    {"id":"hair.style","name":"Hairstyle","group":"style","kind":"choice","default":"short","choices":{"list":"hairstyles"},"text":"Styles give way to hats, horns and long ears by themselves.","for":[{"sex":"female","default":"long"},{"species":["elf"],"sex":"female","default":"longStraight"},{"species":["elf"],"sex":"male","default":"halfUp"},{"species":["dwarf"],"sex":"female","default":"looseBraids"},{"species":["dwarf"],"sex":"male","default":"sweptBack"},{"species":["orc"],"sex":"female","default":"ponytail"},{"species":["orc"],"sex":"male","default":"topKnot"},{"species":["gnome"],"sex":"female","default":"layeredBraids"},{"species":["gnome"],"sex":"male","default":"wild"},{"species":["cinderscale"],"default":"none"},{"species":["fenhorn"],"sex":"female","default":"long"},{"species":["fenhorn"],"sex":"male","default":"short"}]},
+    {"id":"hair.length","name":"Length","group":"style","kind":"slider","min":-1,"max":1,"default":0,"when":[{"id":"hair.style","not":"none"}]},
+    {"id":"hair.volume","name":"Volume","group":"style","kind":"slider","min":-1,"max":1,"default":0,"when":[{"id":"hair.style","not":"none"}]},
+    {"id":"hair.thickness","name":"Strand thickness","group":"style","kind":"slider","min":-1,"max":1,"default":0,"when":[{"id":"hair.style","not":"none"}],"for":[{"species":["orc"],"default":0.4}]},
+    {"id":"hair.density","name":"Density","group":"style","kind":"slider","min":-1,"max":1,"default":0,"when":[{"id":"hair.style","not":"none"}]},
+    {"id":"hair.hairline","name":"Hairline shape","group":"style","kind":"choice","default":"usual","choices":[{"id":"usual","name":"Usual"},{"id":"round","name":"Rounded"},{"id":"straight","name":"Straight"},{"id":"widowsPeak","name":"Widow's peak"},{"id":"mShaped","name":"M-shaped"},{"id":"uneven","name":"Uneven"}],"when":[{"id":"hair.style","not":"none"}]},
+    {"id":"hair.hairlinePlace","name":"Hairline position","group":"style","kind":"slider","min":-1,"max":1,"default":0,"low":"Low","high":"Receding","when":[{"id":"hair.style","not":"none"}]},
+    {"id":"hair.parting","name":"Parting","group":"style","kind":"choice","default":"usual","choices":[{"id":"usual","name":"Usual"},{"id":"left","name":"Left"},{"id":"middle","name":"Middle"},{"id":"right","name":"Right"},{"id":"zigzag","name":"Zigzag"},{"id":"none","name":"None"}],"when":[{"id":"hair.style","not":"none"}]},
+    {"id":"hair.bangs","name":"Bangs","group":"style","kind":"choice","default":"none","choices":{"list":"bangs"},"when":[{"id":"hair.style","not":"none"}],"random":{"weights":{"none":4}}},
+    {"id":"hair.sideburns","name":"Sideburns","group":"style","kind":"choice","default":"usual","choices":[{"id":"usual","name":"Usual"},{"id":"none","name":"None"},{"id":"short","name":"Short"},{"id":"long","name":"Long"},{"id":"pointed","name":"Pointed"},{"id":"locks","name":"Loose locks"}],"when":[{"id":"hair.style","not":"none"}]},
+    {"id":"hair.texture","name":"Texture","group":"texture","kind":"choice","default":"usual","choices":[{"id":"usual","name":"Usual"},{"id":"fine","name":"Fine"},{"id":"silky","name":"Silky"},{"id":"coarse","name":"Coarse"},{"id":"wiry","name":"Wiry"},{"id":"frizzy","name":"Frizzy"},{"id":"mane","name":"Mane-like","only":["orc","fenhorn"]}],"when":[{"id":"hair.style","not":"none"}],"for":[{"species":["orc"],"default":"coarse"},{"species":["elf"],"default":"silky"},{"species":["dwarf"],"sex":"male","default":"wiry"}]},
+    {"id":"hair.wavy","name":"Waviness","group":"texture","kind":"slider","min":0,"max":1,"default":0,"when":[{"id":"hair.style","not":"none"}],"random":{"chance":0.4}},
+    {"id":"hair.curly","name":"Curliness","group":"texture","kind":"slider","min":0,"max":1,"default":0,"when":[{"id":"hair.style","not":"none"}],"random":{"chance":0.25}},
+    {"id":"hair.straight","name":"Straightness","group":"texture","kind":"slider","min":0,"max":1,"default":0,"when":[{"id":"hair.style","not":"none"}],"text":"Takes away the waves that the style comes with.","random":false},
+    {"id":"hair.physics","name":"Moves by itself","group":"texture","kind":"toggle","default":true,"when":[{"id":"hair.style","not":"none"}],"random":false},
+    {"id":"hair.stiffness","name":"Stiffness","group":"texture","kind":"slider","min":0,"max":1,"default":0.4,"when":[{"id":"hair.physics","is":true}],"random":false},
+    {"id":"hair.gravity","name":"Weight","group":"texture","kind":"slider","min":0,"max":1,"default":0.5,"when":[{"id":"hair.physics","is":true}],"random":false},
+    {"id":"hair.wind","name":"Wind","group":"texture","kind":"slider","min":0,"max":1,"default":0.5,"when":[{"id":"hair.physics","is":true}],"random":false},
+    {"id":"hair.color","name":"Primary color","group":"color","kind":"color","default":"#4a3020","swatches":["#1a1512","#2a1b14","#3b2314","#4a3020","#5e3c22","#7a4a26","#8a5a2e","#a8743c","#c49a5a","#dcbc7c","#e9d6a4","#f2e8cc","#7a2e16","#a2421c","#c45a26","#d87a3c","#5a5552","#8c8884","#bcb8b2","#e6e2da","#ffffff","#22304a","#2c5a7a","#2f6b4a","#6a3a7a","#b04a78","#c02a3a"],"for":[{"species":["elf"],"default":"#e3d39a"},{"species":["dwarf"],"default":"#8a4a22"},{"species":["orc"],"default":"#1e1a18","random":{"first":8}},{"species":["gnome"],"sex":"female","default":"#a9a9b0"},{"species":["gnome"],"sex":"male","default":"#ece8e0"},{"species":["fenhorn"],"default":"#3e2a1a"}],"random":{"first":20}},
+    {"id":"hair.twoColors","name":"Second color","group":"color","kind":"toggle","default":false,"random":{"chance":0.12}},
+    {"id":"hair.color2","name":"Secondary color","group":"color","kind":"color","default":"#a2552c","swatches":["#1a1512","#2a1b14","#3b2314","#4a3020","#5e3c22","#7a4a26","#8a5a2e","#a8743c","#c49a5a","#dcbc7c","#e9d6a4","#f2e8cc","#7a2e16","#a2421c","#c45a26","#d87a3c","#5a5552","#8c8884","#bcb8b2","#e6e2da","#ffffff","#22304a","#2c5a7a","#2f6b4a","#6a3a7a","#b04a78","#c02a3a"],"when":[{"id":"hair.twoColors","is":true}]},
+    {"id":"hair.color2Way","name":"Where it is","group":"color","kind":"choice","default":"tips","choices":[{"id":"tips","name":"Tips"},{"id":"streaks","name":"Streaks"},{"id":"half","name":"One half"},{"id":"under","name":"Below the rest"},{"id":"front","name":"In front"}],"when":[{"id":"hair.twoColors","is":true}]},
+    {"id":"hair.color2Share","name":"How much of it","group":"color","kind":"slider","min":0,"max":1,"default":0.35,"when":[{"id":"hair.twoColors","is":true}]},
+    {"id":"hair.highlights","name":"Highlights","group":"color","kind":"slider","min":0,"max":1,"default":0,"random":{"chance":0.3}},
+    {"id":"hair.highlightColor","name":"Highlight color","group":"color","kind":"color","default":"#d8b06a","swatches":["#1a1512","#2a1b14","#3b2314","#4a3020","#5e3c22","#7a4a26","#8a5a2e","#a8743c","#c49a5a","#dcbc7c","#e9d6a4","#f2e8cc","#7a2e16","#a2421c","#c45a26","#d87a3c","#5a5552","#8c8884","#bcb8b2","#e6e2da","#ffffff","#22304a","#2c5a7a","#2f6b4a","#6a3a7a","#b04a78","#c02a3a"],"when":[{"id":"hair.highlights","above":0}]},
+    {"id":"hair.lowlights","name":"Lowlights","group":"color","kind":"slider","min":0,"max":1,"default":0,"random":{"chance":0.2}},
+    {"id":"hair.lowlightColor","name":"Lowlight color","group":"color","kind":"color","default":"#2a1b14","swatches":["#1a1512","#2a1b14","#3b2314","#4a3020","#5e3c22","#7a4a26","#8a5a2e","#a8743c","#c49a5a","#dcbc7c","#e9d6a4","#f2e8cc","#7a2e16","#a2421c","#c45a26","#d87a3c","#5a5552","#8c8884","#bcb8b2","#e6e2da","#ffffff","#22304a","#2c5a7a","#2f6b4a","#6a3a7a","#b04a78","#c02a3a"],"when":[{"id":"hair.lowlights","above":0}]},
+    {"id":"hair.gradient","name":"Gradient","group":"color","kind":"slider","min":0,"max":1,"default":0,"text":"From the root color to the tip color.","random":{"chance":0.12}},
+    {"id":"hair.rootColor","name":"Root color","group":"color","kind":"color","default":"#2a1b14","swatches":["#1a1512","#2a1b14","#3b2314","#4a3020","#5e3c22","#7a4a26","#8a5a2e","#a8743c","#c49a5a","#dcbc7c","#e9d6a4","#f2e8cc","#7a2e16","#a2421c","#c45a26","#d87a3c","#5a5552","#8c8884","#bcb8b2","#e6e2da","#ffffff","#22304a","#2c5a7a","#2f6b4a","#6a3a7a","#b04a78","#c02a3a"],"when":[{"id":"hair.gradient","above":0}]},
+    {"id":"hair.tipColor","name":"Tip color","group":"color","kind":"color","default":"#c49a5a","swatches":["#1a1512","#2a1b14","#3b2314","#4a3020","#5e3c22","#7a4a26","#8a5a2e","#a8743c","#c49a5a","#dcbc7c","#e9d6a4","#f2e8cc","#7a2e16","#a2421c","#c45a26","#d87a3c","#5a5552","#8c8884","#bcb8b2","#e6e2da","#ffffff","#22304a","#2c5a7a","#2f6b4a","#6a3a7a","#b04a78","#c02a3a"],"when":[{"id":"hair.gradient","above":0}]},
+    {"id":"hair.intensity","name":"Color intensity","group":"color","kind":"slider","min":-1,"max":1,"default":0,"low":"Darker","high":"Brighter","random":false},
+    {"id":"hair.saturation","name":"Color saturation","group":"color","kind":"slider","min":-1,"max":1,"default":0,"low":"Gray","high":"Vivid","random":false},
+    {"id":"hair.gray","name":"Gray hair","group":"color","kind":"slider","min":0,"max":1,"default":0,"text":"Comes with age by itself.","random":false},
+    {"id":"hair.beard","name":"Beard","group":"beard","kind":"choice","default":"none","choices":{"list":"beards"},"text":"Goes by the body, not only by the race: everybody can have one except scaled faces.","only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"random":{"weights":{"none":4},"sex":{"female":{"weights":{"none":400}}}},"for":[{"species":["dwarf"],"sex":"male","default":"braided","random":{"weights":{"none":0.3}}}]},
+    {"id":"hair.mustache","name":"Mustache","group":"beard","kind":"choice","default":"none","choices":{"list":"mustaches"},"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"random":{"weights":{"none":4},"sex":{"female":{"weights":{"none":400}}}},"for":[{"species":["dwarf"],"sex":"male","default":"natural"}]},
+    {"id":"hair.goatee","name":"Goatee","group":"beard","kind":"choice","default":"none","choices":{"list":"goatees"},"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"random":{"weights":{"none":4},"sex":{"female":{"weights":{"none":400}}}}},
+    {"id":"hair.beardLength","name":"Beard length","group":"beard","kind":"slider","min":-1,"max":1,"default":0,"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"when":[{"any":[{"id":"hair.beard","not":"none"},{"id":"hair.mustache","not":"none"},{"id":"hair.goatee","not":"none"}]}]},
+    {"id":"hair.beardThickness","name":"Beard thickness","group":"beard","kind":"slider","min":-1,"max":1,"default":0,"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"when":[{"any":[{"id":"hair.beard","not":"none"},{"id":"hair.mustache","not":"none"},{"id":"hair.goatee","not":"none"}]}]},
+    {"id":"hair.beardDensity","name":"Beard density","group":"beard","kind":"slider","min":0,"max":1,"default":0.8,"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"when":[{"any":[{"id":"hair.beard","not":"none"},{"id":"hair.mustache","not":"none"},{"id":"hair.goatee","not":"none"}]}]},
+    {"id":"hair.beardShape","name":"Beard shape","group":"beard","kind":"slider","min":-1,"max":1,"default":0,"low":"Narrow","high":"Broad","only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"when":[{"any":[{"id":"hair.beard","not":"none"},{"id":"hair.mustache","not":"none"},{"id":"hair.goatee","not":"none"}]}]},
+    {"id":"hair.beardJewelry","name":"Beard jewelry","group":"beard","kind":"choice","default":"none","choices":[{"id":"none","name":"None"},{"id":"rings","name":"Rings"},{"id":"beads","name":"Beads"},{"id":"clasps","name":"Clasps"},{"id":"bones","name":"Bones"}],"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"when":[{"any":[{"id":"hair.beard","not":"none"},{"id":"hair.mustache","not":"none"},{"id":"hair.goatee","not":"none"}]}],"random":{"chance":0.25}},
+    {"id":"hair.beardMetal","name":"Jewelry color","group":"beard","kind":"color","default":"#d8a83a","swatches":"metal","when":[{"id":"hair.beardJewelry","not":"none"}],"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"]},
+    {"id":"hair.beardOwnColor","name":"Own beard color","group":"beard","kind":"toggle","default":false,"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"when":[{"any":[{"id":"hair.beard","not":"none"},{"id":"hair.mustache","not":"none"},{"id":"hair.goatee","not":"none"}]}],"random":{"chance":0.12}},
+    {"id":"hair.beardColor","name":"Beard color","group":"beard","kind":"color","default":"#4a3020","swatches":["#1a1512","#2a1b14","#3b2314","#4a3020","#5e3c22","#7a4a26","#8a5a2e","#a8743c","#c49a5a","#dcbc7c","#e9d6a4","#f2e8cc","#7a2e16","#a2421c","#c45a26","#d87a3c","#5a5552","#8c8884","#bcb8b2","#e6e2da","#ffffff","#22304a","#2c5a7a","#2f6b4a","#6a3a7a","#b04a78","#c02a3a"],"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"when":[{"id":"hair.beardOwnColor","is":true}]},
+    {"id":"hair.beardHighlights","name":"Beard highlights","group":"beard","kind":"slider","min":0,"max":1,"default":0,"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"when":[{"any":[{"id":"hair.beard","not":"none"},{"id":"hair.mustache","not":"none"},{"id":"hair.goatee","not":"none"}]}],"random":{"chance":0.12}},
+    {"id":"hair.beardHighlightColor","name":"Beard highlight color","group":"beard","kind":"color","default":"#bcb8b2","swatches":["#1a1512","#2a1b14","#3b2314","#4a3020","#5e3c22","#7a4a26","#8a5a2e","#a8743c","#c49a5a","#dcbc7c","#e9d6a4","#f2e8cc","#7a2e16","#a2421c","#c45a26","#d87a3c","#5a5552","#8c8884","#bcb8b2","#e6e2da","#ffffff","#22304a","#2c5a7a","#2f6b4a","#6a3a7a","#b04a78","#c02a3a"],"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"when":[{"id":"hair.beardHighlights","above":0}]},
+    {"id":"hair.lashes","name":"Eyelash style","group":"lashes","kind":"choice","default":"usual","choices":[{"id":"usual","name":"Usual"},{"id":"short","name":"Short"},{"id":"long","name":"Long"},{"id":"full","name":"Full"},{"id":"winged","name":"Winged"},{"id":"wispy","name":"Wispy"},{"id":"none","name":"None"}],"for":[{"species":["cinderscale"],"default":"none"}]},
+    {"id":"hair.lashColor","name":"Eyelash color","group":"lashes","kind":"color","default":"#1a1512","swatches":["#1a1512","#2a1b14","#3b2314","#4a3020","#5e3c22","#7a4a26","#8a5a2e","#a8743c","#c49a5a","#dcbc7c","#e9d6a4","#f2e8cc","#7a2e16","#a2421c","#c45a26","#d87a3c","#5a5552","#8c8884","#bcb8b2","#e6e2da","#ffffff","#22304a","#2c5a7a","#2f6b4a","#6a3a7a","#b04a78","#c02a3a"],"random":false},
+    {"id":"hair.chestHair","name":"Chest hair","group":"body","kind":"slider","min":0,"max":1,"default":0,"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"for":[{"sex":"male","default":0.25},{"species":["elf"],"sex":"male","default":0},{"species":["dwarf"],"sex":"male","default":0.45},{"species":["orc"],"sex":"male","default":0.325}]},
+    {"id":"hair.armHair","name":"Arm hair","group":"body","kind":"slider","min":0,"max":1,"default":0,"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"for":[{"sex":"male","default":0.25},{"species":["elf"],"sex":"male","default":0},{"species":["dwarf"],"sex":"male","default":0.45},{"species":["orc"],"sex":"male","default":0.325}]},
+    {"id":"hair.legHair","name":"Leg hair","group":"body","kind":"slider","min":0,"max":1,"default":0,"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"for":[{"sex":"male","default":0.3},{"species":["elf"],"sex":"male","default":0},{"species":["dwarf"],"sex":"male","default":0.54},{"species":["orc"],"sex":"male","default":0.39}]},
+    {"id":"hair.backHair","name":"Back hair","group":"body","kind":"slider","min":0,"max":1,"default":0,"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"for":[{"sex":"male","default":0},{"species":["elf"],"sex":"male","default":0},{"species":["dwarf"],"sex":"male","default":0},{"species":["orc"],"sex":"male","default":0}]},
+    {"id":"hair.bodyHairStyle","name":"Chest hair shape","group":"body","kind":"choice","default":"natural","choices":[{"id":"natural","name":"Natural"},{"id":"trail","name":"Trail"},{"id":"patch","name":"Patch"},{"id":"full","name":"Full"}],"only":["human","elf","dwarf","halfling","orc","gnome","fenhorn"],"when":[{"id":"hair.chestHair","above":0}]},
+    {"id":"hair.feetHair","name":"Hair on the feet","group":"body","kind":"slider","min":0,"max":1,"default":0,"only":["halfling"]}
+  ],
+  "lists": {
+    "hairstyles": [
+      {"id":"none","name":"Bald"},
+      {"id":"shaved","name":"Shaved","hair":{"shorn":1,"scalp":0.0012}},
+      {"id":"buzz","name":"Buzz cut","hair":{"dark":5,"scalp":0.0035,"parting":null}},
+      {"id":"crop","name":"Crop","hair":{"dark":3,"scalp":0.004,"parting":null,"pieces":[
+        {"what":"locks","rows":[0.14,0.29,0.44,0.59,0.74,0.9],"count":40,"length":[0.044,0.04],"width":0.021,"lift":[0.004,0.007],"back":-0.9,"down":0.7,"tip":0.15,"mess":0.3,"uneven":0.2},
+        {"what":"locks","from":0,"to":46,"rows":[0.05],"count":15,"length":0.026,"width":0.014,"lift":0.005,"back":-0.8,"down":0.8,"tip":0.15,"mess":0.25,"over":true},
+        {"what":"locks","from":62,"to":180,"rows":[0.03,0.2,0.38],"count":30,"length":[0.026,0.03],"width":0.019,"lift":[0.003,0.006],"down":1,"back":0.5,"tip":0.2,"uneven":0.2,"mess":0.15}]}},
+      {"id":"short","name":"Short","hair":{"dark":3,"scalp":0.004,"parting":-0.034,"pieces":[
+        {"what":"locks","from":0,"to":66,"rows":[0.06,0.24,0.44],"count":15,"length":[0.11,0.12],"width":0.026,"lift":[0.012,0.022],"back":0.6,"up":0.2,"side":0.85,"puff":0.016,"wave":0.008,"waves":8,"tip":0.1,"mess":0.14,"uneven":0.25},
+        {"what":"locks","from":2,"to":40,"rows":[0.03,0.16],"count":8,"length":[0.13,0.17],"width":0.022,"lift":[0.014,0.022],"back":-0.3,"up":0.4,"out":0.25,"side":1.1,"fall":0.85,"puff":0.018,"wave":0.008,"waves":7,"tip":0.08,"mess":0.12,"uneven":0.25,"guard":12,"over":true},
+        {"what":"part","rows":[0.05,0.95],"count":8,"length":[0.09,0.1],"width":0.026,"lift":[0.012,0.016],"part":1.1,"back":0.45,"puff":0.006,"wave":0.005,"waves":8,"tip":0.1,"mess":0.15,"uneven":0.25},
+        {"what":"locks","from":58,"to":180,"rows":[0.34,0.52,0.7,0.88],"count":22,"length":[0.05,0.085],"width":0.023,"lift":[0.006,0.014],"back":0.6,"down":0.8,"side":0.25,"puff":0.004,"wave":0.005,"waves":9,"tip":0.1,"mess":0.18,"uneven":0.25},
+        {"what":"locks","from":62,"to":180,"rows":[0.03,0.2,0.38],"count":34,"length":[0.025,0.04],"width":0.016,"lift":[0.002,0.004],"down":1,"back":0.5,"tip":0.2,"uneven":0.2,"mess":0.15}]}},
+      {"id":"shortMessy","name":"Short and messy","hair":{"dark":3,"scalp":0.005,"parting":null,"pieces":[
+        {"what":"locks","rows":[0.2,0.36,0.52,0.68,0.84],"count":34,"length":[0.06,0.066],"width":0.022,"lift":[0.008,0.016],"back":-0.3,"down":0.5,"out":0.35,"puff":0.008,"tip":0.06,"mess":0.8,"uneven":0.35,"wave":0.004},
+        {"what":"locks","from":0,"to":48,"rows":[0.06,0.2],"count":13,"length":[0.05,0.06],"width":0.017,"lift":[0.008,0.014],"back":-0.6,"down":0.75,"side":0.4,"tip":0.05,"mess":0.5,"uneven":0.3,"over":true},
+        {"what":"locks","from":62,"to":180,"rows":[0.03,0.2,0.38],"count":30,"length":[0.045,0.05],"width":0.019,"lift":[0.003,0.006],"down":1,"back":0.5,"tip":0.2,"uneven":0.2,"mess":0.35}]}},
+      {"id":"sidePart","name":"Side part","hair":{"dark":3,"scalp":0.004,"parting":-0.032,"pieces":[
+        {"what":"locks","from":70,"to":180,"rows":[0.8,0.95],"count":26,"part":0.5,"back":0.9,"down":0.35,"length":0.09,"width":0.022,"lift":[0.01,0.013],"tip":0.18},
+        {"what":"locks","from":0,"to":80,"rows":[0.03,0.2,0.4],"count":20,"length":[0.09,0.09],"width":0.022,"lift":[0.006,0.013],"part":1.2,"back":0.55,"puff":0.007,"tip":0.18,"mess":0.06},
+        {"what":"part","rows":[0.03,0.95],"count":9,"length":[0.12,0.12],"width":0.024,"lift":[0.01,0.013],"part":1.4,"back":0.4,"down":0.4,"puff":0.006,"tip":0.18},
+        {"what":"locks","from":80,"to":180,"rows":[0.3,0.6,0.85],"count":24,"length":[0.06,0.08],"width":0.021,"lift":[0.006,0.01],"back":0.5,"down":1,"tip":0.2,"mess":0.08},
+        {"what":"locks","from":62,"to":180,"rows":[0.03,0.2,0.38],"count":30,"length":[0.038,0.05],"width":0.019,"lift":[0.003,0.006],"down":1,"back":0.5,"tip":0.2,"uneven":0.2,"mess":0.15}]}},
+      {"id":"sweptBack","name":"Swept back","hair":{"dark":3,"scalp":0.004,"parting":null,"pieces":[
+        {"what":"locks","from":0,"to":64,"rows":[0.02,0.2,0.4,0.62],"count":16,"length":[0.14,0.13],"width":0.027,"lift":[0.009,0.019],"back":1,"up":0.2,"side":0.12,"puff":0.014,"wave":0.004,"waves":6,"tip":0.1,"mess":0.08,"uneven":0.2},
+        {"what":"locks","from":64,"to":180,"rows":[0.5,0.68,0.88],"count":22,"length":[0.08,0.11],"width":0.025,"lift":[0.006,0.012],"back":1,"down":0.55,"tip":0.12,"mess":0.09,"uneven":0.2},
+        {"what":"locks","from":62,"to":180,"rows":[0.02,0.18,0.34],"count":36,"length":[0.022,0.04],"width":0.016,"lift":[0.0016,0.0035],"down":0.7,"back":0.9,"tip":0.2,"uneven":0.2,"mess":0.08}]}},
+      {"id":"undercut","name":"Undercut","hair":{"scalp":0.0022,"shorn":0.62,"parting":null,"pieces":[
+        {"what":"locks","from":0,"to":50,"rows":[0.03,0.22,0.42,0.62,0.82],"count":17,"length":[0.12,0.1],"width":0.022,"lift":[0.01,0.017],"back":1,"up":0.25,"side":0.25,"puff":0.01,"tip":0.14,"mess":0.1},
+        {"what":"locks","from":50,"to":180,"rows":[0.6,0.72,0.86,0.96],"count":32,"length":[0.08,0.09],"width":0.022,"lift":[0.01,0.014],"back":0.9,"down":0.7,"tip":0.15,"mess":0.1}]}},
+      {"id":"topKnot","name":"Top knot","hair":{"scalp":0.0022,"shorn":0.5,"parting":null,"pieces":[
+        {"what":"locks","from":50,"to":180,"rows":[0.5,0.62,0.74],"count":34,"gather":[180,0.86],"lift":[0.007,0.012],"width":0.021,"root":0.8,"tip":0.6},
+        {"what":"locks","from":0,"to":50,"rows":[0.03,0.2,0.38],"count":17,"gather":[180,0.86],"lift":[0.006,0.012],"width":0.022,"tip":0.55},
+        {"what":"bun","at":[180,0.88],"radius":0.027,"off":0.012,"count":9,"width":0.021}]}},
+      {"id":"mohawk","name":"Mohawk","hair":{"scalp":0.0014,"shorn":1,"parting":null,"pieces":[
+        {"what":"part","rows":[0,1.95],"count":25,"length":[0.085,0.075],"width":0.03,"lift":0.004,"up":0.6,"out":1.5,"back":0.3,"part":0.05,"tip":0.05,"mess":0.12,"uneven":0.12},
+        {"what":"part","rows":[0.03,1.92],"count":22,"length":[0.07,0.062],"width":0.028,"lift":0.004,"up":0.5,"out":1.3,"back":0.4,"part":0.22,"side":0,"tip":0.05,"mess":0.15}]}},
+      {"id":"crest","name":"Low crest","hair":{"scalp":0.0022,"shorn":0.75,"parting":null,"pieces":[
+        {"what":"part","rows":[0,1.9],"count":62,"length":[0.056,0.036],"width":0.014,"lift":0.005,"up":0.6,"out":1,"back":0.6,"down":0.1,"part":0.1,"tip":0.1,"mess":0.25},
+        {"what":"part","rows":[0.02,1.85],"count":58,"length":[0.052,0.034],"width":0.014,"lift":0.005,"up":0.35,"out":0.75,"back":0.6,"down":0.2,"part":0.75,"tip":0.1,"mess":0.25},
+        {"what":"part","rows":[0.05,1.8],"count":50,"length":[0.044,0.032],"width":0.014,"lift":0.004,"out":0.35,"back":0.6,"down":0.3,"part":1.4,"tip":0.1,"mess":0.25}]}},
+      {"id":"bob","name":"Bob","hair":{"covers":true,"scalp":0.004,"parting":0.02,"pieces":[
+        {"what":"locks","from":56,"to":180,"rows":[0.1,0.45],"count":19,"bottom":1.577,"width":0.046,"lift":[0.0049,0.0098],"part":0.8,"back":0.25,"down":1,"fall":0.7,"tip":0.5,"deep":4,"uneven":0.08},
+        {"what":"locks","from":58,"to":180,"rows":[0.02,0.27,0.54],"count":25,"bottom":1.565,"width":0.024,"lift":[0.007,0.015400000000000002],"part":0.9,"back":0.25,"down":1,"fall":0.4,"tip":0.5,"uneven":0.04,"puff":0.01},
+        {"what":"locks","from":66,"to":180,"rows":[0.78,0.94],"count":26,"bottom":1.565,"width":0.025,"lift":[0.014,0.0189],"part":0.6,"back":0.7,"down":0.6,"fall":0.4,"tip":0.5,"uneven":0.04,"puff":0.01},
+        {"what":"locks","from":84,"to":136,"rows":[0.04,0.2,0.4],"count":13,"bottom":1.575,"width":0.042,"lift":[0.0084,0.014],"part":0.6,"back":0.05,"down":1,"fall":0.8,"tip":0.4,"deep":3,"uneven":0.08},
+        {"what":"locks","from":112,"to":172,"rows":[0.03,0.22,0.42],"count":18,"bottom":1.573,"width":0.044,"lift":[0.007,0.011200000000000002],"part":0.5,"back":0.2,"down":1,"fall":0.8,"tip":0.3,"deep":1,"uneven":0.1},
+        {"what":"part","rows":[0,0.97],"count":13,"bottom":1.565,"width":0.024,"lift":[0.0161,0.0189],"part":1.5,"back":0.1,"down":0.5,"fall":0.4,"tip":0.5,"uneven":0.04,"puff":0.01},
+        {"what":"part","rows":[0,0.3],"count":4,"bottom":1.615,"width":0.019,"lift":[0.0182,0.021],"part":1.4,"back":0.1,"down":0.62,"fall":0.4,"tip":0.5,"uneven":0.04,"guard":37,"puff":0.01,"wave":0.007,"waves":6},
+        {"what":"locks","from":74,"to":180,"rows":[0.5,0.7,0.9],"count":9,"bottom":1.665,"width":0.027,"lift":[0.0168,0.021],"part":0.7,"back":0.45,"down":0.8,"fall":0.4,"tip":0.5,"uneven":0.04,"puff":0.01,"mess":0.3,"wave":0.006},
+        {"what":"part","rows":[0.05,0.5],"count":4,"bottom":1.655,"width":0.011,"lift":[0.021,0.0252],"part":1.3,"back":0,"down":0.7,"fall":0.8,"tip":0.1,"uneven":0.3,"guard":33,"mess":0.15,"wave":0.009,"waves":5},
+        {"what":"locks","from":50,"to":180,"rows":[0.15,0.5,0.85],"count":9,"bottom":1.585,"width":0.026,"lift":[0.0126,0.0168],"part":0.9,"back":0.25,"down":1,"fall":0.4,"tip":0.5,"uneven":0.04,"mess":0.08,"puff":0.01,"loose":true}]}},
+      {"id":"shag","name":"Shag","hair":{"covers":true,"scalp":0.005,"parting":0,"pieces":[
+        {"what":"locks","from":56,"to":180,"rows":[0.1,0.45],"count":22,"bottom":1.557,"width":0.046,"lift":[0.0052499999999999995,0.010499999999999999],"part":0.8,"back":0.25,"down":1,"fall":0.7,"tip":0.5,"deep":4,"uneven":0.08},
+        {"what":"locks","from":58,"to":180,"rows":[0.02,0.27,0.54],"count":29,"bottom":1.545,"width":0.024,"lift":[0.0075,0.0165],"part":0.9,"back":0.25,"down":1,"fall":0.35,"tip":0.16,"uneven":0.35,"puff":0.014,"mess":0.35,"wave":0.005},
+        {"what":"locks","from":66,"to":180,"rows":[0.78,0.94],"count":30,"bottom":1.545,"width":0.025,"lift":[0.015,0.02025],"part":0.6,"back":0.7,"down":0.6,"fall":0.35,"tip":0.16,"uneven":0.35,"puff":0.014,"mess":0.35,"wave":0.005},
+        {"what":"locks","from":84,"to":136,"rows":[0.04,0.2,0.4],"count":13,"bottom":1.555,"width":0.042,"lift":[0.009,0.015],"part":0.6,"back":0.05,"down":1,"fall":0.8,"tip":0.4,"deep":3,"uneven":0.08},
+        {"what":"locks","from":112,"to":172,"rows":[0.03,0.22,0.42],"count":18,"bottom":1.553,"width":0.044,"lift":[0.0075,0.012],"part":0.5,"back":0.2,"down":1,"fall":0.8,"tip":0.3,"deep":1,"uneven":0.1},
+        {"what":"part","rows":[0,0.97],"count":15,"bottom":1.545,"width":0.024,"lift":[0.017249999999999998,0.02025],"part":1.5,"back":0.1,"down":0.5,"fall":0.35,"tip":0.16,"uneven":0.35,"puff":0.014,"mess":0.35,"wave":0.005},
+        {"what":"part","rows":[0,0.3],"count":4,"bottom":1.595,"width":0.019,"lift":[0.0195,0.0225],"part":1.4,"back":0.1,"down":0.62,"fall":0.35,"tip":0.16,"uneven":0.35,"guard":37,"puff":0.014,"mess":0.35,"wave":0.007,"waves":6},
+        {"what":"locks","from":74,"to":180,"rows":[0.5,0.7,0.9],"count":9,"bottom":1.645,"width":0.027,"lift":[0.018,0.0225],"part":0.7,"back":0.45,"down":0.8,"fall":0.35,"tip":0.16,"uneven":0.35,"puff":0.014,"mess":0.3,"wave":0.006},
+        {"what":"part","rows":[0.05,0.5],"count":4,"bottom":1.635,"width":0.011,"lift":[0.0225,0.027],"part":1.3,"back":0,"down":0.7,"fall":0.8,"tip":0.1,"uneven":0.3,"guard":33,"mess":0.15,"wave":0.009,"waves":5},
+        {"what":"locks","from":50,"to":180,"rows":[0.15,0.5,0.85],"count":9,"bottom":1.565,"width":0.026,"lift":[0.0135,0.018],"part":0.9,"back":0.25,"down":1,"fall":0.35,"tip":0.16,"uneven":0.35,"mess":0.35,"puff":0.014,"wave":0.005,"loose":true}]}},
+      {"id":"wavyBob","name":"Wavy bob","hair":{"covers":true,"scalp":0.005,"parting":-0.02,"pieces":[
+        {"what":"locks","from":56,"to":180,"rows":[0.1,0.45],"count":19,"bottom":1.562,"width":0.046,"lift":[0.0052499999999999995,0.010499999999999999],"part":0.8,"back":0.25,"down":1,"fall":0.7,"tip":0.5,"deep":4,"uneven":0.08},
+        {"what":"locks","from":58,"to":180,"rows":[0.02,0.27,0.54],"count":25,"bottom":1.55,"width":0.031,"lift":[0.0075,0.0165],"part":0.9,"back":0.25,"down":1,"fall":0.45,"tip":0.2,"uneven":0.1,"puff":0.012,"wave":0.009,"waves":10},
+        {"what":"locks","from":66,"to":180,"rows":[0.78,0.94],"count":26,"bottom":1.55,"width":0.031,"lift":[0.015,0.02025],"part":0.6,"back":0.7,"down":0.6,"fall":0.45,"tip":0.2,"uneven":0.1,"puff":0.012,"wave":0.009,"waves":10},
+        {"what":"locks","from":84,"to":136,"rows":[0.04,0.2,0.4],"count":13,"bottom":1.56,"width":0.042,"lift":[0.009,0.015],"part":0.6,"back":0.05,"down":1,"fall":0.8,"tip":0.4,"deep":3,"uneven":0.08},
+        {"what":"locks","from":112,"to":172,"rows":[0.03,0.22,0.42],"count":18,"bottom":1.558,"width":0.044,"lift":[0.0075,0.012],"part":0.5,"back":0.2,"down":1,"fall":0.8,"tip":0.3,"deep":1,"uneven":0.1},
+        {"what":"part","rows":[0,0.97],"count":13,"bottom":1.55,"width":0.031,"lift":[0.017249999999999998,0.02025],"part":1.5,"back":0.1,"down":0.5,"fall":0.45,"tip":0.2,"uneven":0.1,"puff":0.012,"wave":0.009,"waves":10},
+        {"what":"part","rows":[0,0.3],"count":4,"bottom":1.6,"width":0.031,"lift":[0.0195,0.0225],"part":1.4,"back":0.1,"down":0.62,"fall":0.45,"tip":0.2,"uneven":0.1,"guard":37,"puff":0.012,"wave":0.009,"waves":6},
+        {"what":"locks","from":74,"to":180,"rows":[0.5,0.7,0.9],"count":9,"bottom":1.6500000000000001,"width":0.031,"lift":[0.018,0.0225],"part":0.7,"back":0.45,"down":0.8,"fall":0.45,"tip":0.2,"uneven":0.1,"puff":0.012,"wave":0.009,"waves":10,"mess":0.3},
+        {"what":"part","rows":[0.05,0.5],"count":4,"bottom":1.6400000000000001,"width":0.011,"lift":[0.0225,0.027],"part":1.3,"back":0,"down":0.7,"fall":0.8,"tip":0.1,"uneven":0.3,"guard":33,"mess":0.15,"wave":0.009,"waves":5},
+        {"what":"locks","from":50,"to":180,"rows":[0.15,0.5,0.85],"count":9,"bottom":1.57,"width":0.031,"lift":[0.0135,0.018],"part":0.9,"back":0.25,"down":1,"fall":0.45,"tip":0.2,"uneven":0.1,"mess":0.08,"puff":0.012,"wave":0.009,"waves":10,"loose":true}]}},
+      {"id":"shoulder","name":"Shoulder length","hair":{"open":true,"scalp":0.004,"parting":0,"pieces":[
+        {"what":"locks","from":56,"to":180,"rows":[0.1,0.45],"count":19,"bottom":1.487,"width":0.046,"lift":[0.004549999999999999,0.009099999999999999],"part":0.8,"back":0.25,"down":1,"fall":0.7,"tip":0.5,"deep":4,"uneven":0.08},
+        {"what":"locks","from":58,"to":180,"rows":[0.02,0.27,0.54],"count":25,"bottom":1.475,"width":0.024,"lift":[0.0065,0.0143],"part":0.9,"back":0.25,"down":1,"fall":0.65,"tip":0.22,"uneven":0.1,"puff":0.006,"wave":0.003},
+        {"what":"locks","from":66,"to":180,"rows":[0.78,0.94],"count":26,"bottom":1.475,"width":0.025,"lift":[0.013,0.01755],"part":0.6,"back":0.7,"down":0.6,"fall":0.8,"tip":0.22,"uneven":0.1,"puff":0.006,"wave":0.003},
+        {"what":"locks","from":84,"to":136,"rows":[0.04,0.2,0.4],"count":13,"bottom":1.485,"width":0.042,"lift":[0.0078,0.013],"part":0.6,"back":0.05,"down":1,"fall":0.8,"tip":0.4,"deep":3,"uneven":0.08},
+        {"what":"locks","from":112,"to":172,"rows":[0.03,0.22,0.42],"count":18,"bottom":1.483,"width":0.044,"lift":[0.0065,0.0104],"part":0.5,"back":0.2,"down":1,"fall":0.8,"tip":0.3,"deep":1,"uneven":0.1},
+        {"what":"part","rows":[0,0.97],"count":13,"bottom":1.475,"width":0.024,"lift":[0.014949999999999998,0.01755],"part":1.5,"back":0.5,"down":0.5,"fall":0.62,"tip":0.2,"uneven":0.12,"puff":0.006,"wave":0.003},
+        {"what":"part","rows":[0,0.3],"count":4,"bottom":1.5250000000000001,"width":0.019,"lift":[0.0169,0.0195],"part":1.4,"back":0.12,"down":0.62,"fall":0.75,"tip":0.1,"uneven":0.2,"guard":37,"puff":0.006,"wave":0.007,"waves":6},
+        {"what":"locks","from":74,"to":180,"rows":[0.5,0.7,0.9],"count":9,"bottom":1.5750000000000002,"width":0.027,"lift":[0.0156,0.0195],"part":0.7,"back":0.45,"down":0.8,"fall":0.7,"tip":0.08,"uneven":0.25,"puff":0.006,"wave":0.006,"mess":0.3},
+        {"what":"part","rows":[0.05,0.5],"count":4,"bottom":1.5650000000000002,"width":0.011,"lift":[0.0195,0.0234],"part":1.3,"back":0,"down":0.7,"fall":0.8,"tip":0.1,"uneven":0.3,"guard":33,"mess":0.15,"wave":0.009,"waves":5},
+        {"what":"locks","from":50,"to":180,"rows":[0.15,0.5,0.85],"count":9,"bottom":1.495,"width":0.026,"lift":[0.0117,0.0156],"part":0.9,"back":0.25,"down":1,"fall":0.65,"tip":0.6,"uneven":0.25,"mess":0.08,"puff":0.006,"wave":0.003,"loose":true}]}},
+      {"id":"long","name":"Long","hair":{"open":true,"scalp":0.004,"parting":0,"pieces":[
+        {"what":"locks","from":56,"to":180,"rows":[0.1,0.45],"count":21,"bottom":1.387,"width":0.046,"lift":[0.004549999999999999,0.009099999999999999],"part":0.8,"back":0.25,"down":1,"fall":0.7,"tip":0.5,"deep":4,"uneven":0.08},
+        {"what":"locks","from":58,"to":180,"rows":[0.02,0.27,0.54],"count":28,"bottom":1.375,"width":0.024,"lift":[0.0065,0.0143],"part":0.9,"back":0.25,"down":1,"fall":0.65,"tip":0.16,"uneven":0.16,"puff":0.004,"wave":0.009,"waves":5.5},
+        {"what":"locks","from":66,"to":180,"rows":[0.78,0.94],"count":29,"bottom":1.375,"width":0.025,"lift":[0.013,0.01755],"part":0.6,"back":0.7,"down":0.6,"fall":0.8,"tip":0.16,"uneven":0.16,"puff":0.004,"wave":0.009,"waves":5.5},
+        {"what":"locks","from":84,"to":136,"rows":[0.04,0.2,0.4],"count":13,"bottom":1.385,"width":0.042,"lift":[0.0078,0.013],"part":0.6,"back":0.05,"down":1,"fall":0.8,"tip":0.4,"deep":3,"uneven":0.08},
+        {"what":"locks","from":112,"to":172,"rows":[0.03,0.22,0.42],"count":18,"bottom":1.383,"width":0.044,"lift":[0.0065,0.0104],"part":0.5,"back":0.2,"down":1,"fall":0.8,"tip":0.3,"deep":1,"uneven":0.1},
+        {"what":"part","rows":[0,0.97],"count":14,"bottom":1.375,"width":0.024,"lift":[0.014949999999999998,0.01755],"part":1.5,"back":0.5,"down":0.5,"fall":0.62,"tip":0.16,"uneven":0.16,"puff":0.004,"wave":0.009,"waves":5.5},
+        {"what":"part","rows":[0,0.3],"count":4,"bottom":1.425,"width":0.019,"lift":[0.0169,0.0195],"part":1.4,"back":0.12,"down":0.62,"fall":0.75,"tip":0.16,"uneven":0.16,"guard":37,"puff":0.004,"wave":0.009,"waves":6},
+        {"what":"locks","from":74,"to":180,"rows":[0.5,0.7,0.9],"count":9,"bottom":1.475,"width":0.027,"lift":[0.0156,0.0195],"part":0.7,"back":0.45,"down":0.8,"fall":0.7,"tip":0.16,"uneven":0.16,"puff":0.004,"wave":0.009,"waves":5.5,"mess":0.3},
+        {"what":"part","rows":[0.05,0.5],"count":4,"bottom":1.465,"width":0.011,"lift":[0.0195,0.0234],"part":1.3,"back":0,"down":0.7,"fall":0.8,"tip":0.1,"uneven":0.3,"guard":33,"mess":0.15,"wave":0.009,"waves":5},
+        {"what":"locks","from":50,"to":180,"rows":[0.15,0.5,0.85],"count":9,"bottom":1.395,"width":0.026,"lift":[0.0117,0.0156],"part":0.9,"back":0.25,"down":1,"fall":0.65,"tip":0.16,"uneven":0.16,"mess":0.08,"puff":0.004,"wave":0.009,"waves":5.5,"loose":true}]}},
+      {"id":"longLayered","name":"Long layers","hair":{"open":true,"scalp":0.005,"parting":0.02,"pieces":[
+        {"what":"locks","from":56,"to":180,"rows":[0.1,0.45],"count":21,"bottom":1.3820000000000001,"width":0.046,"lift":[0.0052499999999999995,0.010499999999999999],"part":0.8,"back":0.25,"down":1,"fall":0.7,"tip":0.5,"deep":4,"uneven":0.08},
+        {"what":"locks","from":58,"to":180,"rows":[0.02,0.27,0.54],"count":28,"bottom":1.37,"width":0.031,"lift":[0.0075,0.0165],"part":0.9,"back":0.25,"down":1,"fall":0.65,"tip":0.2,"uneven":0.28,"puff":0.008,"wave":0.008,"waves":7,"mess":0.1},
+        {"what":"locks","from":66,"to":180,"rows":[0.78,0.94],"count":29,"bottom":1.37,"width":0.031,"lift":[0.015,0.02025],"part":0.6,"back":0.7,"down":0.6,"fall":0.8,"tip":0.2,"uneven":0.28,"puff":0.008,"wave":0.008,"waves":7,"mess":0.1},
+        {"what":"locks","from":84,"to":136,"rows":[0.04,0.2,0.4],"count":13,"bottom":1.3800000000000001,"width":0.042,"lift":[0.009,0.015],"part":0.6,"back":0.05,"down":1,"fall":0.8,"tip":0.4,"deep":3,"uneven":0.08},
+        {"what":"locks","from":112,"to":172,"rows":[0.03,0.22,0.42],"count":18,"bottom":1.3780000000000001,"width":0.044,"lift":[0.0075,0.012],"part":0.5,"back":0.2,"down":1,"fall":0.8,"tip":0.3,"deep":1,"uneven":0.1},
+        {"what":"part","rows":[0,0.97],"count":14,"bottom":1.45,"width":0.031,"lift":[0.017249999999999998,0.02025],"part":1.5,"back":0.15,"down":0.5,"fall":0.62,"tip":0.2,"uneven":0.28,"puff":0.008,"wave":0.008,"waves":7,"mess":0.1},
+        {"what":"part","rows":[0,0.3],"count":4,"bottom":1.45,"width":0.031,"lift":[0.0195,0.0225],"part":1.4,"back":0.15,"down":0.62,"fall":0.75,"tip":0.2,"uneven":0.28,"guard":37,"puff":0.008,"wave":0.008,"waves":6,"mess":0.1},
+        {"what":"locks","from":74,"to":180,"rows":[0.5,0.7,0.9],"count":9,"bottom":1.4700000000000002,"width":0.031,"lift":[0.018,0.0225],"part":0.7,"back":0.45,"down":0.8,"fall":0.7,"tip":0.2,"uneven":0.28,"puff":0.008,"wave":0.008,"waves":7,"mess":0.3},
+        {"what":"part","rows":[0.05,0.5],"count":4,"bottom":1.4600000000000002,"width":0.011,"lift":[0.0225,0.027],"part":1.3,"back":0,"down":0.7,"fall":0.8,"tip":0.1,"uneven":0.3,"guard":33,"mess":0.15,"wave":0.009,"waves":5},
+        {"what":"locks","from":50,"to":180,"rows":[0.15,0.5,0.85],"count":9,"bottom":1.3900000000000001,"width":0.031,"lift":[0.0135,0.018],"part":0.9,"back":0.25,"down":1,"fall":0.65,"tip":0.2,"uneven":0.28,"mess":0.1,"puff":0.008,"wave":0.008,"waves":7,"loose":true}]}},
+      {"id":"longStraight","name":"Very long","hair":{"open":true,"scalp":0.004,"parting":0,"pieces":[
+        {"what":"locks","from":56,"to":180,"rows":[0.1,0.45],"count":21,"bottom":1.182,"width":0.046,"lift":[0.0042,0.0084],"part":0.8,"back":0.25,"down":1,"fall":0.7,"tip":0.5,"deep":4,"uneven":0.08},
+        {"what":"locks","from":58,"to":180,"rows":[0.02,0.27,0.54],"count":28,"bottom":1.17,"width":0.024,"lift":[0.006,0.013200000000000002],"part":0.9,"back":0.35,"down":1,"fall":0.8,"tip":0.12,"uneven":0.04},
+        {"what":"locks","from":66,"to":180,"rows":[0.78,0.94],"count":29,"bottom":1.17,"width":0.025,"lift":[0.012,0.016200000000000003],"part":0.6,"back":0.35,"down":0.6,"fall":0.8,"tip":0.12,"uneven":0.04},
+        {"what":"locks","from":84,"to":136,"rows":[0.04,0.2,0.4],"count":13,"bottom":1.18,"width":0.042,"lift":[0.0072,0.012],"part":0.6,"back":0.05,"down":1,"fall":0.8,"tip":0.4,"deep":3,"uneven":0.08},
+        {"what":"locks","from":112,"to":172,"rows":[0.03,0.22,0.42],"count":18,"bottom":1.178,"width":0.044,"lift":[0.006,0.009600000000000001],"part":0.5,"back":0.2,"down":1,"fall":0.8,"tip":0.3,"deep":1,"uneven":0.1},
+        {"what":"part","rows":[0,0.97],"count":14,"bottom":1.17,"width":0.024,"lift":[0.0138,0.016200000000000003],"part":1.5,"back":0.35,"down":0.5,"fall":0.8,"tip":0.12,"uneven":0.04},
+        {"what":"part","rows":[0,0.3],"count":4,"bottom":1.22,"width":0.019,"lift":[0.015600000000000001,0.018000000000000002],"part":1.4,"back":0.35,"down":0.62,"fall":0.8,"tip":0.12,"uneven":0.04,"guard":37,"wave":0.007,"waves":6},
+        {"what":"locks","from":74,"to":180,"rows":[0.5,0.7,0.9],"count":9,"bottom":1.27,"width":0.027,"lift":[0.0144,0.018000000000000002],"part":0.7,"back":0.35,"down":0.8,"fall":0.8,"tip":0.12,"uneven":0.04,"mess":0.3,"wave":0.006},
+        {"what":"part","rows":[0.05,0.5],"count":4,"bottom":1.26,"width":0.011,"lift":[0.018000000000000002,0.0216],"part":1.3,"back":0,"down":0.7,"fall":0.8,"tip":0.1,"uneven":0.3,"guard":33,"mess":0.15,"wave":0.009,"waves":5},
+        {"what":"locks","from":50,"to":180,"rows":[0.15,0.5,0.85],"count":9,"bottom":1.19,"width":0.026,"lift":[0.0108,0.0144],"part":0.9,"back":0.35,"down":1,"fall":0.8,"tip":0.12,"uneven":0.04,"mess":0.08,"loose":true}]}},
+      {"id":"halfUp","name":"Half up","hair":{"scalp":0.004,"parting":null,"open":true,"pieces":[
+        {"what":"locks","from":108,"to":180,"rows":[0.1,0.34],"count":20,"bottom":1.39,"width":0.042,"lift":[0.004,0.008],"back":0.4,"down":1,"fall":0.8,"tip":0.5,"deep":4},
+        {"what":"locks","from":104,"to":180,"rows":[0.02,0.18,0.36],"count":30,"bottom":1.37,"width":0.028,"lift":[0.005,0.011],"back":0.4,"down":1,"fall":0.8,"tip":0.1,"uneven":0.08},
+        {"what":"locks","from":0,"to":100,"rows":[0.02,0.2,0.4],"count":24,"gather":[180,0.55],"lift":[0.007,0.013],"width":0.022,"tip":0.6},
+        {"what":"locks","from":100,"to":180,"rows":[0.62,0.8],"count":16,"gather":[180,0.55],"lift":[0.011,0.012],"width":0.022,"tip":0.6},
+        {"what":"tail","at":[180,0.52],"off":0.006,"radius":0.018,"taper":0.3,"count":10,"length":0.34,"width":0.022,"away":[0.25,-0.2],"tip":0.1,"sways":false}]}},
+      {"id":"ponytail","name":"Ponytail","hair":{"scalp":0.004,"parting":null,"pieces":[
+        {"what":"locks","rows":[0,0.2,0.44,0.74],"count":34,"gather":[180,0.35],"lift":[0.004,0.01],"width":[0.02,0.022],"root":0.75,"tip":0.55},
+        {"what":"tail","at":[180,0.35],"off":0.008,"radius":0.026,"taper":0.45,"count":18,"length":0.36,"width":0.026,"away":[0.9,0.15],"tip":0.06,"uneven":0.15,"wave":0.004}]}},
+      {"id":"highPonytail","name":"High ponytail","hair":{"scalp":0.004,"parting":null,"pieces":[
+        {"what":"locks","rows":[0,0.2,0.44,0.74],"count":34,"gather":[180,0.86],"lift":[0.004,0.01],"width":[0.02,0.022],"root":0.75,"tip":0.55},
+        {"what":"tail","at":[180,0.86],"off":0.012,"radius":0.028,"taper":0.4,"count":20,"length":0.42,"width":0.026,"away":[0.9,0.55],"tip":0.06,"uneven":0.15,"wave":0.004},
+        {"what":"braid","twin":true,"at":[70,0.02],"off":0.004,"radius":0.0095,"taper":0.35,"length":0.34,"slides":1,"away":[0.35,-0.3],"rings":true}]}},
+      {"id":"sideTail","name":"Side ponytail","hair":{"scalp":0.004,"parting":-0.03,"pieces":[
+        {"what":"locks","rows":[0,0.2,0.44,0.74],"count":34,"gather":[118,0.02],"lift":[0.004,0.01],"width":[0.02,0.022],"root":0.75,"tip":0.55},
+        {"what":"tail","at":[118,0],"off":0.008,"radius":0.025,"taper":0.45,"count":17,"length":0.34,"width":0.026,"away":[0.6,-0.1],"tip":0.06,"uneven":0.15,"wave":0.006}]}},
+      {"id":"bun","name":"Bun","hair":{"scalp":0.004,"parting":null,"pieces":[
+        {"what":"locks","rows":[0,0.2,0.44,0.74],"count":34,"gather":[180,0.5],"lift":[0.004,0.01],"width":[0.02,0.022],"root":0.75,"tip":0.55,"fall":0.25},
+        {"what":"bun","at":[180,0.5],"radius":0.036,"off":0.004,"count":12,"width":0.024}]}},
+      {"id":"twinBuns","name":"Twin buns","hair":{"scalp":0.004,"parting":0,"pieces":[
+        {"what":"locks","rows":[0.02,0.22,0.46,0.72],"count":34,"gather":[98,0.72],"twin":true,"lift":[0.004,0.009],"width":0.021,"tip":0.55},
+        {"what":"bun","twin":true,"at":[98,0.74],"radius":0.03,"off":0.004,"count":10,"width":0.022}]}},
+      {"id":"braid","name":"Single braid","hair":{"scalp":0.004,"parting":null,"pieces":[
+        {"what":"locks","rows":[0,0.2,0.44,0.74],"count":34,"gather":[180,0.22],"lift":[0.004,0.01],"width":[0.02,0.022],"root":0.75,"tip":0.55,"fall":0.2},
+        {"what":"braid","at":[180,0.2],"off":0.01,"radius":0.021,"taper":0.45,"length":0.42,"away":[0.6,-0.2],"rings":true}]}},
+      {"id":"braids","name":"Two braids","hair":{"scalp":0.004,"parting":0,"pieces":[
+        {"what":"locks","rows":[0,0.14,0.28,0.44,0.6,0.78],"count":36,"gather":[102,0],"twin":true,"lift":[0.004,0.01],"width":0.021,"tip":0.55},
+        {"what":"braid","twin":true,"at":[102,-0.05],"off":0.008,"radius":0.02,"taper":0.4,"length":0.36,"slides":1,"away":[0.5,-0.3],"rings":true}]}},
+      {"id":"layeredBraids","name":"Layers with braids","hair":{"open":true,"scalp":0.005,"parting":-0.03,"pieces":[
+        {"what":"locks","from":56,"to":180,"rows":[0.1,0.45],"count":19,"bottom":1.512,"width":0.046,"lift":[0.0049,0.0098],"part":0.8,"back":0.25,"down":1,"fall":0.7,"tip":0.5,"deep":4,"uneven":0.08},
+        {"what":"locks","from":58,"to":180,"rows":[0.02,0.27,0.54],"count":25,"bottom":1.5,"width":0.024,"lift":[0.007,0.015400000000000002],"part":0.9,"back":0.25,"down":1,"fall":0.65,"tip":0.1,"uneven":0.3,"puff":0.013,"wave":0.008,"waves":6},
+        {"what":"locks","from":66,"to":180,"rows":[0.78,0.94],"count":26,"bottom":1.5,"width":0.025,"lift":[0.014,0.0189],"part":0.6,"back":0.7,"down":0.6,"fall":0.8,"tip":0.1,"uneven":0.3,"puff":0.013,"wave":0.008,"waves":6},
+        {"what":"locks","from":84,"to":136,"rows":[0.04,0.2,0.4],"count":13,"bottom":1.51,"width":0.042,"lift":[0.0084,0.014],"part":0.6,"back":0.05,"down":1,"fall":0.8,"tip":0.4,"deep":3,"uneven":0.08},
+        {"what":"locks","from":112,"to":172,"rows":[0.03,0.22,0.42],"count":18,"bottom":1.508,"width":0.044,"lift":[0.007,0.011200000000000002],"part":0.5,"back":0.2,"down":1,"fall":0.8,"tip":0.3,"deep":1,"uneven":0.1},
+        {"what":"part","rows":[0,0.97],"count":13,"bottom":1.5,"width":0.024,"lift":[0.0161,0.0189],"part":1.5,"back":0.5,"down":0.5,"fall":0.62,"tip":0.1,"uneven":0.3,"puff":0.013,"wave":0.008,"waves":6},
+        {"what":"part","rows":[0,0.3],"count":4,"bottom":1.55,"width":0.019,"lift":[0.0182,0.021],"part":1.4,"back":0.12,"down":0.62,"fall":0.75,"tip":0.1,"uneven":0.3,"guard":37,"puff":0.013,"wave":0.008,"waves":6},
+        {"what":"locks","from":74,"to":180,"rows":[0.5,0.7,0.9],"count":9,"bottom":1.6,"width":0.027,"lift":[0.0168,0.021],"part":0.7,"back":0.45,"down":0.8,"fall":0.7,"tip":0.1,"uneven":0.3,"puff":0.013,"wave":0.008,"waves":6,"mess":0.3},
+        {"what":"part","rows":[0.05,0.5],"count":4,"bottom":1.59,"width":0.011,"lift":[0.021,0.0252],"part":1.3,"back":0,"down":0.7,"fall":0.8,"tip":0.1,"uneven":0.3,"guard":33,"mess":0.15,"wave":0.009,"waves":5},
+        {"what":"locks","from":50,"to":180,"rows":[0.15,0.5,0.85],"count":9,"bottom":1.52,"width":0.026,"lift":[0.0126,0.0168],"part":0.9,"back":0.25,"down":1,"fall":0.65,"tip":0.1,"uneven":0.3,"mess":0.08,"puff":0.013,"wave":0.008,"waves":6,"loose":true},
+        {"what":"part","rows":[0,0.5],"count":6,"length":[0.13,0.17],"width":0.023,"lift":[0.016,0.02],"part":1.3,"back":-0.15,"down":0.55,"fall":0.4,"puff":0.01,"tip":0.06,"uneven":0.25,"guard":30},
+        {"what":"braid","twin":true,"at":[98,-0.2],"off":0.006,"radius":0.0205,"taper":0.4,"length":0.3,"slides":1,"away":[0.35,-0.5]}]}},
+      {"id":"looseBraids","name":"Loose with braids","hair":{"open":true,"scalp":0.005,"parting":null,"pieces":[
+        {"what":"locks","from":56,"to":180,"rows":[0.1,0.45],"count":19,"bottom":1.397,"width":0.046,"lift":[0.0052499999999999995,0.010499999999999999],"part":0.8,"back":0.25,"down":1,"fall":0.7,"tip":0.5,"deep":4,"uneven":0.08},
+        {"what":"locks","from":58,"to":180,"rows":[0.02,0.27,0.54],"count":25,"bottom":1.385,"width":0.027,"lift":[0.0075,0.0165],"part":0.9,"back":0.25,"down":1,"fall":0.65,"tip":0.16,"uneven":0.14,"puff":0.012,"wave":0.006,"waves":5},
+        {"what":"locks","from":66,"to":180,"rows":[0.78,0.94],"count":26,"bottom":1.385,"width":0.027,"lift":[0.015,0.02025],"part":0.6,"back":0.7,"down":0.6,"fall":0.8,"tip":0.16,"uneven":0.14,"puff":0.012,"wave":0.006,"waves":5},
+        {"what":"locks","from":84,"to":136,"rows":[0.04,0.2,0.4],"count":13,"bottom":1.395,"width":0.042,"lift":[0.009,0.015],"part":0.6,"back":0.05,"down":1,"fall":0.8,"tip":0.4,"deep":3,"uneven":0.08},
+        {"what":"locks","from":112,"to":172,"rows":[0.03,0.22,0.42],"count":18,"bottom":1.393,"width":0.044,"lift":[0.0075,0.012],"part":0.5,"back":0.2,"down":1,"fall":0.8,"tip":0.3,"deep":1,"uneven":0.1},
+        {"what":"part","rows":[0,0.97],"count":13,"bottom":1.385,"width":0.027,"lift":[0.017249999999999998,0.02025],"part":1.1,"back":0.95,"down":0.5,"fall":0.62,"tip":0.16,"uneven":0.14,"puff":0.018,"wave":0.006,"waves":5},
+        {"what":"part","rows":[0,0.3],"count":4,"bottom":1.435,"width":0.027,"lift":[0.0195,0.0225],"part":1.1,"back":0.95,"down":0.62,"fall":0.75,"tip":0.16,"uneven":0.14,"guard":37,"puff":0.018,"wave":0.007,"waves":6},
+        {"what":"locks","from":74,"to":180,"rows":[0.5,0.7,0.9],"count":9,"bottom":1.485,"width":0.027,"lift":[0.018,0.0225],"part":0.7,"back":0.45,"down":0.8,"fall":0.7,"tip":0.16,"uneven":0.14,"puff":0.012,"wave":0.006,"waves":5,"mess":0.3},
+        {"what":"part","rows":[0.05,0.5],"count":4,"bottom":1.475,"width":0.011,"lift":[0.0225,0.027],"part":1.3,"back":0,"down":0.7,"fall":0.8,"tip":0.1,"uneven":0.3,"guard":33,"mess":0.15,"wave":0.009,"waves":5},
+        {"what":"locks","from":50,"to":180,"rows":[0.15,0.5,0.85],"count":9,"bottom":1.405,"width":0.027,"lift":[0.0135,0.018],"part":0.9,"back":0.25,"down":1,"fall":0.65,"tip":0.16,"uneven":0.14,"mess":0.08,"puff":0.012,"wave":0.006,"waves":5,"loose":true},
+        {"what":"braid","twin":true,"at":[66,0.12],"off":0.006,"radius":0.0115,"taper":0.35,"length":0.36,"slides":1,"away":[0.4,-0.35],"rings":true}]}},
+      {"id":"crownBraid","name":"Crown braid","hair":{"scalp":0.004,"parting":0,"pieces":[
+        {"what":"locks","rows":[0,0.18],"count":36,"gather":[180,0.97],"reach":0.55,"width":0.021,"lift":[0.004,0.009],"tip":0.5},
+        {"what":"locks","rows":[0.62,0.85],"count":26,"length":0.06,"width":0.021,"lift":0.006,"part":0.8,"down":1,"tip":0.4},
+        {"what":"ring","rows":[0.52,0.46],"lift":0.006,"radius":0.017}]}},
+      {"id":"sideBraid","name":"Side braid","hair":{"scalp":0.004,"parting":-0.03,"pieces":[
+        {"what":"locks","rows":[0,0.2,0.44,0.74],"count":34,"gather":[96,-0.12],"lift":[0.006,0.014],"width":[0.02,0.022],"root":0.75,"tip":0.55,"fall":0.3},
+        {"what":"braid","at":[96,-0.14],"off":0.004,"radius":0.026,"taper":0.4,"length":0.44,"slides":1,"away":[0.4,-0.5],"rings":true}]}},
+      {"id":"warriorBraids","name":"Warrior braids","hair":{"scalp":0.0022,"shorn":0,"parting":null,"open":true,"pieces":[
+        {"what":"rows","from":0,"to":46,"count":6,"radius":0.0084,"length":0.14,"taper":0.4,"rings":true},
+        {"what":"braid","twin":true,"at":[66,0.05],"off":0.003,"radius":0.01,"taper":0.35,"length":0.38,"slides":1,"away":[0.35,-0.3],"rings":true},
+        {"what":"braid","twin":true,"at":[84,0.16],"off":0.004,"radius":0.0085,"taper":0.35,"length":0.27,"slides":1,"away":[0.45,-0.3],"rings":true},
+        {"what":"locks","from":84,"to":180,"rows":[0.04,0.3,0.55],"count":19,"bottom":1.36,"width":0.026,"lift":[0.006,0.012],"back":0.5,"down":1,"fall":0.7,"tip":0.14,"uneven":0.14,"wave":0.004},
+        {"what":"locks","from":112,"to":180,"rows":[0.1,0.4,0.75],"count":12,"bottom":1.38,"width":0.036,"lift":[0.004,0.009],"back":0.5,"down":1,"fall":0.7,"tip":0.3,"deep":2}]}},
+      {"id":"locs","name":"Locs","hair":{"scalp":0.0025,"parting":0.01,"open":true,"pieces":[
+        {"what":"locks","from":60,"to":180,"rows":[0.03,0.3,0.6,0.86],"count":21,"bottom":1.43,"mess":0.1,"width":0.0175,"lift":[0.008,0.017],"part":0.9,"back":0.35,"down":1,"fall":0.8,"root":0.9,"tip":0.6,"rope":true,"uneven":0.12},
+        {"what":"part","rows":[0,0.95],"count":11,"bottom":1.45,"mess":0.1,"width":0.0175,"lift":[0.014,0.02],"part":1.6,"back":0.35,"down":0.9,"fall":0.75,"tip":0.6,"rope":true,"uneven":0.12}]}},
+      {"id":"cornrows","name":"Cornrows","hair":{"scalp":0.0014,"parting":null,"cover":0,"pieces":[
+        {"what":"rows","from":0,"to":58,"count":11,"radius":0.0066,"length":0.12,"taper":0.45,"rings":true}]}},
+      {"id":"afro","name":"Afro","hair":{"scalp":0.004,"parting":null,"pieces":[
+        {"what":"shell","lift":[0.034,0.056],"deep":2},
+        {"what":"locks","rows":[0.03,0.18,0.34,0.5,0.66,0.84],"count":46,"length":0.06,"width":0.02,"lift":[0.036,0.057],"out":0.5,"down":0.6,"back":0.2,"mess":0.9,"curl":0.009,"turns":20,"root":0.9,"tip":0.5,"uneven":0.3,"over":true}]}},
+      {"id":"curls","name":"Curls","hair":{"scalp":0.005,"parting":null,"pieces":[
+        {"what":"shell","lift":[0.01,0.02],"deep":4},
+        {"what":"locks","rows":[0.03,0.18,0.34,0.5,0.66,0.84],"count":40,"length":[0.075,0.09],"width":0.019,"lift":[0.01,0.022],"out":0.35,"down":0.8,"part":0.4,"curl":0.011,"turns":17,"root":0.9,"tip":0.35,"mess":0.45,"uneven":0.3,"over":true}]}},
+      {"id":"ringlets","name":"Ringlets","hair":{"scalp":0.005,"parting":0,"open":true,"pieces":[
+        {"what":"locks","from":58,"to":180,"rows":[0.03,0.35,0.65],"count":16,"bottom":1.47,"width":0.019,"lift":[0.008,0.018],"part":0.9,"back":0.25,"down":1,"fall":0.8,"curl":0.012,"turns":20,"tip":0.45,"uneven":0.12},
+        {"what":"part","rows":[0,0.95],"count":9,"bottom":1.48,"width":0.019,"lift":[0.012,0.02],"part":1.6,"back":0.15,"down":0.9,"fall":0.75,"curl":0.012,"turns":20,"tip":0.45},
+        {"what":"shell","lift":[0.006,0.012],"deep":5},
+        {"what":"locks","from":70,"to":180,"rows":[0.8,0.94],"count":16,"bottom":1.47,"width":0.019,"lift":[0.016,0.02],"part":0.6,"back":0.7,"down":0.6,"fall":0.8,"curl":0.012,"turns":20,"tip":0.45,"uneven":0.12},
+        {"what":"locks","from":60,"to":180,"rows":[0.12,0.5],"count":16,"bottom":1.5,"width":0.04,"lift":[0.004,0.008],"part":0.8,"back":0.25,"down":1,"fall":0.7,"tip":0.5,"deep":5}]}},
+      {"id":"wild","name":"Wild","hair":{"scalp":0.006,"parting":null,"pieces":[
+        {"what":"locks","rows":[0.04,0.2,0.36,0.52,0.68,0.84],"count":27,"length":[0.1,0.13],"width":0.028,"lift":[0.01,0.024],"out":0.55,"back":0.8,"down":0.35,"puff":0.02,"fall":0.3,"tip":0.03,"mess":0.38,"uneven":0.4,"wave":0.006,"waves":7},
+        {"what":"locks","from":40,"to":180,"rows":[0.05,0.35,0.65],"count":22,"length":[0.1,0.13],"width":0.03,"lift":[0.006,0.016],"back":0.7,"down":0.8,"puff":0.012,"tip":0.05,"mess":0.25,"wave":0.005,"waves":7}]}},
+      {"id":"spiky","name":"Spiky","hair":{"scalp":0.006,"parting":null,"pieces":[
+        {"what":"locks","from":120,"to":180,"rows":[0.5,0.68,0.86],"count":8,"length":[0.1,0.12],"width":0.052,"lift":[0.008,0.014],"out":1.1,"up":0.15,"back":0,"down":0.2,"fall":0.2,"root":0.9,"tip":0.02,"mess":0.25,"uneven":0.25,"spike":1},
+        {"what":"locks","from":62,"to":180,"rows":[0.05,0.22],"count":21,"length":[0.075,0.1],"width":0.038,"lift":[0.006,0.01],"out":0.95,"back":0.8,"down":0.5,"fall":0.2,"root":0.8,"tip":0.03,"mess":0.15,"uneven":0.25,"spike":0.8},
+        {"what":"locks","from":40,"to":180,"rows":[0.38,0.58],"count":19,"length":[0.11,0.13],"width":[0.05,0.056],"lift":[0.01,0.014],"out":1,"up":0.35,"back":0.9,"fall":0.3,"root":0.8,"tip":0.02,"mess":0.18,"uneven":0.25,"spike":1},
+        {"what":"locks","from":0,"to":180,"rows":[0.7,0.93],"count":13,"length":[0.15,0.14],"width":[0.054,0.05],"lift":[0.014,0.018],"out":0.9,"up":0.3,"back":0.9,"fall":0.2,"root":0.8,"tip":0.02,"mess":0.2,"uneven":0.25,"spike":1},
+        {"what":"locks","from":0,"to":52,"rows":[0.12,0.34],"count":9,"length":[0.12,0.16],"width":[0.036,0.048],"lift":[0.01,0.018],"back":-0.45,"up":0.35,"out":0.75,"side":0.5,"fall":0.8,"down":0.2,"root":0.8,"tip":0.02,"mess":0.2,"uneven":0.25,"spike":0.9,"guard":0,"over":true}]}},
+      {"id":"monk","name":"Tonsure","hair":{"scalp":0.004,"parting":null,"bare":0.45,"pieces":[
+        {"what":"locks","from":0,"to":180,"rows":[0.09,0.18,0.3,0.42],"count":38,"length":[0.03,0.05],"width":0.018,"lift":[0.005,0.012],"down":1,"puff":0.004,"tip":0.35,"uneven":0.1,"over":true}]}}
+    ],
+    "bangs": [
+      {"id":"none","name":"None"},
+      {"id":"straight","name":"Straight","hair":{"clears":0.42,"pieces":[
+        {"what":"locks","from":0,"to":50,"rows":[0.2,0.42,0.6],"count":17,"bottom":1.712,"width":0.029,"lift":[0.01,0.019],"back":-0.8,"down":1,"part":0.2,"tip":0.14,"uneven":0.3,"over":true}]}},
+      {"id":"side","name":"Swept to the side","hair":{"clears":0.42,"pieces":[
+        {"what":"locks","from":0,"to":50,"rows":[0.14,0.34,0.54],"count":16,"length":[0.085,0.13],"width":0.028,"lift":[0.01,0.019],"back":-0.62,"down":0.8,"side":0.62,"tip":0.12,"uneven":0.1,"over":true}]}},
+      {"id":"curtain","name":"Curtain","hair":{"clears":0.3,"pieces":[
+        {"what":"part","rows":[0,0.42],"count":8,"length":[0.11,0.145],"width":0.024,"lift":[0.014,0.02],"part":1.2,"back":-0.45,"down":0.9,"puff":0.01,"tip":0.08,"uneven":0.12,"over":true}]}},
+      {"id":"wispy","name":"Wispy","hair":{"clears":0.16,"pieces":[
+        {"what":"locks","from":0,"to":44,"rows":[0.1,0.22],"count":11,"bottom":1.7,"width":0.013,"lift":[0.01,0.014],"back":-0.7,"down":1,"mess":0.3,"part":0.15,"tip":0.05,"uneven":0.4,"over":true}]}},
+      {"id":"choppy","name":"Choppy","hair":{"clears":0.42,"pieces":[
+        {"what":"locks","from":0,"to":50,"rows":[0.18,0.38,0.58],"count":15,"bottom":1.722,"width":0.028,"lift":[0.01,0.02],"back":-0.75,"down":1,"mess":0.5,"tip":0.02,"uneven":0.75,"over":true}]}},
+      {"id":"long","name":"Over one eye","hair":{"clears":0.42,"pieces":[
+        {"what":"locks","from":0,"to":46,"rows":[0.12,0.3,0.5],"count":14,"length":[0.12,0.175],"width":0.025,"lift":[0.011,0.019],"back":-0.5,"down":0.95,"side":0.55,"tip":0.06,"uneven":0.12,"over":true}]}}
+    ],
+    "beards": [
+      {"id":"none","name":"None"},
+      {"id":"stubble","name":"Stubble","hair":{"pieces":[
+        {"what":"patch","from":0,"to":78,"rows":[0,1],"lift":[0.0028,0.0028],"shorn":true}]}},
+      {"id":"short","name":"Short","hair":{"pieces":[
+        {"what":"patch","from":0,"to":78,"rows":[0,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":76,"rows":[0.02,0.2,0.38,0.56,0.74,0.92],"count":35,"length":[0.026,0.034],"width":[0.015,0.0145],"lift":[0.0008,0.0022],"down":1,"root":0.5,"tip":0.1,"uneven":0.12,"mess":0.08},
+        {"what":"beard","from":0,"to":77,"rows":[0,0.06],"count":44,"length":[0.014,0.022],"width":0.013,"lift":[0.001,0.002],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.35,"loose":true},
+        {"what":"beard","from":0,"to":77,"rows":[0.02,0.5],"count":22,"length":[0.022,0.02],"width":0.014,"lift":[0.003,0.004],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.3,"loose":true}]}},
+      {"id":"full","name":"Full","hair":{"pieces":[
+        {"what":"patch","from":0,"to":78,"rows":[0,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":76,"rows":[0.05,0.3,0.55,0.8,1],"count":18,"length":[0.068,0.034],"width":[0.018,0.016],"lift":[0.002,0.006],"down":1,"root":0.45,"tip":0.12,"uneven":0.25,"mess":0.14,"narrow":0.15},
+        {"what":"beard","from":0,"to":77,"rows":[0,0.06],"count":44,"length":[0.014,0.022],"width":0.013,"lift":[0.001,0.002],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.35,"loose":true},
+        {"what":"beard","from":0,"to":77,"rows":[0.02,0.5],"count":22,"length":[0.045,0.032],"width":0.014,"lift":[0.005,0.008],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.3,"loose":true}]}},
+      {"id":"long","name":"Long","hair":{"pieces":[
+        {"what":"patch","from":0,"to":78,"rows":[0,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":76,"rows":[0.05,0.3,0.55,0.8,1],"count":20,"length":[0.17,0.04],"width":[0.023,0.018],"lift":[0.002,0.006],"down":1,"root":0.45,"tip":0.06,"uneven":0.25,"mess":0.14,"narrow":0.35,"wave":0.004},
+        {"what":"beard","from":0,"to":77,"rows":[0,0.06],"count":44,"length":[0.014,0.022],"width":0.013,"lift":[0.001,0.002],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.35,"loose":true},
+        {"what":"beard","from":0,"to":77,"rows":[0.02,0.5],"count":22,"length":[0.045,0.032],"width":0.014,"lift":[0.005,0.008],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.3,"loose":true}]}},
+      {"id":"forked","name":"Forked","hair":{"pieces":[
+        {"what":"patch","from":0,"to":78,"rows":[0,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":76,"rows":[0.05,0.3,0.55,0.8,1],"count":22,"length":[0.13,0.04],"width":[0.021,0.017],"lift":[0.002,0.006],"down":1,"root":0.45,"tip":0.05,"uneven":0.25,"mess":0.14,"fork":0.046},
+        {"what":"beard","from":0,"to":77,"rows":[0,0.06],"count":44,"length":[0.014,0.022],"width":0.013,"lift":[0.001,0.002],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.35,"loose":true},
+        {"what":"beard","from":0,"to":77,"rows":[0.02,0.5],"count":22,"length":[0.045,0.032],"width":0.014,"lift":[0.005,0.008],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.3,"loose":true}]}},
+      {"id":"pointed","name":"Pointed","hair":{"pieces":[
+        {"what":"patch","from":0,"to":78,"rows":[0,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":76,"rows":[0.05,0.3,0.55,0.8,1],"count":20,"length":[0.105,0.022],"width":[0.019,0.015],"lift":[0.002,0.006],"down":1,"root":0.45,"tip":0.05,"uneven":0.12,"mess":0.14,"narrow":0.92},
+        {"what":"beard","from":0,"to":77,"rows":[0,0.06],"count":44,"length":[0.014,0.022],"width":0.013,"lift":[0.001,0.002],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.35,"loose":true},
+        {"what":"beard","from":0,"to":77,"rows":[0.02,0.5],"count":22,"length":[0.045,0.032],"width":0.014,"lift":[0.005,0.008],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.3,"loose":true}]}},
+      {"id":"chinStrap","name":"Chin strap","hair":{"pieces":[
+        {"what":"patch","from":0,"to":78,"rows":[0.55,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":76,"rows":[0.55,0.68,0.82,0.96],"count":34,"length":[0.03,0.03],"width":0.02,"lift":[0.0015,0.0025],"down":1,"root":0.7,"tip":0.35,"uneven":0.12,"mess":0.14}]}},
+      {"id":"muttonChops","name":"Mutton chops","hair":{"pieces":[
+        {"what":"patch","from":34,"to":78,"rows":[0,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":34,"to":77,"rows":[0,0.25,0.5,0.75,1],"count":18,"length":[0.034,0.038],"width":[0.018,0.016],"lift":[0.002,0.006],"down":1,"root":0.45,"tip":0.08,"uneven":0.25,"mess":0.14,"out":0.5},
+        {"what":"beard","from":34,"to":77,"rows":[0,0.06],"count":44,"length":[0.014,0.022],"width":0.013,"lift":[0.001,0.002],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.35,"loose":true},
+        {"what":"beard","from":34,"to":77,"rows":[0.02,0.5],"count":22,"length":[0.045,0.032],"width":0.014,"lift":[0.005,0.008],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.3,"loose":true}]}},
+      {"id":"braided","name":"Braided","only":["dwarf","orc","human"],"hair":{"pieces":[
+        {"what":"patch","from":0,"to":78,"rows":[0,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":76,"rows":[0.05,0.3,0.55,0.8,1],"count":18,"length":[0.07,0.036],"width":[0.018,0.016],"lift":[0.002,0.006],"down":1,"root":0.45,"tip":0.12,"uneven":0.25,"mess":0.14,"narrow":0.5},
+        {"what":"braid","chin":true,"at":[0,0.75],"radius":0.021,"taper":0.4,"length":0.21,"away":[0.35,0.35],"off":0.012,"rings":true},
+        {"what":"beard","from":0,"to":77,"rows":[0,0.06],"count":44,"length":[0.014,0.022],"width":0.013,"lift":[0.001,0.002],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.35,"loose":true},
+        {"what":"beard","from":0,"to":77,"rows":[0.02,0.5],"count":22,"length":[0.045,0.032],"width":0.014,"lift":[0.005,0.008],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.3,"loose":true}]}},
+      {"id":"twinBraids","name":"Two braids","only":["dwarf","orc","human"],"hair":{"pieces":[
+        {"what":"patch","from":0,"to":78,"rows":[0,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":76,"rows":[0.05,0.3,0.55,0.8,1],"count":18,"length":[0.06,0.036],"width":[0.018,0.016],"lift":[0.002,0.006],"down":1,"root":0.45,"tip":0.12,"uneven":0.25,"mess":0.14,"fork":0.026},
+        {"what":"braid","chin":true,"twin":true,"at":[15,0.75],"radius":0.0165,"taper":0.4,"length":0.2,"away":[0.4,0.35],"off":0.012,"rings":true},
+        {"what":"beard","from":0,"to":77,"rows":[0,0.06],"count":44,"length":[0.014,0.022],"width":0.013,"lift":[0.001,0.002],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.35,"loose":true},
+        {"what":"beard","from":0,"to":77,"rows":[0.02,0.5],"count":22,"length":[0.045,0.032],"width":0.014,"lift":[0.005,0.008],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.3,"loose":true}]}},
+      {"id":"ringed","name":"Ringed","only":["dwarf","orc","human"],"hair":{"pieces":[
+        {"what":"patch","from":0,"to":78,"rows":[0,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":76,"rows":[0.05,0.3,0.55,0.8,1],"count":18,"length":[0.055,0.036],"width":[0.018,0.016],"lift":[0.002,0.006],"down":1,"root":0.45,"tip":0.12,"uneven":0.25,"mess":0.14},
+        {"what":"tail","chin":true,"at":[0,0.8],"radius":0.018,"taper":0.5,"length":0.19,"count":15,"width":0.024,"away":[0.35,0.35],"off":0.018,"rings":true,"tip":0.08},
+        {"what":"tail","chin":true,"twin":true,"at":[24,0.6],"radius":0.012,"taper":0.5,"length":0.13,"count":11,"width":0.018,"away":[0.45,0.3],"off":0.014,"rings":true,"tip":0.08},
+        {"what":"beard","from":0,"to":77,"rows":[0,0.06],"count":44,"length":[0.014,0.022],"width":0.013,"lift":[0.001,0.002],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.35,"loose":true},
+        {"what":"beard","from":0,"to":77,"rows":[0.02,0.5],"count":22,"length":[0.045,0.032],"width":0.014,"lift":[0.005,0.008],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.3,"loose":true}]}},
+      {"id":"royal","name":"Royal","only":["dwarf","orc","human"],"hair":{"pieces":[
+        {"what":"patch","from":0,"to":78,"rows":[0,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":76,"rows":[0.05,0.35,0.7,1],"count":15,"length":[0.24,0.1],"width":[0.03,0.025],"lift":[0.002,0.006],"down":1,"root":0.45,"tip":0.1,"uneven":0.25,"mess":0.14,"narrow":-0.15,"wave":0.009,"waves":13,"out":0.2},
+        {"what":"braid","chin":true,"twin":true,"at":[30,0.3],"radius":0.011,"taper":0.35,"length":0.19,"away":[0.9,0.4],"off":0.012,"rings":true},
+        {"what":"beard","from":0,"to":77,"rows":[0,0.06],"count":44,"length":[0.014,0.022],"width":0.013,"lift":[0.001,0.002],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.35,"loose":true},
+        {"what":"beard","from":0,"to":77,"rows":[0.02,0.5],"count":22,"length":[0.045,0.032],"width":0.014,"lift":[0.005,0.008],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.3,"loose":true}]}},
+      {"id":"wizard","name":"Down to the belt","only":["dwarf","gnome","human"],"hair":{"pieces":[
+        {"what":"patch","from":0,"to":78,"rows":[0,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":76,"rows":[0.05,0.3,0.55,0.8,1],"count":20,"length":[0.44,0.06],"width":[0.027,0.018],"lift":[0.002,0.006],"down":1,"root":0.45,"tip":0.05,"uneven":0.25,"mess":0.14,"narrow":0.55,"wave":0.007,"waves":7},
+        {"what":"beard","from":0,"to":77,"rows":[0,0.06],"count":44,"length":[0.014,0.022],"width":0.013,"lift":[0.001,0.002],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.35,"loose":true},
+        {"what":"beard","from":0,"to":77,"rows":[0.02,0.5],"count":22,"length":[0.045,0.032],"width":0.014,"lift":[0.005,0.008],"down":1,"root":1,"tip":0.8,"uneven":0.4,"mess":0.3,"loose":true}]}}
+    ],
+    "mustaches": [
+      {"id":"none","name":"None"},
+      {"id":"thin","name":"Thin","hair":{"pieces":[
+        {"what":"mustache","from":2,"to":26,"rows":[0.35,0.7],"count":9,"length":[0.014,0.016],"width":0.007,"lift":[0.001,0.002],"side":0.9,"down":0.75,"tip":0.1}]}},
+      {"id":"natural","name":"Natural","hair":{"pieces":[
+        {"what":"mustache","from":1,"to":29,"rows":[0.2,0.55,0.9],"count":9,"length":[0.022,0.04],"width":0.011,"lift":[0.002,0.005],"side":0.75,"down":0.9,"tip":0.1,"mess":0.12}]}},
+      {"id":"walrus","name":"Walrus","hair":{"pieces":[
+        {"what":"mustache","from":0,"to":30,"rows":[0.2,0.5,0.8,1],"count":10,"length":[0.036,0.046],"width":0.015,"lift":[0.005,0.01],"side":0.35,"down":1.1,"out":0.15,"tip":0.12,"mess":0.1,"uneven":0.15}]}},
+      {"id":"handlebar","name":"Handlebar","hair":{"pieces":[
+        {"what":"mustache","from":1,"to":24,"rows":[0.25,0.6,0.95],"count":8,"length":[0.034,0.07],"width":[0.012,0.012],"lift":[0.003,0.006],"side":1.2,"down":0.5,"rise":1.7,"tip":0.06}]}},
+      {"id":"horseshoe","name":"Horseshoe","hair":{"pieces":[
+        {"what":"mustache","from":1,"to":28,"rows":[0.2,0.55,0.9],"count":8,"length":[0.022,0.036],"width":0.012,"lift":[0.002,0.005],"side":0.75,"down":0.9,"tip":0.12},
+        {"what":"beard","from":16,"to":25,"rows":[0,0.3,0.6,0.9],"count":8,"length":0.026,"width":0.013,"lift":[0.002,0.004],"down":1,"tip":0.12},
+        {"what":"patch","from":15,"to":26,"rows":[0,1],"lift":[0.0028,0.0028]}]}},
+      {"id":"pencil","name":"Pencil","hair":{"pieces":[
+        {"what":"mustache","from":1,"to":28,"rows":[0.12],"count":13,"length":0.01,"width":0.0055,"lift":[0.0006,0.001],"side":1.3,"down":0.3,"tip":0.3}]}},
+      {"id":"braided","name":"Braided","only":["dwarf"],"hair":{"pieces":[
+        {"what":"mustache","from":1,"to":28,"rows":[0.2,0.55,0.9],"count":9,"length":[0.026,0.034],"width":0.013,"lift":[0.003,0.007],"side":0.9,"down":0.8,"tip":0.2},
+        {"what":"braid","chin":true,"twin":true,"at":[17,-0.25],"radius":0.0085,"taper":0.35,"length":0.15,"away":[0.9,0.3],"off":0.007,"rings":true}]}},
+      {"id":"grand","name":"Grand","only":["dwarf"],"hair":{"pieces":[
+        {"what":"mustache","from":0,"to":26,"rows":[0.15,0.4,0.7,1],"count":9,"length":[0.05,0.115],"width":[0.015,0.017],"lift":[0.006,0.012],"side":1.1,"down":0.8,"rise":1.3,"out":0.1,"tip":0.05,"uneven":0.1}]}}
+    ],
+    "goatees": [
+      {"id":"none","name":"None"},
+      {"id":"soulPatch","name":"Soul patch","hair":{"pieces":[
+        {"what":"beard","from":0,"to":7,"rows":[0,0.2],"count":6,"length":0.011,"width":0.007,"lift":[0.001,0.002],"down":1,"tip":0.15,"narrow":0.6}]}},
+      {"id":"short","name":"Short","hair":{"pieces":[
+        {"what":"patch","from":0,"to":24,"rows":[0.05,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":22,"rows":[0.1,0.35,0.6,0.85],"count":9,"length":0.024,"width":0.014,"lift":[0.002,0.004],"down":1,"tip":0.15,"narrow":0.3}]}},
+      {"id":"long","name":"Long","hair":{"pieces":[
+        {"what":"patch","from":0,"to":24,"rows":[0.05,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":22,"rows":[0.1,0.35,0.6,0.85,1],"count":9,"length":0.11,"width":0.017,"lift":[0.002,0.005],"down":1,"tip":0.06,"narrow":0.3,"uneven":0.2}]}},
+      {"id":"pointed","name":"Pointed","hair":{"pieces":[
+        {"what":"patch","from":0,"to":20,"rows":[0.05,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":19,"rows":[0.1,0.35,0.6,0.85],"count":9,"length":0.062,"width":0.015,"lift":[0.002,0.004],"down":1,"tip":0.05,"narrow":0.95,"uneven":0.1}]}},
+      {"id":"vanDyke","name":"Van Dyke","hair":{"pieces":[
+        {"what":"patch","from":0,"to":18,"rows":[0.05,1],"lift":[0.0028,0.0028]},
+        {"what":"beard","from":0,"to":17,"rows":[0.1,0.35,0.6,0.85],"count":8,"length":0.05,"width":0.014,"lift":[0.002,0.004],"down":1,"tip":0.05,"narrow":0.95,"uneven":0.1},
+        {"what":"mustache","from":2,"to":25,"rows":[0.3,0.7],"count":8,"length":[0.018,0.034],"width":0.009,"lift":[0.002,0.004],"side":1.2,"down":0.5,"rise":1.3,"tip":0.06}]}}
+    ]
+  }
+}

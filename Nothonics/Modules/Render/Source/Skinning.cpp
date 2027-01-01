@@ -22,14 +22,20 @@ u64 mixed(u64 key, const void* data, u64 bytes) {
         __builtin_memcpy(&word, from + i, 8);
         key = (key ^ word) * 0x9E3779B97F4A7C15ull, key ^= key >> 29;
     }
+    if (const u64 rest = bytes % 8; rest > 0) {
+        u64 word = 0;
+        __builtin_memcpy(&word, from + bytes - rest, rest);
+        key = (key ^ word) * 0x9E3779B97F4A7C15ull, key ^= key >> 29;
+    }
     return key;
 }
-// All that the pass reads of a body: two with the same number are the same
+// All that the pass reads of a body: two with the same number are the same. It copies whole vertices from the rest pose, so the
+// pictures on them and their colors count too, and the triangles, from which come tangents that the mesh does not have.
 u64 shapeOf(const geometry::Mesh& mesh) {
-    u64 key = mixed(mesh.vertexCount(), mesh.positions.data(), mesh.positions.size() * sizeof(Vec3));
-    key = mixed(key, mesh.normals.data(), mesh.normals.size() * sizeof(Vec3));
-    key = mixed(key, mesh.joints.data(), mesh.joints.size() * sizeof(mesh.joints[0]));
-    return mixed(key, mesh.weights.data(), mesh.weights.size() * sizeof(mesh.weights[0]));
+    u64 key = mesh.vertexCount();
+    const auto mix = [&](const auto& stream) { key = mixed(key ^ stream.size(), stream.data(), stream.size() * sizeof(stream[0])); };
+    mix(mesh.positions), mix(mesh.normals), mix(mesh.tangents), mix(mesh.uvs), mix(mesh.uvs2), mix(mesh.colors), mix(mesh.joints), mix(mesh.weights), mix(mesh.indices);
+    return key;
 }
 
 struct SkinPush {

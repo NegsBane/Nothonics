@@ -15,6 +15,7 @@ struct Surface {
     float alpha;
     float4 baked; // diffuse light over pi that was computed before; a: 1 if there is some, instead of the sky's and the probes'
     bool skin;    // for drawn styles: light and shadow only, nothing between (kDrawnSkin)
+    float tender; // drawn skin, 0 to 1: how softly light goes over into shade on it, as on the skin of those who have a configuration (shadeTender)
     float figure; // pixel art, 0 to 1: how much it is set off from what is behind it, as somebody's body and clothes are
 };
 

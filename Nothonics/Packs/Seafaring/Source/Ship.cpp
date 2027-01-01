@@ -884,6 +884,7 @@ Transform Ship::oar(u32 index) const {
     // The side to which she turns pulls less
     ahead *= 1.0f - 0.55f * max(0.0f, -m_wheel * oar.side);
     const f32 rests = asin(clamp((oar.lock.y - 0.3f) / long_, -0.5f, 0.5f));
+    if (plan.oarsOnly() && index < 2) ahead *= reaches[index], down = lerp(rests, down, reaches[index]); // and dips less deep
     ahead = lerp(0.0f, ahead, works), down = lerp(rests, down, works);
     // Taken in: they lie along the edge, their blades toward the stern
     const f32 aft = atan2(1.8f, plan.width(oar.lock.y - 0.15f, min(oar.lock.z + 1.8f, plan.table.box.max.z - 0.1f)) - plan.width(oar.lock.y - 0.15f, oar.lock.z));
@@ -903,8 +904,8 @@ Transform Ship::paddle(u32 index) const {
         const f32 p = m_stroke - floor(m_stroke);
         const bool pulls = p < kPull;
         const f32 t = pulls ? p / kPull : (p - kPull) / (1.0f - kPull), eased = t * t * (3.0f - 2.0f * t), aft = pulls ? eased : 1.0f - eased, high = pulls ? 0.0f : sin(kPi * t);
-        const f32 tilt = lerp(0.6f, -0.5f, aft);
-        at = oar.lock + Vec3{s * 0.06f * high, 0.28f * high, lerp(-0.24f, 0.2f, aft)};
+        const f32 far = index < 2 ? reaches[index] : 1.0f, tilt = lerp(0.6f, -0.5f, aft) * far;
+        at = oar.lock + Vec3{s * 0.06f * high, 0.28f * high, lerp(-0.24f, 0.2f, aft)} * far;
         way = {s * (0.34f + 0.45f * high), -cos(tilt), -sin(tilt)};
         // While they rest it lies across the boat, before them
         const f32 works = saturate(abs(m_row) * 3.0f);

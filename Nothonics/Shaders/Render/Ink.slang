@@ -53,6 +53,7 @@ float4 inkFragment(InkOut input) : SV_Target {
         return float4(float3(1.0) - figure * float3(0.97, 1.0, 1.0), 1.0);
     }
     const float4 own = gInkNormals.Load(int3(p, 0));
+    if (abs(own.a * 255.0 - float(kGhostNumber)) < 0.5) return float4(1.0);
     const float3 normal = decodeOctahedral(own.rg);
     const float3 world = reconstructPosition(input.position.xy * gFrame.viewport.zw, depth, gFrame.inverseViewProjection);
     const float distance = linearDepth(depth, gFrame.inverseProjection);
@@ -70,7 +71,12 @@ float4 inkFragment(InkOut input) : SV_Target {
     // Thicker in the shade, thinner in the light, and thin far away
     const float away = saturate(distance / max(gFrame.anime[3].z, 1.0));
     const float lit = gFrame.sunDirection.w > 0.0 ? smoothstep(-0.2, 0.6, dot(normal, gFrame.sunDirection.xyz)) : 0.5;
-    const float around = gFrame.anime[2].z * lerp(1.15, 0.85, lit) * lerp(1.0, 0.45, away) * (leaves ? 0.45 : 1.0);
+    float around = gFrame.anime[2].z * lerp(1.15, 0.85, lit) * lerp(1.0, 0.45, away) * (leaves ? 0.45 : 1.0);
+    // Around somebody a line is never wider than a fiftieth of their head: less than a pixel of it is a fainter one
+    const float whose = own.a * 255.0;
+    const bool somebody = (gFrame.flags & kFramePixelArt) == 0 && ((whose > 1.5 && whose < float(kFigureNumbers) - 0.5) || abs(whose - float(kTenderNumber)) < 0.5);
+    const float room = somebody ? 0.0046 / pixel : 1e3, faint = smoothstep(0.15, 1.6, room);
+    around = min(around, max(room, 0.55));
     const float inside = around * gFrame.anime[2].w * 0.5; // on both sides of the edge
     const float insideStrength = 1.0 - smoothstep(0.35, 1.0, away);
     const float gap = max(0.012, distance * 0.004);
@@ -125,6 +131,7 @@ float4 inkFragment(InkOut input) : SV_Target {
     }
 
     const int reach = int(clamp(ceil(around), 1.0, 5.0));
+    const bool skin = own.a * 255.0 < float(kDrawnSkin) + 0.5 || abs(own.a * 255.0 - float(kTenderNumber)) < 0.5;
     const bool hair = abs(own.a * 255.0 - float(kDrawnHair)) < 0.5; // locks have lines around all of them, not each
     float end = 1e3, seam = 1e3; // pixels to where the thing ends, and to the nearest edge on it
     for (int y = -reach; y <= reach; ++y) {
@@ -146,6 +153,9 @@ float4 inkFragment(InkOut input) : SV_Target {
             } else if (!leaves && behind > -allowed && steps < min(seam, inside + 1.0)) {
                 const float4 other = gInkNormals.Load(int3(q, 0));
                 if (other.a > 0.998) continue;
+                // (Where soft skin has scales it is the same skin still, and it has no creases)
+                const bool tender = max(own.a, other.a) * 255.0 < 253.5 && max(own.a, other.a) * 255.0 > 252.5 && skin && (other.a * 255.0 < float(kDrawnSkin) + 0.5 || other.a * 255.0 > 252.5);
+                if (tender) continue;
                 const bool meets = own.a > 0.0 && other.a > 0.0 && abs(own.a - other.a) > 0.5 / 255.0;
                 const float turns = 1.0 - smoothstep(gFrame.anime[3].y - 0.05, gFrame.anime[3].y + 0.05, dot(normal, decodeOctahedral(other.rg)));
                 if (meets || turns > 0.5) seam = steps;
@@ -173,6 +183,6 @@ float4 inkFragment(InkOut input) : SV_Target {
         const float inner = saturate(inside * lerp(0.4, 1.0, roomInside) + 1.0 - seam) * insideStrength * roomInside;
         ink = max(outer, inner);
     }
-    ink *= heightFog(world).a;
+    ink *= heightFog(world).a * faint;
     return float4(lerp(float3(1.0), (1.0 - gFrame.anime[3].x) * float3(1.15, 0.97, 0.88), ink), 1.0);
 }

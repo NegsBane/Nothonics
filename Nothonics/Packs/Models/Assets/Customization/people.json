@@ -1,0 +1,12 @@
+{
+  "species": {
+    "human": {"name":"Human","sexes":["female","male"],"age":{"adult":18,"old":60,"max":95}},
+    "elf": {"name":"Elf","sexes":["female","male"],"age":{"adult":100,"old":600,"max":750}},
+    "dwarf": {"name":"Dwarf","sexes":["female","male"],"age":{"adult":50,"old":250,"max":350}},
+    "halfling": {"name":"Halfling","sexes":["female","male"],"age":{"adult":20,"old":100,"max":150}},
+    "orc": {"name":"Orc","sexes":["female","male"],"age":{"adult":18,"old":45,"max":65}},
+    "gnome": {"name":"Gnome","sexes":["female","male"],"age":{"adult":40,"old":300,"max":450}},
+    "cinderscale": {"name":"Cinderscale","sexes":["female","male"],"age":{"adult":18,"old":60,"max":85}},
+    "fenhorn": {"name":"Fenhorn","sexes":["female","male"],"age":{"adult":18,"old":65,"max":105}}
+  }
+}

@@ -64,8 +64,11 @@ struct FolkLook {
     u32 tail = 0, wings = 0, shell = 0; // colors; 0: none
     bool feathered = false; // the wings
     bool headless = false, noLegs = false;
+    bool undressed = false; // with Garment::None: in underclothes, without trousers, as a character creator shows them
 
-    f32 detail = 1.0f; // see Sculptor
+    // See Sculptor. And how finely the skin of somebody with a configuration is painted (packs Models): 2 for the hero and a character
+    // creator, 1 for people one talks to, below 1 for a crowd
+    f32 detail = 1.0f;
 };
 
 // Words as in the enums, in small letters ("greatHelm"), colors as "#f1c7a5". What is not there stays as it is.

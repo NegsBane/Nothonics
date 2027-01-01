@@ -74,7 +74,9 @@ MeshVertex placeVertex(Vertex v, GpuInstance instance, uint drawInstance) {
     out.tangent = transformTangent(instance.world, vertexTangent(v));
     out.uv = float2(v.u, v.v);
     out.instance = drawInstance & kInstanceMask;
-    out.lightmapUv = v.lightmapUv * instance.baked[0].xy + instance.baked[0].zw; // means nothing without a lightmap
+    // (Without a lightmap it is the second set as it is, for material shaders)
+    const bool lightmapped = (instance.flags & kInstanceBaked) != 0 && instance.baked[2].w < 0.0;
+    out.lightmapUv = lightmapped ? v.lightmapUv * instance.baked[0].xy + instance.baked[0].zw : v.lightmapUv;
     out.material = instance.material | (drawInstance & ~kInstanceMask);
     out.color = vertexColor(v);
     if ((gFrame.flags & kFramePixelArt) != 0 && (instance.figure & kFigure) != 0) {
@@ -148,9 +150,31 @@ UvGradients scaledGradients(VertexOut input, GpuMaterial m) {
     return g;
 }
 
+// How solid this pixel of somebody one can see through is. A spirit is thinnest in its middle and towards the ground
+float solid(VertexOut input) {
+    const uint bits = gInstances[input.instance].figure;
+    if ((bits & 0xFFFF00) == 0) return 1.0;
+    const float clear = float(bits >> 8 & 255) / 255.0, spirit = float(bits >> 16 & 255) / 255.0;
+    const float facing = abs(dot(normalize(input.normal), normalize(gFrame.cameraPosition.xyz - input.world)));
+    const float4 ball = gInstances[input.instance].sphere;
+    const float high = smoothstep(-0.50, -0.12, (input.world.y - ball.y) / max(ball.w, 0.1));
+    return (1.0 - clear) * lerp(1.0, lerp(0.16, 0.85, (1.0 - facing) * (1.0 - facing)) * lerp(0.25, 1.0, high) + 0.16 * high, spirit);
+}
+bool seenThrough(VertexOut input) {
+    const float there = solid(input);
+    if (there >= 1.0) return false;
+    // In squares every second one, or every fourth; a picture that is blended over time changes them
+    if ((gFrame.flags & kFramePixelArt) != 0) {
+        const uint2 p = uint2(input.position.xy);
+        const float order[4] = {0.15, 0.65, 0.90, 0.40};
+        return order[(p.x & 1) + 2 * (p.y & 1)] > there;
+    }
+    return interleavedGradientNoise(input.position.xy, (gFrame.flags & kFrameTemporal) != 0 ? gFrame.frameIndex : 0) > there;
+}
+
 // Whether a level of detail that is fading in or out leaves this pixel to the other one.
 bool hidden(VertexOut input) {
-    return fadedOut(input.material, input.position.xy, (gFrame.flags & kFrameTemporal) != 0 ? gFrame.frameIndex : 0);
+    return seenThrough(input) || fadedOut(input.material, input.position.xy, (gFrame.flags & kFrameTemporal) != 0 ? gFrame.frameIndex : 0);
 }
 
 // How far a pixel is from the way between the camera and whom it follows, of a tent, an arch or a post that stands there: below
@@ -195,10 +219,19 @@ struct MaterialInput {
     GpuMaterial material;
     float3 world;
     float3 view;    // towards the camera
+    float4 tangent; // which way u grows, or what the mesh has made of it; as interpolated
     float2 uv;      // times the material's uvScale
     UvGradients gradients; // of uv, for sampleColor and sampleData
     float time;     // seconds
     bool frontFacing;
+    float2 uv2;     // the mesh's second set of texture coordinates (only without a lightmap)
+    UvGradients gradients2;
+    float3 color;   // of the vertices
+    float3 dpdx;    // how the place in the world changes from pixel to pixel
+    float3 dpdy;
+    float3 normal;  // of the mesh, without a normal map, on the side that is seen
+    float2 pixel;
+    uint instance;
 };
 void materialPixel(inout Surface s, MaterialInput input);
 #endif
@@ -286,11 +319,15 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
     const UvGradients g = scaledGradients(input, m);
     const float3 geometricNormal = normalize(input.normal);
     const float size = pictureSize(input.world, g);
-    const float3 face = cross(ddx(input.world), ddy(input.world));
+#if NT_MATERIAL_SURFACE
+    const UvGradients g2 = uvGradients(input.lightmapUv);
+#endif
+    const float3 dpdx = ddx(input.world), dpdy = ddy(input.world);
+    const float3 face = cross(dpdx, dpdy);
     const float3 dndx = ddx(geometricNormal), dndy = ddy(geometricNormal);
     Surface s;
     s.skin = drawnAs(materialOf(input)) == kDrawnSkin;
-    s.figure = 0.0;
+    s.figure = 0.0, s.tender = 0.0;
     s.position = input.world;
     s.view = normalize(gFrame.cameraPosition.xyz - input.world);
     float4 base = m.baseColor;
@@ -349,6 +386,9 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
     float3 n = normalize(input.normal);
     const bool mirrored = abs(input.tangent.w) > 1.5;
     if (frontFacing == mirrored && (m.flags & (kMaterialDoubleSided | kMaterialLeaf)) == kMaterialDoubleSided) n = -n;
+#if NT_MATERIAL_SURFACE
+    const float3 plainNormal = n;
+#endif
     if (m.normalTexture != kNoTexture) {
         float3 t = normalize(input.tangent.xyz - n * dot(n, input.tangent.xyz));
         const float3 b = cross(n, t) * sign(input.tangent.w);
@@ -372,12 +412,27 @@ Surface materialSurface(VertexOut input, bool frontFacing) {
     custom.material = m;
     custom.world = s.position;
     custom.view = s.view;
+    custom.tangent = input.tangent;
     custom.uv = uv;
     custom.gradients = g;
     custom.time = gFrame.cameraPosition.w;
     custom.frontFacing = frontFacing != mirrored;
+    custom.uv2 = input.lightmapUv;
+    custom.gradients2 = g2;
+    custom.color = input.color;
+    custom.dpdx = dpdx;
+    custom.dpdy = dpdy;
+    custom.normal = plainNormal;
+    custom.pixel = input.position.xy;
+    custom.instance = input.instance;
     materialPixel(s, custom);
 #endif
+    if ((gInstances[input.instance].figure & 0xFF0000) != 0) {
+        // A spirit: pale, and it shines at its edges
+        const float spirit = float(gInstances[input.instance].figure >> 16 & 255) / 255.0, facing = abs(dot(geometricNormal, s.view));
+        s.albedo = lerp(s.albedo, luminance(s.albedo) * float3(0.50, 0.66, 0.80) + float3(0.05, 0.09, 0.13), spirit * 0.75);
+        s.emissive += float3(0.30, 0.55, 0.75) * spirit * (1.0 - facing) * (1.0 - facing) * 0.45 * max(luminance(gFrame.sunColor.rgb) * gFrame.sunDirection.w / kPi, 120.0);
+    }
     // Specular anti-aliasing: widen roughness where the geometric normal varies quickly across pixels
     // (derivatives taken above, in uniform control flow).
     const float variance = 0.25 * (dot(dndx, dndx) + dot(dndy, dndy));
@@ -554,6 +609,11 @@ float4 depthNormalFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) :
     if ((gFrame.flags & kFramePixelArt) != 0 && number > 4 && number < 255) {
         number = drawn == kDrawnEye ? kDrawnEye : figure ? 5 + number % (kFigureNumbers - 5) : kFigureNumbers + number % (255 - kFigureNumbers);
     }
+    // (Ink.slang makes the lines of people and creatures finer the smaller they are: it knows them by their numbers)
+    if ((gFrame.flags & kFramePixelArt) == 0 && number > 4 && number < 255) number = (gInstances[input.instance].figure & kFigure) != 0 ? 5 + number % (kFigureNumbers - 5) : kFigureNumbers + number % (250 - kFigureNumbers);
+    if (number == kGhostNumber || number == kTenderNumber) number -= 2;
+    if (s.tender > 0.5) number = kTenderNumber;
+    if ((gInstances[input.instance].figure & 0xFFFF00) != 0) number = kGhostNumber;
     const float last = (gFrame.flags & kFrameAnime) != 0 ? float(number) / 255.0 : s.metallic;
     return float4(encodeOctahedral(s.normal), s.roughness, last);
 }
@@ -612,7 +672,7 @@ GBufferOut gbufferFragment(VertexOut input, bool frontFacing : SV_IsFrontFace) {
     GBufferOut out;
     out.albedo = float4(s.albedo, s.occlusion);
     out.normal = encodeOctahedral(s.normal);
-    out.material = float4(s.roughness, s.metallic, (m.flags & kMaterialUnlit) != 0 ? 1.0 : (s.skin ? 0.25 : 0.0) + 0.2 * s.figure, s.baked.a);
+    out.material = float4(s.roughness, s.metallic, (m.flags & kMaterialUnlit) != 0 ? 1.0 : (s.skin ? 0.25 : 0.0) + 0.2 * ((gFrame.flags & kFramePixelArt) != 0 ? s.figure : s.tender), s.baked.a);
     out.emissive = float4(s.emissive + bakedColor(s), 0.0);
     out.motion = motionVector(input);
     return out;
@@ -660,7 +720,7 @@ TiledGBufferOut tiledGbufferFragment(VertexOut input, bool frontFacing : SV_IsFr
     TiledGBufferOut out;
     out.albedo = float4(s.albedo, s.occlusion);
     out.normal = encodeOctahedral(s.normal);
-    out.material = float4(s.roughness, s.metallic, (m.flags & kMaterialUnlit) != 0 ? 1.0 : (s.skin ? 0.25 : 0.0) + 0.2 * s.figure, s.baked.a);
+    out.material = float4(s.roughness, s.metallic, (m.flags & kMaterialUnlit) != 0 ? 1.0 : (s.skin ? 0.25 : 0.0) + 0.2 * ((gFrame.flags & kFramePixelArt) != 0 ? s.figure : s.tender), s.baked.a);
     out.linearDepth = -mul(gFrame.view, float4(input.world, 1.0)).z;
     out.hdr = float4(s.emissive + bakedColor(s), 1.0);
     out.motion = motionVector(input);

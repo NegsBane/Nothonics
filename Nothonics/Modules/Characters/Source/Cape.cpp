@@ -50,6 +50,40 @@ Vec2 CapeCut::cloth(Vec2 picture) const {
 
 // --- The body ------------------------------------------------------------------------------------------------------------------------
 
+void limbsOf(const HumanoidLook& look, const Proportions& built, Span<const Transform> joints, Array<RoundedCone>& out) {
+    if (built == Proportions{}) return limbsOf(look, joints, out);
+    out.clear();
+    if (joints.size() < kJointCount) return;
+    const f32 chest = built.chest, waist = built.waist, arm = built.arm, leg = built.leg, tall = built.torso, head = built.head, hand = built.hand, foot = built.foot, torso = look.armor ? 0.045f : 0.018f, sleeve = look.coat ? 0.026f : 0.006f, bag = max(sleeve, look.armor ? 0.02f + 0.03f * max(arm - 1.0f, 0.0f) : 0.0f), ahead = -0.07f * max(chest - 1.0f, 0.0f); // broad chests are deep before all
+    const auto cone = [&](u32 from, Vec3 a, f32 ra, u32 to, Vec3 c, f32 rc) { out.push(RoundedCone{joints[from].transformPoint(a), joints[to].transformPoint(c), ra, rc}); };
+    for (u32 side = 0; side < 2; ++side) {
+        const f32 m = side ? 1.0f : -1.0f;
+        const u32 s = side ? kShoulderR : kShoulderL, e = side ? kElbowR : kElbowL, w = side ? kWristR : kWristL, t = side ? kThighR : kThighL, k = side ? kKneeR : kKneeL, a = side ? kAnkleR : kAnkleL;
+        cone(kHips, {m * 0.05f * waist, 0, 0.006f}, 0.105f * waist + torso, kSpine, {m * 0.04f * waist, 0.05f * tall, 0}, 0.093f * waist + torso);
+        cone(kSpine, {m * 0.04f * waist, 0.05f * tall, 0}, 0.093f * waist + torso, kChest, {m * 0.062f * chest, 0.075f * tall, 0.002f}, 0.108f * chest + torso);
+        cone(s, {0, -0.01f, 0}, (look.armor ? 0.1f : 0.074f) * arm + sleeve, e, {}, 0.045f * arm + bag);
+        cone(e, {}, 0.05f * arm + bag, w, {}, 0.036f * arm + bag);
+        cone(w, {0, -0.02f * hand, 0}, 0.036f * hand, w, {0, -0.12f * hand, 0}, 0.038f * hand);
+        cone(t, {0, 0.0f, 0.03f * leg}, 0.09f * leg + (look.armor ? 0.028f : 0.006f), k, {0, 0, 0}, (look.armor ? 0.075f : 0.058f) * leg);
+        if (look.coat) cone(t, {0, -0.02f, 0.02f}, 0.13f * leg, t, {m * 0.045f, -0.4f * built.thigh, 0.05f}, 0.165f * leg);
+        cone(k, {}, (look.armor ? 0.072f : 0.06f) * leg, a, {}, (look.armor ? 0.06f : 0.05f) * leg);
+        if (built.animal > 0.0f) cone(a, {}, 0.045f * foot, a, kAnimalFoot * foot, 0.045f * foot);
+        else cone(a, Vec3{0, -0.045f, 0.025f} * foot, 0.045f * foot, a, Vec3{0, -0.055f, -0.13f} * foot, 0.038f * foot);
+    }
+    const Vec3 left = inverse(joints[kChest]).transformPoint(joints[kShoulderL].translation), right{-left.x, left.y, left.z}; // where the shoulders are
+    const f32 bulge = left.y * 0.2f + 0.015f * max(arm - 1.0f, 0.0f);
+    cone(kChest, left * 0.76f + Vec3{0, bulge, 0}, 0.05f * arm + torso, kChest, right * 0.76f + Vec3{0, bulge, 0}, 0.05f * arm + torso);
+    cone(kChest, {0, 0.06f * tall, 0.004f + ahead}, 0.105f * chest + torso, kChest, {0, 0.15f * tall, 0.018f + ahead}, 0.075f * chest + torso);
+    cone(kChest, {0, 0.17f * tall, 0.012f}, 0.066f * lerp(1.0f, chest, 0.5f), kNeck, {0, 0.06f * built.neck, 0}, 0.055f * lerp(1.0f, chest, 0.4f));
+    cone(kHead, Vec3{0, 0.05f, 0} * head, 0.085f * head, kHead, Vec3{0, 0.125f, 0.012f} * head, (look.armor ? 0.115f : 0.103f) * head);
+    if (built.belly > 0.02f) cone(kSpine, {0, -0.03f * tall, -0.03f - built.belly * 0.6f}, 0.1f * waist, kSpine, {0, 0.02f * tall, -0.03f - built.belly * 0.5f}, 0.1f * waist);
+}
+
+u32 legsAmong(const HumanoidLook& look) {
+    const u32 each = look.coat ? 9 : 8, side = look.coat ? 0x1E1u : 0xE1u; // hips, spine, arm, forearm, hand, and then the leg
+    return side | side << each | ~0u << (2 * each + 4);
+}
+
 void limbsOf(const HumanoidLook& look, Span<const Transform> joints, Array<RoundedCone>& out) {
     out.clear();
     if (joints.size() < kJointCount) return;
@@ -83,10 +117,12 @@ void Cape::create(Engine& engine, Person& wearer, const CapeCut& cut, render::Ma
     m_engine = &engine;
     m_wearer = &wearer;
     m_cut = cut;
+    const Proportions& built = wearer.kit().built;
+    m_size = wearer.size(), m_wide = wearer.lengths().shoulder / 0.185f;
 
     // The cut laid flat is what it wants to be.
     cloth.clear();
-    const Vec2 size = cut.size();
+    const Vec2 size = cut.size() * Vec2{m_size * m_wide, m_size}; // a small person has a small cape
     Array<Vec2> flat;
     f32 area = 0.0f;
     for (u32 r = 0; r < kRows; ++r) {
@@ -180,7 +216,7 @@ void Cape::create(Engine& engine, Person& wearer, const CapeCut& cut, render::Ma
 
     // Where it is fastened: around the neck, on top of what is there
     const Span<const Transform> joints = wearer.joints();
-    limbsOf(wearer.look(), joints, m_limbs);
+    limbsOf(wearer.look(), built, joints, m_limbs);
     const Transform unchest = inverse(joints[kChest]);
     m_pins.clear();
     m_line.clear();
@@ -188,7 +224,7 @@ void Cape::create(Engine& engine, Person& wearer, const CapeCut& cut, render::Ma
     const f32 line = cut.wide * abs(cut.to - cut.from) * 0.8f, deep = cut.folds > 0.0f ? line * sqrt(max(cut.gathers * cut.gathers - 1.0f, 0.0f)) / (2.0f * cut.folds) : 0.0f;
     for (u32 c = 0; c < kColumns; ++c) {
         const f32 a = nt::lerp(cut.from, cut.to, static_cast<f32>(c) / (kColumns - 1));
-        Vec3 p = joints[kChest].transformPoint({sin(a) * cut.wide, 0.215f, 0.015f + cos(a) * kDepth});
+        Vec3 p = joints[kChest].transformPoint({sin(a) * cut.wide * m_wide, 0.215f * built.torso - 0.5f * built.lowered, 0.015f + cos(a) * kDepth * built.chest});
         for (u32 pass = 0; pass < 6; ++pass) {
             for (const RoundedCone& limb : m_limbs) physics::pushOut(limb, kClear * 0.8f, p);
         }
@@ -222,12 +258,12 @@ void Cape::setMaterials(render::MaterialId outside, render::MaterialId inside) {
 
 Transform Cape::place() const {
     const Transform& at = m_engine->world().get<LocalTransform>(m_wearer->entity)->value;
-    return {at.translation - Vec3{0, m_wearer->height(), 0}, at.rotation, Vec3{1.0f}};
+    return {at.translation - Vec3{0, m_wearer->height(), 0}, at.rotation, Vec3{m_size}};
 }
 
 void Cape::limbs(const Transform& place) {
-    limbsOf(m_wearer->look(), m_wearer->joints(), m_limbs);
-    for (RoundedCone& c : m_limbs) c.a = place.transformPoint(c.a), c.b = place.transformPoint(c.b);
+    limbsOf(m_wearer->look(), m_wearer->kit().built, m_wearer->joints(), m_limbs);
+    for (RoundedCone& c : m_limbs) c.a = place.transformPoint(c.a), c.b = place.transformPoint(c.b), c.radiusA *= m_size, c.radiusB *= m_size;
 }
 
 void Cape::reset() {

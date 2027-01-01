@@ -18,7 +18,11 @@ public:
     } grips;
     bool on = false;            // false: they only sit there, their hands in the lap
 
-    void reset() { *this = {}; }
+    Lengths built; // whose arms and legs they are
+    void reset() {
+        const Lengths whose = built;
+        *this = {}, built = whose;
+    }
     void update(f32 dt); // each frame, while they sit in a boat
     f32 holds() const { return m_holds; } // 0 to 1: how much the hands are on it
     void pose(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model) const; // the whole body

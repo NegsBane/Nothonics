@@ -1,0 +1,16 @@
+{
+  "metallic": 1,
+  "roughness": 1,
+  "baseColorTexture": "People_FaceOwn/Color.jpg",
+  "metalRoughTexture": "People_FaceOwn/ORM.jpg",
+  "normalTexture": "People_FaceOwn/Normal.jpg",
+  "tuftTexture": "People_FaceOwn/Tufts.png",
+  "customTextures": [
+    {
+      "texture": "People_FaceOwn/Smooth.png",
+      "data": true
+    }
+  ],
+  "drawn": "skin",
+  "_tintable": true
+}

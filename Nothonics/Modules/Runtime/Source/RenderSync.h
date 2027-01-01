@@ -43,6 +43,7 @@ private:
         const geometry::Mesh* mesh = nullptr;
         bool castShadows = true;
         f32 boundsScale = 0.0f;
+        u32 revision = 0;
     };
     struct LightRecord {
         Entity entity;

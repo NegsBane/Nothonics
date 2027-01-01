@@ -371,7 +371,7 @@ WaterTargets waterFragment(WaterOut input) {
 
     // The sun's highlight.
     Surface s;
-    s.skin = false, s.figure = 0.0;
+    s.skin = false, s.figure = 0.0, s.tender = 0.0;
     s.position = input.world;
     s.normal = normal;
     s.view = V;

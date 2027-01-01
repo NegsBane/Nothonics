@@ -1,14 +1,25 @@
 #pragma once
 
 #include <Nothonics/Animation/RagdollBinding.h>
+#include <Nothonics/Characters/Auras.h>
 #include <Nothonics/Characters/Climber.h>
 #include <Nothonics/Characters/Rower.h>
 #include <Nothonics/Characters/Humanoid.h>
 #include <Nothonics/Characters/Motions.h>
+#include <Nothonics/Characters/Sway.h>
 #include <Nothonics/Runtime/Engine.h>
 #include <Nothonics/Runtime/Model.h>
 
 namespace nt::characters {
+
+// How somebody carries themselves whatever they do: turns that are added to all motion, in radians. + leans forward
+struct Carriage {
+    f32 hips = 0.0f, spine = 0.0f, chest = 0.0f, neck = 0.0f, head = 0.0f;
+    f32 shoulders = 0.0f; // rounded: the arms hang farther forward
+    f32 armsOut = 0.0f;   // the arms are held away from a broad body, and thick arms from any
+    f32 knees = 0.0f;     // meters that they stand lower
+    bool any() const { return hips != 0.0f || spine != 0.0f || chest != 0.0f || neck != 0.0f || head != 0.0f || shoulders != 0.0f || armsOut != 0.0f || knees != 0.0f; }
+};
 
 // What people look like: shared by all that look the same. Must outlive them.
 struct PersonKit {
@@ -16,6 +27,8 @@ struct PersonKit {
     geometry::Mesh mesh;
     Array<render::MaterialId> materials;
     HumanoidLook look;
+    Proportions built;  // what the skeleton was made from
+    Carriage carriage;
     // What they wear besides, each at a joint: hats, belts with weapons.
     struct Extra {
         Joint joint = kHead;
@@ -24,7 +37,8 @@ struct PersonKit {
         Transform offset;
     };
     Array<Extra> extras;
-    void dress(ecs::World& world, ecs::Entity body) const; // makes them, below the entity with the animation
+    // makes them, below the entity with the animation. made: gets their entities
+    void dress(ecs::World& world, ecs::Entity body, Array<ecs::Entity>* made = nullptr) const;
 
     // For ragdolls: LimpBody.h
     Array<physics::RagdollBone> bones;
@@ -39,6 +53,20 @@ struct PersonKit {
     // tied to something else.
     bool wear(const runtime::Model& figure, FunctionRef<render::MaterialId(StringView part, render::MaterialId own)> finish);
     const geometry::Mesh* figure = nullptr;
+
+    // What burns, glows or flies around them
+    Array<Aura> auras;
+
+    // What swings: the skeleton has their joints after those of the body
+    Array<SwayChain> chains;
+
+    // How far the chest goes forward with all that is worn, seen from its joint: below, in the middle and above. A beard lies on
+    // that. 0: as limbsOf says
+    Vec3 front[3];
+
+    f32 size = 0.0f;  // how tall these people are, as Person::create wants it; 0: whoever creates them knows
+    u32 revision = 0; // counts how often it has become another body
+    f32 clear = 0.0f, spirit = 0.0f; // see-through, and as spirits are (render::Scene::setGhostly)
 
     // Recorded motion to walk with, if there is some: it may come later, and must outlive the people. Without it the legs
     // take their steps by a formula (Gait).
@@ -77,6 +105,8 @@ public:
     // Falls to the ground and stays there, or gets up again. Nothing collides with those who lie.
     void lie(bool down, bool forward = false);
     bool lies() const { return m_lies; }
+    Vec3 wind{};                        // where they are, m/s: for hair, tails and all else that swings
+    f32 saddle = 0.3f;                  // how broad the back is that they ride on, meters from its middle
     f32 astride = 0.62f;                // how far the knees are apart, radians to each side
     // In water that is deep enough they swim: flat along their way with strokes and kicks, or treading it where they stay
     bool swims() const { return m_swims > 0.5f; }
@@ -102,6 +132,7 @@ public:
     Span<const Transform> joints() const { return m_model.span(); } // of the last frame, from the feet: by Joint
     const HumanoidLook& look() const { return m_kit->look; }
     const PersonKit& kit() const { return *m_kit; }
+    const Lengths& lengths() const { return m_lengths; } // of arms and legs
     f32 height() const { return m_halfHeight + m_radius; }         // of the entity above the feet
     f32 size() const { return m_size; }
     f32 radius() const { return m_radius; }
@@ -118,6 +149,7 @@ public:
     u32 steps() const { return motion.ready() ? motion.steps() : gait.steps(); } // so far, for sounds
     f32 yaw = 0.0f;
     f32 agility = 22.0f; // m/s^2
+    bool atEase = false;     // when they stand they stand calmly: the feet below the hips and the arms at their sides, as in a character creator
     bool led = false;        // something else moves and turns the Character, such as a NavAgent
     // Changes the pose after the walking: local transforms of the joints, which adjust() may read and write.
     void (*adjust)(Person& person, animation::Pose& pose, Span<Transform> model, f32 dt, void* user) = nullptr;
@@ -136,10 +168,29 @@ private:
     f32 standing() const;
     f32 m_size = 1.0f, m_radius = kRadius;
     bool m_sits = false, m_bench = false, m_lies = false, m_forward = false;
+    f32 m_lift = 0.0f; // of somebody who sits: how far the middle of the body is above the hips
     f32 m_lying = 0.0f, m_lieSpeed = 0.0f;
     void lying(f32 dt, const animation::Skeleton& skeleton);
+    void refit(); // the lengths of the kit
+    void redress(); // the kit has become another body
+    void sway(f32 dt, const animation::Skeleton& skeleton, Span<Transform> local);
+    Array<ecs::Entity> m_extras;
+    Sway m_sway;
+    Array<physics::RoundedCone> m_limbs;
+    u32 m_revision = 0;
+    f32 m_seen = 0.0f;       // seconds until it is looked again whether somebody is near enough to see what swings
+    bool m_ownSize = false;  // as tall as the kit says
+    bool m_near = true;
+    void carried(const animation::Skeleton& skeleton, f32 legs);
+    void easing(f32 dt, const animation::Skeleton& skeleton);
+    void easeLegs(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model) const;
+    Lengths m_lengths;
+    f32 m_ease = 0.0f, m_calm = 0.0f; // how much of the calm stand there is, and the time in it
+    Vec3 m_ankles[2] = {};
+    Quat m_soles[2] = {};
     f32 m_halfHeight = 0.0f, m_crouch = 0.0f, m_swims = 0.0f, m_stroke = 0.0f, m_ahead = 0.0f, m_climbs = 0.0f, m_rung = 0.0f;
     bool m_crouches = false;
+    AuraPlayer m_auras;
     ecs::Entity m_ladder;
     ecs::Entity m_ground; // that it stood on in the last frame, and where that was
     Transform m_groundPlace;

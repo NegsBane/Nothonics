@@ -758,6 +758,48 @@ NT_TEST(Seafaring, TwoSitInASmallBoatAndRow) {
     }
 }
 
+// Whoever is built in another way reaches what they row with, too: dwarves, gnomes, halflings, orcs and elves
+NT_TEST(Seafaring, EverybodyReachesTheOars) {
+    struct Built {
+        const char* name;
+        f32 size, torso, neck, head, upperArm, forearm, hand, thigh, shin, foot, shoulders, hips, belly;
+    };
+    constexpr Built kBuilt[] = {{"dwarf", 0.72f, 1.25f, 0.64f, 1.38f, 1.02f, 1.04f, 1.76f, 0.74f, 0.6f, 1.62f, 1.75f, 1.75f, 0.09f}, {"gnome", 0.57f, 1.02f, 0.72f, 1.68f, 0.9f, 0.95f, 1.48f, 0.72f, 0.66f, 1.4f, 1.14f, 1.4f, 0.03f}, {"halfling", 0.56f, 1, 0.9f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0}, {"orc", 1.12f, 1.08f, 0.74f, 1.06f, 1.08f, 1.08f, 1.56f, 0.92f, 0.9f, 1.5f, 1.46f, 1.34f, 0.02f}, {"elf", 1.05f, 1, 0.98f, 0.96f, 1.02f, 1.04f, 1.02f, 1.04f, 1.05f, 0.97f, 0.98f, 0.98f, 0}};
+    constexpr ShipKind kKinds[] = {ShipKind::RowBoat, ShipKind::Canoe};
+    for (const ShipKind kind : kKinds) {
+        for (const Built& built : kBuilt) {
+            Sea sea(0.3f, {}, 1, kind);
+            NT_REQUIRE(sea.ready);
+            characters::PersonKit body;
+            characters::makeFolk(sea.engine, {}, body);
+            characters::Proportions& own = body.built;
+            own.torso = built.torso, own.neck = built.neck, own.head = built.head, own.upperArm = built.upperArm, own.forearm = built.forearm, own.hand = built.hand, own.thigh = built.thigh, own.shin = built.shin, own.foot = built.foot, own.shoulders = built.shoulders, own.hips = built.hips, own.belly = built.belly;
+            body.skeleton = characters::makeHumanSkeleton(own);
+            characters::Fighter fighter;
+            characters::Fray fray;
+            Nobody rules;
+            fray.create(sea.engine, rules);
+            Voyage voyage;
+            voyage.create(sea.engine, sea.kit, {0, 0.1f, 0}, 0.0f, vesselLook(kind, 1));
+            fighter.create(sea.engine, body, {}, {0, 1.0f, 0}, 0.0f, built.size);
+            const u32 id = fray.add(fighter, 0);
+            fray.find(id)->led = true;
+            voyage.board(fray, {&id, 1});
+            f32 farthest = 0.0f, seconds = 0.0f;
+            sea.run(8.0f, [&](f32 dt) {
+                voyage.step(dt, {0, 1.0f}), voyage.update(dt);
+                const characters::Person& person = fighter.person;
+                seconds += dt;
+                if (!person.sits() || !person.rower.on || seconds < 2.0f) return; // (at first they put the oars out)
+                for (u32 side = 0; side < 2; ++side) farthest = max(farthest, distance(person.joints()[side ? characters::kWristR : characters::kWristL].transformPoint(person.lengths().grip()), person.rower.grips.hands[side]) * built.size);
+            });
+            NT_LOG_INFO("Ship", "%s in a %s: hands off by %.0f mm at most", built.name, shipName(kind), static_cast<f64>(farthest * 1000.0f));
+            NT_EXPECT(farthest < 0.06f);
+            voyage.destroy(), fray.clear();
+        }
+    }
+}
+
 // They run onto a bank as the great ship does, stay whole, and are rowed off again
 NT_TEST(Seafaring, SmallerVesselsAreRowedOffABank) {
     for (const ShipKind kind : kSmall) {

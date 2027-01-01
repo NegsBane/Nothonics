@@ -63,8 +63,8 @@ struct MaterialDesc {
     Drawn drawn = Drawn::Shapes;
     // A shader of its own (Renderer::addMaterialShader) and what it reads (GpuMaterial in Common.slang).
     MaterialShaderId shader = kStandardShader;
-    Vec4 custom[2]{};
-    TextureId customTextures[2] = {kNoTexture, kNoTexture}; // skin without a shader of its own: the first is a normal map for drawn styles
+    Vec4 custom[4]{};
+    TextureId customTextures[4] = {kNoTexture, kNoTexture, kNoTexture, kNoTexture}; // skin without a shader of its own: the first is a normal map for drawn styles
     f32 displacement = 0.0f; // how far the shader moves vertices at most (meters), for culling
 };
 
@@ -188,6 +188,9 @@ public:
     // `srgb` for colors (base color, emissive), not for data (normals, roughness). See TexturePool for
     // other formats.
     TexturePool& textures() { return m_textures; }
+    // Somebody one can see through, by leaving out pixels, so that depth and shadows stay right: `clear` evenly (0 to 1); `spirit`:
+    // most in the middle and towards the ground, pale, with a shine at the edges. 0, 0: solid again
+    void setGhostly(InstanceId id, f32 clear, f32 spirit);
     TextureId addTexture(const Image& image, bool srgb, const char* name = nullptr) { return m_textures.add(image, srgb, name); }
     TextureId addTexture(const asset::Texture& texture, const char* name = nullptr) { return m_textures.add(texture, name); }
     // Materials that still use the texture continue without it.

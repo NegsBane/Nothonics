@@ -5,6 +5,19 @@ All notable changes to Nothonics are recorded here, newest first.
 ## Not released yet
 
 ### Added
+- **Customization:** a new module for characters that players make themselves. What can be changed is data, by species and sex: sliders, choices, colors, switches and layers, with ranges, conditions and rules. With presets, people by chance that go by rules, locks, undo and redo, checking and repair, and a configuration as JSON. A game turns things off, changes them and adds its own. The same in TypeScript for web pages (`Modules/Customization/Web`), checked against the engine.
+- **Creator:** a new module with an editor panel that builds itself from the catalog, and the Sandbox demos "Creator" and "People".
+- **Models:** people with a configuration (`Wardrobe::dress` with JSON): eight races with 407 adjustments of body, face, hair, skin, eyes, teeth, makeup, tattoos, jewelry and what only some have (`Assets/Customization`, `Source/People`). Clothes, armor, hats and capes follow the body.
+- **Models:** 58 heads on one net of triangles, with landmarks; ears, brows, lashes, teeth and a tongue that are made for each face, sixteen expressions, and faces that age.
+- **Models:** hair is woven of locks as lists of pieces say: 37 styles, beards, braids, with colors from root to tip and a shader that draws the strands (`HairStrands.slang`). Hats press it down, and what is long comes out behind, below a helmet.
+- **Models:** skin of its own (`PersonSkin.slang`, `PersonEye.slang`): tone, freckles to scars, dirt to wounds, makeup, 120 designs for tattoos and paint as vector shapes, many small scales, glowing markings, and skin of stone, ember or ice.
+- **Models:** horns, antlers, tails, wings, claws, hooves, paws, fur, feathers, scutes and piercings that are grown from numbers, and clothes that make room for them.
+- **Characters:** people of any proportion (`Proportions`): lengths, girths, animal legs and posture, with all motion, ragdolls and hands going by the skeleton that is there. `Person::atEase` lets somebody stand calmly. A kit can be dressed anew while it is worn (`PersonKit::revision`).
+- **Characters:** `SwayChain`: tails, hair and wings swing by themselves, with `Person::wind`. `Auras`: fire, frost, lightning, runes and lights around somebody.
+- **Render:** `Surface::tender`: drawn skin is lit softly, with blended tones and a warm edge, and without lines inside. The lines around people get finer and fainter the smaller they are, and a face keeps its eyes, brows and mouth across a street.
+- **Models:** somebody with a configuration is put together over several frames, and changes only when all is done. Robes, dresses and coats swing around the legs and lie on the lap (`SwayChain::around`).
+- **Render:** a `MaterialDesc` has four vectors and four textures for its own shader, and material shaders get the second places in pictures and the tangent. `Scene::setGhostly` draws somebody see-through or as a spirit.
+- **Runtime:** `SkinnedMeshRenderer::revision`: a mesh that has become another one at the same address is uploaded again, with its materials in the same frame. Fixed: bodies that differ only in colors or pictures no longer share the first one's.
 - **Seafaring:** `ShipKind::RowBoat` and `Canoe`, for two: no mast and no sail. Those in them sit (`ShipPlan::seats`), row or paddle themselves, and steer with the stick as long as it is held.
 - **Characters:** `Rower`: hands on a pair of oars or a paddle through the whole stroke, with the trunk going along. `Person::sitIn()` seats somebody in a boat.
 - **Physics:** `VesselDesc::calms` takes the rolling out of hulls so light that they would roll more with every wave.

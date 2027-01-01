@@ -116,6 +116,7 @@ public:
     static void stroke(f32 phase, f32 height, f32 length, f32& ahead, f32& down);
     // Where an oar is now, in the ship: laid out along its own +x from where it turns, or from the lower hand on a paddle
     Transform oar(u32 index) const;
+    f32 reaches[2] = {1.0f, 1.0f}; // of a small boat's oars: how far the arms of whoever holds them reach, 1 for a grown human. Short ones make a short stroke
     u32 manned = kMaxU32; // bits: which paddles somebody holds. The others lie in the boat
 
     void step(f32 dt);   // each fixed step, before the physics

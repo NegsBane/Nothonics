@@ -237,7 +237,9 @@ void Archer::pose(Pose& pose, Span<Transform> model, f32 dt) {
 
     // Where to, from the body
     const Transform place = m_person->shownPlace();
-    const Vec3 eyes = model[kHead].translation + Vec3{0, 0.08f, 0};
+    const Lengths& lengths = m_person->lengths();
+    const f32 head = lengths.head, drawn = m_gear->draw * min(lengths.arms(), 1.0f); // short arms do not draw it as far
+    const Vec3 eyes = model[kHead].translation + Vec3{0, 0.08f * head, 0};
     Vec3 direct = inverse(place).transformPoint(m_target) - eyes;
     direct = lengthSquared(direct) > 0.01f ? normalize(direct) : -kZ;
     const f32 pitch = asin(clamp(direct.y, -1.0f, 1.0f)), aside = clamp(atan2(-direct.x, -direct.z), -2.0f, 2.0f);
@@ -259,12 +261,12 @@ void Archer::pose(Pose& pose, Span<Transform> model, f32 dt) {
     // The string comes to the corner of the mouth, and the bow stands an arrow's length in front of that. Before they draw it is
     // closer, where the other hand reaches the string with a bent arm: then they push and pull.
     const f32 breath = sin(m_clock * 1.7f) * 0.004f;
-    const Vec3 anchor = model[kHead].translation + right * (-s * 0.048f) + up * (0.01f + breath) + ahead * 0.075f;
+    const Vec3 anchor = model[kHead].translation + right * (-s * 0.048f * head) + up * (0.01f * head + breath) + ahead * (0.075f * head);
     const f32 cant = -s * 0.14f;
-    const Aim aimed{anchor + ahead * lerp(m_gear->brace + 0.35f, m_gear->draw, m_open), ahead, about(ahead, -cant).rotate(up)};
+    const Aim aimed{anchor + ahead * lerp(m_gear->brace + 0.35f * min(lengths.arms(), 1.0f), drawn, m_open), ahead, about(ahead, -cant).rotate(up)};
     // At rest it lies across in front of them, with the arrow to the ground on the side of the bow
     const Vec3 lowAhead = normalize(Vec3{s * 0.42f, -0.4f, -0.78f}), lowUp = Vec3{s * 0.5f, 0.8f, 0.1f};
-    const Aim low{model[kSpine].translation + Vec3{s * 0.14f, 0.03f + breath, -0.5f}, lowAhead, normalize(lowUp - lowAhead * dot(lowUp, lowAhead))};
+    const Aim low{model[kSpine].translation + Vec3{s * 0.14f, 0.03f + breath, -0.5f * lengths.arms() - 0.6f * lengths.belly}, lowAhead, normalize(lowUp - lowAhead * dot(lowUp, lowAhead))};
     Aim aim = mix(low, aimed, raised);
     // It leaps out of the hand a little
     aim.up = normalize(aim.up + aim.ahead * (0.35f * m_recoil));
@@ -273,7 +275,7 @@ void Archer::pose(Pose& pose, Span<Transform> model, f32 dt) {
     // The hand that holds it: the fist goes around the bow, with its back to the outside
     const auto grasp = [](const Aim& a) { return frame(cross(a.ahead, a.up), -a.ahead, -a.up); };
     Quat holds = grasp({aim.grip, aim.ahead, aim.up});
-    const Vec3 inFist = kGrip + Vec3{-s * 0.02f, 0, 0};
+    const Vec3 inFist = lengths.grip() + Vec3{-s * 0.02f, 0, 0};
     const Vec3 elbowOut = lerp(Vec3{s * 0.7f, -0.35f, 0.35f}, right * (s * 0.8f) - up * 0.4f, raised);
     {
         // It can turn around the bow, which makes it easier for the wrist
@@ -294,7 +296,7 @@ void Archer::pose(Pose& pose, Span<Transform> model, f32 dt) {
     const Transform bowPlace{hand.transformPoint(inFist), slerp(hangs, stands, ready), Vec3{1.0f}};
 
     // The other hand: at the arrow's end, or on its way to the quiver and back
-    const f32 back = lerp(m_gear->brace, m_gear->draw, pull(m_drawn));
+    const f32 back = lerp(m_gear->brace, drawn, pull(m_drawn));
     m_nock = {0, 0, back};
     const Vec3 bowUp = bowPlace.rotation.rotate(kY), bowAhead = bowPlace.rotation.rotate(-kZ);
     const Vec3 nock = bowPlace.translation - bowAhead * back;

@@ -28,7 +28,8 @@ Vec3 flat(Vec3 v) { return {v.x, 0, v.z}; }
 f32 eased(f32 t) { return t * t * (3.0f - 2.0f * t); }
 
 // Where the joints of a grown human are from their parents: Humanoid.cpp
-constexpr Vec3 kThigh{0.095f, -0.04f, 0}, kKnee{0, -0.42f, 0}, kAnkle{0, -0.415f, 0};
+constexpr f32 kThigh = -0.04f;
+constexpr Vec3 kKnee{0, -0.42f, 0}, kAnkle{0, -0.415f, 0};
 constexpr f32 kSwimSpeed = 1.5f; // m/s at which the recorded stroke is as quick as it was recorded
 constexpr f32 kKicks = 2.25f;    // of each leg in a second of the stroke
 
@@ -170,7 +171,17 @@ void Walker::use(const MotionSet& set) {
     m_started = false;
 }
 
+void Walker::use(const Lengths& lengths, f32 quick) {
+    scale(m_lengths.legs() / lengths.legs());
+    m_lengths = lengths, m_quick = quick;
+}
+void Walker::scale(f32 by) {
+    m_body *= by;
+    for (Foot& foot : m_feet) foot.at *= by, foot.off *= by, foot.from *= by;
+}
+
 void Walker::reset(Vec3 feet, f32 yaw) {
+    if (!m_lengths.usual) feet = feet / m_lengths.legs();
     m_body = feet, m_yaw = yaw, m_wanted = {}, m_flies = 0.0f, m_flown = 0.0f, m_drop = 0.0f, m_act = MotionSet::kNone, m_started = false;
     m_held = MotionSet::kNone, m_heldWeight = 0.0f, m_holds = false, m_inward = 0.0f;
     m_way = kAhead, m_warp = 0.0f, m_lies = 0.0f;
@@ -213,8 +224,12 @@ void Walker::blendIn(u32 clip, f32 time, f32 weight, f32& total, Span<Transform>
     total += weight;
 }
 
-void Walker::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bool grounded) {
+void Walker::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground below, bool grounded) {
     if (!m_set) return;
+    // All of it is done with the legs of a grown human, for whom the world is as much larger as these are shorter
+    const f32 legs_ = m_lengths.legs(), apart = m_lengths.apart();
+    if (!m_lengths.usual) feet = feet / legs_, velocity = velocity / legs_;
+    const auto ground = [&](Vec3 at) { return m_lengths.usual ? below(at) : below(at * legs_) / legs_; };
     const MotionSet& set = *m_set;
     const Quat back = about(kUp, -yaw), turned = about(kUp, yaw);
     const Vec3 v = back.rotate(velocity);
@@ -249,7 +264,7 @@ void Walker::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bo
     for (u32 s = 0; s < 2; ++s) {
         for (u32 way = 0; way < kWays; ++way) {
             Mix& m = mixes[s][way];
-            mix(m_stances[s], way, speed, m);
+            mix(m_stances[s], way, speed * m_quick, m);
             const f32 share = (s ? low : 1.0f - low) * m_share[way];
             for (u32 k = 0; k < m.count; ++k) {
                 const f32 weight = share * m.weights[k] * (1.0f - m.idle);
@@ -352,9 +367,9 @@ void Walker::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bo
         over(m_act, m_actTime, eased(min(min(in, out), m_actLeft >= 0.0f ? saturate(m_actLeft / m_actFade) : 1.0f)));
     }
     // Where an ankle is, from the place on the ground below the body
-    const auto ankleOf = [](const Transform* local, u32 side) {
+    const auto ankleOf = [apart](const Transform* local, u32 side) {
         const Quat upper = local[kHips].rotation * local[side ? kThighR : kThighL].rotation, lower = upper * local[side ? kKneeR : kKneeL].rotation;
-        return local[kHips].translation + local[kHips].rotation.rotate(Vec3{side ? kThigh.x : -kThigh.x, kThigh.y, 0}) + upper.rotate(kKnee) + lower.rotate(kAnkle);
+        return local[kHips].translation + local[kHips].rotation.rotate(Vec3{side ? apart : -apart, kThigh, 0}) + upper.rotate(kKnee) + lower.rotate(kAnkle);
     };
     Vec3 ankles[2];
     bool mixed = false; // the ankles are between those of two poses: turns that are mixed would put them elsewhere, also below the ground
@@ -384,7 +399,7 @@ void Walker::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bo
     for (u32 side = 0; side < 2; ++side) {
         const u32 thigh = side ? kThighR : kThighL, knee = side ? kKneeR : kKneeL, ankle = side ? kAnkleR : kAnkleL;
         const Quat upper = hips.rotation * m_local[thigh].rotation, lower = upper * m_local[knee].rotation, turn = lower * m_local[ankle].rotation;
-        Vec3 shown = mixed ? ankles[side] : hips.translation + hips.rotation.rotate(Vec3{side ? kThigh.x : -kThigh.x, kThigh.y, 0}) + upper.rotate(kKnee) + lower.rotate(kAnkle);
+        Vec3 shown = mixed ? ankles[side] : hips.translation + hips.rotation.rotate(Vec3{side ? apart : -apart, kThigh, 0}) + upper.rotate(kKnee) + lower.rotate(kAnkle);
         if (m_stride > 1.0f && length(m_wanted) > 0.1f) { // longer steps: the feet go farther from below the hips, along the way
             const Vec2 way = m_wanted / length(m_wanted);
             const Vec3 along{way.x, 0, -way.y};
@@ -419,7 +434,8 @@ void Walker::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bo
         foot.at.y = feet.y + under;
         const Vec3 from = back.rotate(foot.at - feet);
         foot.shown = {from.x, shown.y + foot.rise + lift, from.z};
-        foot.turn = about(kUp, foot.state == Foot::State::Free ? 0.0f : wrapAngle(foot.yaw - yaw)) * turn;
+        foot.facing = about(kUp, foot.state == Foot::State::Free ? 0.0f : wrapAngle(foot.yaw - yaw));
+        foot.turn = foot.facing * turn;
         if (foot.state != Foot::State::Free) lowest = min(lowest, foot.rise);
     }
     m_drop += (-lowest - m_drop) * (m_started ? 1.0f - exp(-dt / 0.1f) : 1.0f);
@@ -427,7 +443,8 @@ void Walker::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bo
 }
 
 void Walker::carry(const Transform& before, const Transform& after) {
-    const auto carried = [&](Vec3 point) { return after.transformPoint(inverse(before).transformPoint(point)); };
+    const f32 size = m_lengths.legs();
+    const auto carried = [&](Vec3 point) { return after.transformPoint(inverse(before).transformPoint(point * size)) / size; };
     const Vec3 ahead = (after.rotation * conjugate(before.rotation)).rotate({0, 0, -1});
     const f32 turn = atan2(-ahead.x, -ahead.z);
     for (Foot& foot : m_feet) foot.at = carried(foot.at), foot.from = carried(foot.from), foot.yaw += turn, foot.fromYaw += turn;
@@ -451,7 +468,7 @@ void Walker::hold(u32 clip, f32 time, f32 weight, f32 upper) {
 void Walker::pose(const Skeleton& skeleton, Pose& pose, Span<Transform> model) {
     pose = skeleton.restPose();
     for (u32 j = 0; j < kJointCount; ++j) pose.joints[j].rotation = m_local[j].rotation;
-    pose.joints[kHips].translation = m_local[kHips].translation - Vec3{0, settings.sink + m_drop, 0};
+    pose.joints[kHips].translation = m_lengths.hipsFrom(m_local[kHips].translation - Vec3{0, settings.sink + m_drop, 0}, m_local[kHips].rotation);
     localToModel(skeleton, pose.joints.span(), model);
     poseLegs(skeleton, pose, model);
 }
@@ -461,11 +478,12 @@ void Walker::poseLegs(const Skeleton& skeleton, Pose& pose, Span<Transform> mode
         const Foot& foot = m_feet[side];
         const u32 thigh = side ? kThighR : kThighL, knee = side ? kKneeR : kKneeL, ankle = side ? kAnkleR : kAnkleL;
         // The knee keeps pointing the way that the motion has it
+        const Vec3 to = m_lengths.ankleFrom(foot.shown, foot.turn, foot.facing);
         const Vec3 hip = model[thigh].translation, middle = (hip + model[ankle].translation) * 0.5f;
         Vec3 bend = model[knee].translation - middle;
         if (length(bend) < 0.02f) bend = model[kHips].rotation.rotate({0, 0, -1});
-        const Vec3 pole = (hip + foot.shown) * 0.5f + normalize(bend) * 0.6f;
-        applyTwoBone(skeleton, pose, model, ankle, foot.shown, pole, 1.0f, &foot.turn);
+        const Vec3 pole = (hip + to) * 0.5f + normalize(bend) * 0.6f;
+        applyTwoBone(skeleton, pose, model, ankle, to, pole, 1.0f, &foot.turn);
     }
 }
 

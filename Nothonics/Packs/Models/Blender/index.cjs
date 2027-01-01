@@ -79,4 +79,15 @@ for (const [name] of kinds) {
 }
 const number = q => { const t = String(+q.toFixed(4)); return (t.includes('.') ? t : t + '.0') + 'f'; };
 fs.writeFileSync(path.join(__dirname, '../Source/Joints.inl'), `// Made by Blender/index.cjs from the models\n// kind, folded wings of their own, first of its places, how many\nconstexpr Joints kJoints[] = {\n${own.length ? own.join('\n') : '    {"", false, 0, 0},'}\n};\n// Meters, in the engine\'s axes\nconstexpr Vec3 kPlaces[] = {\n${places.length ? places.map(p => `    {${p.map(number).join(', ')}},`).join('\n') : '    {0.0f, 0.0f, 0.0f},'}\n};\n`);
+// Where eyes, lips and all else lie in the heads for people with a configuration (Face in ../Source/People/Head.h): People_OwnHeads.py writes it into the files
+const faces = [], text = v => Array.isArray(v) ? `{${v.map(text).join(', ')}}` : number(v), order = ['eye', 'ball', 'lid', 'half', 'tilt', 'out', 'up', 'low', 'brow', 'browHalf', 'lips', 'lipTop', 'lipLow', 'noseRoot', 'noseBridge', 'noseTip', 'noseBase', 'wing', 'nostril', 'chin', 'chinLow', 'jaw', 'cheekbone', 'cheek', 'temple', 'ear', 'hairline', 'crown', 'back', 'nape', 'snout'];
+for (const [name, count] of kinds) {
+    if (!name.startsWith('People/HeadOwn')) continue;
+    for (let i = 1; i <= count; ++i) {
+        const bytes = fs.readFileSync(path.join(root, `${name}_${i}.glb`)), face = {snout: 0, ...JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12))).extras.face};
+        for (const key of order) if (face[key] === undefined || JSON.stringify(face[key]).includes('null')) throw Error(`${name}_${i} has no ${key}`);
+        faces.push(`    {"${name.slice(7)}", ${i}, {${order.map(key => text(face[key])).join(', ')}}},`);
+    }
+}
+fs.writeFileSync(path.join(__dirname, '../Source/People/Faces.inl'), `// Made by Blender/index.cjs from the models: ${order.join(', ')}\n// Meters from the joint of the head, on the right side\nconstexpr FaceRow kFaces[] = {\n${faces.length ? faces.join('\n') : '    {"", 0, {}},'}\n};\n`);
 console.log(`${kinds.length} kinds, ${boxes.length} models`);

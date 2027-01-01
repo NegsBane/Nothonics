@@ -1,0 +1,10 @@
+{
+  "category": {"id":"expression","name":"Expressions","order":10,"focus":"face","text":"How the face rests. In a creator it is also for looking at it."},
+  "groups": [
+    {"id":"resting","name":"Resting expression","focus":"face"}
+  ],
+  "features": [
+    {"id":"expression.rest","name":"Expression","group":"resting","kind":"choice","default":"neutral","choices":[{"id":"neutral","name":"Neutral"},{"id":"smile","name":"Smile"},{"id":"grin","name":"Grin"},{"id":"laugh","name":"Laugh"},{"id":"smirk","name":"Smirk"},{"id":"frown","name":"Frown"},{"id":"sad","name":"Sad"},{"id":"angry","name":"Angry"},{"id":"snarl","name":"Snarl"},{"id":"surprised","name":"Surprised"},{"id":"afraid","name":"Afraid"},{"id":"disgusted","name":"Disgusted"},{"id":"tired","name":"Tired"},{"id":"stern","name":"Stern"},{"id":"wink","name":"Wink"},{"id":"sleep","name":"Eyes closed"}],"random":false},
+    {"id":"expression.strength","name":"Strength","group":"resting","kind":"slider","min":0,"max":1,"default":0.7,"when":[{"id":"expression.rest","not":"neutral"}],"random":false}
+  ]
+}

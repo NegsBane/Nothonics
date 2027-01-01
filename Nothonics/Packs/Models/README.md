@@ -39,6 +39,15 @@ models.update(whereThePlayerIs);                                           // ea
 says "only one version" of them, and that is right here. How they lie in a hand is at the top of `Blender/ArmsKit.py`; `bash bl.sh Arms_show.py out.png Katana KiteShield`
 takes their pictures. `medieval::Armory` puts them into hands.
 
+**Heads for people with a configuration** (`People/HeadOwn<Race><F|M>`) are one net of triangles, laid over the clay of each face by `Blender/PeopleOwn.py`:
+every point has the same meaning in all of them, so they share one picture (`People_FaceOwn`), lids and lips can open, and each file carries a list of landmarks.
+`Blender/PeopleVisage.py` is that clay: a table says how far forward the skin is at each height and each distance from the middle, one for women and one for men, and
+`Blender/PeopleLooks.py` has the numbers of each head. `bl.sh People_Clay.py out.png 0.27 0,35,90 HeadOwnElfF_1` shows clay in gray from several sides within seconds, before anything is built.
+`bl.sh People_OwnHeads.py HeadOwn…` makes the heads, `OwnFaces.py` their picture, `node index.cjs` collects the landmarks (`Source/People/Faces.inl`). After
+`People_OwnHeads.py net` all heads and the picture have to be made again. `Source/People/Head.h` says what others can ask: places, landmarks, where things are in the picture.
+The shade of a face is painted into that picture (sockets, the sides of the nose, below lips and chin, blush) and shown in all styles by `paintedFace()` in `Shaders/PersonSkin.slang`,
+which also draws the lids, the line between the lips and the brows from distances (`Tufts.png`): they get broader and darker the smaller the face is. Halflings have the heads of humans.
+
 **What is worn by name.** Suits of armor, and what goes with them, are single models too, among `People`: `ScaleMailM` and `ScaleMailF`, `Morion`, `Sollerets`, `ShadowCloak`.
 `FolkLook::wears` asks for them, without M and F. `Blender/ArmorKit.py` has what they are made of (rows of scales and lames, hoops, splints, plates for arms),
 `Armor_Suits.py` and `Armor_Pieces.py` make them, and `bash bl.sh ArmorShots.py out.png ScaleMailM FullPlateF` takes their pictures.
@@ -59,6 +68,35 @@ To look at any of them from all sides, with its size and its versions: the Sandb
 thousand (`places::Cover`), and the animals in `Wildlife/` (`Blender/Wildlife.py`: `Songbird`, `Rook`, `Gull`, `Raptor`, `Butterfly`,
 `Firefly`, `Frog`, `Minnow`) are seen from some steps away: 8 to 400 triangles each, and nothing to bump into. What flies has the nodes
 `body`, `wingL` (at -x) and `wingR`, with the wings spread flat and their origin at the shoulder: `places::Wildlife` turns them.
+
+## Hair of people with a configuration
+It is not modeled but made while somebody is dressed: locks grow out of the scalp as a list of pieces says (`Source/People/HairWeaver.h` has all words, `Assets/Customization/hair.json` all styles). So length, volume, waves, curls, partings, hats and colors come to bear on every style, and a new one is only data. A game adds its own with `Wardrobe::extend`:
+
+    {"lists": {"hairstyles": [{"id": "mine", "name": "My style", "hair": {"scalp": 0.004, "parting": null, "pieces": [
+        {"what": "locks", "rows": [0, 0.3, 0.7], "count": 30, "gather": [180, 0.4], "lift": [0.004, 0.009], "width": 0.021},
+        {"what": "braid", "at": [180, 0.4], "radius": 0.02, "length": 0.3}]}}]}}
+
+The lists `bangs`, `beards`, `mustaches` and `goatees` take the same. Lengths are meters, for a head of 1.8 m tall people; angles are degrees around the head from the front. Fine hairs at the forehead, strands beside the face and what stands off come by themselves (`"wisps": 0` turns them off); `"loose": true` makes a piece of single hairs, `"spike": 1` thick locks that taper like horns, and `"slides": 1` lets a braid hang before the shoulder. `Blender/skull.cjs` writes the shape of the head that hair lies on (`HairSkull.inl`): once more when the models HeadM, HeadF, BodyM or BodyF change.
+
+## Skin, tattoos and scales
+
+People with a configuration (`Wardrobe::dress` with JSON) have skin and eyes of their own: `Shaders/PersonSkin.slang` and `PersonEye.slang`, with everything that is a number (tone,
+oil, scales and their colors, iris and pupil) as constants, and up to three small pictures that are painted for this person alone, by jobs: marks, their relief and glow, and where scales
+are (`Source/People/SkinPaint.h`). Whoever has no marks has no pictures, and what does not change is not painted again. `FolkLook::detail` says how fine they are: 2 for the hero, 1 for
+people one talks to, less for a crowd.
+
+Marks are painted onto the body as it was modeled, in meters, before it gets its shape: so they are right on every body. Scales are not in a picture: the shader lays many small ones around
+each limb, and they close behind it without a seam. What is measured around a body and down it is moved a little on each body model, once, until a scale is about as large everywhere (`Evened` in
+`Source/People/SkinChart.h`), shoulders included.
+
+Dressing and painting hold up no frame: `Wardrobe::update` sews one part after the other for about two milliseconds a frame, on a kit of its own, and whoever is there stays as they are until all is done. Painting
+is a job; without threads it is done bit by bit (`Easel`). While somebody drags a slider pictures are half as fine, and the fine ones come when it rests.
+
+Drawn skin is shaded softly (`Surface::tender` and `shadeTender` in `Shaders/Render`), and has no lines but the one around it. Skin that lies well below underclothes is left out (`skin::cover`).
+
+**Designs** for tattoos, paint and scars are lines and areas in `Assets/Customization/shapes.json`, drawn in any size. `node Designs/make.cjs` writes it from `Designs/tattoos.cjs`, `signs.cjs`
+and `paint.cjs`, and `node Designs/make.cjs all out.png` makes a picture of all of them. A game adds its own with `Wardrobe::extend`: the name in the list `designs` of the catalog, and the
+shape in `designs` beside it (`Source/People/Stamps.h` says how one is written).
 
 ## Motions
 

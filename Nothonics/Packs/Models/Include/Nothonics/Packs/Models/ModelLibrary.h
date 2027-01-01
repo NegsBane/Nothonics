@@ -95,6 +95,8 @@ public:
     static constexpr u32 kLeaves = 6;     // so many sorts, with 0
     // For a material of a model: its name with the slot, "Cloth@main".
     render::MaterialId materialFor(StringView named, u32 luck, Span<const Tint> tints);
+    // A shader of this pack, which the renderer gets the first time it is asked for. The standard one if it cannot be used
+    render::MaterialShaderId shader(const char* name, const render::MaterialShaderCode& code);
     // To show a model without entities, or many times
     asset::AssetHandle<runtime::Model> load(u32 kind, u32 version, StringView extra = {});
     Array<render::MaterialId> looksOf(const runtime::Model& model, u32 luck, Span<const Tint> tints = {}, u32 kind = kNoKind); // kind: of a tree, for its leaves far away
@@ -158,6 +160,10 @@ private:
         String name;
         f32 much;
     };
+    struct Shader {
+        const char* name;
+        render::MaterialShaderId id;
+    };
     struct Retired {
         render::MaterialId material;
         u32 updates;
@@ -174,6 +180,7 @@ private:
     Array<Paint> m_paints;
     Array<Placed> m_placed;
     Array<Retired> m_retired;
+    Array<Shader> m_shaders;
     Array<Breaking> m_breaking; // that have not arrived
     Array<Lid> m_lids;
     Array<Filled> m_filled;

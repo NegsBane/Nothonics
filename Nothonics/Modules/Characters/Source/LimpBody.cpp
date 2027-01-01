@@ -13,19 +13,24 @@ u32 gGroup = 1000; // the bones of one body do not collide with each other
 
 void LimpBody::create(Engine& engine, const PersonKit& kit, Vec3 feet, Quat turned, Vec3 velocity) {
     Array<physics::Pose> poses;
-    for (const physics::Pose& rest : kit.restBones) poses.push({feet + turned.rotate(rest.position), turned * rest.rotation});
+    const f32 size = kit.size > 0.0f ? kit.size : 1.0f;
+    for (const physics::Pose& rest : kit.restBones) poses.push({feet + turned.rotate(rest.position * size), turned * rest.rotation});
     create(engine, kit, poses.span());
     for (u32 i = 0; i < m_ragdoll->boneCount(); ++i) engine.physics().setVelocity(m_ragdoll->body(i), velocity);
 }
 
-void LimpBody::create(Engine& engine, const PersonKit& kit, Span<const physics::Pose> bones) {
+void LimpBody::create(Engine& engine, const PersonKit& kit, Span<const physics::Pose> bones, f32 size) {
     destroy();
+    m_size = size > 0.0f ? size : kit.size > 0.0f ? kit.size : 1.0f;
     m_engine = &engine;
     m_kit = &kit;
     m_ragdoll = makeUnique<physics::Ragdoll>(engine.physics());
     physics::CollisionFilter filter;
     filter.group = ++gGroup;
-    m_ragdoll->create(kit.bones.span(), kit.restBones.span(), {}, filter);
+    Array<physics::RagdollBone> parts;
+    m_rest = kit.restBones;
+    if (Array<u32> joints; abs(m_size - 1.0f) > 1e-3f) makeHumanBones(kit.skeleton, parts, m_rest, joints, kit.built, m_size); // joints have no scale: smaller bones instead
+    m_ragdoll->create(parts.empty() ? kit.bones.span() : parts.span(), m_rest.span(), {}, filter);
     m_ragdoll->setPoses(bones);
     m_before.clear();
     for (const physics::Pose& bone : bones) m_before.push(bone);
@@ -33,10 +38,12 @@ void LimpBody::create(Engine& engine, const PersonKit& kit, Span<const physics::
     SkinnedMeshRenderer renderer;
     renderer.mesh = kit.figure ? kit.figure : &kit.mesh;
     renderer.materials = kit.materials;
+    renderer.clear = kit.clear, renderer.spirit = kit.spirit;
     AnimationPlayer player;
     player.skeleton = &kit.skeleton;
     entity = engine.world().create(LocalTransform{}, move(renderer), move(player), PoseModifier{&LimpBody::posed, this});
     kit.dress(engine.world(), entity);
+    m_sway.setup(kit.skeleton, kit.chains.span());
 }
 
 void LimpBody::destroy() {
@@ -49,7 +56,7 @@ void LimpBody::destroy() {
 void LimpBody::step(f32 strength) {
     if (!m_ragdoll) return;
     m_ragdoll->bonePoses(m_before.span());
-    if (strength > 0.01f) m_ragdoll->drive(m_kit->restBones.span(), 4.0f, 1.0f, 260.0f * strength);
+    if (strength > 0.01f) m_ragdoll->drive(m_rest.span(), 4.0f, 1.0f, 260.0f * strength);
     else m_ragdoll->goLimp();
 }
 
@@ -61,13 +68,15 @@ void LimpBody::posed(ecs::World& world, ecs::Entity entity, const animation::Ske
     body.m_ragdoll->bonePoses(bones.span());
     for (u32 i = 0; i < bones.size(); ++i) bones[i] = {lerp(body.m_before[i].position, bones[i].position, part), slerp(body.m_before[i].rotation, bones[i].rotation, part)};
     // Where the hips are, so that the renderer knows where to look for it
-    const Transform at = Transform::fromTranslation(bones[0].position - Vec3{0, 0.96f, 0});
+    Transform at = Transform::fromTranslation(bones[0].position - Vec3{0, skeleton.rest[kHips].translation.y * body.m_size, 0});
+    at.scale = Vec3{body.m_size};
     world.getMut<LocalTransform>(entity)->value = at;
     animation::Pose pose = skeleton.restPose();
     pose.joints[kNeck].rotation = {};
     Array<Transform> model;
-    model.resize(kJointCount);
+    model.resize(skeleton.jointCount());
     body.m_kit->binding.toPose(skeleton, bones.span(), at, pose, model.span());
+    body.m_sway.update(static_cast<f32>(body.m_engine->time().delta), skeleton, {at, {}, {}, false}, pose.joints.span(), model.span());
     for (u32 i = 0; i < local.size(); ++i) local[i] = pose.joints[i];
 }
 
@@ -78,7 +87,7 @@ void FallenFighter::fall(Engine& engine, Fighter& fighter, const PersonKit& kit,
     Array<physics::Pose> poses;
     poses.resize(kit.bones.size());
     fighter.bonePoses(kit.binding, poses.span());
-    body.create(engine, kit, poses.span());
+    body.create(engine, kit, poses.span(), fighter.person.size());
     for (u32 i = 0; i < poses.size(); ++i) {
         const f32 high = clamp((poses[i].position.y - fighter.person.feet().y - 0.6f) * 1.4f, 0.2f, 1.2f);
         engine.physics().setVelocity(body.ragdoll().body(i), fighter.person.velocity() * 0.6f + push * high);

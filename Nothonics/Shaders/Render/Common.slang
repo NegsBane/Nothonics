@@ -103,7 +103,7 @@ struct GpuInstance {
     uint mesh;
     uint material;
     uint flags;
-    uint figure; // bits: kFigure, kYields
+    uint figure; // bits: kFigure, kYields; 8 to 15: how far it can be seen through, 16 to 23: how much it is a spirit
     float4 sphere;
     // Baked light (kInstanceBaked): from a lightmap if baked[2].w is negative (scale and offset of the coordinates; texture,
     // range), or as spherical harmonics: red, green and blue, each to multiply with (normal, 1).
@@ -123,8 +123,10 @@ static const uint kDrawnPlain = 1;
 static const uint kDrawnSkin = 2;
 static const uint kDrawnEye = 3;
 static const uint kDrawnHair = 4;
-// Pixel art: the numbers of materials in the normals' last channel (Ink.slang) below this are of people and creatures
+// The numbers of materials in the normals' last channel (Ink.slang) below this are of people and creatures
 static const uint kFigureNumbers = 120;
+static const uint kTenderNumber = 253; // of skin that is shaded softly: no lines on it, only around it
+static const uint kGhostNumber = 254; // of somebody one can see through, who is made of dots: each would have a line around it
 
 struct GpuMaterial {
     float4 baseColor;
@@ -146,8 +148,10 @@ struct GpuMaterial {
     float4 custom1;
     float displacement; // how far the vertex function moves the surface at most
     uint tuftTexture;   // hair in drawn styles
-    float padding1;
-    float padding2;
+    uint customTexture2;
+    uint customTexture3;
+    float4 custom2;
+    float4 custom3;
 };
 
 struct GpuDecal {

@@ -72,6 +72,10 @@ public:
     } settings;
 
     void use(const MotionSet& set); // which must outlive it
+    // Other legs than those of a grown human. quick: how much of their speed they make by quicker steps instead of longer ones, 1 or
+    // less: short legs do not run where long ones walk. The feet stay where they stand
+    void use(const Lengths& lengths, f32 quick = 1.0f);
+    void scale(f32 by); // the character has become 1 / by as large: the feet stay where they stand
     bool ready() const { return m_set != nullptr; }
     bool swims() const { return m_set && m_swim != MotionSet::kNone && m_tread != MotionSet::kNone; } // there is motion for it
     f32 lies() const { return m_lies; } // 0 to 1: how far a swimmer lies in the water, and goes somewhere
@@ -95,7 +99,7 @@ public:
     void poseLegs(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model) const;
 
     u32 steps() const { return m_steps; } // so far, for sounds
-    Vec3 foot(u32 side) const { return m_feet[side].at; }
+    Vec3 foot(u32 side) const { return m_feet[side].at * m_lengths.legs(); }
     f32 phase() const { return m_phase; }
 
 private:
@@ -127,13 +131,15 @@ private:
         Vec3 from{};
         f32 fromYaw = 0.0f, t = 0.0f;
         Vec3 shown{};     // the ankle from the body, and its turn
-        Quat turn{};
+        Quat turn{}, facing{};
         f32 rise = 0.0f;  // of the ground below it, above that below the body
     };
     void mix(const Stance& stance, u32 way, f32 speed, Mix& out) const;
     void blendIn(u32 clip, f32 time, f32 weight, f32& total, Span<Transform> into) const;
 
     const MotionSet* m_set = nullptr;
+    Lengths m_lengths;
+    f32 m_quick = 1.0f;
     Stance m_stances[2];
     u32 m_way = kAhead;                  // that it goes now
     f32 m_share[kWays] = {1.0f, 0, 0, 0}; // of each way in the pose: they change over a moment

@@ -383,7 +383,7 @@ void WornCape::putOn(Engine& engine, characters::Person& wearer, const CapeStyle
 
     // The space of the chest, where the clasps are fixed
     Array<physics::RoundedCone> body;
-    characters::limbsOf(wearer.look(), wearer.joints(), body);
+    characters::limbsOf(wearer.look(), wearer.kit().built, wearer.joints(), body);
     const Transform unchest = inverse(wearer.joints()[characters::kChest]);
     for (physics::RoundedCone& c : body) c.a = unchest.transformPoint(c.a), c.b = unchest.transformPoint(c.b);
     geometry::Mesh meshes[2];

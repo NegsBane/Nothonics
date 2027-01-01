@@ -128,6 +128,7 @@ void RenderSync::updateMeshes() {
             scene.setInstanceMaterials(record.instance, mesh.materials.span());
         }
         scene.setInstanceLayers(record.instance, mesh.layers);
+        scene.setGhostly(record.instance, mesh.clear, mesh.spirit);
     });
     m_meshes.sweep<MeshRenderer, WorldTransform>(m_world, m_allMeshes, [&](MeshRecord& record) {
         if (record.instance != kInvalidId) scene.removeInstance(record.instance);
@@ -144,7 +145,7 @@ void RenderSync::updateSkinned() {
         [&](Entity entity, const SkinnedMeshRenderer& mesh, const WorldTransform& world) {
             SkinnedRecord& record = m_skinned.at(entity);
             const bool drawn = mesh.visible && mesh.mesh && !mesh.materials.empty();
-            const bool same = record.mesh == mesh.mesh && record.castShadows == mesh.castShadows && record.boundsScale == mesh.boundsScale;
+            const bool same = record.mesh == mesh.mesh && record.castShadows == mesh.castShadows && record.boundsScale == mesh.boundsScale && record.revision == mesh.revision;
             if (record.deformable != kInvalidDeformable && (!drawn || !same)) {
                 skinning.remove(record.deformable);
                 record.deformable = kInvalidDeformable;
@@ -156,11 +157,13 @@ void RenderSync::updateSkinned() {
                 record.mesh = mesh.mesh;
                 record.castShadows = mesh.castShadows;
                 record.boundsScale = mesh.boundsScale;
+                record.revision = mesh.revision;
                 if (record.deformable == kInvalidDeformable) return;
             } else {
                 m_systems.scene.setInstanceMaterials(skinning.instance(record.deformable), mesh.materials.span());
             }
             m_systems.scene.setInstanceLayers(skinning.instance(record.deformable), mesh.layers);
+            m_systems.scene.setGhostly(skinning.instance(record.deformable), mesh.clear, mesh.spirit);
         });
     m_skinned.sweep<SkinnedMeshRenderer, WorldTransform>(m_world, m_allSkinned, [&](SkinnedRecord& record) {
         if (record.deformable != kInvalidDeformable) skinning.remove(record.deformable);

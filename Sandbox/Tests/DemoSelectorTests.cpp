@@ -230,6 +230,8 @@ NT_TEST(DemoSelector, FindsNames) {
     screen.key(Key::P);
     NT_EXPECT(name() == "Physics");
     screen.key(Key::P);
+    NT_EXPECT(name() == "People");
+    screen.key(Key::P);
     NT_EXPECT(name() == "Particles");
     screen.key(Key::P);
     NT_EXPECT(name() == "Platform");

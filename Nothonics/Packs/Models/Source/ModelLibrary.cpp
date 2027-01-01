@@ -257,9 +257,19 @@ Array<render::MaterialId> ModelLibrary::looksOf(const Model& model, u32 luck, Sp
     return looks;
 }
 
+render::MaterialShaderId ModelLibrary::shader(const char* name, const render::MaterialShaderCode& code) {
+    if (!m_engine || m_engine->headless()) return render::kStandardShader;
+    for (const Shader& known : m_shaders) {
+        if (StringView(known.name) == name) return known.id;
+    }
+    m_shaders.push(Shader{name, m_engine->renderer().addMaterialShader(code, name)});
+    return m_shaders.back().id;
+}
+
 // --- Beginning and end --------------------------------------------------------------------------------------------------
 
 bool ModelLibrary::create(Engine& engine) {
+    if (m_engine != &engine) m_shaders.clear();
     clear();
     m_engine = &engine;
     engine.yieldingLayers |= kYieldingLayer;

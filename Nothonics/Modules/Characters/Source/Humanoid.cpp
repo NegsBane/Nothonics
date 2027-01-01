@@ -18,12 +18,15 @@ constexpr Vec3 kX{1, 0, 0}, kY{0, 1, 0}, kZ{0, 0, 1};
 using shapes::mirrored;
 } // namespace
 
-Skeleton makeHumanSkeleton() {
-    static constexpr struct {
+Skeleton makeHumanSkeleton() { return makeHumanSkeleton(Proportions{}); }
+
+Skeleton makeHumanSkeleton(const Proportions& built) {
+    struct Joint {
         const char* name;
         i32 parent;
         Vec3 at;
-    } kJoints[kJointCount] = {
+    };
+    static constexpr Joint kJoints[kJointCount] = {
         {"hips", -1, {0, 0.96f, 0}}, {"spine", kHips, {0, 1.08f, 0.005f}}, {"chest", kSpine, {0, 1.26f, 0.01f}}, {"neck", kChest, {0, 1.49f, 0.015f}}, {"head", kNeck, {0, 1.58f, 0.005f}},
         {"shoulder.l", kChest, {-0.185f, 1.425f, 0.01f}}, {"elbow.l", kShoulderL, {-0.185f, 1.14f, 0.01f}}, {"wrist.l", kElbowL, {-0.185f, 0.885f, 0.01f}},
         {"shoulder.r", kChest, {0.185f, 1.425f, 0.01f}}, {"elbow.r", kShoulderR, {0.185f, 1.14f, 0.01f}}, {"wrist.r", kElbowR, {0.185f, 0.885f, 0.01f}},
@@ -31,10 +34,29 @@ Skeleton makeHumanSkeleton() {
         {"thigh.r", kHips, {0.095f, 0.92f, 0}}, {"knee.r", kThighR, {0.095f, 0.5f, 0}}, {"ankle.r", kKneeR, {0.095f, kAnkleHeight, 0}},
     };
     Skeleton skeleton;
-    for (const auto& joint : kJoints) {
-        const Vec3 parent = joint.parent < 0 ? Vec3{} : kJoints[joint.parent].at;
-        skeleton.addJoint(Name(joint.name), joint.parent, Transform::fromTranslation(joint.at - parent));
+    const bool usual = built == Proportions{};
+    const f32 animal = saturate(built.animal);
+    for (u32 i = 0; i < kJointCount; ++i) {
+        const Joint& joint = kJoints[i];
+        Vec3 from = joint.at - (joint.parent < 0 ? Vec3{} : kJoints[joint.parent].at);
+        if (!usual) {
+            switch (i) {
+            case kHips: from.y = 0.0f; break; // when the legs are known
+            case kSpine: case kChest: case kNeck: from.y *= built.torso; break;
+            case kHead: from.y *= built.neck; break;
+            case kShoulderL: case kShoulderR: from.x *= built.shoulders, from.y = from.y * built.torso - built.lowered; break;
+            case kElbowL: case kElbowR: from.y *= built.upperArm; break;
+            case kWristL: case kWristR: from.y *= built.forearm; break;
+            case kThighL: case kThighR: from.x *= built.hips, from.y *= built.torso; break;
+            // Legs of animals are bent when they stand: the knee is before the hip, and the heel behind it
+            case kKneeL: case kKneeR: from = lerp(from, kAnimalThigh, animal) * built.thigh; break;
+            case kAnkleL: case kAnkleR: from = lerp(from, kAnimalShin, animal) * built.shin; break;
+            default: break;
+            }
+        }
+        skeleton.addJoint(Name(joint.name), joint.parent, Transform::fromTranslation(from));
     }
+    if (!usual) skeleton.rest[kHips].translation.y = lerp(kAnkleHeight, kAnimalHeel, animal) * built.foot - skeleton.rest[kThighL].translation.y - skeleton.rest[kKneeL].translation.y - skeleton.rest[kAnkleL].translation.y;
     // The mesh is modeled with arms and legs apart, so that they do not grow together.
     Array<Transform> model;
     model.resize(kJointCount);
@@ -46,6 +68,52 @@ Skeleton makeHumanSkeleton() {
     animation::localToModel(skeleton, pose.joints.span(), model.span());
     for (u32 i = 0; i < kJointCount; ++i) skeleton.inverseBind[i] = inverse(model[i]).toMat4();
     return skeleton;
+}
+
+Lengths lengthsOf(const Skeleton& skeleton, const Proportions& built) {
+    Lengths l;
+    l.torso = built.torso, l.hand = built.hand, l.head = built.head, l.deep = 0.11f * max(built.chest - 1.0f, 0.0f), l.belly = 0.10f * max(built.waist - 1.0f, 0.0f) + max(built.belly, 0.0f);
+    if (skeleton.jointCount() < kJointCount) return l;
+    const auto at = [&](u32 joint) { return skeleton.rest[joint].translation; };
+    const Vec3 thigh = at(kThighR), knee = at(kKneeR), ankle = at(kAnkleR), shoulder = at(kShoulderR);
+    l.thigh = length(knee), l.shin = length(ankle), l.high = -knee.y - ankle.y, l.aside = thigh.x, l.below = -thigh.y;
+    l.ankle = at(kHips).y + thigh.y + knee.y + ankle.y;
+    l.upperArm = -at(kElbowR).y, l.forearm = -at(kWristR).y, l.shoulder = shoulder.x, l.raised = shoulder.y;
+    // The heel of an animal is high above the ball of the foot, that of people nearly as near to the ground as that
+    const f32 animal = saturate(knee.z / min(knee.y, -0.01f) / (kAnimalThigh.z / kAnimalThigh.y)), large = l.ankle / lerp(kAnkleHeight, kAnimalHeel, animal);
+    l.ball = lerp(0.1f, -kAnimalFoot.z, animal) * large;
+    l.usual = abs(l.thigh - 0.42f) + abs(l.shin - 0.415f) + abs(l.ankle - kAnkleHeight) + abs(l.aside - 0.095f) + abs(l.below - 0.04f) + abs(l.upperArm - 0.285f) + abs(l.forearm - 0.255f) + abs(l.shoulder - 0.185f) + abs(l.raised - 0.165f) < 1e-4f;
+    return l;
+}
+
+Vec3 Lengths::ankleFrom(Vec3 at, Quat turn, Quat facing) const {
+    if (usual) return at;
+    // The ball of the foot is on the ground where it was, but for half of what this foot is longer: the middle of the foot stays below the body
+    const f32 r = legs();
+    Vec3 there = (at + turn.rotate({0, -kAnkleHeight, -0.1f})) * r - turn.rotate({0, -ankle, -ball}) + facing.rotate({0, 0, -0.5f * (ball - 0.1f * r)});
+    // Large toes and heels do not go deeper than small ones
+    const f32 large = ball > 0.0f ? ankle / (ankle > 2.2f * ball ? kAnimalHeel : kAnkleHeight) : 1.0f;
+    const f32 toes = (at.y + turn.rotate({0, -kAnkleHeight, -0.17f}).y) * r - there.y - turn.rotate({0, -ankle, -ball - 0.07f * large}).y;
+    const f32 heel = ankle > 2.2f * ball ? 0.0f : (at.y + turn.rotate({0, -kAnkleHeight, 0.05f}).y) * r - there.y - turn.rotate({0, -ankle, 0.05f * large}).y;
+    there.y += max(max(toes, heel), 0.0f);
+    return there;
+}
+Vec3 Lengths::hipsFrom(Vec3 at, Quat turn) const {
+    if (usual) return at;
+    const f32 r = legs();
+    const Vec3 legs_ = at + turn.rotate({0, -0.04f, 0});
+    return Vec3{legs_.x * r, ankle + (legs_.y - kAnkleHeight) * r, legs_.z * r} + turn.rotate({0, below, 0});
+}
+
+Vec3 Lengths::reach(Vec3 fromChest) const {
+    if (usual) return fromChest;
+    // Each side has its shoulder; what is before the chest belongs to both
+    const f32 side = clamp(fromChest.x / 0.185f, -1.0f, 1.0f);
+    const Vec3 was{side * 0.185f, 0.165f, 0.0f}, is{side * shoulder, raised, 0.0f};
+    Vec3 there = is + (fromChest - was) * arms();
+    // Before a broad chest or a round belly, not in it
+    there.z -= lerp(deep, belly, smoothstep(0.05f, -0.25f, fromChest.y)) * smoothstep(-0.05f, -0.22f, fromChest.z) * 1.3f;
+    return there;
 }
 
 // --- Growing a body ---------------------------------------------------------------------------------------------------------------
@@ -314,8 +382,10 @@ void makeHumanMesh(const Skeleton& skeleton, const HumanoidLook& look, geometry:
     sculptor.grow(mesh);
 }
 
-void makeHumanBones(const Skeleton& skeleton, Array<physics::RagdollBone>& bones, Array<physics::Pose>& poses, Array<u32>& joints) {
+void makeHumanBones(const Skeleton& skeleton, Array<physics::RagdollBone>& bones, Array<physics::Pose>& poses, Array<u32>& joints, const Proportions& built, f32 size) {
     using physics::Shape;
+    const f32 torso = size * built.torso, chests = size * built.chest, waist = size * built.waist, arms = size * built.arm, legs = size * built.leg, head_ = size * built.head, hand = size * built.hand, foot_ = size * built.foot;
+    const f32 upperArm = size * built.upperArm, lowerArm = size * built.forearm, upperLeg = size * built.thigh, lowerLeg = size * built.shin;
     bones.clear(), poses.clear(), joints.clear();
     Array<Transform> model;
     model.resize(kJointCount);
@@ -325,31 +395,46 @@ void makeHumanBones(const Skeleton& skeleton, Array<physics::RagdollBone>& bones
         bone.parent = parent;
         bone.shape = shape;
         bone.shapeOffset = {offset, {}};
-        bone.mass = mass;
+        bone.mass = mass * size * size * size;
         bones.push(bone);
-        poses.push({model[joint].translation, {}});
+        poses.push({model[joint].translation * size, {}});
         joints.push(joint);
         return bones.back();
     };
-    add(kHips, -1, Shape::makeBox({0.14f, 0.09f, 0.095f}), {0, 0, 0}, 14.0f);
-    physics::RagdollBone& chest = add(kChest, 0, Shape::makeBox({0.15f, 0.16f, 0.1f}), {0, 0.03f, 0}, 26.0f);
+    add(kHips, -1, Shape::makeBox({0.14f * waist, 0.09f * torso, 0.095f * waist}), {0, 0, 0}, 14.0f);
+    physics::RagdollBone& chest = add(kChest, 0, Shape::makeBox({0.15f * chests, 0.16f * torso, 0.1f * chests}), {0, 0.03f * torso, 0}, 26.0f);
     chest.swingY = chest.swingZ = 0.45f;
-    physics::RagdollBone& head = add(kHead, 1, Shape::makeCapsule(0.035f, 0.085f), {0, 0.1f, 0}, 5.0f);
+    physics::RagdollBone& head = add(kHead, 1, Shape::makeCapsule(0.035f * head_, 0.085f * head_), {0, 0.1f * head_, 0}, 5.0f);
     head.swingY = head.swingZ = 0.6f, head.twistLower = -0.9f, head.twistUpper = 0.9f;
     for (u32 side = 0; side < 2; ++side) {
         const i32 first = static_cast<i32>(bones.size());
-        physics::RagdollBone& arm = add(side ? kShoulderR : kShoulderL, 1, Shape::makeCapsule(0.1f, 0.05f), {0, -0.145f, 0}, 2.4f);
+        physics::RagdollBone& arm = add(side ? kShoulderR : kShoulderL, 1, Shape::makeCapsule(0.1f * upperArm, 0.05f * arms), {0, -0.145f * upperArm, 0}, 2.4f);
         arm.swingY = arm.swingZ = 1.5f, arm.twistLower = -1.0f, arm.twistUpper = 1.0f;
-        physics::RagdollBone& forearm = add(side ? kElbowR : kElbowL, first, Shape::makeCapsule(0.13f, 0.04f), {0, -0.17f, 0}, 1.9f);
+        physics::RagdollBone& forearm = add(side ? kElbowR : kElbowL, first, Shape::makeCapsule(0.0875f * lowerArm + 0.0425f * hand, 0.04f * arms), {0, -0.1275f * lowerArm - 0.0425f * hand, 0}, 1.9f);
         forearm.hinge = true, forearm.hingeLower = 0.0f, forearm.hingeUpper = 2.5f;
     }
     for (u32 side = 0; side < 2; ++side) {
         const i32 first = static_cast<i32>(bones.size());
-        physics::RagdollBone& thigh = add(side ? kThighR : kThighL, 0, Shape::makeCapsule(0.14f, 0.075f), {0, -0.2f, 0}, 9.5f);
+        if (built.animal > 0.01f) { // along the bones, which are bent
+            const Vec3 knee = skeleton.rest[side ? kKneeR : kKneeL].translation * size, ankle = skeleton.rest[side ? kAnkleR : kAnkleL].translation * size, ball{0, -0.12f * foot_, -0.06f * foot_};
+            const auto along = [&](u32 joint, i32 parent, Vec3 to, f32 radius, f32 mass) -> physics::RagdollBone& {
+                physics::RagdollBone& bone = add(joint, parent, Shape::makeCapsule(max(length(to) * 0.5f - radius * 0.5f, 0.02f), radius), to * 0.5f, mass);
+                bone.shapeOffset.rotation = Quat::fromTo({0, -1, 0}, normalize(to));
+                return bone;
+            };
+            physics::RagdollBone& thigh = along(side ? kThighR : kThighL, 0, knee, 0.075f * legs, 9.5f);
+            thigh.swingY = 1.1f, thigh.swingZ = 0.6f, thigh.twistLower = -0.4f, thigh.twistUpper = 0.4f;
+            physics::RagdollBone& shin = along(side ? kKneeR : kKneeL, first, ankle, 0.045f * legs, 4.0f);
+            shin.hinge = true, shin.hingeLower = -1.5f, shin.hingeUpper = 0.8f;
+            physics::RagdollBone& foot = along(side ? kAnkleR : kAnkleL, first + 1, ball * 2.0f, 0.04f * foot_, 1.2f);
+            foot.hinge = true, foot.hingeLower = -0.8f, foot.hingeUpper = 0.8f;
+            continue;
+        }
+        physics::RagdollBone& thigh = add(side ? kThighR : kThighL, 0, Shape::makeCapsule(0.14f * upperLeg, 0.075f * legs), {0, -0.2f * upperLeg, 0}, 9.5f);
         thigh.swingY = 1.1f, thigh.swingZ = 0.6f, thigh.twistLower = -0.4f, thigh.twistUpper = 0.4f;
-        physics::RagdollBone& shin = add(side ? kKneeR : kKneeL, first, Shape::makeCapsule(0.165f, 0.05f), {0, -0.215f, 0}, 4.0f);
+        physics::RagdollBone& shin = add(side ? kKneeR : kKneeL, first, Shape::makeCapsule(0.165f * lowerLeg, 0.05f * legs), {0, -0.215f * lowerLeg, 0}, 4.0f);
         shin.hinge = true, shin.hingeLower = -2.5f, shin.hingeUpper = 0.0f;
-        physics::RagdollBone& foot = add(side ? kAnkleR : kAnkleL, first + 1, Shape::makeBox({0.042f, 0.038f, 0.11f}), {0, -0.045f, -0.045f}, 1.2f);
+        physics::RagdollBone& foot = add(side ? kAnkleR : kAnkleL, first + 1, Shape::makeBox(Vec3{0.042f, 0.038f, 0.11f} * foot_), Vec3{0, -0.045f, -0.045f} * foot_, 1.2f);
         foot.hinge = true, foot.hingeLower = -0.8f, foot.hingeUpper = 0.5f;
     }
 }
@@ -369,10 +454,20 @@ f32 Gait::period() const { return 0.5f + 0.9f / (1.0f + 0.7f * length(m_velocity
 
 Vec3 Gait::home(u32 side) const {
     const f32 ahead = settings.stagger * (side ? -0.5f : 0.5f);
-    return m_body + about(kY, m_yaw).rotate({mirrored(side) * settings.spread, 0, -ahead});
+    return m_body + about(kY, m_yaw).rotate({mirrored(side) * (settings.spread + (m_lengths.usual ? 0.0f : m_lengths.apart() - 0.095f)), 0, -ahead});
+}
+
+void Gait::use(const Lengths& lengths) {
+    scale(m_lengths.legs() / lengths.legs());
+    m_lengths = lengths;
+}
+void Gait::scale(f32 by) {
+    m_body *= by, m_height *= by;
+    for (Foot& foot : m_feet) foot.at *= by, foot.from *= by, foot.to *= by;
 }
 
 void Gait::reset(Vec3 feet, f32 yaw) {
+    if (!m_lengths.usual) feet = feet / m_lengths.legs();
     m_body = feet;
     m_yaw = yaw;
     m_height = feet.y;
@@ -388,13 +483,15 @@ void Gait::reset(Vec3 feet, f32 yaw) {
 }
 
 void Gait::translate(Vec3 offset) {
+    if (!m_lengths.usual) offset = offset / m_lengths.legs();
     m_body += offset;
     m_height += offset.y;
     for (Foot& foot : m_feet) foot.at += offset, foot.from += offset, foot.to += offset;
 }
 
 void Gait::carry(const Transform& before, const Transform& after) {
-    const auto carried = [&](Vec3 point) { return after.transformPoint(inverse(before).transformPoint(point)); };
+    const f32 size = m_lengths.legs();
+    const auto carried = [&](Vec3 point) { return after.transformPoint(inverse(before).transformPoint(point * size)) / size; };
     const Vec3 was = m_body;
     m_body = carried(m_body);
     m_height += m_body.y - was.y;
@@ -422,8 +519,12 @@ void Gait::leap(f32 seconds, f32 height) {
     for (u32 side = 0; side < 2; ++side) begin(side, seconds * (side ? 1.0f : 0.92f), height);
 }
 
-void Gait::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bool grounded) {
+void Gait::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground below, bool grounded) {
     if (dt <= 0.0f) return;
+    // All of it is done with the legs of a grown human, for whom the world is as much larger as these are shorter
+    const f32 legs = m_lengths.legs();
+    if (!m_lengths.usual) feet = feet / legs, velocity = velocity / legs;
+    const auto ground = [&](Vec3 at) { return m_lengths.usual ? below(at) : below(at * legs) / legs; };
     m_time += dt;
     m_body = feet;
     m_yaw = yaw;
@@ -544,7 +645,7 @@ void Gait::update(f32 dt, Vec3 feet, f32 yaw, Vec3 velocity, Ground ground, bool
     for (u32 side = 0; side < 2; ++side) {
         const Foot& foot = m_feet[side];
         if (foot.swings) continue;
-        const Vec3 hip = m_body + about(kY, yaw).rotate({mirrored(side) * 0.095f, 0, 0});
+        const Vec3 hip = m_body + about(kY, yaw).rotate({mirrored(side) * m_lengths.apart(), 0, 0});
         const f32 raised = sin(max(foot.pitch, 0.0f)) * 0.13f, across = max(length(flat(foot.at - hip)) - raised * 0.4f, 0.0f);
         const f32 high = sqrt(max(kLeg * kLeg * 0.985f - across * across, 0.2f)) + kAnkleHeight + raised + foot.at.y - m_height;
         drop = max(drop, kHipHeight - high);
@@ -560,7 +661,7 @@ void Gait::poseLegs(const Skeleton& skeleton, Pose& pose, Span<Transform> model)
         // Turns about the ball of the foot when the heel is up, about the heel when the toes are.
         const Vec3 sole = back.rotate(foot.at - m_body) + Vec3{0, foot.lift, 0};
         const Vec3 pivot = foot.pitch > 0.0f ? Vec3{0, 0, -0.1f} : Vec3{0, 0, 0.045f};
-        const Vec3 ankle = sole + turn.rotate(pivot) + rotation.rotate(Vec3{0, kAnkleHeight, 0} - pivot);
+        const Vec3 ankle = m_lengths.ankleFrom(sole + turn.rotate(pivot) + rotation.rotate(Vec3{0, kAnkleHeight, 0} - pivot), rotation, turn);
         const u32 end = side ? kAnkleR : kAnkleL, hip = side ? kThighR : kThighL;
         const Vec3 pole = (model[hip].translation + ankle) * 0.5f + (turn.rotate({mirrored(side) * 0.12f, 0, -1}) + model[kHips].rotation.rotate({0, 0, -1})) * 0.5f;
         animation::applyTwoBone(skeleton, pose, model, end, ankle, pole, 1.0f, &rotation);
@@ -596,6 +697,7 @@ void Gait::pose(const Skeleton& skeleton, Pose& pose, Span<Transform> model) con
         pose.joints[side ? kShoulderR : kShoulderL].rotation = about(kZ, m * out) * about(kX, swing - 0.05f + low * 2.6f + forward * 0.5f - run * 0.15f + m_air * 0.35f);
         pose.joints[side ? kElbowR : kElbowL].rotation = about(kY, m * (0.15f + 0.35f * run)) * about(kX, elbow + low * 2.0f + m_air * 0.4f);
     }
+    if (!m_lengths.usual) hips.translation = m_lengths.hipsFrom(hips.translation - skeleton.rest[kHips].translation + Vec3{0, 0.96f, 0}, hips.rotation);
     animation::localToModel(skeleton, pose.joints.span(), model);
     poseLegs(skeleton, pose, model);
 }
@@ -603,6 +705,7 @@ void Gait::pose(const Skeleton& skeleton, Pose& pose, Span<Transform> model) con
 void bakeGait(const Skeleton& skeleton, Vec3 velocity, animation::KeyframeClip& clip) {
     constexpr f32 kStep = 1.0f / 120.0f;
     Gait gait;
+    gait.use(lengthsOf(skeleton));
     gait.reset({}, 0.0f);
     Pose pose;
     Array<Transform> model;

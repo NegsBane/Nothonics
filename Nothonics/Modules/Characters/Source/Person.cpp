@@ -1,5 +1,7 @@
 #include <Nothonics/Characters/Person.h>
 
+#include <Nothonics/Animation/IK.h>
+#include <Nothonics/Characters/Cape.h>
 #include <Nothonics/Math/Scalar.h>
 
 namespace nt::characters {
@@ -54,13 +56,16 @@ bool PersonKit::wear(const Model& model, FunctionRef<render::MaterialId(StringVi
     return true;
 }
 
-void PersonKit::dress(ecs::World& world, ecs::Entity wearer) const {
+void PersonKit::dress(ecs::World& world, ecs::Entity wearer, Array<ecs::Entity>* made) const {
     for (const Extra& extra : extras) {
         MeshRenderer shown;
+        shown.clear = clear, shown.spirit = spirit;
         shown.mesh = extra.mesh;
         shown.materials = extra.materials;
         shown.figure = true;
-        ecs::setParent(world, world.create(LocalTransform{extra.offset}, JointAttachment{extra.joint, extra.offset}, move(shown)), wearer);
+        const ecs::Entity entity = world.create(LocalTransform{extra.offset}, JointAttachment{extra.joint, extra.offset}, move(shown));
+        ecs::setParent(world, entity, wearer);
+        if (made) made->push(entity);
     }
 }
 
@@ -81,24 +86,129 @@ void Person::create(Engine& engine, const PersonKit& kit, Vec3 feet, f32 facingY
     Character character;
     character.desc.radius = m_radius;
     character.desc.halfHeight = m_halfHeight;
-    character.swimsAt = 0.6f;
+    character.swimsAt = 0.6f * min(m_size, 1.0f);
     ecs::World& world = engine.world();
     entity = world.create(LocalTransform{Transform{feet + Vec3{0, height(), 0}, Quat::fromAxisAngle({0, 1, 0}, yaw), Vec3{1.0f}}}, move(character));
     SkinnedMeshRenderer renderer;
     renderer.mesh = kit.figure ? kit.figure : &kit.mesh;
     renderer.materials = kit.materials;
+    renderer.clear = kit.clear, renderer.spirit = kit.spirit;
     AnimationPlayer player;
     player.skeleton = &kit.skeleton;
     body = world.create(LocalTransform{Transform{{0, -height(), 0}, {}, Vec3{size}}}, move(renderer), move(player), PoseModifier{&Person::posed, this});
     ecs::setParent(world, body, entity);
-    kit.dress(world, body);
+    m_extras.clear(), m_revision = kit.revision, m_ownSize = kit.size > 0.0f && size == kit.size;
+    kit.dress(world, body, &m_extras);
+    m_ease = 0.0f;
+    refit();
     m_pose = kit.skeleton.restPose();
-    m_model.resize(kJointCount);
     animation::localToModel(kit.skeleton, m_pose.joints.span(), m_model.span());
     gait.reset(feet / m_size, yaw), motion.reset(feet / m_size, yaw);
 }
 
+// What lies before the chest: armor and coats are not as thick everywhere as the limbs say
+void frontOf(const PersonKit& kit, Span<const Transform> joints, Array<physics::RoundedCone>& limbs) {
+    if (kit.front[0] == Vec3{}) return;
+    constexpr f32 kRound = 0.1f;
+    // (Lying across, so that nothing slides off to the side)
+    for (const Vec3& front : kit.front) limbs.push(physics::RoundedCone{joints[kChest].transformPoint(front + Vec3{-0.07f, 0, kRound}), joints[kChest].transformPoint(front + Vec3{0.07f, 0, kRound}), kRound, kRound});
+}
+
+void Person::refit() {
+    m_lengths = lengthsOf(m_kit->skeleton, m_kit->built);
+    climber.built = rower.built = m_lengths;
+    // Short legs step more quickly, so that the small ones walk where the tall ones do
+    const f32 quick = m_lengths.usual ? 1.0f : clamp(sqrt(m_lengths.legs() * m_size), 0.6f, 1.1f);
+    gait.use(m_lengths), motion.use(m_lengths, quick);
+    m_model.resize(m_kit->skeleton.jointCount());
+    if (m_kit->chains.empty()) return m_sway.setup(m_kit->skeleton, {});
+    Array<Transform> still;
+    still.resize(m_kit->skeleton.jointCount());
+    animation::localToModel(m_kit->skeleton, m_kit->skeleton.rest.span(), still.span());
+    limbsOf(m_kit->look, m_kit->built, still.span(), m_limbs), frontOf(*m_kit, still.span(), m_limbs);
+    m_sway.setup(m_kit->skeleton, m_kit->chains.span(), m_limbs.span(), legsAmong(m_kit->look));
+}
+
+// Somebody is dressed anew while they stand there, as when a slider is dragged: they go on with what they do in the new body
+void Person::redress() {
+    m_revision = m_kit->revision;
+    ecs::World& world = m_engine->world();
+    const f32 before = m_size;
+    if (m_kit->size > 0.0f && (m_ownSize || m_revision == 1)) m_size = m_kit->size, m_ownSize = true;
+    if (abs(m_size - before) > 1e-4f) {
+        const Vec3 at = m_sits ? Vec3{} : feet();
+        const f32 radius = kRadius * (m_size < 1.0f ? sqrt(m_size) : m_size);
+        // A little taller is only a change of height; whoever becomes another person needs another capsule
+        physics::CharacterController* const walker = controller();
+        const bool other = walker && abs(radius - m_radius) > 0.012f;
+        if (other || !walker) m_radius = radius;
+        const f32 half = m_crouches ? max(kHumanHeight * 0.5f * m_size * kCrouched - m_radius, 0.02f) : standing();
+        if (walker && !other && !walker->setHalfHeight(half)) m_size = before; // no room to grow
+        else {
+            m_halfHeight = half;
+            if (!m_sits) world.getMut<LocalTransform>(entity)->value.translation = at + Vec3{0, height(), 0};
+            if (other) {
+                Character character = *world.get<Character>(entity);
+                character.desc.radius = m_radius, character.desc.halfHeight = m_halfHeight, character.swimsAt = 0.6f * min(m_size, 1.0f);
+                world.remove<Character>(entity);
+                world.add(entity, move(character));
+            }
+        }
+        m_ground = {}; // its place was measured with the size before
+        const f32 change = before / m_size;
+        gait.scale(change), motion.scale(change);
+        Transform& shown = world.getMut<LocalTransform>(body)->value;
+        shown.translation.y = -height(), shown.scale = Vec3{m_size};
+    }
+    refit();
+    if (m_sits) { // the hips stay on the seat, however long the legs are now
+        const f32 lift = height() - m_kit->skeleton.rest[kHips].translation.y * m_size, higher = lift - m_lift;
+        Transform& sits = world.getMut<LocalTransform>(entity)->value;
+        sits.translation.y += higher * sits.scale.x, m_lift = lift;
+        if (JointAttachment* const on = world.getMut<JointAttachment>(entity)) on->offset.translation.y += higher * sits.scale.x;
+    }
+    for (const ecs::Entity extra : m_extras) {
+        if (world.alive(extra)) world.destroyRecursive(extra);
+    }
+    m_extras.clear();
+    m_kit->dress(world, body, &m_extras);
+    SkinnedMeshRenderer& renderer = *world.getMut<SkinnedMeshRenderer>(body);
+    renderer.materials = m_kit->materials;
+}
+
+// Hair, tails and wings, after everything else. Whoever is far away does without
+void Person::sway(f32 dt, const animation::Skeleton& skeleton, Span<Transform> local) {
+    if (m_sway.empty()) return;
+    const Transform place = shownPlace();
+    m_seen -= dt;
+    if (m_seen <= 0.0f) {
+        m_seen = 0.4f;
+        f32 nearest = 1e6f;
+        bool any = false;
+        m_engine->world().query(ecs::QueryDesc().read<CameraView>().read<WorldTransform>()).each<const CameraView, const WorldTransform>([&](ecs::Entity, const CameraView& view, const WorldTransform& at) {
+            if (view.active) nearest = min(nearest, length(at.matrix.translation() - place.translation) * (view.lens.projection == render::Projection::Perspective ? view.lens.fovY : 0.0f)), any = true;
+        });
+        const f32 far = 26.0f * max(m_size, 0.8f); // meters at an angle of one radian
+        m_near = !any || nearest < (m_near ? far * 1.15f : far);
+    }
+    if (!m_near) return m_sway.rest();
+    animation::localToModel(skeleton, m_pose.joints.span(), m_model.span()); // of whoever has changed the pose last
+    bool touches = false;
+    for (const SwayChain& chain : m_kit->chains) touches |= chain.radius > 0.0f;
+    if (touches) limbsOf(m_kit->look, m_kit->built, m_model.span(), m_limbs), frontOf(*m_kit, m_model.span(), m_limbs);
+    else m_limbs.clear();
+    if (m_sits && touches) { // what they sit on is part of what cloth lies on
+        const Vec3 hips = m_model[kHips].translation;
+        const f32 broad = m_bench ? 0.14f : saddle / m_size;
+        const Vec3 along = m_bench ? Vec3{0.45f, 0, 0} : Vec3{0, 0, 0.9f};
+        m_limbs.push(physics::RoundedCone{hips - Vec3{0, broad + 0.09f, 0} - along, hips - Vec3{0, broad + 0.09f, 0} + along, broad, broad});
+    }
+    m_sway.update(dt, skeleton, {place, wind, m_limbs.span(), !m_sits && m_swims < 0.1f}, m_pose.joints.span(), m_model.span());
+    for (u32 i = kJointCount; i < local.size(); ++i) local[i] = m_pose.joints[i];
+}
+
 void Person::destroy() {
+    if (m_engine) m_auras.stop(*m_engine);
     if (m_engine && m_engine->world().alive(entity)) m_engine->world().destroyRecursive(entity);
     m_engine = nullptr;
 }
@@ -156,7 +266,8 @@ void Person::sitOn(ecs::Entity animated, u32 joint, Vec3 seat, f32 theirSize) {
     world.remove<Character>(entity);
     // The hips are at the seat
     const f32 part = 1.0f / theirSize;
-    const Transform offset{seat + Vec3{0, (height() - m_kit->skeleton.rest[kHips].translation.y * m_size) * part, 0}, {}, Vec3{part}};
+    m_lift = height() - m_kit->skeleton.rest[kHips].translation.y * m_size;
+    const Transform offset{seat + Vec3{0, m_lift * part, 0}, {}, Vec3{part}};
     world.getMut<LocalTransform>(entity)->value = offset;
     world.add(entity, JointAttachment{joint, offset});
     ecs::setParent(world, entity, animated);
@@ -179,7 +290,7 @@ void Person::standUp(Vec3 at, f32 facingYaw) {
     m_sits = m_bench = false;
     teleport(at, facingYaw);
     Character character;
-    character.desc.radius = m_radius, character.desc.halfHeight = m_halfHeight, character.swimsAt = 0.6f;
+    character.desc.radius = m_radius, character.desc.halfHeight = m_halfHeight, character.swimsAt = 0.6f * min(m_size, 1.0f);
     world.add(entity, move(character));
 }
 
@@ -199,7 +310,7 @@ void Person::lie(bool down, bool forward) {
     }
     m_lies = false;
     Character character;
-    character.desc.radius = m_radius, character.desc.halfHeight = m_halfHeight, character.swimsAt = 0.6f;
+    character.desc.radius = m_radius, character.desc.halfHeight = m_halfHeight, character.swimsAt = 0.6f * min(m_size, 1.0f);
     world.add(entity, move(character));
     gait.reset(feet() / m_size, yaw), motion.reset(feet() / m_size, yaw);
 }
@@ -216,7 +327,7 @@ void Person::lying(f32 dt, const animation::Skeleton& skeleton) {
     Array<Transform>& joint = m_pose.joints;
     const auto put = [&](u32 which, Quat to) { joint[which].rotation = slerp(joint[which].rotation, to, soft); };
     joint[kHips].rotation = slerp(joint[kHips].rotation, turned(way * 1.5f), t);
-    joint[kHips].translation = lerp(joint[kHips].translation, Vec3{0, 0.14f, way * 0.42f}, t) + Vec3{0, 0.12f * sin(kPi * t), 0};
+    joint[kHips].translation = lerp(joint[kHips].translation, Vec3{0, 0.14f * clamp(m_kit->built.waist, 1.0f, 2.0f), way * 0.42f}, t) + Vec3{0, 0.12f * sin(kPi * t), 0};
     put(kSpine, turned(-0.05f)), put(kChest, turned(-0.06f, 0.05f)), put(kHead, turned(0.0f, 0.35f));
     for (u32 side = 0; side < 2; ++side) {
         const f32 out = side ? 1.0f : -1.0f;
@@ -229,6 +340,64 @@ void Person::lying(f32 dt, const animation::Skeleton& skeleton) {
 void Person::poseLegs(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model) const {
     if (motion.ready()) motion.poseLegs(skeleton, pose, model);
     else gait.poseLegs(skeleton, pose, model);
+    if (m_ease > 0.0f) easeLegs(skeleton, pose, model);
+}
+
+// The way they carry themselves, over what they do. legs: 1 when they stand on them, and the hips can lean
+void Person::carried(const animation::Skeleton& skeleton, f32 legs) {
+    const Carriage& c = m_kit->carriage;
+    if (!c.any()) return;
+    const auto turned = [](f32 x, f32 z = 0.0f) { return Quat::fromAxisAngle({0, 0, 1}, z) * Quat::fromAxisAngle({1, 0, 0}, x); };
+    Array<Transform>& joint = m_pose.joints;
+    if (legs > 0.0f) joint[kHips].rotation = joint[kHips].rotation * turned(-c.hips * legs), joint[kHips].translation.y -= c.knees * legs;
+    joint[kSpine].rotation = turned(-c.spine) * joint[kSpine].rotation, joint[kChest].rotation = turned(-c.chest) * joint[kChest].rotation;
+    joint[kNeck].rotation = turned(-c.neck) * joint[kNeck].rotation, joint[kHead].rotation = turned(-c.head) * joint[kHead].rotation;
+    // The arms hang down from wherever the shoulders are, beside a body that may be broad
+    const f32 leans = c.hips * legs + c.spine + c.chest;
+    for (u32 side = 0; side < 2; ++side) {
+        const f32 out = side ? 1.0f : -1.0f;
+        Quat &shoulder = joint[side ? kShoulderR : kShoulderL].rotation, &elbow = joint[side ? kElbowR : kElbowL].rotation;
+        shoulder = turned(0.85f * leans + c.shoulders, out * c.armsOut) * shoulder;
+        elbow = turned(0.0f, -out * 0.45f * c.armsOut) * elbow;
+    }
+    animation::localToModel(skeleton, joint.span(), m_model.span());
+    if (legs > 0.0f) poseLegs(skeleton, m_pose, m_model.span());
+}
+
+// Somebody who only stands there: upright, the weight a little on one leg and then on the other, breathing
+void Person::easing(f32 dt, const animation::Skeleton& skeleton) {
+    const bool calm = atEase && !m_crouches && m_swims < 0.01f && m_climbs < 0.01f && !climber.climbs() && length(m_velocity) < 0.15f && grounded();
+    m_ease = clamp(m_ease + (calm ? dt : -dt) / 0.3f, 0.0f, 1.0f);
+    if (m_ease <= 0.0f) return;
+    m_calm = modulo(m_calm + dt, 600.0f);
+    const f32 weight = smoothstep(0.0f, 1.0f, m_ease), breath = sin(m_calm * 1.6f), leans = sin(m_calm * 0.31f) * 0.6f + sin(m_calm * 0.13f + 1.0f) * 0.4f;
+    const auto turned = [](f32 x, f32 z = 0.0f) { return Quat::fromAxisAngle({0, 0, 1}, z) * Quat::fromAxisAngle({1, 0, 0}, x); };
+    Array<Transform>& joint = m_pose.joints;
+    const auto put = [&](u32 which, Quat to) { joint[which].rotation = slerp(joint[which].rotation, to, weight); };
+    for (u32 side = 0; side < 2; ++side) {
+        const u32 ankle = side ? kAnkleR : kAnkleL;
+        const f32 out = side ? 1.0f : -1.0f;
+        const Quat facing = Quat::fromAxisAngle({0, 1, 0}, -0.14f * out);
+        const Vec3 rest = skeleton.rest[kHips].translation + skeleton.rest[ankle - 2].translation + skeleton.rest[ankle - 1].translation + skeleton.rest[ankle].translation;
+        m_ankles[side] = lerp(m_model[ankle].translation, Vec3{rest.x + out * 0.012f, rest.y, rest.z}, weight), m_soles[side] = slerp(m_model[ankle].rotation, facing, weight);
+    }
+    joint[kHips].translation = lerp(joint[kHips].translation, skeleton.rest[kHips].translation + Vec3{0.010f * leans, -0.007f - 0.002f * abs(leans), 0.0f}, weight);
+    put(kHips, turned(0.0f, 0.014f * leans)), put(kSpine, turned(0.004f * breath, -0.016f * leans)), put(kChest, turned(0.012f * breath, -0.006f * leans)), put(kNeck, turned(-0.01f)), put(kHead, turned(0.012f - 0.008f * breath, 0.006f * leans));
+    for (u32 side = 0; side < 2; ++side) {
+        const f32 out = side ? 1.0f : -1.0f;
+        put(side ? kShoulderR : kShoulderL, turned(0.02f - 0.008f * breath, out * (0.13f + 0.004f * breath)) * Quat::fromAxisAngle({0, 1, 0}, out * 0.22f));
+        put(side ? kElbowR : kElbowL, turned(0.20f, -out * 0.05f)), put(side ? kWristR : kWristL, turned(0.04f, -out * 0.03f));
+    }
+    animation::localToModel(skeleton, joint.span(), m_model.span());
+    easeLegs(skeleton, m_pose, m_model.span());
+}
+
+void Person::easeLegs(const animation::Skeleton& skeleton, animation::Pose& pose, Span<Transform> model) const {
+    for (u32 side = 0; side < 2; ++side) {
+        const u32 ankle = side ? kAnkleR : kAnkleL;
+        const Vec3 hip = model[ankle - 2].translation;
+        animation::applyTwoBone(skeleton, pose, model, ankle, m_ankles[side], (hip + m_ankles[side]) * 0.5f + m_soles[side].rotate({0, 0, -0.6f}), 1.0f, &m_soles[side]);
+    }
 }
 
 Vec3 Person::feet() const { return m_sits ? shownFeet() : m_engine->world().get<LocalTransform>(entity)->value.translation - Vec3{0, height(), 0}; }
@@ -301,6 +470,8 @@ void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton
     Person& person = *static_cast<Person*>(user);
     Engine& engine = *person.m_engine;
     const f32 dt = static_cast<f32>(engine.time().delta);
+    if (person.m_kit->revision != person.m_revision) person.redress();
+    else if (person.m_model.size() != skeleton.jointCount()) person.refit();
     const f32 size = person.m_size;
     if (person.m_sits) {
         const Vec3 ahead = engine.shownTransform(person.entity).rotation.rotate({0, 0, -1});
@@ -358,18 +529,23 @@ void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton
         person.m_pose = skeleton.restPose();
         const auto turned = [](f32 x, f32 z = 0.0f) { return Quat::fromAxisAngle({0, 0, 1}, z) * Quat::fromAxisAngle({1, 0, 0}, x); };
         Array<Transform>& joint = person.m_pose.joints;
+        const f32 bent = person.m_kit->built.animal; // legs that are bent already
         joint[kSpine].rotation = turned(-0.05f), joint[kHead].rotation = turned(0.04f);
         for (u32 side = 0; side < 2; ++side) {
             const f32 out = side ? 1.0f : -1.0f;
             // The thighs lie over the back, the shins hang down beside it
-            const Quat thigh = turned(0.95f, out * person.astride);
-            joint[side ? kThighR : kThighL].rotation = thigh, joint[side ? kKneeR : kKneeL].rotation = conjugate(thigh) * turned(-0.42f, out * 0.1f), joint[side ? kAnkleR : kAnkleL].rotation = turned(0.35f);
+            const Quat thigh = turned(0.95f - 0.3f * bent, out * person.astride);
+            joint[side ? kThighR : kThighL].rotation = thigh, joint[side ? kKneeR : kKneeL].rotation = conjugate(thigh) * turned(-0.42f + 0.45f * bent, out * 0.1f), joint[side ? kAnkleR : kAnkleL].rotation = turned(0.35f);
             joint[side ? kShoulderR : kShoulderL].rotation = turned(0.55f, out * 0.1f), joint[side ? kElbowR : kElbowL].rotation = turned(0.75f, -out * 0.25f);
         }
         animation::localToModel(skeleton, joint.span(), person.m_model.span());
+        person.carried(skeleton, 0.0f);
     } else {
         if (person.motion.ready()) person.motion.pose(skeleton, person.m_pose, person.m_model.span());
         else person.gait.pose(skeleton, person.m_pose, person.m_model.span());
+        if (!person.m_lies) person.easing(dt, skeleton);
+        else person.m_ease = 0.0f;
+        person.carried(skeleton, 1.0f);
         if (!person.m_lies) {
             const Character& character = *engine.world().get<Character>(person.entity);
             person.swimming(dt, character.swimming, skeleton);
@@ -378,7 +554,9 @@ void Person::posed(ecs::World&, ecs::Entity, const animation::Skeleton& skeleton
     }
     if (person.adjust && !person.m_lies) person.adjust(person, person.m_pose, person.m_model.span(), dt, person.user);
     person.lying(dt, skeleton);
+    person.m_auras.update(engine, person.m_kit->auras.span(), person.m_kit->revision, person.shownPlace(), person.m_model.span(), length(person.m_velocity), dt);
     for (u32 i = 0; i < local.size(); ++i) local[i] = person.m_pose.joints[i];
+    person.sway(dt, skeleton, local);
 }
 
 } // namespace nt::characters

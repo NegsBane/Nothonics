@@ -183,6 +183,33 @@ NT_TEST(Wardrobe, EveryBodyFitsItsBones) {
     engine.shutdown();
 }
 
+NT_TEST(Wardrobe, EachRaceHasABodyOfItsOwn) {
+    Engine engine;
+    NT_REQUIRE(engine.initialize(nullptr));
+    {
+        models::Wardrobe wardrobe;
+        wardrobe.create(engine);
+        engine.assets().finishLoading();
+        const custom::Catalog* const catalog = wardrobe.catalog();
+        NT_REQUIRE(catalog != nullptr);
+        for (const String& problem : catalog->problems()) NT_LOG_WARNING("Test", "%s", problem.cStr());
+        NT_EXPECT(catalog->problems().empty() && catalog->species().size() == 8 && catalog->features() > 390);
+        for (const custom::Species& species : catalog->species()) {
+            for (const Name sex : species.sexes) {
+                PersonKit kit;
+                FolkLook look;
+                look.garment = FolkLook::Garment::None, look.undressed = true;
+                wardrobe.dress(look, 5, kit, String::format("{\"species\": \"%s\", \"sex\": \"%s\", \"seed\": 3}", species.id.cStr(), sex.cStr()).view());
+                for (u32 i = 0; i < 12 && wardrobe.waiting(); ++i) engine.assets().finishLoading(), wardrobe.update(), engine.update(1.0 / 60.0);
+                String problem;
+                NT_EXPECT(wardrobe.waiting() == 0 && kit.revision == 1 && kit.mesh.validate(&problem) && kit.mesh.joints.size() == kit.mesh.positions.size() && !kit.mesh.positions.empty());
+                wardrobe.release(kit);
+            }
+        }
+    }
+    engine.shutdown();
+}
+
 NT_TEST(Wardrobe, PeopleAreSewnTogether) {
     Engine engine;
     NT_REQUIRE(engine.initialize(nullptr));

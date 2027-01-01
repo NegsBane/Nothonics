@@ -117,7 +117,7 @@ struct alignas(16) GpuInstance {
     u32 mesh;
     u32 material;
     u32 flags;
-    u32 figure; // bits: 1 of people and creatures (Scene::setFigure), 2 gives way before the camera (Scene::setYields)
+    u32 figure; // bits: 1 of people and creatures (Scene::setFigure), 2 gives way before the camera (Scene::setYields), 8 to 15 how far it is see-through, 16 to 23 how much a spirit (setGhostly)
     Vec4 sphere;        // world-space bounds
     Vec4 baked[3];      // light that was computed before: see Common.slang
 };
@@ -154,9 +154,10 @@ struct alignas(16) GpuMaterial {
     Vec4 custom[2];
     f32 displacement;
     u32 tuftTexture;
-    f32 padding[2];
+    u32 moreCustomTextures[2]; // the third and the fourth
+    Vec4 moreCustom[2];
 };
-static_assert(sizeof(GpuMaterial) == 128, "Must match GpuMaterial in Common.slang");
+static_assert(sizeof(GpuMaterial) == 160, "Must match GpuMaterial in Common.slang");
 
 struct alignas(16) GpuDecal {
     Vec4 worldToDecal[3]; // rows: world -> decal box space in [-0.5, 0.5]^3

@@ -15,7 +15,7 @@ struct MaterialFile {
         String texture;
         bool data = false; // numbers rather than colors
     };
-    Custom custom[2];
+    Custom custom[4];
     // Members that materials do not have, as they are in the file. Those that begin with "_" are notes of the author.
     struct Other {
         String key, json;
@@ -29,8 +29,8 @@ void writeMaterialFile(const MaterialFile& material, String& text); // what diff
 // What the numbers and textures of a material mean to its shader. A .shader file can name them, for the editor:
 //   {"source": "@Shaders/Sea.slang", "material": true, "inputs": {"numbers": ["Waves per meter", "Height"], "textures": ["Foam"]}}
 struct ShaderInputs {
-    String numbers[8]; // MaterialDesc::custom, one after the other
-    String textures[2];
+    String numbers[16]; // MaterialDesc::custom, one after the other
+    String textures[4];
 };
 bool readShaderInputs(Span<const u8> file, ShaderInputs& inputs); // false: it names none
 

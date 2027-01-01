@@ -138,7 +138,9 @@ gpu::GpuMaterial Scene::toGpu(const MaterialDesc& d) const {
     m.uvScale = d.uvScale;
     for (u32 i = 0; i < 2; ++i) {
         m.customTextures[i] = m_textures.gpuIndex(d.customTextures[i]);
+        m.moreCustomTextures[i] = m_textures.gpuIndex(d.customTextures[2 + i]);
         m.custom[i] = d.custom[i];
+        m.moreCustom[i] = d.custom[2 + i];
     }
     m.displacement = d.displacement;
     m.tuftTexture = m_textures.gpuIndex(d.tuftTexture);
@@ -247,6 +249,15 @@ void Scene::setFigure(InstanceId id) {
 void Scene::setYields(InstanceId id) {
     for (; id != kInvalidId; id = m_nextPart[id]) {
         m_gpuInstances[id].figure |= 2;
+        markInstance(id);
+    }
+}
+
+void Scene::setGhostly(InstanceId id, f32 clear, f32 spirit) {
+    const u32 bits = static_cast<u32>(saturate(clear) * 255.0f + 0.5f) << 8 | static_cast<u32>(saturate(spirit) * 255.0f + 0.5f) << 16;
+    for (; id != kInvalidId; id = m_nextPart[id]) {
+        if ((m_gpuInstances[id].figure & 0xFFFF00u) == bits) continue;
+        m_gpuInstances[id].figure = (m_gpuInstances[id].figure & ~0xFFFF00u) | bits;
         markInstance(id);
     }
 }
@@ -490,7 +501,7 @@ void Scene::streamTextures() {
             const gpu::GpuInstance& g = m_gpuInstances[i];
             if (g.material >= m_materials.size() || g.mesh == kInvalidMesh) continue;
             const MaterialDesc& d = m_materials[g.material];
-            const TextureId used[] = {d.baseColorTexture, d.normalTexture, d.metalRoughTexture, d.emissiveTexture, d.tuftTexture, d.customTextures[0], d.customTextures[1]};
+            const TextureId used[] = {d.baseColorTexture, d.normalTexture, d.metalRoughTexture, d.emissiveTexture, d.tuftTexture, d.customTextures[0], d.customTextures[1], d.customTextures[2], d.customTextures[3]};
             bool any = false;
             for (const TextureId id : used) any = any || m_textures.isStreamed(id);
             if (!any) continue;

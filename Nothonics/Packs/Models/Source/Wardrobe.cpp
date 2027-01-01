@@ -2,6 +2,10 @@
 
 #include <Nothonics/Core/Log.h>
 #include <Nothonics/Math/Scalar.h>
+#include <Nothonics/Platform/Time.h>
+
+#include "People/Making.h"
+#include "People/Skin.h"
 
 namespace nt::packs::models {
 
@@ -11,21 +15,11 @@ using Look = FolkLook;
 
 namespace {
 
-// What Parts.json says about the parts
-enum Wear : u32 {
-    HidesTorso = 1, HidesArms = 2, HidesLegs = 4, HidesFeet = 8, HidesHands = 16, HidesHair = 32, HidesFace = 64,
-    NoHair = 128, NoEars = 256, Long = 512, Wide = 1024, Floating = 2048, HidesEars = 4096, FlatHair = 8192,
-};
 struct WearRow {
     const char* name;
     u32 bits;
 };
 #include "Wear.inl"
-
-struct Choice {
-    String name; // without the group
-    u32 kind, version, bits;
-};
 
 u32 bitsOf(StringView named) {
     for (const WearRow& row : kWear) {
@@ -33,22 +27,6 @@ u32 bitsOf(StringView named) {
     }
     return 0;
 }
-
-struct Outfit {
-    Array<Choice> parts;
-    u32 bits = 0;
-
-    u32 add(const char* name, u32 luck) {
-        const u32 kind = findKind(String::format("People/%s", name).view());
-        return kind == kNoKind ? 0u : put(name, kind, 1 + luck % versionsOf(kind));
-    }
-    u32 put(const char* name, u32 kind, u32 version) {
-        const u32 has = bitsOf(String::format("%s_%u", name, version).view());
-        parts.push(Choice{String(name), kind, version, has});
-        bits |= has;
-        return has;
-    }
-};
 
 // A thing by its own name (FolkLook::Wears): it looks the same on everybody, luck has no say. kind: kNoKind if there is no such model
 struct Named {
@@ -70,6 +48,9 @@ struct Named {
     explicit operator bool() const { return kind != kNoKind; }
     u32 on(Outfit& outfit) const { return outfit.put(name.cStr(), kind, version); }
 };
+
+// The files that say what can be changed about people, in this order (Assets/Customization). What a game adds comes after them.
+constexpr const char* kCatalog[] = {"people", "lists", "general", "body", "face", "hair", "skin", "eyes", "makeup", "deco", "species", "expression", "rules", "presets"};
 
 Look::Kin kinOf(const Look& look) {
     if (look.kin != Look::Kin::Any) return look.kin;
@@ -154,7 +135,7 @@ Look::Hair flatHair(Look::Hair hair) {
     return hair;
 }
 
-Outfit choose(const Look& look, u32 luck) {
+Outfit choose(const Look& look, u32 luck, const custom::Traits* traits = nullptr) {
     static constexpr const char* kEars[] = {"EarsRound", "EarsPointed", "EarsLong", "EarsFin", nullptr};
     static constexpr const char* kHair[] = {nullptr, "HairShort", "HairLong", "HairBob", "HairBraids", "HairBun", "HairCurly", "HairPonytail", "HairMohawk", "HairWild"};
     static constexpr const char* kHorns[] = {nullptr, "HornsSwept", "HornsBull", "HornsSingle"};
@@ -173,7 +154,10 @@ Outfit choose(const Look& look, u32 luck) {
     const Named itsHat(hat ? look.wears.head : Name());
     if (!look.headless) {
         const u32 worn = itsHat ? itsHat.on(outfit) : hat ? outfit.add(hat, chance(1)) : 0u;
-        if (!(worn & HidesFace)) {
+        if (traits) {
+            if (!(worn & HidesFace)) face::choose(*traits, look, worn, outfit), hair::choose(*traits, look, worn, outfit);
+            beast::chooseHead(*traits, look, worn, outfit);
+        } else if (!(worn & HidesFace)) {
             const u32 head = outfit.add(headOf(look, kin), chance(2));
             const bool beastly = look.snout != Look::Snout::None && look.face == Look::Face::Human;
             const char* const hair = kHair[static_cast<u32>((worn & FlatHair) ? flatHair(look.hair) : look.hair)];
@@ -214,7 +198,7 @@ Outfit choose(const Look& look, u32 luck) {
     const bool bones = look.face == Look::Face::Skull;
     if (!look.noLegs) {
         // Under a long garment stockings are enough, and nothing can poke through it
-        if (!(worn & Long) && !(bones && look.garment == Look::Garment::None)) hides |= fitted("Trousers", chance(13));
+        if (!(worn & Long) && !((bones || look.undressed) && look.garment == Look::Garment::None && !suit)) hides |= fitted("Trousers", chance(13));
         const bool plated = look.legPlates != Look::LegPlates::None;
         const Named plates(plated ? look.wears.legs : Name());
         if (plates) plates.on(outfit);
@@ -256,6 +240,14 @@ Outfit choose(const Look& look, u32 luck) {
         if (look.garment == Look::Garment::Dress && chance(19) % 2 && !(outfit.bits & HidesHair)) outfit.add("Jewelry", chance(20));
     }
     if (const Named cape(look.wears.back); cape && !look.wings) cape.on(outfit); // there is no room for both
+    if (traits) {
+        outfit.bits = hides;
+        beast::chooseBody(*traits, look, outfit);
+        const u32 all = outfit.bits;
+        outfit.add(female ? "BodyF" : "BodyM", 0);
+        outfit.bits = all;
+        return outfit;
+    }
     if (look.tail) outfit.add("Tail", kin == Look::Kin::Dragonfolk || look.scales ? 0 : chance(21));
     if (look.wings) outfit.add(look.feathered || (look.wings >> 16 & 255u) + (look.wings >> 8 & 255u) + (look.wings & 255u) > 480u ? "WingsFeathered" : "WingsBat", chance(22));
     if (look.shell) outfit.add("Shell", chance(23));
@@ -396,6 +388,21 @@ void bonesOf(const Other& other, CreatureLook& rig) {
 
 } // namespace
 
+u32 Outfit::add(const char* name, u32 luck) {
+    const u32 kind = findKind(String::format("People/%s", name).view());
+    return kind == kNoKind ? 0u : put(name, kind, 1 + luck % versionsOf(kind));
+}
+u32 Outfit::exactly(const char* name, u32 version) {
+    const u32 kind = findKind(String::format("People/%s", name).view());
+    return kind == kNoKind ? 0u : put(name, kind, clamp(version, 1u, versionsOf(kind)));
+}
+u32 Outfit::put(const char* name, u32 kind, u32 version) {
+    const u32 has = bitsOf(String::format("%s_%u", name, version).view());
+    parts.push(Choice{String(name), kind, version, has});
+    bits |= has;
+    return has;
+}
+
 StringView breedOf(const CreatureLook& look, u32 luck, CreatureLook& rig) {
     rig = look;
     const StringView named = look.model.view();
@@ -431,6 +438,34 @@ void forEachBreed(FunctionRef<void(StringView, const CreatureLook&)> each) {
     for (const Other& other : kOthers) rig = {}, bonesOf(other, rig), each(other.kind, rig);
 }
 
+struct Wardrobe::Owned {
+    const PersonKit* kit;
+    Belongings things;
+};
+struct Wardrobe::Discarded {
+    Belongings things;
+    u32 frames;
+};
+// Somebody with a configuration, while they are made: in several steps, so that it holds up no frame. Who is there already stays
+// as they are until all is sewn
+struct Wardrobe::Tailoring {
+    Tailoring(Order&& wanted, skin::Studio& studio) : order(move(wanted)), sitting(studio, *order.traits, order.kit) {}
+    Order order;
+    skin::Sitting sitting;
+    PersonKit kit;
+    Outfit outfit;
+    Belongings own;
+    UniquePtr<Making> making;
+    Array<Tint> tints;
+    geometry::Mesh whole;
+    Array<render::MaterialId> materials;
+    Array<shape::Worn> worn, skins; // where the clothes and the skin are in it
+    Array<Grown> grown;
+    u32 step = 0, node = 0, sewn = 0;
+};
+Wardrobe::Wardrobe() = default;
+Wardrobe::~Wardrobe() = default;
+
 Array<String> outfitOf(const Look& look, u32 luck) {
     Array<String> names;
     for (const Choice& part : choose(look, luck).parts) names.push(String::format("People/%s_%u", part.name.cStr(), part.version));
@@ -439,15 +474,54 @@ Array<String> outfitOf(const Look& look, u32 luck) {
 
 void Wardrobe::create(Engine& engine) {
     m_engine = &engine;
-    m_orders.clear();
+    m_orders.clear(), m_tailoring.reset();
     m_stocked = m_library.create(engine);
     if (!m_stocked) return;
+    hair::prepare(m_library);
     if (!engine.assets().hasLoader<characters::MotionSet>()) {
         asset::AssetLoader<characters::MotionSet> loader;
         loader.load = [](characters::MotionSet& set, asset::LoadContext& context) { return set.load(context.data()) ? true : context.fail("not a file of motions"); };
         engine.assets().registerLoader<characters::MotionSet>(loader);
     }
     m_motions = engine.assets().load<characters::MotionSet>("Motions/Human.motions");
+    m_made = makeHumanSkeleton();
+    m_studio.reset();
+    if (!engine.assets().hasLoader<CatalogText>()) {
+        asset::AssetLoader<CatalogText> loader;
+        loader.load = [](CatalogText& file, asset::LoadContext& context) { return file.text = String(StringView(reinterpret_cast<const char*>(context.data().data()), context.data().size())), true; };
+        engine.assets().registerLoader<CatalogText>(loader);
+    }
+    m_studio = makeUnique<skin::Studio>(engine);
+    m_catalogFiles.clear(), m_catalog = makeUnique<custom::Catalog>(), m_catalogReady = false;
+    for (const char* const name : kCatalog) m_catalogFiles.push(engine.assets().load<CatalogText>(String::format("Customization/%s.json", name).view()));
+}
+
+void Wardrobe::extend(StringView json) {
+    m_additions.push(String(json));
+    if (m_studio) m_studio->extend(json); // it may have designs, too
+    if (!m_catalogReady) return;
+    // Read again. Who is dressed stays as they are; who waits is chosen for anew, since their traits point into the old one
+    if (m_tailoring) m_orders.push(move(giveUp()));
+    for (Order& order : m_orders) {
+        if (order.traits) order.traits.reset(), order.pieces.clear();
+    }
+    m_catalog = makeUnique<custom::Catalog>(), m_catalogReady = false;
+}
+
+const custom::Catalog* Wardrobe::catalog() {
+    if (m_catalogReady) return m_catalog.get();
+    if (m_catalogFiles.empty()) return nullptr;
+    for (const asset::AssetHandle<CatalogText>& file : m_catalogFiles) {
+        if (!file.get() && file.state() != asset::AssetState::Failed) return nullptr;
+    }
+    for (u32 i = 0; i < m_catalogFiles.size(); ++i) {
+        if (m_catalogFiles[i].get() && !m_catalog->add(m_catalogFiles[i].get()->text.view())) NT_LOG_WARNING("Models", "Customization/%s.json is no JSON", kCatalog[i]);
+    }
+    for (const String& addition : m_additions) m_catalog->add(addition.view());
+    m_catalog->finish();
+    for (const String& problem : m_catalog->problems()) NT_LOG_WARNING("Models", "Customization: %s", problem.cStr());
+    m_catalogReady = true;
+    return m_catalog.get();
 }
 
 void Wardrobe::dress(const Look& look, u32 luck, PersonKit& kit) {
@@ -459,6 +533,41 @@ void Wardrobe::dress(const Look& look, u32 luck, PersonKit& kit) {
     order.kit = &kit, order.look = look, order.luck = luck;
     for (const Choice& part : choose(look, luck).parts) order.pieces.push(Piece{part.kind, part.version, m_library.load(part.kind, part.version)});
 }
+
+void Wardrobe::dress(const Look& look, u32 luck, PersonKit& kit, StringView config) {
+    if (config.empty() || !m_stocked) return dress(look, luck, kit);
+    forgetOrders(&kit); // (whoever is being made is finished first: a slider that is dragged would never show anything)
+    if (kit.skeleton.jointCount() == 0) makeFolkBones(look, kit); // of a usual person until the catalog is there
+    Order& order = m_orders.emplace();
+    order.kit = &kit, order.look = look, order.luck = luck, order.config = String(config);
+    begin(order);
+}
+
+// What is needed for somebody with a configuration, as soon as the catalog can say it
+void Wardrobe::begin(Order& order) {
+    const custom::Catalog* const known = catalog();
+    if (!known) return;
+    custom::Config config;
+    if (!config.parse(order.config.view(), *known)) {
+        NT_LOG_WARNING("Models", "This is no configuration of a person: %.80s", order.config.cStr());
+        const Order plain = move(order);
+        return dress(plain.look, plain.luck, *plain.kit);
+    }
+    order.traits = makeUnique<custom::Traits>(*known, config);
+    order.look.female = order.traits->female();
+    for (const Choice& part : choose(order.look, order.luck, order.traits.get()).parts) order.pieces.push(Piece{part.kind, part.version, m_library.load(part.kind, part.version)});
+}
+
+void Wardrobe::release(const PersonKit& kit) {
+    forget(&kit);
+    if (m_studio) m_studio->release(&kit);
+    for (u32 i = m_owned.size(); i-- > 0;) {
+        if (m_owned[i].kit == &kit) discard(move(m_owned[i].things)), m_owned.removeAtSwap(i);
+    }
+}
+
+// What the frames that are being drawn may still use goes a little later
+void Wardrobe::discard(Belongings&& things) { m_discarded.push(Discarded{move(things), 4}); }
 
 void Wardrobe::dress(const CreatureLook& look, u32 luck, CreatureKit& kit) {
     forget(&kit);
@@ -474,6 +583,19 @@ void Wardrobe::dress(const CreatureLook& look, u32 luck, CreatureKit& kit) {
 }
 
 void Wardrobe::forget(const void* kit) {
+    if (m_tailoring && m_tailoring->order.kit == kit) giveUp();
+    forgetOrders(kit);
+}
+
+Wardrobe::Order Wardrobe::giveUp() {
+    Order order = move(m_tailoring->order);
+    beast::finish(*m_tailoring->making); // it remembers what it has seen of them
+    discard(move(m_tailoring->own));
+    m_tailoring.reset();
+    return order;
+}
+
+void Wardrobe::forgetOrders(const void* kit) {
     for (u32 i = m_orders.size(); i-- > 0;) {
         if (m_orders[i].kit != kit && m_orders[i].creature != kit) continue;
         m_orders[i] = move(m_orders.back()), m_orders.pop();
@@ -483,7 +605,28 @@ void Wardrobe::forget(const void* kit) {
 void Wardrobe::update() {
     if (!m_stocked) return;
     m_library.update({});
+    m_studio->update(static_cast<bool>(m_tailoring));
+    for (u32 i = m_discarded.size(); i-- > 0;) {
+        if (--m_discarded[i].frames) continue;
+        const Belongings& old = m_discarded[i].things;
+        for (const render::MaterialId id : old.materials) m_engine->scene().removeMaterial(id);
+        for (const render::TextureId id : old.textures) m_engine->scene().removeTexture(id);
+        for (const render::MeshId id : old.meshes) m_engine->effects().forgetMesh(id), m_engine->scene().meshes().remove(id);
+        m_discarded.removeAtSwap(i);
+    }
+    if (m_tailoring) {
+        const f64 begin = platform::secondsNow();
+        bool done = false;
+        while (!done && platform::secondsNow() < begin + kTailorTime) done = tailor(*m_tailoring);
+        if (done) m_latest = 1 - m_latest, m_recent[m_latest] = move(m_tailoring->order.pieces), m_tailoring.reset();
+        return;
+    }
     for (u32 i = 0; i < m_orders.size(); ++i) {
+        if (!m_orders[i].config.empty() && !m_orders[i].traits) {
+            if (!catalog()) continue;
+            begin(m_orders[i]);
+            return; // it may have become another order
+        }
         bool complete = true;
         for (Piece& piece : m_orders[i].pieces) {
             if (!piece.model || piece.model.get()) continue;
@@ -493,9 +636,10 @@ void Wardrobe::update() {
         // People wait for their motions too, which are few and come early
         if (m_orders[i].kit && m_motions && !m_motions.get() && m_motions.state() != asset::AssetState::Failed) complete = false;
         if (!complete) continue;
-        const Order order = move(m_orders[i]);
+        Order order = move(m_orders[i]);
         m_orders[i] = move(m_orders.back()), m_orders.pop();
-        if (order.kit) sew(order);
+        if (order.traits) m_tailoring = makeUnique<Tailoring>(move(order), *m_studio), tailor(*m_tailoring);
+        else if (order.kit) sew(order);
         else raise(order);
         return; // one in each frame
     }
@@ -571,14 +715,139 @@ void Wardrobe::sew(const Order& order) {
     show(kit.mesh, kit.materials);
 }
 
-// Those who are there already
-void Wardrobe::show(const geometry::Mesh& mesh, const Array<render::MaterialId>& materials) {
+// Somebody with a configuration: every part goes through those who know about one side of the body (People/Making.h). One step of
+// it; true: they are complete
+bool Wardrobe::tailor(Tailoring& all) {
+    const Order& order = all.order;
+    const Look& look = order.look;
+    PersonKit& kit = all.kit;
+    const custom::Traits& traits = *order.traits;
+    Array<Tint>& tints = all.tints;
+    const u32 step = all.step++;
+    if (step == 0) {
+    kit.motions = motions();
+    kit.chains.clear();
+    shape::bones(traits, look, kit);
+    hair::joints(traits, kit), beast::joints(traits, kit);
+    kit.extras.clear();
+    kit.clear = traits.number("species.transparency"), kit.spirit = traits.number("species.ethereal");
+    all.outfit = choose(look, order.luck, &traits);
+    all.making = makeUnique<Making>(Making{*m_engine, m_library, traits, look, kit, m_made, all.outfit, order.luck, all.own, all.sitting});
+
+    const auto tint = [&](const char* slot, u32 color) { tints.push(Tint{Name(slot), color}); };
+    tint("skin", traits.isSpecies("cinderscale") ? traits.color("skin.scaleColor") : traits.color("skin.tone")), tint("hair", traits.color("hair.color")), tint("eyes", traits.color("eyes.color")), tint("light", traits.color("skin.scaleBelly")), tint("horn", traits.color("species.hornColor"));
+    tint("main", look.main), tint("trim", look.trim), tint("belt", look.belt), tint("legs", look.legs), tint("boots", look.boots), tint("hands", look.hands), tint("hat", look.hat), tint("hatTrim", look.hatTrim), tint("cape", look.cape);
+    tint("teeth", traits.color("eyes.toothColor")), tint("tongue", traits.isSpecies("cinderscale") || traits.isSpecies("fenhorn") ? traits.color("eyes.tongueColor") : 0xB85A5E), tint("gums", 0xB0565A);
+    tint("tail", traits.isSpecies("cinderscale") ? traits.color("skin.scaleColor") : traits.color("skin.tone")), tint("wings", traits.color("species.wingColor")), tint("shell", traits.color("species.shellColor"));
+    return false;
+    }
+    const Making& making = *all.making;
+    const u32 hides = all.outfit.bits;
+    geometry::Mesh& whole = all.whole;
+    Array<render::MaterialId>& materials = all.materials;
+    const auto use = [&](render::MaterialId material) {
+        for (u32 i = 0; i < materials.size(); ++i) {
+            if (materials[i] == material) return i;
+        }
+        materials.push(material);
+        return materials.size() - 1;
+    };
+    if (step <= order.pieces.size()) {
+        const Piece& piece = order.pieces[step - 1];
+        const Model* const model = piece.model ? piece.model.get() : nullptr;
+        if (!model || model->skinCount() == 0 || model->skeleton(0).jointCount() != kJointCount) return false;
+        const StringView group = kindName(piece.kind).substr(7); // after "People/"
+        // One part of a model in each step: a body has five
+        if (!skin::prepare(making, group, piece.version, *model)) return --all.step, false;
+        u32 nodes = 0;
+        u16 mine[kJointCount];
+        for (u32 i = 0; i < kJointCount; ++i) {
+            const u32 found = kit.skeleton.find(model->skeleton(0).names[i]);
+            mine[i] = static_cast<u16>(found == animation::kNoJoint ? 0u : found);
+        }
+        const Aabb box = boundsOf(piece.kind, piece.version);
+        model->forEachSkinnedPart([&](StringView name, u32, const geometry::Mesh& shape, Span<const render::MaterialId>) {
+            if (nodes++ != all.node) return;
+            const Part about{group, piece.version, name, group.startsWith("Body") || group.startsWith("Head") || group.startsWith("Hands") || group.startsWith("Ears"), box.min.y > 1.3f};
+            const bool body = group.startsWith("Body");
+            if (body && ((hides & HidesTorso && name.startsWith("BodyTorso")) || (hides & HidesLegs && name.startsWith("BodyLegs")) || (hides & HidesFeet && name.startsWith("BodyFeet")))) return;
+            if (name.endsWith(look.fists ? "Open" : "Fist")) return; // gloves have both
+            if (!face::shown(making, about) || !beast::shown(making, about)) return;
+            geometry::Mesh part = shape;
+            part.submeshes = shape.resolvedSubmeshes();
+            if (body && hides & HidesArms && name.startsWith("BodyArms") && !cuffs(part, m_made)) return;
+            for (geometry::JointIndices& index : part.joints) {
+                for (u32 k = 0; k < 4; ++k) index.index[k] = mine[min(static_cast<u32>(index.index[k]), static_cast<u32>(kJointCount) - 1)];
+            }
+            skin::lay(making, about, [&](u32 material) { return model->materialName(material); }, part);
+            hair::apply(making, about, part);
+            face::apply(making, about, part);
+            beast::apply(making, about, part);
+            skin::cover(making, part);
+            shape::apply(making, about, part);
+            const bool stockings = body && !look.undressed && name.startsWith("BodyLegs") && hides & HidesTorso && !(hides & HidesLegs);
+            for (geometry::Submesh& piecewise : part.submeshes) {
+                const StringView named = model->materialName(piecewise.material);
+                render::MaterialId material = stockings && named == "Skin@skin" ? m_library.material("Linen", look.legs) : skin::material(making, about, named);
+                if (material == kNotMine) material = hair::material(making, about, named);
+                if (material == kNotMine) material = beast::material(making, about, named);
+                if (material == kNotMine) material = m_library.materialFor(named, order.luck, tints.span());
+                piecewise.material = use(material);
+            }
+            if ((!about.body && !about.head) || name == "BodyLegs") all.worn.push(shape::Worn{group, name, whole.positions.size(), part.positions.size(), whole.indices.size(), part.indices.size()});
+            if (name == "Head" || name == "BodyTorso" || name == "Neck") all.skins.push(shape::Worn{group, name, whole.positions.size(), part.positions.size(), 0, 0});
+            whole.append(part);
+        });
+        if (++all.node < nodes) --all.step;
+        else all.node = 0;
+        return false;
+    }
+    Array<Grown>& grown = all.grown;
+    const u32 then = step - order.pieces.size();
+    if (then == 1) return shape::join(all.skins.span(), whole), shape::hang(making, all.worn.span(), whole), shape::front(whole, kit), false;
+    if (then == 2) return face::grow(making, grown), false;
+    if (then == 3) return hair::grow(making, whole, grown), false;
+    if (then == 4) return beast::grow(making, grown), false;
+    if (all.sewn < grown.size()) {
+        Grown& one = grown[all.sewn++];
+        if (one.mesh.positions.empty()) return false;
+        if (!one.shaped && !one.faced) face::apply(making, one.part, one.mesh);
+        if (!one.shaped) shape::apply(making, one.part, one.mesh);
+        one.mesh.submeshes = one.mesh.resolvedSubmeshes();
+        for (geometry::Submesh& piecewise : one.mesh.submeshes) piecewise.material = use(piecewise.material < one.materials.size() ? one.materials[piecewise.material] : render::MaterialId{});
+        whole.append(one.mesh);
+        return false;
+    }
+    if (whole.positions.empty()) return true;
+    kit.mesh = move(whole), kit.materials = move(materials);
+    beast::finish(making);
+    skin::finish(making);
+    // Now they are somebody else
+    PersonKit& theirs = *order.kit;
+    kit.revision = theirs.revision + 1;
+    theirs = move(kit);
+    // What was made for how they looked before goes when nobody sees it anymore
+    Owned* had = nullptr;
+    for (Owned& one : m_owned) {
+        if (one.kit == &theirs) had = &one;
+    }
+    if (had) discard(move(had->things)), had->things = move(all.own);
+    else m_owned.push(Owned{&theirs, move(all.own)});
+    show(theirs.mesh, theirs.materials, theirs.clear, theirs.spirit);
+    return true;
+}
+
+// Those who are there already: the mesh is another one, at the same address
+void Wardrobe::show(const geometry::Mesh& mesh, const Array<render::MaterialId>& materials, f32 clear, f32 spirit) {
     Array<ecs::Entity> wearers;
     ecs::World& world = m_engine->world();
     world.query(ecs::QueryDesc().read<SkinnedMeshRenderer>()).each<const SkinnedMeshRenderer>([&](ecs::Entity entity, const SkinnedMeshRenderer& shown) {
         if (shown.mesh == &mesh) wearers.push(entity);
     });
-    for (const ecs::Entity wearer : wearers) world.getMut<SkinnedMeshRenderer>(wearer)->materials = materials;
+    for (const ecs::Entity wearer : wearers) {
+        SkinnedMeshRenderer& shown = *world.getMut<SkinnedMeshRenderer>(wearer);
+        shown.materials = materials, shown.clear = clear, shown.spirit = spirit, ++shown.revision;
+    }
 }
 
 void Wardrobe::raise(const Order& order) {

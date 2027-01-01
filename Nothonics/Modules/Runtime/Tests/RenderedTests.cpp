@@ -1017,3 +1017,162 @@ NT_ASYNC_TEST(RuntimeRendered, PlantsRoadsAndRivers) {
     deleteObject(heapAllocator(), meadow);
     return true;
 }
+
+namespace {
+
+// Somebody who is dressed anew: the mesh at the same address becomes another one, with other parts and other materials.
+struct Dressed {
+    rhi::Device* device = nullptr;
+    rhi::Texture* target = nullptr;
+    TextureCapture capture;
+    Image images[2];
+    geometry::Mesh worn, reddish, greenish; // the last two differ in their colors only
+    animation::Skeleton skeleton;
+    Engine engine;
+    MaterialId red = 0, green = 0, blue = 0, yellow = 0, white = 0;
+    ecs::Entity wearers[2];
+    MeshPool::Usage used[2] = {};
+    u32 frame = 0;
+
+    static constexpr u32 kFrames[] = {8, 320}; // when the pictures are taken
+
+    // Cubes side by side, each a part of its own
+    static void parts(geometry::Mesh& mesh, u32 count, f32 half, Vec4 color = {1, 1, 1, 1}) {
+        mesh.clear();
+        for (u32 i = 0; i < count; ++i) {
+            geometry::Mesh cube = geometry::makeCube(Vec3{half}).toMesh();
+            cube.submeshes.clear(), cube.submeshes.push(geometry::Submesh{0, cube.indices.size(), i});
+            for (u32 v = 0; v < cube.vertexCount(); ++v) cube.joints.push({}), cube.weights.push(Vec4{1, 0, 0, 0}), cube.colors.push(color);
+            mesh.append(cube, Mat4::translation({static_cast<f32>(i) * 2.0f, 0, 0}));
+        }
+    }
+    MaterialId flat(LinearColor color) {
+        MaterialDesc desc;
+        desc.baseColor = color, desc.unlit = true;
+        return engine.scene().addMaterial(desc);
+    }
+    ecs::Entity show(const geometry::Mesh& mesh, Vec3 at, Span<const MaterialId> materials) {
+        SkinnedMeshRenderer shown;
+        shown.mesh = &mesh;
+        for (const MaterialId one : materials) shown.materials.push(one);
+        AnimationPlayer player;
+        player.skeleton = &skeleton;
+        return engine.world().create(LocalTransform{Transform::fromTranslation(at)}, move(shown), move(player));
+    }
+
+    bool build() {
+        rhi::DeviceDesc deviceDesc;
+        deviceDesc.applicationName = "RuntimeTests", deviceDesc.enableValidation = true;
+        Result<rhi::Device*> created = rhi::createDevice(deviceDesc);
+        if (!created) return false;
+        device = created.value();
+        rhi::TextureDesc texture;
+        texture.format = rhi::Format::RGBA8Srgb, texture.width = kWidth, texture.height = kHeight;
+        texture.usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::CopySource | rhi::TextureUsage::Sampled;
+        target = rhi::createTexture(device, texture);
+        EngineDesc desc;
+        desc.renderer.outputFormat = rhi::Format::RGBA8Srgb;
+        desc.scene.maxInstances = 64;
+        if (!target || !engine.initialize(device, desc)) return false;
+        RenderSettings& s = engine.renderer().settings;
+        s.shadows = ShadowMode::Off, s.ibl = s.taa = s.bloom = s.autoExposure = false;
+        s.ambientOcclusion = AmbientOcclusionMode::Off, s.reflections = ReflectionMode::Off, s.tonemapper = Tonemapper::None, s.manualEv100 = 0.0f;
+        engine.scene().ambient = {0, 0, 0, 1};
+        SunLight night;
+        night.sun.illuminance = 0.0f;
+        engine.world().create(LocalTransform{}, move(night));
+        CameraView camera;
+        camera.lens.projection = Projection::Orthographic, camera.lens.orthoHeight = static_cast<f32>(kHeight) / kPixelsPerUnit, camera.lens.farPlane = 100.0f;
+        engine.world().create(LocalTransform{Transform::fromTranslation({0, 0, 20})}, move(camera));
+
+        red = flat({1, 0, 0, 1}), green = flat({0, 1, 0, 1}), blue = flat({0, 0, 1, 1}), yellow = flat({1, 1, 0, 1}), white = flat({1, 1, 1, 1});
+        skeleton.addJoint(Name("root"), -1, {});
+        skeleton.bindToRest();
+        parts(worn, 2, 0.8f);
+        const MaterialId first[] = {red, green};
+        wearers[0] = show(worn, {-6, 2, 0}, first), wearers[1] = show(worn, {-6, -2, 0}, first);
+        parts(reddish, 1, 0.8f, {1, 0, 0, 1}), parts(greenish, 1, 0.8f, {0, 1, 0, 1});
+        show(reddish, {3, 0, 0}, {&white, 1}), show(greenish, {5, 0, 0}, {&white, 1});
+        return true;
+    }
+
+    void dress(u32 round) {
+        parts(worn, 2 + round % 3, 0.8f - 0.002f * static_cast<f32>(round % 7));
+        const MaterialId all[] = {blue, yellow, red, green};
+        for (const ecs::Entity wearer : wearers) {
+            SkinnedMeshRenderer& shown = *engine.world().getMut<SkinnedMeshRenderer>(wearer);
+            shown.materials.clear();
+            for (u32 i = 0; i < 2 + round % 3; ++i) shown.materials.push(all[i]);
+            ++shown.revision;
+        }
+    }
+
+    bool step() {
+        const u32 shot = images[0].pixels.empty() ? 0 : 1;
+        if (frame == kFrames[shot]) {
+#if !defined(__wasm__)
+            rhi::waitIdle(device);
+#endif
+            if (!capture.poll(images[shot])) return false;
+            used[shot] = engine.scene().meshes().used();
+            if (shot == 1) return true;
+        }
+        rhi::CommandList* commands = rhi::beginFrame(device);
+        if (!commands) return false;
+        if (frame == 0) rhi::cmdBarrier(commands, rhi::TextureBarrier{target, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment});
+        // As fast as a slider is dragged and faster; the picture is of the very frame of the last change
+        if (shot == 1 && frame + 1 < kFrames[1] - 8) dress(frame);
+        if (frame + 1 == kFrames[1]) dress(1);
+        engine.update(1.0 / 60.0);
+        engine.render(commands, target);
+        if (++frame == kFrames[shot]) capture.start(device, commands, target, rhi::ResourceState::ColorAttachment);
+        rhi::endFrame(device);
+        return false;
+    }
+
+    void finish() {
+        engine.shutdown();
+        if (target) rhi::destroyTexture(device, target);
+        if (device) rhi::destroyDevice(device);
+    }
+};
+
+} // namespace
+
+NT_ASYNC_TEST(RuntimeRendered, WhoIsDressedAnewIsDrawnAnew) {
+    static Dressed* dressed = nullptr;
+    if (step == 0) {
+        dressed = newObject<Dressed>(heapAllocator());
+        const bool built = dressed->build();
+        if (!dressed->device) {
+            test::skipTest("no GPU");
+            deleteObject(heapAllocator(), dressed);
+            return true;
+        }
+        NT_REQUIRE_ASYNC(built);
+        return false;
+    }
+    if (!dressed->step()) {
+        if (test::hasPatience()) return false;
+        NT_EXPECT(!"the pictures did not arrive");
+        return true;
+    }
+#if !defined(__wasm__)
+    platform::createDirectory("RenderTestOutput");
+    writePng("RenderTestOutput/dressed_before.png", dressed->images[0]);
+    writePng("RenderTestOutput/dressed_after.png", dressed->images[1]);
+#endif
+    const Image &before = dressed->images[0], &after = dressed->images[1];
+    for (f32 y = -2.0f; y < 3.0f; y += 4.0f) {
+        NT_EXPECT(colorAt(before, {-6, y}) == Red && colorAt(before, {-4, y}) == Green && colorAt(before, {-2, y}) == Black);
+        NT_EXPECT(colorAt(after, {-6, y}) == Blue && colorAt(after, {-4, y}) == Yellow && colorAt(after, {-2, y}) == Red); // three parts now
+    }
+    // Two of one shape, painted differently, are not taken for one
+    NT_EXPECT(colorAt(before, {3, 0}) == Red && colorAt(before, {5, 0}) == Green);
+    // Three hundred changes leave nothing behind, but for the few whose frames are being drawn: 96 vertices of a rest pose and two copies
+    NT_EXPECT(dressed->used[1].vertices <= dressed->used[0].vertices + 3 * 4 * 24 * 4 && dressed->used[1].meshes <= dressed->used[0].meshes + 3 * 4 * 4);
+    NT_EXPECT_EQ(rhi::debugValidationMessageCount(dressed->device), 0u);
+    dressed->finish();
+    deleteObject(heapAllocator(), dressed);
+    return true;
+}

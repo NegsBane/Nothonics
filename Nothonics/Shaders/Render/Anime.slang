@@ -53,6 +53,30 @@ float drawnChance(float2 p) {
     return lerp(lerp(random01(x + y), random01(x + 7919u + y), f.x), lerp(random01(x + y + 104729u), random01(x + 7919u + y + 104729u), f.x), f.y);
 }
 
+// Skin that is painted softly (Surface::tender): light wraps around what is round in three tones that go over into each other, with a
+// warm edge where it goes into the shade, and the shade is a deeper color of the skin itself. `seen`: of the sun; shade: how bright
+// it is without it
+float3 shadeTender(Surface s, float3 albedo, float3 full, float shade, float NoL, float seen, float ao) {
+    const float NoV = saturate(dot(s.normal, s.view));
+    // (Right where a surface turns away from the sun a shadow map is frayed, and it is dark there already)
+    const float sun = lerp(1.0, seen, smoothstep(0.02, 0.38, NoL));
+    const float tone = (0.40 * smoothstep(-0.42, 0.18, NoL) + 0.60 * smoothstep(0.02, 0.72, NoL)) * sun;
+    albedo = saturateColor(albedo, 0.80); // (the look makes all colors stronger: skin would become orange)
+    const float high = max(max(albedo.r, max(albedo.g, albedo.b)), 1e-4);
+    const float3 deep = albedo * pow(max(albedo / high, 0.02), float3(0.16)) * 0.86;
+    float3 color = lerp(deep * lerp(shade, 1.0, 0.22), albedo, tone);
+    const float edge = 4.0 * tone * (1.0 - tone);
+    color = lerp(color, saturateColor(color, 1.16) * 1.01, 0.75 * edge);
+    // What lies in a hollow: beside the collarbones, under the chin, between two muscles
+    color *= lerp(deep / max(albedo, 1e-4) * 0.66, float3(1.0), smoothstep(0.15, 0.92, ao));
+    color *= 0.96 + 0.07 * s.normal.y;
+    // A soft shine, and light from behind at the rim
+    const float rim = pow(1.0 - NoV, 3.0) * saturate(0.55 + 0.6 * s.normal.y);
+    color += (0.5 * albedo + 0.03) * 0.30 * rim;
+    if (gFrame.sunDirection.w > 0.0) color += (0.16 * albedo + 0.018) * pow(saturate(dot(s.normal, normalize(gFrame.sunDirection.xyz + s.view))), 18.0) * tone * lerp(0.5, 1.6, saturate(1.0 - s.roughness));
+    return color * full;
+}
+
 // Radiance of a surface in flat tones: lit, a band between, shadow, and a deep one for corners and undersides. How bright
 // they are comes from the scene's light, so that day, night, rooms and exposure work as they do in the realistic style.
 float3 shadeAnime(Surface s, float2 pixel, float viewDepth, uint cluster) {
@@ -71,19 +95,21 @@ float3 shadeAnime(Surface s, float2 pixel, float viewDepth, uint cluster) {
     // (A flat tone stands for surfaces that face the sun more and less: as bright as they are together)
     const float3 sun = gFrame.sunColor.rgb * gFrame.sunDirection.w / kPi * 0.75;
     const float3 full = sun + around;
-    float lit = 0.0, middle = 0.0;
+    float lit = 0.0, middle = 0.0, facesSun = 0.0, seen = 1.0;
     if (gFrame.sunDirection.w > 0.0) {
         float visibility = 1.0;
         if ((gFrame.flags & kFrameShadows) != 0) {
             // What is a few centimeters away from skin (hair, a nose) throws no shadow on it: the border of the light on a
             // face is one clean curve, which a shadow map would fray
             Surface caught = s;
-            if (s.skin) caught.position += L * 0.05;
+            if (s.skin) caught.position += L * (s.tender > 0.0 ? 0.13 : 0.05); // (the shade below a chin is painted)
             visibility = cascadeShadow(caught, viewDepth, pixel);
         }
         if ((gFrame.flags & kFrameRayTracedShadows) != 0) visibility = gShadowMask.SampleLevel(gPointClamp, uv, 0).r;
+        seen = smoothstep(0.08, 0.92, visibility);
         visibility = smoothstep(0.35, 0.65, visibility);
         const float NoL = dot(N, L);
+        facesSun = NoL;
         lit = toneEdge(NoL, s.skin ? 0.22 : 0.42, soft) * visibility;
         middle = s.skin ? lit : toneEdge(NoL, 0.10, soft) * visibility;
     }
@@ -107,6 +133,7 @@ float3 shadeAnime(Surface s, float2 pixel, float viewDepth, uint cluster) {
     if (s.figure > 0.0) color *= 1.0 + s.figure * (0.34 * toneEdge(dot(N, normalize(float3(-L.x, 0.9, -L.z))), 0.45, soft) - 0.08);
     color = lerp(color, lerp(shadowColor, albedo, 0.5) * full * max(animeMiddleTone(), shade), middle * (1.0 - 0.6 * deep));
     color = lerp(color, albedo * full, lit * (1.0 - 0.6 * deep));
+    if (s.tender > 0.0) color = lerp(color, shadeTender(s, albedo, full, shade, facesSun, seen, ao), s.tender);
     // Snow in the shade is blue: in the warm light of a low sun it would be taken for sand
     const float high = max(albedo.r, max(albedo.g, albedo.b)), low = min(albedo.r, min(albedo.g, albedo.b));
     const float pale = smoothstep(0.55, 0.75, low) * smoothstep(0.22, 0.10, high - low) * (1.0 - saturate(s.figure * 4.0)) * (s.skin ? 0.0 : 1.0);
@@ -152,7 +179,8 @@ float3 shadeAnime(Surface s, float2 pixel, float viewDepth, uint cluster) {
             const float near = saturate(1.0 - d2 / (light.range * light.range)), wide = max(0.3 * light.range, 1.0);
             color += shadowColor * light.color / kPi * ((squares ? 1.7 : 0.9) * near * near / (d2 + wide * wide)) * lerp(1.0, animeDeepTone(), deep);
         }
-        const float3 lamp = e / kPi * (0.55 * toneEdge(facing, 0.05, soft) + 0.45 * toneEdge(facing, 0.45, soft));
+        const float round = lerp(soft, 0.42, s.tender);
+        const float3 lamp = e / kPi * (0.55 * toneEdge(facing, 0.05, round) + 0.45 * toneEdge(facing, 0.45, round));
         if (squares && !directional) lamps += lamp;
         else color += albedo * lamp;
     }

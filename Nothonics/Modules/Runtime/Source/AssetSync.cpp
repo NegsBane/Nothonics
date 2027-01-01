@@ -456,7 +456,7 @@ bool loadMaterial(RenderMaterial& material, LoadContext& context) {
     take(material.metalRough, file.metalRough);
     take(material.tufts, file.tufts);
     take(material.shader, file.shader);
-    for (u32 i = 0; i < 2; ++i) {
+    for (u32 i = 0; i < 4; ++i) {
         if (file.custom[i].data) take(material.customData[i], file.custom[i].texture);
         else take(material.customColors[i], file.custom[i].texture);
     }
@@ -474,7 +474,7 @@ bool finishMaterial(RenderMaterial& material, void* user) {
     d.normalTexture = id(material.normal);
     d.metalRoughTexture = id(material.metalRough);
     d.tuftTexture = id(material.tufts);
-    for (u32 i = 0; i < 2; ++i) d.customTextures[i] = material.customData[i] ? id(material.customData[i]) : id(material.customColors[i]);
+    for (u32 i = 0; i < 4; ++i) d.customTextures[i] = material.customData[i] ? id(material.customData[i]) : id(material.customColors[i]);
     if (material.shader.get()) d.shader = material.shader.get()->material;
     material.id = scene->addMaterial(d);
     return material.id != render::kInvalidId;

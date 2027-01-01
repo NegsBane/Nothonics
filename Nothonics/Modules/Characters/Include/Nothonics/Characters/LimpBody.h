@@ -19,9 +19,10 @@ public:
     ~LimpBody() { destroy(); }
 
     // Standing at `feet`, turned as a whole.
+    // Large as the kit says, or as a grown human if it says nothing.
     void create(runtime::Engine& engine, const PersonKit& kit, Vec3 feet, Quat turned = {}, Vec3 velocity = {});
     // From bones that are somewhere already: Fighter::bonePoses. The velocities are for physics::Ragdoll::body.
-    void create(runtime::Engine& engine, const PersonKit& kit, Span<const physics::Pose> bones);
+    void create(runtime::Engine& engine, const PersonKit& kit, Span<const physics::Pose> bones, f32 size = 0.0f); // 0: as the kit says
     void destroy();
     bool exists() const { return m_ragdoll.get() != nullptr; }
 
@@ -36,6 +37,9 @@ private:
     const PersonKit* m_kit = nullptr;
     UniquePtr<physics::Ragdoll> m_ragdoll;
     Array<physics::Pose> m_before; // one step ago
+    Array<physics::Pose> m_rest;
+    f32 m_size = 1.0f;
+    Sway m_sway;
 };
 
 // A Fighter who has lost: falls the way they were struck, and what they held falls by itself.

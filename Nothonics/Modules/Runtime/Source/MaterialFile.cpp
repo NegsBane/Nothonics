@@ -34,8 +34,8 @@ bool readDrawn(const JsonValue& v, render::Drawn& to) {
     return false;
 }
 
-bool readCustom(const JsonValue& v, Vec4 (&to)[2]) {
-    if (!v.isArray() || v.size() > 2) return false;
+bool readCustom(const JsonValue& v, Vec4 (&to)[4]) {
+    if (!v.isArray() || v.size() > 4) return false;
     for (u32 i = 0; i < v.size(); ++i) {
         if (!v[i].isArray() || v[i].size() > 4) return false;
         for (u32 k = 0; k < v[i].size(); ++k) to[i][k] = static_cast<f32>(v[i][k].asNumber());
@@ -43,8 +43,8 @@ bool readCustom(const JsonValue& v, Vec4 (&to)[2]) {
     return true;
 }
 
-bool readCustomTextures(const JsonValue& v, MaterialFile::Custom (&to)[2]) {
-    if (!v.isArray() || v.size() > 2) return false;
+bool readCustomTextures(const JsonValue& v, MaterialFile::Custom (&to)[4]) {
+    if (!v.isArray() || v.size() > 4) return false;
     for (u32 i = 0; i < v.size(); ++i) {
         if (v[i].isNull()) continue;
         to[i].data = v[i]["data"].asBool();
@@ -150,18 +150,22 @@ void writeMaterialFile(const MaterialFile& material, String& text) {
     if (d.drawn != usual.drawn) writer.key("drawn").string(kDrawn[static_cast<u32>(d.drawn)]);
     path("shader", material.shader);
     const auto used = [](const Vec4& v) { return v.x != 0.0f || v.y != 0.0f || v.z != 0.0f || v.w != 0.0f; };
-    if (used(d.custom[0]) || used(d.custom[1])) {
+    u32 numbers = 4;
+    while (numbers > 0 && !used(d.custom[numbers - 1])) --numbers;
+    if (numbers > 0) {
         writer.key("custom").beginArray(true);
-        for (u32 i = 0; i < (used(d.custom[1]) ? 2u : 1u); ++i) {
+        for (u32 i = 0; i < numbers; ++i) {
             writer.beginArray(true);
             for (u32 k = 0; k < 4; ++k) writer.number(d.custom[i][k]);
             writer.endArray();
         }
         writer.endArray();
     }
-    if (!material.custom[0].texture.empty() || !material.custom[1].texture.empty()) {
+    u32 textures = 4;
+    while (textures > 0 && material.custom[textures - 1].texture.empty()) --textures;
+    if (textures > 0) {
         writer.key("customTextures").beginArray();
-        for (u32 i = 0; i < (material.custom[1].texture.empty() ? 1u : 2u); ++i) {
+        for (u32 i = 0; i < textures; ++i) {
             const MaterialFile::Custom& c = material.custom[i];
             if (c.texture.empty()) writer.null();
             else if (c.data) writer.beginObject().key("texture").string(c.texture).key("data").boolean(true).endObject();
@@ -179,8 +183,8 @@ bool readShaderInputs(Span<const u8> file, ShaderInputs& inputs) {
     if (!isAssetText(file) || !parseAssetText(file, document)) return false;
     const JsonValue& named = document.root()["inputs"];
     const JsonValue &numbers = named["numbers"], &textures = named["textures"];
-    for (u32 i = 0; i < min(numbers.size(), 8u); ++i) inputs.numbers[i] = numbers[i].asString();
-    for (u32 i = 0; i < min(textures.size(), 2u); ++i) inputs.textures[i] = textures[i].asString();
+    for (u32 i = 0; i < min(numbers.size(), 16u); ++i) inputs.numbers[i] = numbers[i].asString();
+    for (u32 i = 0; i < min(textures.size(), 4u); ++i) inputs.textures[i] = textures[i].asString();
     return numbers.size() + textures.size() > 0;
 }
 

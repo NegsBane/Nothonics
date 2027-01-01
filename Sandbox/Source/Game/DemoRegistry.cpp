@@ -5,6 +5,7 @@
 #include <Game/BroadsideDemo.h>
 #include <Game/CapesDemo.h>
 #include <Game/CharacterDemo.h>
+#include <Game/CreatorDemo.h>
 #include <Game/Demo.h>
 #include <Game/DuelDemo.h>
 #include <Game/DungeonDemo.h>
@@ -18,6 +19,7 @@
 #include <Game/NetworkDemo.h>
 #include <Game/ParticleDemo.h>
 #include <Game/PartyDemo.h>
+#include <Game/PeopleDemo.h>
 #include <Game/PhysicsDemo.h>
 #include <Game/PlatformDemo.h>
 #include <Game/RagdollDemo.h>
@@ -68,6 +70,10 @@ nt::Span<const DemoInfo> demos() {
                               "Somebody with a cape to walk, run and jump around in, or to stand in the wind with. There are many cuts and many things painted on them; drop any picture onto the window to wear it."),
         makeDemoInfo<BestiaryDemo>(kMotion, "Bestiary", "People, beasts and monsters, each from a few words",
                               "People of many kinds and clothes, and animals and monsters. A few words say what each of them is: the Models pack dresses and shapes them by these words, and the engine can grow them from the same words by itself."),
+        makeDemoInfo<PeopleDemo>(kMotion, "People", "Women and men of eight races, each with a body and a face of their own",
+                              "People who were put together in a character creator: a file says what makes each of them different from the usual one of their race."),
+        makeDemoInfo<CreatorDemo>(kMotion, "Creator", "A character creator: race, body, face, hair, skin and hundreds of other things to change",
+                              "Somebody of one of eight races, with all that can be changed about them. The panel is made from the catalog that games take, change and add to. Drag turns the camera, the right button moves it, and the wheel comes closer; it goes by itself to what is being changed. Random makes somebody else and leaves alone what is locked. Save and Load keep one person."),
         makeDemoInfo<VehicleDemo>(kMotion, "Vehicle", "Two cars with springs, gears and tires that slide, over ramps and through boxes",
                               "A car on springs with an engine, gears and tires that slide, on a ground with ramps, bumps, cones and boxes."),
         makeDemoInfo<RagdollDemo>(kMotion, "Ragdoll", "People who fall, cloth that catches them, a flag in the wind, and jelly",

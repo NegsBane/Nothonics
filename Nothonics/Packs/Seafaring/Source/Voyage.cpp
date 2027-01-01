@@ -90,9 +90,9 @@ void Voyage::sit() {
         characters::Person& person = who->fighter->person;
         const ShipPlan::Seat& seat = plan.seats[hand.seat];
         const Quat turned = Quat::fromAxisAngle({0, 1, 0}, seat.yaw);
-        // Short arms reach the oars from the edge of the bench
-        const f32 size = person.size();
-        const Vec3 at = seat.at + turned.rotate({0, 0, -0.3f * max(1.0f - size, 0.0f)});
+        // Short arms reach the oars from the edge of the bench, a little higher, and a paddle from the side where it is, as broad people do, whose other arm has to go across the chest
+        const f32 size = person.size(), small = max(1.0f - size, 0.0f);
+        const Vec3 at = seat.at + turned.rotate({0, 0.2f * small, (plan.paddled ? -0.3f : -0.42f) * small}) + Vec3{plan.paddled && hand.seat < plan.oars.size() ? plan.oars[hand.seat].side * (0.4f * small + 0.09f * size * max(person.lengths().shoulder / 0.185f - 1.0f, 0.0f)) : 0.0f, 0, 0};
         if (person.lies()) continue;
         if (!person.sits()) person.sitIn(ship.entity, at, seat.yaw);
         const f32 hips = person.kit().skeleton.rest[characters::kHips].translation.y;
@@ -103,15 +103,18 @@ void Voyage::sit() {
         person.rower.on = plan.paddled ? hand.seat < plan.oars.size() : hand.seat == 0 && plan.oars.size() > 1;
         if (!person.rower.on) continue;
         const auto hold = [&](u32 side, const Transform& oar, Vec3 grip, Vec3 along) { grips.hands[side] = body(oar.transformPoint(grip)), grips.along[side] = conjugate(turned).rotate(oar.rotation.rotate(along)); };
+        const f32 reach = clamp(person.lengths().arms() * size, 0.4f, 1.0f);
         if (plan.paddled) {
             ship.manned |= 1u << hand.seat;
+            if (hand.seat < 2) ship.reaches[hand.seat] = reach;
             const Transform oar = ship.oar(hand.seat);
             const u32 low = plan.oars[hand.seat].side > 0.0f ? 1u : 0u; // the hand on the side of the blade
             hold(low, oar, {0, 0, 0}, {-1, 0, 0});
-            hold(1 - low, oar, {0.03f - plan.oarInside[0], 0, 0}, {0, low ? 1.0f : -1.0f, 0});
+            hold(1 - low, oar, {(0.03f - plan.oarInside[0]) * reach, 0, 0}, {0, low ? 1.0f : -1.0f, 0});
             grips.twist = low ? 0.35f : -0.35f; // the shoulder above the blade goes ahead
         } else {
             for (u32 i = 0; i < 2; ++i) {
+                ship.reaches[i] = reach;
                 const u32 side = (plan.oars[i].side > 0.0f) == (seat.yaw == 0.0f) ? 1u : 0u; // they look astern
                 hold(side, ship.oar(i), {0.08f - plan.oarInside[plan.oars[i].bank], 0, 0}, {-1, 0, 0});
             }

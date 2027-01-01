@@ -82,7 +82,7 @@ def smin(a, b, k): h = np.maximum(k - np.abs(a - b), 0) / k; return np.minimum(a
 def rot(x=0, y=0, z=0): return np.array(Euler([math.radians(q) for q in (x, y, z)]).to_matrix())
 class Clay:
     """Round shapes that melt together. sym: made for x > 0 and mirrored. Each op: k is how softly it joins; cut=True takes away."""
-    def __init__(self, sym=True): self.ops = []; self.sym = sym; self.soft = 0.; self.bend = None; self.fine = None
+    def __init__(self, sym=True): self.ops = []; self.sym = sym; self.soft = 0.; self.bend = None; self.fine = None; self.margin = .001
     def add(self, f, c, R, k, cut): self.ops.append((f, np.asarray(c, float), R, max(k, 1e-5), cut)); return self
     def egg(self, c, r, k=.02, turn=None, frame=None, cut=False):
         r = np.asarray((r,) * 3 if isinstance(r, (int, float)) else r, float); M = np.eye(3) if turn is None else (rot(*turn) if len(np.shape(turn)) == 1 else np.asarray(turn))
@@ -123,7 +123,7 @@ class Clay:
         for f, c, R, k, cut in self.ops:
             if R > 1e5: i = slice(None); Q = P
             else:
-                lb = np.sqrt(((P - c) ** 2).sum(1)) - R; i = np.nonzero(lb < (-d if cut else d) + k + .001)[0] if not cut else np.nonzero(lb < k - d + .0)[0]
+                lb = np.sqrt(((P - c) ** 2).sum(1)) - R; i = np.nonzero(lb < (-d if cut else d) + k + self.margin)[0] if not cut else np.nonzero(lb < k - d + .0)[0]
                 if not len(i): continue
                 Q = P[i]
             e = f(Q); d[i] = -smin(-d[i], e, k) if cut else smin(d[i], e, k)

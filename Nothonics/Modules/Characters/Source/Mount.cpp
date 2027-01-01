@@ -15,8 +15,12 @@ void Mount::getOn(Person& person) {
     m_rider = &person;
     m_speed = 0.0f;
     // Wide backs push the knees apart
-    person.astride = clamp(0.3f + 1.45f * m_animal->kit().rig.radius * m_animal->size() / person.size(), 0.35f, 1.05f);
-    person.sitOn(m_animal->body, 0, m_animal->kit().rig.saddle + Vec3{0, 0.09f * person.size() / m_animal->size(), 0}, m_animal->size());
+    // Short legs lie across the back instead of hanging beside it, and whoever has them sits a little higher
+    const Lengths& lengths = person.lengths();
+    const f32 wide = m_animal->kit().rig.radius * m_animal->size() / (person.size() * lengths.legs()), higher = lengths.usual ? 0.0f : 0.2f * clamp(wide - 0.4f, 0.0f, 0.6f);
+    person.astride = clamp(0.3f + 1.45f * wide, 0.35f, lengths.usual ? 1.05f : 1.4f);
+    person.saddle = m_animal->kit().rig.radius * m_animal->size();
+    person.sitOn(m_animal->body, 0, m_animal->kit().rig.saddle + Vec3{0, (0.09f * person.size() + higher) / m_animal->size(), 0}, m_animal->size());
 }
 
 void Mount::getOff() {

@@ -1,0 +1,11 @@
+{
+  "category": {"id":"general","name":"General","order":1,"focus":"body","text":"Who somebody is, and starting points for all the rest."},
+  "groups": [
+    {"id":"person","name":"Person"}
+  ],
+  "features": [
+    {"id":"general.age","name":"Age","group":"person","kind":"slider","unit":"years","min":18,"max":95,"default":28,"step":1,"for":[{"species":["human"],"min":18,"default":28,"max":95},{"species":["elf"],"min":100,"default":140,"max":750},{"species":["dwarf"],"min":50,"default":75,"max":350},{"species":["halfling"],"min":20,"default":32,"max":150},{"species":["orc"],"min":18,"default":24,"max":65},{"species":["gnome"],"min":40,"default":70,"max":450},{"species":["cinderscale"],"min":18,"default":26,"max":85},{"species":["fenhorn"],"min":18,"default":28,"max":105}],"random":{"min":0,"max":0.45,"share":true}},
+    {"id":"general.ageLook","name":"Age appearance","group":"person","kind":"slider","min":-1,"max":1,"default":0,"low":"Younger","high":"Older","text":"0 looks as old as the age says.","random":{"spread":0.3}},
+    {"id":"general.masculinity","name":"Femininity to masculinity","group":"person","kind":"slider","min":-1,"max":1,"default":0,"low":"Feminine","high":"Masculine","text":"0 is what is usual for the gender.","random":{"chance":0.12}}
+  ]
+}

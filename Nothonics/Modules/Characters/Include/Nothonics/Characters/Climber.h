@@ -10,7 +10,11 @@ namespace nt::characters {
 // rails, as far up as those stand, and let go as the body steps past them; the feet go onto the floor.
 class Climber {
 public:
-    void reset() { *this = {}; }
+    Lengths built; // whose arms and legs they are
+    void reset() {
+        const Lengths whose = built;
+        *this = {}, built = whose;
+    }
     // Each frame. ladder: null when they are on none. place: from the ladder's space into that of the body, which is a grown human's with
     // the feet at the origin; size: how large they are in truth. over: between ladder and floor, on their feet. shown: the joints
     // as last drawn, from which the hands set out.

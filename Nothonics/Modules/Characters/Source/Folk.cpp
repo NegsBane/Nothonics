@@ -61,7 +61,7 @@ void readFolk(const JsonValue& json, FolkLook& look) {
     word(json, "garment", kGarments, look.garment), word(json, "headgear", kHeadgear, look.headgear), word(json, "footwear", kFootwear, look.footwear);
     word(json, "legPlates", kLegPlates, look.legPlates), word(json, "handwear", kHandwear, look.handwear);
     flag(json, "female", look.female), flag(json, "fists", look.fists), flag(json, "glowing", look.glowing), flag(json, "bigEyes", look.bigEyes), flag(json, "tusks", look.tusks);
-    flag(json, "fangs", look.fangs), flag(json, "brow", look.brow), flag(json, "headless", look.headless), flag(json, "feathered", look.feathered), flag(json, "noLegs", look.noLegs);
+    flag(json, "fangs", look.fangs), flag(json, "brow", look.brow), flag(json, "headless", look.headless), flag(json, "feathered", look.feathered), flag(json, "noLegs", look.noLegs), flag(json, "undressed", look.undressed);
     number(json, "height", look.height), number(json, "width", look.width), number(json, "belly", look.belly), number(json, "detail", look.detail);
     color(json, "skin", look.skin), color(json, "eyes", look.eyes), color(json, "hairColor", look.hairColor), color(json, "beardColor", look.beardColor), color(json, "hornColor", look.hornColor);
     color(json, "faceColor", look.faceColor), color(json, "scales", look.scales), color(json, "main", look.main), color(json, "trim", look.trim), color(json, "belt", look.belt);

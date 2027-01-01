@@ -155,7 +155,7 @@ FoliageOut foliageVertex(uint vertexId : SV_VertexID, uint instanceIndex : SV_In
 
 Surface foliageSurface(FoliageOut input, bool frontFacing) {
     Surface s;
-    s.skin = false, s.figure = 0.0;
+    s.skin = false, s.figure = 0.0, s.tender = 0.0;
     s.position = input.world;
     s.normal = normalize(frontFacing ? input.normal : -input.normal);
     s.normal = normalize(s.normal + float3(0.0, 0.8, 0.0)); // grass reads as a lit canopy, not cards

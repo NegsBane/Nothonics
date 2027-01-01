@@ -67,6 +67,7 @@ private:
     runtime::Engine* m_engine = nullptr;
     Person* m_wearer = nullptr;
     CapeCut m_cut;
+    f32 m_size = 1.0f, m_wide = 1.0f; // of the wearer, and how broad the shoulders are
     Array<Vec3> m_line, m_pins; // around the neck; and in folds
     Array<physics::RoundedCone> m_limbs;
     geometry::Mesh m_mesh;
@@ -77,5 +78,9 @@ private:
 
 // What somebody's body is made of for cloth: balls and cones around the bones, as thick as what they wear.
 void limbsOf(const HumanoidLook& look, Span<const Transform> joints, Array<physics::RoundedCone>& out);
+// Of whoever is built in another way than most
+void limbsOf(const HumanoidLook& look, const Proportions& built, Span<const Transform> joints, Array<physics::RoundedCone>& out);
+// Which of them are hips and legs, a bit for each, and all that come after the body's own
+u32 legsAmong(const HumanoidLook& look);
 
 } // namespace nt::characters

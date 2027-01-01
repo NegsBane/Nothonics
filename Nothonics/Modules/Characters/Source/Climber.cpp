@@ -14,6 +14,11 @@ constexpr f32 kArm = 0.53f;       // from the shoulder to the wrist of an arm th
 constexpr f32 kBody = 0.36f;      // from the ladder to the hips
 constexpr f32 kReaches = 1.48f;   // where the hands are on average, above where the body stands
 
+// The same for those who are built in another way
+f32 armOf(const Lengths& l) { return kArm * l.arms(); }
+f32 bodyOf(const Lengths& l) { return l.usual ? kBody : kBody * lerp(1.0f, l.arms(), 0.7f) + 0.8f * max(l.deep, l.belly); }
+f32 reachesOf(const Lengths& l) { return l.usual ? kReaches : l.shoulders() + 0.055f * l.arms(); }
+
 Quat about(Vec3 axis, f32 angle) { return Quat::fromAxisAngle(axis, angle); }
 f32 nearestTo(f32 x) { return floor(x + 0.5f); }
 f32 eased(f32 t) { return t * t * (3.0f - 2.0f * t); }
@@ -29,7 +34,7 @@ Climber::Hold Climber::holdOf(u32 limb, i32 index, Vec3 feet, f32 size) const {
         if (index < static_cast<i32>(m_ladder.rungs)) return {onRails(y) + right * (side * min(0.17f * size, 0.5f * m_ladder.width - 0.06f)), On::Rung};
         return {onRails(min(y, m_ladder.ends.y - 0.07f)) + right * (side * 0.5f * m_ladder.width), On::Rail};
     }
-    const Vec3 aside = right * (side * min(0.1f * size, 0.5f * m_ladder.width - 0.06f));
+    const Vec3 aside = right * (side * min(max(0.1f, built.aside * 0.9f) * size, 0.5f * m_ladder.width - 0.06f));
     if (index < 0) return {Vec3{feet.x, m_ladder.foot.y, feet.z} + aside, On::Ground};
     // A foot that comes near the floor above goes over its edge
     if (y > m_ladder.top.y - 0.5f * m_ladder.next.y || index >= static_cast<i32>(m_ladder.rungs)) return {onRails(m_ladder.top.y) + m_ahead * (0.2f * size) + aside, On::Ground};
@@ -47,8 +52,9 @@ void Climber::update(f32 dt, const runtime::Ladder* ladder, const Transform& pla
     m_height = feet.y;
     // A grown human leaves out a rung each time, so that the hands are never side by side; short arms take one after the other
     const f32 stride = size > 0.85f ? 2.0f : 1.0f, half = 0.5f * stride;
+    const f32 reaches = reachesOf(built), arm = armOf(built);
     // The feet are whole rungs below the hands: a hand moves with the foot of the other side
-    const f32 above = max(nearestTo((kReaches - (size > 0.85f ? 0.3f : 0.22f)) * size / step), 1.0f), low = kReaches * size - above * step;
+    const f32 above = max(nearestTo((reaches - (size > 0.85f ? 0.3f : 0.22f)) * size / step), 1.0f), low = reaches * size - above * step;
     for (u32 i = 0; i < 4; ++i) {
         Limb& limb = m_limbs[i];
         const bool hand = i < 2;
@@ -58,7 +64,7 @@ void Climber::update(f32 dt, const runtime::Ladder* ladder, const Transform& pla
         const i32 nearest = max(static_cast<i32>(nearestTo(first + stride * nearestTo((at - first) / stride))), hand ? 0 : -1);
         if (on && !m_started) {
             limb = {};
-            limb.index = nearest, limb.t = 0.0f, limb.lasts = 0.32f, limb.from = back.transformPoint(hand ? shown[i ? kWristR : kWristL].transformPoint(kGrip) : shown[i == 3 ? kAnkleR : kAnkleL].translation - Vec3{0, kAnkleHeight, 0});
+            limb.index = nearest, limb.t = 0.0f, limb.lasts = 0.32f, limb.from = back.transformPoint(hand ? shown[i ? kWristR : kWristL].transformPoint(built.grip()) : shown[i == 3 ? kAnkleR : kAnkleL].translation - Vec3{0, built.ankle, 0});
             limb.to = holdOf(i, nearest, feet, size), limb.was = limb.to.on;
         } else if (on && !over && abs(at - static_cast<f32>(limb.index)) > half + 0.12f && nearest != limb.index) {
             limb.index = nearest;
@@ -74,7 +80,7 @@ void Climber::update(f32 dt, const runtime::Ladder* ladder, const Transform& pla
         if (hand && on && over) {
             const Vec3 off = limb.at - shown[i ? kShoulderR : kShoulderL].translation;
             const f32 ahead = dot(off, m_place.rotation.rotate(m_ahead)), far = length(off);
-            holds = limb.holds ? ahead > -0.1f && far < kArm + 0.13f : ahead > 0.05f && far < kArm + 0.05f;
+            holds = limb.holds ? ahead > -0.1f && far < arm + 0.13f : ahead > 0.05f && far < arm + 0.05f;
         }
         limb.holds = holds;
         limb.weight = clamp(limb.weight + (holds ? dt / 0.24f : -dt / 0.2f), 0.0f, 1.0f);
@@ -95,11 +101,12 @@ void Climber::pose(const Skeleton& skeleton, Pose& pose, Span<Transform> model) 
     const Vec3 ahead = m_place.rotation.rotate(m_ahead), axis = cross(kY, ahead);
     const f32 slope = dot(m_ladder.next, m_ahead) / m_ladder.next.y;
     // The hips before the ladder, as near as arms want it, and never higher than the legs reach
-    const Vec3 middle = m_place.transformPoint(onRails(m_height + 0.93f * m_size));
-    f32 high = 0.93f;
-    for (u32 i = 2; i < 4; ++i) high = min(high, lerp(high, m_limbs[i].at.y + kAnkleHeight + 0.78f, m_limbs[i].weight));
+    const f32 hipsAt = built.usual ? 0.93f : built.ankle + built.high + built.below - 0.03f, leg = built.usual ? 0.78f : built.high + built.below - 0.095f * built.legs();
+    const Vec3 middle = m_place.transformPoint(onRails(m_height + hipsAt * m_size));
+    f32 high = hipsAt;
+    for (u32 i = 2; i < 4; ++i) high = min(high, lerp(high, m_limbs[i].at.y + built.ankle + leg, m_limbs[i].weight));
     Transform& hips = pose.joints[kHips];
-    hips.translation = lerp(hips.translation, Vec3{middle.x, high, middle.z} - ahead * kBody, weight);
+    hips.translation = lerp(hips.translation, Vec3{middle.x, high, middle.z} - ahead * bodyOf(built), weight);
     const Transform standing[] = {pose.joints[kSpine], pose.joints[kChest], pose.joints[kNeck], pose.joints[kHead]};
     const Quat stood = hips.rotation;
     const auto bent = [&](f32 bend) {
@@ -109,7 +116,7 @@ void Climber::pose(const Skeleton& skeleton, Pose& pose, Span<Transform> model) 
         put(kNeck, standing[2].rotation, about(kX, 0.1f + 0.3f * bend)), put(kHead, standing[3].rotation, about(kX, 0.18f + 0.3f * bend));
         localToModel(skeleton, pose.joints.span(), model);
         f32 far = 0.0f;
-        for (u32 i = 0; i < 2; ++i) far = max(far, (length(m_limbs[i].at - model[i ? kShoulderR : kShoulderL].translation) - kArm - 0.06f) * m_limbs[i].weight);
+        for (u32 i = 0; i < 2; ++i) far = max(far, (length(m_limbs[i].at - model[i ? kShoulderR : kShoulderL].translation) - armOf(built) - 0.06f) * m_limbs[i].weight);
         return far;
     };
     // Rails that end low are held bent over them
@@ -134,7 +141,7 @@ void Climber::holdOn(const Skeleton& skeleton, Pose& pose, Span<Transform> model
         const f32 side = sideOf(i), rung = lerp(limb.was == On::Rung ? 1.0f : 0.0f, limb.to.on == On::Rung ? 1.0f : 0.0f, eased(limb.t));
         // On a rung they stand with the ball of the foot, the heel behind it
         const u32 ankle = i == 3 ? kAnkleR : kAnkleL;
-        const Vec3 to = limb.at + kY * (kAnkleHeight + 0.02f * rung) - ahead * (0.1f * rung), hip = model[ankle - 2].translation;
+        const Vec3 to = limb.at + kY * (built.ankle + 0.02f * rung) - ahead * (built.ball * rung), hip = model[ankle - 2].translation;
         const Quat turned = faces * about(kY, -0.12f * side) * about(kX, 0.12f * rung);
         applyTwoBone(skeleton, pose, model, ankle, to, (hip + to) * 0.5f + ahead * 0.5f + right * (0.4f * side) + kY * 0.25f, limb.weight, &turned);
     }
@@ -151,7 +158,7 @@ void Climber::holdOn(const Skeleton& skeleton, Pose& pose, Span<Transform> model
             return Quat::fromMat3(Mat3::fromColumns(cross(y, z), y, z));
         };
         const Quat turned = slerp(around(right * side), around(-rail), upright);
-        applyTwoBone(skeleton, pose, model, wrist, limb.at - turned.rotate(kGrip + Vec3{-0.015f * side, 0, 0}), root + right * (side * 0.45f) - kY * 0.6f - ahead * 0.1f, limb.weight, &turned);
+        applyTwoBone(skeleton, pose, model, wrist, limb.at - turned.rotate(built.grip() + Vec3{-0.015f * side, 0, 0}), root + right * (side * 0.45f) - kY * 0.6f - ahead * 0.1f, limb.weight, &turned);
         // Half of the wrist's turn happens in the forearm, as in real ones
         const Quat bone = model[elbow].rotation, hand = model[wrist].rotation, local = conjugate(bone) * hand;
         const Quat rolled = bone * about(kY, wrapAngle(2.0f * atan2(local.y, local.w)) * 0.5f);

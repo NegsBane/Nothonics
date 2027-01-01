@@ -83,6 +83,7 @@ struct MeshRenderer {
     bool visible = true;
     bool figure = false; // somebody wears or holds it: Scene::setFigure
     bool yields = false; // seen through where it hides whom the camera follows: Scene::setYields
+    f32 clear = 0.0f, spirit = 0.0f; // see-through, and as spirits are: Scene::setGhostly
 
     MeshRenderer() = default;
     MeshRenderer(render::MeshId meshId, render::MaterialId material) : mesh(meshId) { materials.push(material); }
@@ -99,6 +100,8 @@ struct SkinnedMeshRenderer {
     bool visible = true;
     bool dualQuaternions = false; // twisting joints keep their volume, but cannot scale
     f32 boundsScale = 2.0f;       // enlarges the culling sphere to cover animated poses
+    u32 revision = 0;             // to be counted up when `mesh` has become another one at the same address: it is uploaded again
+    f32 clear = 0.0f, spirit = 0.0f; // see-through, and as spirits are: Scene::setGhostly
 };
 
 // Shines along the entity's -z axis.
